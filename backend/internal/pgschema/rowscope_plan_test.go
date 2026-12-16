@@ -15,8 +15,25 @@ func scopedPlan(t *testing.T, scoped bool) pgschema.Plan {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !scoped {
+		// The standard model has scope keys since ADR-0243 (the types of the planning and the scheduler). A model with none is made by taking them off.
+		defs := reg.Definitions().Clone()
+		for i := range defs.ObjectTypes {
+			for j := range defs.ObjectTypes[i].Properties {
+				defs.ObjectTypes[i].Properties[j].ScopeKey = false
+			}
+		}
+		if reg, err = model.NewRegistry(defs); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if scoped {
 		defs := reg.Definitions().Clone()
+		for i := range defs.ObjectTypes {
+			for j := range defs.ObjectTypes[i].Properties {
+				defs.ObjectTypes[i].Properties[j].ScopeKey = false
+			}
+		}
 		for i := range defs.Traits {
 			for j := range defs.Traits[i].Properties {
 				defs.Traits[i].Properties[j].ScopeKey = defs.Traits[i].Properties[j].AttrNo == 35

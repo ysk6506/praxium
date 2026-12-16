@@ -38,6 +38,7 @@ const (
 	ViewModelLinkRule  = "model_link_rule"
 	ViewRedundancy     = "redundancy_status"
 	ViewIdentityEvent  = "identity_event"
+	ViewAllotment      = "allotment_status"
 	FuncObjectDetail   = "object_detail"
 	// FuncScopeRules and FuncScopeHint are the two functions that the views of a scoped set read the row scope of the transaction with.
 	FuncScopeRules = "row_scope_rules"
@@ -54,7 +55,7 @@ const (
 // reservedViewNames are the names a type or a link type may not take as its view.
 func reservedViewNames() map[string]bool {
 	names := []string{ViewObject, ViewLink, ViewAttribute, ViewIdentifier, ViewKGVersion, ViewChange, ViewValueChange,
-		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, FuncObjectDetail, FuncReachable, FuncShortestPath, FuncScopeRules, FuncScopeHint, FuncScopeWhole, FuncScopeOK}
+		ViewModelType, ViewModelAttribute, ViewModelLinkType, ViewModelLinkRule, ViewRedundancy, ViewIdentityEvent, ViewAllotment, FuncObjectDetail, FuncReachable, FuncShortestPath, FuncScopeRules, FuncScopeHint, FuncScopeWhole, FuncScopeOK}
 	out := make(map[string]bool, len(names))
 	for _, n := range names {
 		out[n] = true

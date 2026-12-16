@@ -28,6 +28,9 @@ func (g qGen) objects() []qObject {
 	if v, ok := g.identityEventView(); ok {
 		out = append(out, v)
 	}
+	if v, ok := g.allotmentStatus(); ok {
+		out = append(out, v)
+	}
 	for _, t := range g.qm.Types {
 		out = append(out, g.atFunction(t))
 	}

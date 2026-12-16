@@ -277,14 +277,16 @@
           "attr_no": 904,
           "name": "quantity_ordered",
           "value_type": "vt.integer",
-          "change_class": "slow"
+          "change_class": "slow",
+          "description": "배분의 resource_kind와 같은 단위로 센 수"
         },
         {
           "id": "pr.purchase_order.quantity_received",
           "attr_no": 905,
           "name": "quantity_received",
           "value_type": "vt.integer",
-          "change_class": "dynamic"
+          "change_class": "slow",
+          "description": "배분의 resource_kind와 같은 단위로 센 수"
         },
         {
           "id": "pr.purchase_order.state",

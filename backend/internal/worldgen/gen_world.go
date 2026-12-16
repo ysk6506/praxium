@@ -123,6 +123,7 @@ func (g *gen) site(s int) {
 		g.hallRun(c, h)
 	}
 	g.services(c)
+	g.gpuEstate(c)
 	g.scope(ScopeSite, s, s, false)
 }
 
