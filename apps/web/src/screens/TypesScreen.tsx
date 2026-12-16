@@ -99,7 +99,9 @@ function TypesTable(props: {
               <Badge title={t.layer}>{layerName(t.layer)}</Badge>
             </Td>
             <Td className="text-muted">{t.description}</Td>
-            <Td className="text-right tabular-nums">{formatTotal(t.count, t.countIsLowerBound ? "gte" : "eq")}</Td>
+            <Td className="text-right tabular-nums">
+              {formatTotal(t.count, t.countIsLowerBound ? "gte" : "eq")}
+            </Td>
           </Tr>
         ))}
       </TBody>

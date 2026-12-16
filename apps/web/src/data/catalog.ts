@@ -41,7 +41,9 @@ export function joinTypes(
   counts: readonly { object_type: string; count: number; count_relation?: string }[],
 ): TypeEntry[] {
   const byName = new Map(counts.map((c) => [c.object_type, c.count]));
-  const atLeast = new Set(counts.filter((c) => c.count_relation === "gte").map((c) => c.object_type));
+  const atLeast = new Set(
+    counts.filter((c) => c.count_relation === "gte").map((c) => c.object_type),
+  );
   return types
     .map((t) => ({
       name: t.name,

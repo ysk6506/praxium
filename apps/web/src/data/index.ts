@@ -69,6 +69,7 @@ export {
   formatTotal,
   formatQuantity,
   formatTimestamp,
+  formatTotal,
   formatValue,
   gradeLabel,
   gradeTone,

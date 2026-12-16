@@ -96,6 +96,8 @@ type StageProblem struct {
 	Kind   string
 	Field  string
 	Reason string
+	// Column is the natural key column that gave no value, for an unreadable line that is so for that reason (Unreadable.Column).
+	Column string
 }
 
 // StagePage is one page of prepared rows with the number of the page and the token to go on after it. Last and End say,

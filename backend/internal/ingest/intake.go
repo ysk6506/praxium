@@ -72,6 +72,8 @@ type DatasetIntake struct {
 	Problems map[string]int
 	// Derive is what the making of a derived dataset did with its inputs (derivedrun.go); nil for a dataset of the source.
 	Derive *DeriveCount
+	// Samples are the first MaxLineSamples lines of the dataset that could not be read, with why (ADR-0238).
+	Samples []LineSample
 }
 
 // Coverage is what the comparison with the raw records may count of the dataset: a dataset whose header lacks a declared column
@@ -167,6 +169,9 @@ func (d *DatasetIntake) count(sp StagePage) {
 			d.Problems = map[string]int{}
 		}
 		d.Problems[pr.Kind]++
+		if pr.No < 0 && pr.Kind == ProblemUnreadable && len(d.Samples) < MaxLineSamples {
+			d.Samples = append(d.Samples, LineSampleOf(pr))
+		}
 	}
 }
 

@@ -38,6 +38,8 @@ const (
 	ActionSecretSourcesFreed = "secret_sources_released"
 	ActionSecretRotationDue  = "secret_rotation_due"
 	ActionAuditPurged        = "audit_purged"
+	// ActionHistoryPruned is the line of a round of the retention that deleted old history of a KG (ADR-0240); the system is its actor.
+	ActionHistoryPruned = "history_pruned"
 	// The actions on an alert (ADR-0216): an issue taken, held back for a time, and let go again.
 	ActionAlertAcknowledged = "alert_acknowledged"
 	ActionAlertSilenced     = "alert_silenced"

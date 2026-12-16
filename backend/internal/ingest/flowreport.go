@@ -26,6 +26,8 @@ type ReceivedDataset struct {
 	// PostRead says that the dataset was read with POST (REQ-411).
 	PostRead bool
 	Problems map[string]int
+	// Samples are the lines of the dataset that could not be read, with why (ADR-0238).
+	Samples []LineSample
 	// Derive is what the making of a derived dataset did with its inputs (ADR-0196); nil for a dataset of the source.
 	Derive *DeriveCount
 	// Fates is what became of the rows the run staged of the dataset (the census of the cleaning); nil while the run has not got that far.
@@ -59,6 +61,8 @@ type RunTotals struct {
 	// the run cannot resolve them (IdentifyStart.Dormant), by the reference (WaitingRef.Key); they wait as the rows of WaitingRefs do (ADR-0218).
 	Dormant map[string]int
 	Guard   []GuardReason
+	// EndCause is the cause a run that failed ended with (RunEnd.Cause).
+	EndCause string
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
 	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.
@@ -126,6 +130,9 @@ type ReportDataset struct {
 	// Derive is what the making of a derived dataset did with every input: the rows that came, the rows that made a row and the rows that did not and
 	// why (ADR-0196). It is only on the line of a derived dataset.
 	Derive *DeriveCount `json:"derive,omitempty"`
+	// Samples are the first lines of the dataset that could not be read, with the parser's reason, the column and the place; the count is Unreadable (ADR-0238). Left out for a dataset with none. The list is
+	// empty for a caller who does not read the whole KG.
+	Samples *LineSamples `json:"samples,omitempty"`
 	// Fates is what became of the rows the run staged of the dataset: used, filtered by a rule, a problem, or unused, which add up to Records (REQ-117, REQ-480).
 	// It is there once the run has cleaned.
 	Fates *ReportFates `json:"fates,omitempty"`
@@ -231,6 +238,19 @@ func (r RunReport) WithTally(keep func(kind, typ string) bool) RunReport {
 	return r
 }
 
+// WithoutSamples gives the report with the lines that could not be read left out of its datasets; the report given is not changed.
+func (r RunReport) WithoutSamples() RunReport {
+	ds := make([]ReportDataset, len(r.Datasets))
+	copy(ds, r.Datasets)
+	for i := range ds {
+		if ds[i].Samples != nil {
+			ds[i].Samples = &LineSamples{Count: ds[i].Samples.Count, Items: []LineSample{}}
+		}
+	}
+	r.Datasets = ds
+	return r
+}
+
 // ReportCount is how many there are of a code (a kind of problem, or a warning).
 type ReportCount struct {
 	Code  string `json:"code"`
@@ -273,7 +293,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 		c := diffs[d.Dataset]
 		line := ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
 			Coverage: string(d.Coverage), Read: d.Read, PostRead: d.PostRead, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
-			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive}
+			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive, Samples: SamplesOf(d.Samples)}
 		if f := d.Fates; f != nil {
 			line.Fates = &ReportFates{Used: f.Used, Filtered: f.Filtered, Problem: f.Problem, Unused: f.Unused}
 			if f.Total() != d.Records {

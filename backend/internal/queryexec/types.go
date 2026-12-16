@@ -98,7 +98,10 @@ type Error struct {
 	Value    string
 	// RetryAfter is, for a busy answer, when it is worth trying again.
 	RetryAfter time.Duration
-	cause      error
+	// Floor and FloorAt are, for ReasonGone, the oldest change number that can be read and when it was applied (the zero time when it is not known).
+	Floor   int64
+	FloorAt time.Time
+	cause   error
 }
 
 func (e *Error) Error() string {

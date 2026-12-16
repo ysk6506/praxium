@@ -40,6 +40,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addFalkorFlags(fs, &o.falkor)
 	addQueryFlags(fs, &o.queries)
 	addAuditFlags(fs, &o.audit)
+	addHistoryFlags(fs, &o.history)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")

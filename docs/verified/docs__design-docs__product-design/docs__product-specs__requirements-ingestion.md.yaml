@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "9d40c223e7803053"
-date: "2026-12-16"
-note: "ADR-0239 구현 순서 6~8(단계 줄, follow, 읽기 나눠 쓰기)의 요구 상태를 구현으로 바꿈, REQ-1459는 일부"
+hash: "e19842cf7d5353d0"
+date: "2026-12-15"
+note: "요구사항 1400~1405(선언 지문, 도우미 데이터셋, 리뷰 다이제스트)를 개요의 원칙과 대조: 개요가 말하는 것은 바뀌지 않아 고칠 것이 없음"
 text_changed: false
 doc_hash: "4c3e8149f22111a4"

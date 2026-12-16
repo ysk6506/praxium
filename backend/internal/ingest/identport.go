@@ -349,7 +349,14 @@ func doUnit(ctx context.Context, d Identifier, lease RunLease, need IdentifyNeed
 			return err
 		}
 		answers := make([]Answer, 0, len(asks))
+		sk, _ := keys.(ShapeKeeper)
 		for _, a := range asks {
+			if sk != nil {
+				if _, misfit := sk.Misfit(a.SrcNo, a.Dataset, len(a.Fields)); misfit {
+					answers = append(answers, Answer{Round: a.Round, Label: a.Label, Missing: true})
+					continue
+				}
+			}
 			ans, err := keys.Answer(a)
 			if err != nil {
 				return err
@@ -359,6 +366,13 @@ func doUnit(ctx context.Context, d Identifier, lease RunLease, need IdentifyNeed
 		return d.PutAnswers(ctx, lease, answers)
 	}
 	return d.IdentifyStep(ctx, lease)
+}
+
+// ShapeKeeper is a KeyMaker that can tell a record whose cells are not the columns of its dataset as declared now (identkeys.go, Misfit). The
+// identification gives such a record no key and keeps its problem, and does not hand it to Rebuild or Answer, which refuse it: a record kept
+// under an earlier declaration must not fail the run (ADR-0237).
+type ShapeKeeper interface {
+	Misfit(srcNo int64, dataset string, cells int) ([]RebuiltProblem, bool)
 }
 
 // rebuildByDataset gives the rows to the key maker by source and dataset, and gives back what it made in the order of the rows.
@@ -377,8 +391,23 @@ func rebuildByDataset(keys KeyMaker, rows []RebuildRow) ([]RebuiltRow, error) {
 		by[g] = append(by[g], r)
 	}
 	var out []RebuiltRow
+	sk, _ := keys.(ShapeKeeper)
 	for _, g := range order {
-		made, err := keys.Rebuild(g.src, g.dataset, by[g])
+		rows := by[g]
+		if sk != nil {
+			var fit []RebuildRow
+			for _, r := range rows {
+				if problems, misfit := sk.Misfit(g.src, g.dataset, len(r.Fields)); misfit {
+					out = append(out, RebuiltRow{Rid: r.Rid, Problems: problems})
+					continue
+				}
+				fit = append(fit, r)
+			}
+			if rows = fit; len(rows) == 0 {
+				continue
+			}
+		}
+		made, err := keys.Rebuild(g.src, g.dataset, rows)
 		if err != nil {
 			return nil, err
 		}

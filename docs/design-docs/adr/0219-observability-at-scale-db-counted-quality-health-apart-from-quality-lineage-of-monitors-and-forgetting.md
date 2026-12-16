@@ -26,6 +26,9 @@ amends:
     what: 알림 규칙을 계보와 정의 묶음 검사에 넣고, 알림 기록을 KG 삭제와 보존에 묶는다
 amends_tests: []
 decision_hash: a12e6e8b19b6d04b
+amended_by:
+  - adr: "0238"
+    what: 결정 7에서 하지 않았던 헬스의 "측정하지 못함" 이유 표시를 한다(결정 9)
 ---
 # ADR-0219 관측성의 규모와 수명
 

@@ -52,7 +52,7 @@ func (s *Store) Receive(ctx context.Context, lease ingest.RunLease, in ingest.In
 // the run, checks that the run is the one of the source of the plan and is receiving, empties the receiving partition of the
 // source and resets the place. Each page the sink is given after that is one transaction.
 func (s *Store) newSink(ctx context.Context, lease ingest.RunLease, plan *ingest.Plan) (*Sink, error) {
-	sink := &Sink{st: s, lease: lease, schemes: plan.SchemeNumbers(), skipped: map[string]map[string]int{}}
+	sink := &Sink{st: s, lease: lease, schemes: plan.SchemeNumbers(), skipped: map[string]map[string]int{}, declHash: map[string]string{}}
 	if err := s.begin(ctx, sink, plan); err != nil {
 		return nil, err
 	}
@@ -83,7 +83,11 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 		if err := s.loadSource(ctx, tx, sink, kgID, plan); err != nil {
 			return err
 		}
-		if err := loadMarks(ctx, tx, sink); err != nil {
+		raised, err := declare(ctx, tx, sink, plan)
+		if err != nil {
+			return err
+		}
+		if err := loadMarks(ctx, tx, sink, raised); err != nil {
 			return err
 		}
 		sink.whole = sink.whole || kind == ingest.RunKindFull
@@ -97,14 +101,17 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 // loadMarks keeps the marks of the source in the run (ADR-0130) and, when the source is to be received whole (it is marked so, or the
 // definitions changed since it applied last, ADR-0086 decision 13), reads the revision of the declaration every dataset has now: a row whose
 // record is kept under another one is received whole (sink.go, whole).
-func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink) error {
+//
+// A declaration that changed (raised, ADR-0237) is received whole as a mark would have it, whatever the marks say: the records it was kept under are
+// the ones of another declaration.
+func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
 	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
 	if err != nil {
 		return err
 	}
 	// a source that is new, marked to be received whole, or whose definitions changed reads every dataset whole, whatever its cursor says
-	sink.whole = m.FullReceive || m.SetChanged || m.First
-	if !(m.FullReceive || m.SetChanged) {
+	sink.whole = m.FullReceive || m.SetChanged || m.First || raised
+	if !(m.FullReceive || m.SetChanged || raised) {
 		return nil
 	}
 	sink.decl = map[int64]int64{}
@@ -189,6 +196,10 @@ type datasetCount struct {
 	CursorOut string `json:"cursor_out,omitempty"`
 	// Derive is what the making of a derived dataset did with its inputs (ingest.DeriveCount), for the run report (ADR-0196).
 	Derive *ingest.DeriveCount `json:"derive,omitempty"`
+	// Samples are the first lines that could not be read, with why (ingest.LineSample, ADR-0238).
+	Samples []ingest.LineSample `json:"samples,omitempty"`
+	// DeclHash is the fingerprint of the declaration of the dataset (hex) that the cleaning keeps when the run succeeds and the dataset has none (ADR-0237).
+	DeclHash string `json:"decl_hash,omitempty"`
 }
 
 // saveCounts writes what the receiving did to the counts of the run, under "receive". The condition is the attempt.
@@ -198,7 +209,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
 			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
-			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive})
+			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive, Samples: d.Samples, DeclHash: sink.declHash[d.Dataset]})
 		complete = complete && d.Complete
 	}
 	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete, "source_revision": rep.SourceRevision}})
