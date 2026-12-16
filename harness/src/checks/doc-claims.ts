@@ -1,6 +1,6 @@
 /**
  * DOC094 (ADR-0180): what a document names must exist. Only forms that cannot be mistaken for prose are checked:
- * PRAXIUM_ environment variables, `pnpm <script>`, `METHOD /api/...` routes, rule codes, a source file plus a
+ * PRAXIUM_ environment variables, `pnpm <script>`, `METHOD /v1/...` routes (the paths of the assembled contract), rule codes, a source file plus a
  * camelCase name on one line, and ADR-NNNN / REQ-NNN references. ADRs are sealed and are not scanned.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import path from "node:path";
 import { type Violation, violation } from "../common";
 import { listFiles } from "../files";
 import { harnessText } from "./doc-adr";
+import { type JsonObject, operationsOf } from "./api-json";
 import { requirementFiles } from "./requirement-files";
 
 const BUILTIN = new Set([
@@ -53,7 +54,7 @@ const BUILTIN = new Set([
   "bin",
 ]);
 const ENV_RE = /\bPRAXIUM_[A-Z0-9_]*[A-Z0-9]\b/g;
-const ROUTE_RE = /\b(GET|POST|PUT|PATCH|DELETE) (\/api\/[A-Za-z0-9_\-/:{}.]*[A-Za-z0-9_}])/g;
+const ROUTE_RE = /\b(GET|POST|PUT|PATCH|DELETE) (\/v1\/[A-Za-z0-9_\-/:{}.]*[A-Za-z0-9_}])/g;
 const CODE_RE = /^[A-Z]{2,6}\d{3}$/;
 /** `name`(`file.ts`) and `file.ts`의 `name`: a name written right next to the one file it lives in. */
 const NAME_THEN_FILE = /`([A-Za-z_]\w*)(?:\([^`]*\))?`\s*\(`([\w./-]+\.tsx?)`\)/g;
@@ -76,34 +77,24 @@ export function proseLines(body: string, firstLine: number): Array<[number, stri
   return out;
 }
 
+/** The path of a route without its parameter names: `{kg}` and `/:kg` are both `{}`; a `:verb` after a name stays. */
 export const routeShape = (route: string): string =>
   route
-    .replace(/\$\{[^}]*\}/g, ":p")
+    .replace(/\$\{[^}]*\}/g, "{}")
     .replace(/[?#].*$/, "")
-    .replace(/(:\w+|\{\w+\})/g, ":p")
+    .replace(/\{[^}]*\}/g, "{}")
+    .replace(/\/:\w+/g, "/{}")
     .replace(/\/$/, "");
 
-/** `METHOD path` of every route in the contract's route tables. */
-export function contractRoutes(root: string): string[] {
-  const files = listFiles(root, ["packages/core/src/contract"], (n) => /routes\.ts$/.test(n));
-  return files.flatMap((file) =>
-    [
-      ...readFileSync(path.join(root, file), "utf8").matchAll(
-        /method:\s*"(GET|POST|PUT|PATCH|DELETE)",\s*path:\s*"([^"]+)"/g,
-      ),
-    ].map((m) => `${m[1]} ${routeShape(m[2] as string)}`),
-  );
-}
+/** The assembled contract: the one document the paths of the API are read from (harness/config/api-contract.yaml names it too). */
+const OPENAPI = "backend/internal/contract/openapi/openapi.json";
 
-/** `METHOD path` of the vendor-API routes the facades answer (`.on("GET", "/api/vcenter/vm", ...)`). */
-export function facadeRoutes(root: string): string[] {
-  return listFiles(root, ["packages/core/src/facades"], (n) => /\.ts$/.test(n)).flatMap((file) =>
-    [
-      ...readFileSync(path.join(root, file), "utf8").matchAll(
-        /\.on\(\s*"(GET|POST|PUT|PATCH|DELETE)",\s*"(\/api\/[^"]*)"/g,
-      ),
-    ].map((m) => `${m[1]} ${routeShape(m[2] as string)}`),
-  );
+/** `METHOD path` of every operation of the assembled contract; nothing when the repository has none. */
+export function contractRoutes(root: string): string[] {
+  const file = path.join(root, OPENAPI);
+  if (!existsSync(file)) return [];
+  const doc = JSON.parse(readFileSync(file, "utf8")) as JsonObject;
+  return operationsOf(doc).map((op) => `${op.method} ${routeShape(op.path)}`);
 }
 
 /** What the repository can prove, read once per run and only as far as a document needs it. */
@@ -112,7 +103,13 @@ export class ClaimContext {
   constructor(
     private readonly root: string,
     private readonly adrDir: string,
+    private readonly routeDocs: readonly string[] = [],
+    private readonly outside: readonly string[] = [],
   ) {}
+
+  /** Whether the routes a document names are checked against the contract. */
+  checksRoutes = (file: string): boolean =>
+    this.routeDocs.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
 
   private once<T>(key: string, make: () => T): T {
     if (!this.memo.has(key)) this.memo.set(key, make());
@@ -136,8 +133,8 @@ export class ClaimContext {
     this.once("env", () =>
       listFiles(
         this.root,
-        ["packages", "apps", "deploy", ".github", "scripts", "tests", "harness"],
-        (n) => /\.(tsx?|mjs|js|json|ya?ml|sh|env|example)$/.test(n),
+        ["packages", "apps", "backend", "deploy", ".github", "scripts", "tests", "harness"],
+        (n) => /\.(tsx?|go|mjs|js|json|ya?ml|sh|env|example)$/.test(n),
       )
         .map((f) => this.read(f))
         .join("\n"),
@@ -152,16 +149,23 @@ export class ClaimContext {
       return names;
     });
   routes = (): Set<string> =>
-    this.once("routes", () => new Set([...contractRoutes(this.root), ...facadeRoutes(this.root)]));
-  /** Paths of `"/api/..."` literals in the server, for routes it registers outside the contract (facades). */
-  serverPaths = (): Set<string> =>
-    this.once("serverPaths", () => {
-      const paths = new Set<string>();
-      for (const f of listFiles(this.root, ["apps/server/src"], (n) => /\.ts$/.test(n))) {
-        for (const m of this.read(f).matchAll(/["'`](\/api\/[^"'`\s]*)["'`]/g))
-          paths.add(routeShape(m[1] as string));
-      }
-      return paths;
+    this.once("routes", () => new Set([...contractRoutes(this.root), ...this.outsideRoutes()]));
+  /** Routes the config says the server answers outside the contract, kept while the Go code still has their path. */
+  outsideRoutes = (): string[] =>
+    this.once("outside", () => {
+      if (this.outside.length === 0) return [];
+      const code = listFiles(
+        this.root,
+        ["backend"],
+        (n) => /\.go$/.test(n) && !/_test\.go$/.test(n),
+      )
+        .map((f) => this.read(f))
+        .join("\n");
+      return this.outside
+        .filter((route) => code.includes(route.slice(route.indexOf(" ") + 1)))
+        .map(
+          (route) => `${route.split(" ")[0]} ${routeShape(route.slice(route.indexOf(" ") + 1))}`,
+        );
     });
   hasRoutes = (): boolean => this.routes().size > 0;
   sources = (): string[] =>
@@ -209,13 +213,6 @@ function pnpmScripts(token: string): string[] {
   return out;
 }
 
-/** A route in the contract must match by method too; one the contract lacks may be a server-registered facade. */
-function routeKnown(ctx: ClaimContext, method: string, shape: string): boolean {
-  if (ctx.routes().has(`${method} ${shape}`)) return true;
-  const inContract = [...ctx.routes()].some((r) => r.slice(r.indexOf(" ") + 1) === shape);
-  return !inContract && ctx.serverPaths().has(shape);
-}
-
 function checkEnv(ctx: ClaimContext, file: string, line: number, text: string): Violation[] {
   return [...new Set(text.match(ENV_RE) ?? [])]
     .filter((env) => !ctx.envText().includes(env))
@@ -253,16 +250,29 @@ function checkToken(ctx: ClaimContext, file: string, line: number, token: string
   return out;
 }
 
+/** A contract route matches a path of a document when every part is equal or is a parameter (`{}`) of the contract: examples write `main` for `{kg}`. */
+function routeKnown(ctx: ClaimContext, method: string, shape: string): boolean {
+  return [...ctx.routes()].some((route) => {
+    const [m, path = ""] = route.split(" ");
+    if (m !== method) return false;
+    const pattern = path
+      .split("{}")
+      .map((part) => part.replace(/[.*+?^$()|[\]\\]/g, "\\$&"))
+      .join("[^/:]+");
+    return new RegExp(`^${pattern}$`).test(shape);
+  });
+}
+
 function checkRoutes(ctx: ClaimContext, file: string, line: number, text: string): Violation[] {
-  if (!ctx.hasRoutes()) return [];
+  if (!ctx.checksRoutes(file) || !ctx.hasRoutes()) return [];
   return [...text.matchAll(ROUTE_RE)]
     .filter((m) => !routeKnown(ctx, m[1] as string, routeShape(m[2] as string)))
     .map((m) =>
       bad(
         file,
         line,
-        `route ${m[1]} ${m[2]} is neither in the contract's route tables nor registered by the server`,
-        "Use a route from packages/core/src/contract/*routes*.ts, or remove it.",
+        `route ${m[1]} ${m[2]} is not in the assembled contract`,
+        `Use a method and path that ${OPENAPI} has, or remove it.`,
       ),
     );
 }

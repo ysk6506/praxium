@@ -1,18 +1,24 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { findRoot } from "../common";
 import { ADR_DIR, adr, docsRepo, front, TODAY } from "../test-support/docs-repo";
 import { run } from "./docs";
 
-const ROUTES =
-  'export const ROUTES = {\n  a: {\n    method: "GET",\n    path: "/api/worlds/:id",\n  },\n  b: {\n    method: "PUT",\n    path: "/api/worlds/:id",\n  },\n};\n';
-const FACADE = 'router.on("GET", "/api/vcenter/vm", (q) => q);\n';
+const OPENAPI = JSON.stringify({
+  paths: {
+    "/v1/worlds/{id}": { get: {}, put: {} },
+    "/v1/worlds/{id}:copy": { post: {} },
+    "/v1/worlds/{id}:move": { post: {} },
+  },
+});
 const repo = (guide: string, extra: Record<string, string> = {}): string =>
   docsRepo({
     "docs/guide.md": `${front()}# G\n${guide}\n`,
-    "packages/core/src/contract/routes.ts": ROUTES,
-    "packages/core/src/facades/vc.ts": FACADE,
+    "backend/internal/contract/openapi/openapi.json": OPENAPI,
     "packages/core/src/impact.ts": "export function impactOf(): number {\n  return 1;\n}\n",
     "packages/core/src/other.ts": "export const other = 1;\n",
-    "apps/server/src/env.ts": "export const V = process.env.PRAXIUM_PORT;\n",
+    "backend/cmd/main.go": 'package main\n\nvar _ = os.Getenv("PRAXIUM_PORT")\n',
     "harness/src/note.ts": 'export const N = "NOTE x [QUAL001] y";\n',
     ...extra,
   });
@@ -22,11 +28,11 @@ const messages = (root: string): string[] =>
     .map((v) => v.message);
 
 describe("what a document names must exist [REQ-020]", () => {
-  test("things that exist pass: env var, script, route, facade route, rule code, symbol, ADR", () => {
+  test("things that exist pass: env var, script, route, rule code, symbol, ADR", () => {
     const root = repo(
       [
         "`PRAXIUM_PORT` sets it. Run `pnpm check`, `pnpm install` and `pnpm tsx x.ts`.",
-        "`GET /api/worlds/:id` and `PUT /api/worlds/{id}` and `GET /api/vcenter/vm`.",
+        "`GET /v1/worlds/:id` and `PUT /v1/worlds/{id}` and `POST /v1/worlds/{kg}:copy`.",
         "Codes `ARCH010` and `QUAL001`. `impact.ts`의 `impactOf`, `impactOf`(`impact.ts`).",
         "ADR-0001 and REQ-001 stay quiet when they exist.",
       ].join("\n"),
@@ -45,11 +51,44 @@ describe("what a document names must exist [REQ-020]", () => {
     expect(found.join("\n")).toMatch(/PRAXIUM_GONE.*pnpm nothing.*ARCH999/s);
   });
 
-  test("a route fails when the contract lacks it or has it under another method", () => {
+  const asGuide = (text: string, extra: Record<string, string> = {}): string =>
+    repo("nothing", { "docs/guides/api.md": `${front()}# API\n${text}\n`, ...extra });
+
+  test("a route of a guide fails when the contract lacks it, has it under another method or under another verb", () => {
     const found = messages(
-      repo("`PATCH /api/worlds/:id` and `GET /api/gone` and `DELETE /api/vcenter/vm`."),
+      asGuide("`PATCH /v1/worlds/:id` and `GET /v1/gone` and `POST /v1/worlds/{id}:erase`."),
     );
     expect(found).toHaveLength(3);
+    expect(
+      messages(asGuide("`POST /v1/worlds/{id}:move` and `POST /v1/worlds/main:copy`.")),
+    ).toEqual([]);
+  });
+
+  test("a design document may name a route that is planned: only the documents of route_docs are checked", () => {
+    expect(messages(repo("`GET /v1/planned` is coming."))).toEqual([]);
+  });
+
+  test("a route the server answers outside the contract counts while the Go code has its path", () => {
+    const entrance = "`POST /v1/hooks/{id}:receive`";
+    const config = (go: string): Record<string, string> => ({
+      "harness/config/docs.yaml": readFileSync(
+        path.join(findRoot(), "harness/config/docs.yaml"),
+        "utf8",
+      ).replace(
+        /^routes_outside_contract:.*$/m,
+        'routes_outside_contract: ["POST /v1/hooks/{id}:receive"]',
+      ),
+      "backend/internal/hookin/hookin.go": go,
+    });
+    expect(
+      messages(asGuide(entrance, config("package hookin\n// POST /v1/hooks/{id}:receive\n"))),
+    ).toEqual([]);
+    expect(messages(asGuide(entrance, config("package hookin\n")))).toHaveLength(1);
+  });
+
+  test("routes are not checked in a repository without an assembled contract", () => {
+    const root = docsRepo({ "docs/guides/api.md": `${front()}# G\n\`GET /v1/anything\`\n` });
+    expect(messages(root)).toEqual([]);
   });
 
   test("a name written next to a file must be in that file; names next to nothing are not checked", () => {

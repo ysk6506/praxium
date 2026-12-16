@@ -290,7 +290,12 @@ export function report(root: string, now: string = today(), release = false): Do
   const docs = discoverDocs(root, config);
   const links = new Map<string, string[]>();
   const adrs = new Map<string, Record<string, unknown>>();
-  const claims = new ClaimContext(root, config.adr_dir);
+  const claims = new ClaimContext(
+    root,
+    config.adr_dir,
+    config.route_docs ?? [],
+    config.routes_outside_contract ?? [],
+  );
   const facts = new FactCounter(root, claims);
   const scan: Scan = {
     ctx: new DocContext(root),

@@ -13,6 +13,7 @@ import { report as quality } from "./checks/quality";
 import { run as testguard } from "./checks/testguard";
 import { report as traceability } from "./checks/traceability";
 import { report as uiWords } from "./checks/ui-words";
+import { run as upstream } from "./checks/upstream";
 import { run as web } from "./checks/web";
 import { workflowPinViolations } from "./checks/workflow-pins";
 import { findRoot, finish, flag, isMain, parseArgs, today, type Violation } from "./common";
@@ -85,7 +86,7 @@ export function checks(
         return violations;
       },
     ],
-    ["protected-paths", () => protectedPaths(root, base)],
+    ["protected-paths", () => [...protectedPaths(root, base), ...upstream(root, base)]],
   ];
   if (withCoverage)
     plan.push([

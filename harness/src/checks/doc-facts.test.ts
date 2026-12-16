@@ -3,13 +3,12 @@ import { findRoot } from "../common";
 import { docsRepo, front, TODAY } from "../test-support/docs-repo";
 import { run } from "./docs";
 
-const ROUTES =
-  'export const R = {\n  a: {\n    method: "GET",\n    path: "/api/a",\n  },\n  b: {\n    method: "POST",\n    path: "/api/b",\n  },\n};\n';
+const OPENAPI = JSON.stringify({ paths: { "/v1/a": { get: {} }, "/v1/b": { post: {} } } });
 const fact = (name: string, value: number): string => `<!-- fact:${name} -->${value}<!-- /fact -->`;
 const repo = (guide: string): string =>
   docsRepo({
     "docs/guide.md": `${front()}# G\n${guide}\n`,
-    "packages/core/src/contract/routes.ts": ROUTES,
+    "backend/internal/contract/openapi/openapi.json": OPENAPI,
     "harness/src/rules.ts": 'export const A = "ARCH010";\nexport const B = "DOC010";\n',
   });
 const found = (root: string) => run(root, TODAY).filter((v) => v.code === "DOC095");
@@ -34,7 +33,7 @@ describe("counted facts [REQ-020]", () => {
     ]);
   });
 
-  test("the real repository's counts come from the running core code", () => {
+  test("the real repository's counts are the ones its documents state", () => {
     const root = findRoot();
     expect(run(root).filter((v) => v.code === "DOC095")).toEqual([]);
   });
