@@ -103,6 +103,14 @@ type Dataset struct {
 	Incremental *Incremental `json:"incremental,omitempty"`
 	// Topic is the topic of a Kafka source the dataset is read from (ADR-0231): a topic is one dataset, and each message of it is one change of a record.
 	Topic string `json:"topic,omitempty"`
+	// Steps are the requests of the dataset's own read, a line of them (ADR-0239); the dataset reads the records of the last, or of the one
+	// Step names. Read names a read of the source instead, Step the step of it the dataset reads, and Expand the array inside each of its
+	// records whose elements are the records of the dataset. A dataset that has Steps or Read has no request, records_path, pagination or
+	// parent of its own.
+	Steps  []Step `json:"steps,omitempty"`
+	Read   string `json:"read,omitempty"`
+	Step   string `json:"step,omitempty"`
+	Expand string `json:"expand,omitempty"`
 }
 
 // Source is a place data comes from (ingestion.md 3.1) with the datasets it gives.
@@ -126,6 +134,8 @@ type Source struct {
 	// left out.
 	Push     *Push     `json:"push,omitempty"`
 	Datasets []Dataset `json:"datasets"`
+	// Reads are lines of steps that datasets of the source read their records from (ADR-0239); a read is made once for all of them.
+	Reads []Read `json:"reads,omitempty"`
 	// Limits are the safety limits of the readers of workbook files; an unset one is the default.
 	Limits *Limits `json:"limits,omitempty"`
 	// Webhooks are the receiving webhooks of the source (ADR-0107).
@@ -269,8 +279,9 @@ func (s Source) normalize(c *collector, adapters []string, adapterFlow bool) Sou
 	}
 	first := map[string]int{}
 	ds := make([]Dataset, len(s.Datasets))
+	s.checkReads(c)
 	for i, d := range s.Datasets {
-		nd := d.normalize(c, s.ID, datasetAdapter, i)
+		nd := s.normalizeDataset(c, d, datasetAdapter, i)
 		if at, dup := first[nd.ID]; dup && nd.ID != "" {
 			c.add(ecSrcDatasetDup, ptr("datasets", i, "id"), Params{"source": s.ID, "dataset": nd.ID, "first": at},
 				"source %s: dataset %s appears twice", s.ID, nd.ID)
@@ -295,7 +306,11 @@ func (d Dataset) normalized(source string) (Dataset, error) {
 }
 
 func (d Dataset) normalize(c *collector, source, adapter string, i int) Dataset {
-	at := ptr("datasets", i)
+	return d.normalizeAt(c, source, adapter, ptr("datasets", i))
+}
+
+// normalizeAt is normalize for a dataset that is written at the pointer at (a step of a dataset or of a read is checked as a dataset).
+func (d Dataset) normalizeAt(c *collector, source, adapter, at string) Dataset {
 	where := "source " + source + ", dataset " + d.ID
 	if d.ID == "" {
 		c.add(ecSrcDatasetID, at+ptr("id"), Params{"source": source}, "source %s: a dataset needs an id", source)

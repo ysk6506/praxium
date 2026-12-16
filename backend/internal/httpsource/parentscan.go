@@ -23,6 +23,17 @@ type scan struct {
 	// parent was read for the first values only (a check or a preview).
 	reason, seenNote string
 	partial          bool
+	// notFound says that the read of the values ended with a 404; skipped is how many values of the step before were passed over for it
+	// (on_not_found skip); upOf keeps, for a value, the values the step that gave it was asked with, when a path reads them (^.^.); notes and
+	// upTotal, upOver say what the steps before this one did not read (ADR-0239).
+	notFound bool
+	skipped  int
+	upOf     map[string]map[string]any
+	notes    []string
+	over     int
+	total    int
+	// err is an error that ends the read: the values of a step are more than a step may hold, or a record has too many.
+	err error
 }
 
 // parentValueOverhead is what a value of a parent costs besides its bytes, counted for each value so that the limit of bytes is the
@@ -38,24 +49,26 @@ const previewParentRequests = 20
 
 var intText = regexp.MustCompile(`^-?[0-9]+$`)
 
-// pickTyped reads a value of a record of the parent: a text that is not empty, or an integer (digits, with a sign). Anything else
-// (an object, a boolean, 1.0, 1e3) is not a value that is sent.
-func pickTyped(cp ingest.ColumnPath, rec, outer any) (string, bool, bool) {
-	src := rec
-	if cp.Up {
-		src = outer
+// typedVal is a value of a record of the parent: its text, whether it is an integer, and whether it is a value that is sent.
+type typedVal struct {
+	text    string
+	num, ok bool
+}
+
+// pickTyped reads the values of a record of the parent: a text that is not empty, or an integer (digits, with a sign). Anything else
+// (an object, a boolean, 1.0, 1e3) is not a value that is sent. A path with [*] gives one for each element.
+func pickTyped(vp ingest.ValuePath, rec, outer any) []typedVal {
+	raw := vp.Values(rec, outer)
+	out := make([]typedVal, len(raw))
+	for i, v := range raw {
+		switch x := v.(type) {
+		case string:
+			out[i] = typedVal{text: x, ok: x != ""}
+		case json.Number:
+			out[i] = typedVal{text: x.String(), num: true, ok: intText.MatchString(x.String())}
+		}
 	}
-	v, found := cp.Path.Lookup(src)
-	if !found {
-		return "", false, false
-	}
-	switch x := v.(type) {
-	case string:
-		return x, false, x != ""
-	case json.Number:
-		return x.String(), true, intText.MatchString(x.String())
-	}
-	return "", false, false
+	return out
 }
 
 // validParentText says whether a value of the parent may be sent: printable ASCII only, up to 256 bytes, and nothing that a
@@ -93,67 +106,250 @@ func encodedSeparator(s string) bool {
 	return false
 }
 
-// tupleKey is the values of a record of the parent, each with its kind (a text or an integer), joined; it says false when one of
-// them is not a value that is sent.
-func tupleKey(names []string, paths map[string]ingest.ColumnPath, rec, outer any, sep string) (string, bool) {
-	tuple := make([]string, len(names))
+// maxValuesOfRecord is the most values one record of the step before may give (ADR-0239).
+const maxValuesOfRecord = 1000
+
+// tupleKeys is the values of a record of the parent, each tuple with its kinds (a text or an integer) joined; a path with [*] gives
+// several tuples. invalid is how many tuples had a value that is not sent. A record with a path that finds nothing is one invalid tuple,
+// except where the path has [*] and the array has no element, which gives no tuple.
+func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any, check func(name string, v typedVal) bool) (keys []string, invalid int, many bool) {
+	cols := make([][]typedVal, len(names))
+	total := 1
 	for i, n := range names {
-		text, num, ok := pickTyped(paths[n], rec, outer)
-		if !ok || !validParentText(text, sep) {
-			return "", false
+		vals := pickTyped(paths[n], rec, outer)
+		if len(vals) == 0 && !paths[n].Star {
+			vals = []typedVal{{}}
 		}
-		kind := "s"
-		if num {
-			kind = "i"
+		cols[i] = vals
+		total *= len(vals)
+		if total > maxValuesOfRecord {
+			return nil, 0, true
 		}
-		tuple[i] = kind + text
 	}
-	return strings.Join(tuple, "\x1f"), true
+	if total == 0 {
+		return nil, 0, false
+	}
+	idx := make([]int, len(names))
+	for n := 0; n < total; n++ {
+		tuple, ok := make([]string, len(names)), true
+		for i := range names {
+			v := cols[i][idx[i]]
+			if !v.ok || !check(names[i], v) {
+				ok = false
+				break
+			}
+			kind := "s"
+			if v.num {
+				kind = "i"
+			}
+			tuple[i] = kind + v.text
+		}
+		if ok {
+			keys = append(keys, strings.Join(tuple, "\x1f"))
+		} else {
+			invalid++
+		}
+		for i := len(idx) - 1; i >= 0; i-- { // the next tuple
+			if idx[i]++; idx[i] < len(cols[i]) {
+				break
+			}
+			idx[i] = 0
+		}
+	}
+	return keys, invalid, false
 }
 
 // scanParent reads the parent to its end, through its own pagination and its own definition, and keeps the values of its records
 // (from the records with the values of the secrets taken out). It holds only the values, without repeats: at most caps of them and
-// ParentBytes bytes; more is a child that is not read. need is how many values a check or a preview needs (0 for all).
+// ParentBytes bytes; more is a child that is not read. need is how many values a check or a preview needs (0 for all). A parent that
+// is a step of a line of steps has a parent of its own, which is read first, and so on to the first step (ADR-0239).
 func (rn *run) scanParent(ctx context.Context, ds, parent ingest.Dataset, sep string, need, caps int) (*scan, error) {
 	paths, err := ds.ParentValuePaths(parent)
 	if err != nil {
 		return nil, rn.fail(ingest.SrcInternal, "the values of the parent are not paths of its records", nil)
 	}
 	names := sortedValueNames(ds)
-	saved, savedMax := rn.pager, rn.maxPages
-	rn.pager = newPager(parent)
-	rn.maxPages = orDefault(rn.pager.pg.MaxPages, ingest.DefaultMaxPages)
-	defer func() { rn.pager, rn.maxPages, rn.unit = saved, savedMax, nil }()
+	saved, savedMax, savedUnit, savedScan := rn.pager, rn.maxPages, rn.unit, rn.inScan
+	defer func() { rn.pager, rn.maxPages, rn.unit, rn.inScan = saved, savedMax, savedUnit, savedScan }()
 	rn.unit = nil
 	sc := &scan{seen: map[string]struct{}{}}
-	add := func(it item) bool {
+	track := rn.trackUp || tracksUp(paths)
+	if track {
+		sc.upOf = map[string]map[string]any{}
+	}
+	stepErr := strings.Contains(ds.Parent.Dataset, ".")
+	followName := ""
+	if ds.Request != nil {
+		followName = followVar(ds.Request.Follow)
+	}
+	sent := requestVars(ds)
+	check := func(name string, v typedVal) bool {
+		switch {
+		case name == followName:
+			return !v.num && rn.followValid(v.text)
+		case sent != nil && !sent[name]:
+			return len(v.text) <= maxFollowBytes // carried to a step after this one, and never sent
+		}
+		return validParentText(v.text, sep)
+	}
+	add := func(it item, ctxOf map[string]any) bool {
 		rec := rn.cleanValue(it.rec)
 		if it.expanded && it.elem == 0 {
 			rn.cleanValue(it.outer)
 		}
-		key, ok := tupleKey(names, paths, rec, it.outer, sep)
-		if !ok {
-			sc.invalid++
-			return true
+		var outer any = ctxOf
+		if it.expanded {
+			outer = it.outer
 		}
-		if _, dup := sc.seen[key]; dup {
-			return true
-		}
-		if need == 0 && (len(sc.vals) >= caps || sc.bytes+len(key)+parentValueOverhead > rn.r.ceil.ParentBytes) {
-			sc.reason = "the parent has more distinct values than " + strconv.Itoa(caps) + " (parent.max_requests times the size of a batch, at most " + strconv.Itoa(rn.r.ceil.ParentValues) + ") or more than " + strconv.Itoa(rn.r.ceil.ParentBytes) + " bytes of them, so no request of the dataset was made"
+		keys, invalid, many := tupleKeys(names, paths, rec, outer, check)
+		if many {
+			sc.err = rn.fail(ingest.SrcResponseFormat, "a record of the step gave more than "+strconv.Itoa(maxValuesOfRecord)+" values (source.step_values_limit)", nil)
 			return false
 		}
-		sc.seen[key] = struct{}{}
-		sc.vals = append(sc.vals, key)
-		sc.bytes += len(key) + parentValueOverhead
-		rn.r.bud.notePeak(len(sc.vals))
-		if need > 0 && len(sc.vals) >= need {
-			sc.partial = true
-			return false
+		sc.invalid += invalid
+		for _, key := range keys {
+			if _, dup := sc.seen[key]; dup {
+				continue
+			}
+			if need == 0 && (len(sc.vals) >= caps || sc.bytes+len(key)+parentValueOverhead > rn.r.ceil.ParentBytes) {
+				reason := "the parent has more distinct values than " + strconv.Itoa(caps) + " (parent.max_requests times the size of a batch, at most " + strconv.Itoa(rn.r.ceil.ParentValues) + ") or more than " + strconv.Itoa(rn.r.ceil.ParentBytes) + " bytes of them, so no request of the dataset was made"
+				if stepErr {
+					sc.err = rn.fail(ingest.SrcResponseFormat, "the values of the step are more than a step may hold: "+strconv.Itoa(len(sc.vals))+" values and "+strconv.Itoa(sc.bytes)+" bytes, over "+strconv.Itoa(caps)+" values or "+strconv.Itoa(rn.r.ceil.ParentBytes)+" bytes (source.step_values_limit); take fewer values from the source, with a filter or a batch", nil)
+				} else {
+					sc.reason = reason
+				}
+				return false
+			}
+			sc.seen[key] = struct{}{}
+			sc.vals = append(sc.vals, key)
+			sc.bytes += len(key) + parentValueOverhead
+			if track {
+				sc.upOf[key] = ctxOf
+			}
+			rn.r.bud.notePeak(len(sc.vals))
+			if need > 0 && len(sc.vals) >= need {
+				sc.partial = true
+				return false
+			}
 		}
 		return true
 	}
-	return sc, rn.walkParent(ctx, parent, sc, add)
+	if err := rn.eachRecordOf(ctx, parent, sc, need, caps, add); err != nil {
+		return sc, err
+	}
+	return sc, sc.err
+}
+
+// tracksUp says whether a path reads the values of the steps two or more before (^.^.), which are then kept with each value.
+func tracksUp(paths map[string]ingest.ValuePath) bool {
+	for _, p := range paths {
+		if p.Up > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// eachRecordOf gives the records of ds to add, with the map of the values they were asked with (nil for the first step). The first step is read
+// through its pages; a step that has a parent is read once for each value of the parent, which is read first.
+func (rn *run) eachRecordOf(ctx context.Context, ds ingest.Dataset, sc *scan, need, caps int, add func(it item, ctxOf map[string]any) bool) error {
+	if ds.Parent == nil {
+		rn.usePager(ds)
+		rn.unit = nil
+		return rn.walkParent(ctx, ds, sc, func(it item) bool { return add(it, nil) })
+	}
+	up, ok := rn.r.parentOf(ds)
+	if !ok {
+		return rn.fail(ingest.SrcInternal, "the parent of the dataset is not a dataset of the source", nil)
+	}
+	size, sep := rn.batchOf(ds)
+	sub, err := rn.scanParent(ctx, ds, up, sep, need, min(caps, rn.r.ceil.ParentValues))
+	if err != nil {
+		return err
+	}
+	rn.noteUpstream(sc, ds, sub)
+	if sub.reason != "" || sub.partial && len(sub.vals) == 0 {
+		if sc.reason == "" {
+			sc.reason = firstOf(sub.reason, "the step before gave no value, so the requests of "+ds.ID+" were not made")
+		}
+		return nil
+	}
+	names := sortedValueNames(ds)
+	rn.inScan = true
+	for _, chunk := range rn.chunks(ds, sub.vals, size) {
+		u := &unit{names: names, rows: decodeRows(chunk), batch: ds.Parent.Batch != nil, sep: sep, seen: map[string]bool{}}
+		if !u.batch {
+			u.ctx = unitCtx(u, sub.upOf[chunk[0]])
+		}
+		rn.unit = u
+		rn.usePager(ds)
+		unitScan := &scan{seen: map[string]struct{}{}}
+		err := rn.walkParent(ctx, ds, unitScan, func(it item) bool { return add(it, u.ctx) })
+		switch {
+		case err != nil:
+			return err
+		case unitScan.notFound && ds.OnNotFound == ingest.OnNotFoundSkip && !u.batch:
+			sc.skipped++
+			continue
+		case unitScan.reason != "":
+			sc.reason = unitScan.reason
+			return nil
+		}
+		if unitScan.seenNote != "" {
+			sc.notes = append(sc.notes, "the step "+stepName(ds)+" was read as what was seen: "+unitScan.seenNote)
+		}
+		if sc.err != nil || sc.partial || sc.reason != "" {
+			break
+		}
+	}
+	return nil
+}
+
+// noteUpstream takes what the step before did not read into what the dataset that reads it says of its own completeness: values passed over
+// are what was not seen, and many of them make the read not complete (ADR-0117, for each step).
+func (rn *run) noteUpstream(sc *scan, ds ingest.Dataset, sub *scan) {
+	over := sub.invalid + sub.over
+	total := sub.invalid + len(sub.vals) + sub.total
+	sc.notes = append(sc.notes, sub.notes...)
+	sc.over += over
+	sc.total += total
+	if sub.seenNote != "" {
+		sc.notes = append(sc.notes, "the step before "+stepName(ds)+" was read as what was seen: "+sub.seenNote)
+	}
+	if over > 3 && over*20 > total && sc.reason == "" {
+		sc.reason = strconv.Itoa(over) + " of " + strconv.Itoa(total) + " distinct values of a step before " + stepName(ds) + " were not read, which is more than 5% and more than 3, so the path or the rights may be wrong"
+	}
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// stepName is the id of the step a hidden dataset reads, or the id of the dataset.
+func stepName(ds ingest.Dataset) string {
+	if i := strings.IndexByte(ds.ID, '.'); i >= 0 {
+		return ds.ID[i+1:]
+	}
+	return ds.ID
+}
+
+// unitCtx is the map of the values a unit was asked with, and above them the map of the step before: what a path that begins with ^ reads.
+func unitCtx(u *unit, up map[string]any) map[string]any {
+	m := make(map[string]any, len(u.names)+1)
+	for i, n := range u.names {
+		if v := u.rows[0][i]; v.num {
+			m[n] = json.Number(v.text)
+		} else {
+			m[n] = v.text
+		}
+	}
+	if up != nil {
+		m[ingest.UpKey] = up
+	}
+	return m
 }
 
 // previewParentCapped says whether a preview or a check has sent as many requests of the parent as it may (previewParentRequests).
@@ -240,7 +436,7 @@ func (rn *run) scanFailed(sc *scan, err error) error {
 		return nil
 	}
 	if isNotFound(err) {
-		sc.reason = "the parent answered 404, so no request of the dataset was made"
+		sc.reason, sc.notFound = "the parent answered 404, so no request of the dataset was made", true
 		return nil
 	}
 	return err
@@ -259,4 +455,65 @@ func parentSeenNote(parent ingest.Dataset, missing, outers int, cut, noLines boo
 		return "its answer ended with no mark of its end, or broke"
 	}
 	return ""
+}
+
+// usePager makes the pagination of the dataset the one the reads go by, with the most pages it allows.
+func (rn *run) usePager(ds ingest.Dataset) {
+	rn.pager = newPager(ds)
+	rn.maxPages = orDefault(rn.pager.pg.MaxPages, ingest.DefaultMaxPages)
+}
+
+// chainTracksUp says whether the dataset, or a step before it, reads the values of the steps two or more before (^.^.).
+func (rn *run) chainTracksUp(ds ingest.Dataset) bool {
+	for d, depth := ds, 0; d.Parent != nil && depth < ingest.MaxSteps; depth++ {
+		for _, text := range d.Parent.Values {
+			if vp, err := ingest.ParseValuePath(text, true); err == nil && vp.Up > 1 {
+				return true
+			}
+		}
+		up, ok := rn.r.parentOf(d)
+		if !ok {
+			return false
+		}
+		d = up
+	}
+	return false
+}
+
+// requestVars are the names of the values the request of a step that has steps before it sends, or nil for a dataset that is not one of the
+// steps (all of its values are sent).
+func requestVars(ds ingest.Dataset) map[string]bool {
+	if ds.Parent == nil || !strings.Contains(ds.Parent.Dataset, ".") || ds.Request == nil {
+		return nil
+	}
+	out := map[string]bool{}
+	add := func(s string) {
+		names, _ := ingest.ParentVars(s)
+		for _, n := range names {
+			out[n] = true
+		}
+	}
+	r := ds.Request
+	add(r.Path)
+	add(r.Follow)
+	for _, v := range r.Query {
+		add(v)
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case string:
+			add(x)
+		case map[string]any:
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(r.Body)
+	return out
 }

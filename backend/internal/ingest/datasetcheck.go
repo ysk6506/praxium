@@ -54,7 +54,7 @@ func (d Dataset) checkRecords(c *collector, source, adapter, at string) Dataset 
 
 // checkColumnPaths checks the paths of the columns by the grammar of a path into a record.
 func (d Dataset) checkColumnPaths(c *collector, source, at string) {
-	outer := d.OpensArray()
+	outer := d.OpensArray() || d.IsChild()
 	for i, col := range d.Columns {
 		for j, p := range col.Paths {
 			_, err := ParseColumnPath(p, outer)
@@ -104,7 +104,9 @@ func (r Request) normalize(c *collector, source string, d Dataset, at string) Re
 	if r.Body != nil && r.Method != MethodPost {
 		c.add(ecAdBodyPost, at+ptr("body"), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a body is for a POST", source, d.ID)
 	}
-	if reason := requestPathProblem(r.Path); reason != "" {
+	if r.Follow != "" {
+		r.checkFollow(c, source, d, at)
+	} else if reason := requestPathProblem(r.Path); reason != "" {
 		c.add(ecAdReqPath, at+ptr("path"), Params{"source": source, "dataset": d.ID, "field": "request.path", "reason": reason},
 			"source %s, dataset %s: request.path %s", source, d.ID, reason)
 	} else {

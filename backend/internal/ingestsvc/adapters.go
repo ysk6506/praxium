@@ -73,8 +73,18 @@ func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
 	if ds.IsIncremental() && adapter != ingest.AdapterFile {
 		out = append(out, CapabilityIncrementalRead)
 	}
-	if ds.PostReads || (ds.Request != nil && ds.Request.Method == ingest.MethodPost) {
+	if ds.PostReads || (ds.Request != nil && ds.Request.Method == ingest.MethodPost) || stepsPost(ds) {
 		out = append(out, CapabilityPostRead)
 	}
 	return out
+}
+
+// stepsPost says that a step of the dataset's own steps sends a POST.
+func stepsPost(ds ingest.Dataset) bool {
+	for _, st := range ds.Steps {
+		if st.Request != nil && st.Request.Method == ingest.MethodPost {
+			return true
+		}
+	}
+	return false
 }

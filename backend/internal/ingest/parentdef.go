@@ -66,7 +66,7 @@ type ParentPiece struct {
 
 var parentVarRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
-var errParentText = errors.New("a { or a } that is neither doubled nor the variable {parent.<name>}")
+var errParentText = errors.New("a { or a } that is neither doubled nor the variable {parent.<name>} or {from.<name>}")
 
 // ParseParentText reads a text of a request as literals and variables, from the left: {{ and }} stand for the brace itself and
 // {parent.<name>} is a variable. Any other brace is an error. A text with no variable has the pieces of UnescapeBraces.
@@ -106,10 +106,14 @@ func ParseParentText(s string) ([]ParentPiece, error) {
 // parentVarAt reads {parent.<name>} at the start of s: the name, and the place of the closing brace.
 func parentVarAt(s string) (string, int, bool) {
 	end := strings.IndexByte(s, '}')
-	if end < 0 || !strings.HasPrefix(s, "{parent.") {
+	prefix := "{parent."
+	if strings.HasPrefix(s, "{from.") {
+		prefix = "{from."
+	}
+	if end < 0 || !strings.HasPrefix(s, prefix) {
 		return "", 0, false
 	}
-	name := s[len("{parent."):end]
+	name := s[len(prefix):end]
 	return name, end, parentVarRe.MatchString(name)
 }
 
@@ -163,7 +167,7 @@ const (
 // checkTextP is checkText for a place where a variable of the parent may be. A text without a variable is checked as before.
 func (c *collector) checkTextP(source, pointer, field, s string, place int) bool {
 	pv := c.pv
-	if pv == nil || place == placeNone || hasPlaceholderInside(s) || !strings.Contains(s, "{parent.") {
+	if pv == nil || place == placeNone || hasPlaceholderInside(s) || !hasParentMark(s) {
 		return c.checkText(source, pointer, field, s)
 	}
 	pieces, err := ParseParentText(s)
@@ -230,7 +234,7 @@ func (d Dataset) checkParentBlock(c *collector, source, at string) Dataset {
 		c.add(ecAdParentInvalid, at+ptr("on_not_found"), Params{"source": source, "dataset": d.ID, "field": "on_not_found", "reason": "is not skip"},
 			"source %s, dataset %s: on_not_found is skip, or not given for a 404 that makes the dataset not complete", source, d.ID)
 	}
-	if d.Helper() {
+	if d.Helper() && !strings.Contains(p.Dataset, ".") {
 		bad("dataset", "is given for a dataset that is only read for its values (collect false); it cannot have a parent")
 	}
 	if p.Batch != nil {
@@ -350,7 +354,7 @@ func (s Source) checkHeaderVars(c *collector) {
 		return
 	}
 	check := func(at, field, text string) {
-		if strings.Contains(text, "{parent.") {
+		if hasParentMark(text) {
 			c.add(ecAdParentTemplatePlace, at, Params{"source": s.ID, "dataset": "", "field": field, "reason": "a header is sent as it is written and has no value of a parent"},
 				"source %s: %s has a {parent.<name>}; a header never has the values of a parent", s.ID, field)
 		}
@@ -378,7 +382,7 @@ func (s Source) checkHeaderVars(c *collector) {
 // checkParentPaths checks the paths of the values of dataset i against the records of its parent.
 func (s Source) checkParentPaths(c *collector, i int, parent Dataset) {
 	d := s.Datasets[i]
-	outer := parent.OpensArray()
+	outer := parent.OpensArray() || parent.IsChild()
 	names := make([]string, 0, len(d.Parent.Values))
 	for k := range d.Parent.Values {
 		names = append(names, k)
@@ -386,16 +390,16 @@ func (s Source) checkParentPaths(c *collector, i int, parent Dataset) {
 	sort.Strings(names)
 	for _, k := range names {
 		p := d.Parent.Values[k]
-		_, err := ParseColumnPath(p, outer)
+		_, err := ParseValuePath(p, outer)
 		c.pathProblem(s.ID, d.ID, ptr("datasets", i, "parent", "values", k), "parent.values."+clip(k, idClipAt), p, err)
 	}
 }
 
 // ParentValuePaths gives the paths of the values of a child, read as paths of a record of its parent.
-func (d Dataset) ParentValuePaths(parent Dataset) (map[string]ColumnPath, error) {
-	out := make(map[string]ColumnPath, len(d.Parent.Values))
+func (d Dataset) ParentValuePaths(parent Dataset) (map[string]ValuePath, error) {
+	out := make(map[string]ValuePath, len(d.Parent.Values))
 	for k, p := range d.Parent.Values {
-		cp, err := ParseColumnPath(p, parent.OpensArray())
+		cp, err := ParseValuePath(p, parent.OpensArray() || parent.IsChild())
 		if err != nil {
 			return nil, err
 		}
@@ -411,6 +415,9 @@ func (d Dataset) MatchPath() (ColumnPath, error) {
 
 // checkParentUsed says which declared values the request never uses.
 func (d Dataset) checkParentUsed(c *collector, source, at string) {
+	if d.Parent != nil && strings.Contains(d.Parent.Dataset, ".") {
+		return // a step may take values only to carry them to the steps after it (^.)
+	}
 	pv := c.pv
 	if pv == nil {
 		return
@@ -432,4 +439,9 @@ func (d Dataset) checkParentUsed(c *collector, source, at string) {
 func HasParentVar(s string) bool {
 	names, ok := ParentVars(s)
 	return ok && len(names) > 0
+}
+
+// hasParentMark says whether a text may hold a variable of the values of an earlier dataset or step: {parent.<name>} or {from.<name>}.
+func hasParentMark(s string) bool {
+	return strings.Contains(s, "{parent.") || strings.Contains(s, "{from.")
 }

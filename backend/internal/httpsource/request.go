@@ -133,6 +133,13 @@ func (rn *run) dataPlan(ds ingest.Dataset, at pos) (plan, error) {
 		u := *at.link
 		pl.url = &u
 		pl.shown = serverQuery(&u)
+	} else if child && req.Follow != "" {
+		fu, err := rn.followPlan(req, p)
+		if err != nil {
+			return plan{}, err
+		}
+		pl.url, pl.label = fu, req.Follow
+		pl.shown = append(pl.shown, serverQuery(fu)...)
 	} else {
 		u := *rn.origin
 		if child && ingest.HasParentVar(req.Path) {

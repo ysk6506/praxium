@@ -142,6 +142,9 @@ func isHugeNumber(v string, err error) bool {
 // (Retry-After) are there to be read; its body is not read then. The body of a success is open, and the one who asked reads
 // it, so that an answer is never held whole.
 func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
+	if rep := rn.fromMemo(p); rep != nil {
+		return rep, nil
+	}
 	clock := rn.r.cfg.Clock
 	started := clock.Now()
 	if err := rn.chargeChild(p); err != nil {
@@ -173,6 +176,7 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 		return rep, rn.ofTokenRequest(p, rn.statusError(resp.Status, p.token))
 	}
 	rep.rc = resp.Body
+	rn.keepAnswer(p, rep)
 	rn.open = rep
 	return rep, nil
 }

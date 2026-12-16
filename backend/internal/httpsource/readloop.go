@@ -272,6 +272,9 @@ func (l *loop) table(it item) ingest.Table {
 	}
 	line := l.seen + it.index + 1
 	if !it.expanded {
+		if u := l.rn.unit; u != nil && u.ctx != nil {
+			return l.rb.Element(u.ctx, l.rn.cleanValue(it.rec), line, where) // a path that begins with ^ reads the values the request was made with
+		}
 		return l.rb.Record(l.rn.cleanValue(it.rec), line, where)
 	}
 	if it.elem == 0 {

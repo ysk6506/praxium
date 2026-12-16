@@ -157,3 +157,26 @@ func (cn *Connection) checkFollowScope(c *collector, id string) {
 			"source %s: follow_scope %q is not one of %s. The default, base_path, follows links only under the path of base_url; origin follows links anywhere on the same server; a link to another server is never followed", id, clip(cn.FollowScope, idClipAt), strings.Join(FollowScopes(), ", "))
 	}
 }
+
+// checkFollow checks the follow of a request: it is the address, which a value of the step before gives whole, and nothing else.
+func (r Request) checkFollow(c *collector, source string, d Dataset, at string) {
+	bad := func(reason string) {
+		c.add(ecAdFollowInvalid, at+ptr("follow"), Params{"source": source, "dataset": d.ID, "field": "request.follow", "reason": reason},
+			"source %s, dataset %s: request.follow %s", source, d.ID, reason)
+	}
+	names, ok := ParentVars(r.Follow)
+	switch {
+	case r.Path != "":
+		bad("is given with a path; a request has one of them")
+	case c.pv == nil:
+		bad("is for a step that takes values from the step before it (from.values)")
+	case !ok || len(names) != 1 || (r.Follow != "{from."+names[0]+"}" && r.Follow != "{parent."+names[0]+"}"):
+		bad("is not exactly one value of the step before, written {from.<name>}")
+	case !c.pv.names[names[0]]:
+		bad("names a value that from.values does not declare")
+	case c.pv.batch == names[0]:
+		bad("is a batch of values; an address is one value")
+	default:
+		c.pv.used[names[0]] = true
+	}
+}

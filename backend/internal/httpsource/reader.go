@@ -72,6 +72,10 @@ type Reader struct {
 	set  settings
 	ceil Ceilings
 	bud  *budget
+	// steps are the datasets that use steps as the reader reads them, and hidden the datasets of the steps they read first, by id (ADR-0239).
+	memo   *memo
+	steps  map[string]ingest.ResolvedSteps
+	hidden map[string]ingest.Dataset
 }
 
 var (
@@ -97,7 +101,21 @@ func New(cfg Config) (*Reader, error) {
 	if cfg.Gates == nil {
 		cfg.Gates = NewHostGates()
 	}
-	return &Reader{cfg: cfg, set: set, ceil: cfg.Ceilings.withDefaults(), bud: &budget{}}, nil
+	r := &Reader{cfg: cfg, set: set, ceil: cfg.Ceilings.withDefaults(), bud: &budget{}, memo: newMemo(), steps: cfg.Source.ResolveSteps(), hidden: map[string]ingest.Dataset{}}
+	for _, rs := range r.steps {
+		for _, h := range rs.Helpers {
+			r.hidden[h.ID] = h
+		}
+	}
+	return r, nil
+}
+
+// resolve is the dataset as the reader reads it: a dataset that uses steps is the dataset of its last step, with the columns it has.
+func (r *Reader) resolve(ds ingest.Dataset) ingest.Dataset {
+	if rs, ok := r.steps[ds.ID]; ok && ds.UsesSteps() {
+		return rs.Dataset
+	}
+	return ds
 }
 
 // parentOf is the dataset that gives the values of a child, from the definition the reader was made with.
@@ -105,8 +123,11 @@ func (r *Reader) parentOf(ds ingest.Dataset) (ingest.Dataset, bool) {
 	if ds.Parent == nil {
 		return ingest.Dataset{}, false
 	}
+	if h, ok := r.hidden[ds.Parent.Dataset]; ok {
+		return h, true
+	}
 	for _, d := range r.cfg.Source.Datasets {
-		if d.ID == ds.Parent.Dataset && d.ID != ds.ID {
+		if d.ID == ds.Parent.Dataset && d.ID != ds.ID && !d.UsesSteps() {
 			return d, true
 		}
 	}
@@ -130,6 +151,7 @@ func sleepFor(ctx context.Context, d time.Duration) error {
 // secret, the client and its connections) is closed then.
 func (r *Reader) ReadPages(ctx context.Context, source string, ds ingest.Dataset, opts ingest.PageOptions) iter.Seq2[ingest.Page, error] {
 	return func(yield func(ingest.Page, error) bool) {
+		ds = r.resolve(ds)
 		rn, err := r.begin(ctx, source, ds, secrets.PurposeRun)
 		if err != nil {
 			yield(ingest.Page{}, err)

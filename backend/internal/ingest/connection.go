@@ -216,10 +216,15 @@ type TokenRequest struct {
 // Request is the request an HTTP dataset reads with: the method (GET unless the dataset says it reads with POST), the
 // path under the base address, the query, and for a POST the body.
 type Request struct {
-	Method string            `json:"method,omitempty"`
-	Path   string            `json:"path"`
-	Query  map[string]string `json:"query,omitempty"`
-	Body   map[string]any    `json:"body,omitempty"`
+	Method string `json:"method,omitempty"`
+	Path   string `json:"path,omitempty"`
+	// Follow is the whole address of the request, which a value that an earlier step gave is: "{from.href}" and nothing else (ADR-0239).
+	// It is used in place of path, and only on a step that has values from the one before.
+	Follow string `json:"follow,omitempty"`
+	// OnNotFound skip passes over a value of the step before for which this request answers 404, as the same field of a dataset does.
+	OnNotFound string            `json:"on_not_found,omitempty"`
+	Query      map[string]string `json:"query,omitempty"`
+	Body       map[string]any    `json:"body,omitempty"`
 	// Format is how a POST body is written on the wire: json (the default) or form (application/x-www-form-urlencoded, for an
 	// API that takes the body as a form only, ADR-0239). A form body is a flat map: a value is a text, a number, a boolean or a
 	// list of those, and a list sends the name once for each of its values.

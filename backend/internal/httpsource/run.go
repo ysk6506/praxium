@@ -45,6 +45,12 @@ type run struct {
 	// lifeNoted says that the event of a lifetime that could not be read was told.
 	lifeNoted bool
 	pace      *pacer
+	// inScan says that the requests being sent read the steps before the one the dataset reads, which a check and a preview do not count.
+	inScan bool
+	// useMemo says that the answers are shared with the other datasets of the read (the dataset names a read of the source).
+	useMemo bool
+	// trackUp says that a step of the line reads the values of the steps two or more before it (^.^.), so every step keeps them.
+	trackUp bool
 	// gate is the gate of the host this read is at, and share what the read holds of it.
 	gate     *hostGate
 	share    *gateShare
@@ -101,6 +107,7 @@ func (r *Reader) begin(ctx context.Context, source string, ds ingest.Dataset, pu
 		rn.maxPages = ingest.DefaultMaxPages
 	}
 	rn.where = address{host, port}
+	rn.useMemo = ds.Read != ""
 	rn.gate, rn.share = r.cfg.Gates.join(r.cfg.Clock, r.cfg.Sleep, host, port, r.set.interval, r.set.slots)
 	doer, err := r.cfg.Connect(egress.ClientOptions{CAPEM: r.set.caPEM, Pins: r.set.pins, Timeout: r.set.timeout, Endpoints: r.set.apiEndpoint()})
 	if err != nil {

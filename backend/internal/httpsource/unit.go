@@ -32,6 +32,8 @@ type unit struct {
 	sep   string
 	// seen is the texts of the match of the records of the answers, for a batch.
 	seen map[string]bool
+	// ctx is the values of the unit, and above them those of the step before (ingest.UpKey), as a path that begins with ^ reads them.
+	ctx map[string]any
 }
 
 func (u *unit) index(name string) int { return slices.Index(u.names, name) }
