@@ -426,6 +426,85 @@
           "name": "asset_tag",
           "value_type": "vt.string",
           "change_class": "static"
+        },
+        {
+          "id": "pr.rack.rack_standard",
+          "attr_no": 693,
+          "name": "rack_standard",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": [
+            "eia_310_19",
+            "eia_310_23",
+            "etsi_300_119",
+            "ocp_open_rack_v1",
+            "ocp_open_rack_v2",
+            "ocp_open_rack_v3",
+            "other",
+            "unknown"
+          ],
+          "description": "랙의 규격. 새 규격은 열거 값만 더한다"
+        },
+        {
+          "id": "pr.rack.rack_standard_note",
+          "attr_no": 694,
+          "name": "rack_standard_note",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "description": "규격이 other일 때 규격 이름"
+        },
+        {
+          "id": "pr.rack.unit_kind",
+          "attr_no": 695,
+          "name": "unit_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["u", "ou", "su", "other"],
+          "description": "total_u를 세는 단위(U 44.45mm, OU 48mm, SU 25mm)"
+        },
+        {
+          "id": "pr.rack.unit_height_mm",
+          "attr_no": 696,
+          "name": "unit_height_mm",
+          "value_type": "vt.quantity",
+          "change_class": "static",
+          "unit": "mm",
+          "description": "단위 하나의 높이"
+        },
+        {
+          "id": "pr.rack.rail_width_mm",
+          "attr_no": 697,
+          "name": "rail_width_mm",
+          "value_type": "vt.quantity",
+          "change_class": "static",
+          "unit": "mm",
+          "description": "장비를 거는 레일 사이의 폭"
+        },
+        {
+          "id": "pr.rack.power_delivery",
+          "attr_no": 698,
+          "name": "power_delivery",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["pdu_outlet", "busbar_12v", "busbar_48v", "cable", "other"],
+          "description": "전원을 장비에 주는 방식"
+        },
+        {
+          "id": "pr.rack.cooling_method",
+          "attr_no": 699,
+          "name": "cooling_method",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["air", "rear_door", "direct_liquid", "immersion", "hybrid", "other"],
+          "description": "랙의 냉각 방식"
+        },
+        {
+          "id": "pr.rack.rack_serial",
+          "attr_no": 700,
+          "name": "rack_serial",
+          "value_type": "vt.serial_number",
+          "change_class": "static",
+          "description": "랙의 제조 번호"
         }
       ],
       "identity_keys": [
@@ -447,6 +526,36 @@
             }
           ],
           "strength": "weak"
+        },
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.rack.rack_serial"
+            }
+          ],
+          "scheme": "is.rack_serial"
+        }
+      ],
+      "crosswalk": [
+        {
+          "standard": "NetBox RackType",
+          "item": "RackType (form factor, width, height, starting unit, outer dimensions, cooling)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Redfish Chassis (rack properties)",
+          "version": "2025.3",
+          "item": "Chassis ChassisType Rack",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "OCP Open Rack v3 base specification",
+          "item": "OpenU 48mm, 48V busbar",
+          "relation": "related",
+          "license_note": "OCP 하드웨어 라이선스(허용형). 값만 열거"
         }
       ]
     },
@@ -2363,6 +2472,271 @@
             }
           ],
           "strength": "strong"
+        }
+      ]
+    },
+    {
+      "id": "ot.rack_busbar",
+      "type_no": 169,
+      "name": "RackBusbar",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.power_source"],
+      "description": "랙 안의 전원 버스바(12V 또는 48V 직류). 전원 선반이 버스바에 전원을 주고 장비가 버스바에서 받는다",
+      "crosswalk": [
+        {
+          "standard": "OCP Open Rack v3 base specification",
+          "item": "busbar",
+          "relation": "related",
+          "license_note": "OCP 하드웨어 라이선스(허용형)"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.rack_busbar.busbar_kind",
+          "attr_no": 701,
+          "name": "busbar_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["dc_12v", "dc_48v", "ac", "other"]
+        },
+        {
+          "id": "pr.rack_busbar.rated_a",
+          "attr_no": 702,
+          "name": "rated_a",
+          "value_type": "vt.quantity",
+          "change_class": "slow",
+          "unit": "A"
+        },
+        {
+          "id": "pr.rack_busbar.manufacturer",
+          "attr_no": 703,
+          "name": "manufacturer",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.rack_busbar.serial_number",
+          "attr_no": 704,
+          "name": "serial_number",
+          "value_type": "vt.serial_number",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.rack_busbar.manufacturer"
+            },
+            {
+              "property": "pr.rack_busbar.serial_number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.battery_shelf",
+      "type_no": 170,
+      "name": "BatteryShelf",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.power_source", "tr.rack_mountable"],
+      "description": "랙 안의 배터리 선반(정전 때 버스바에 전원을 주는 백업)",
+      "properties": [
+        {
+          "id": "pr.battery_shelf.capacity_kwh",
+          "attr_no": 705,
+          "name": "capacity_kwh",
+          "value_type": "vt.quantity",
+          "change_class": "slow",
+          "unit": "kWh"
+        },
+        {
+          "id": "pr.battery_shelf.battery_chemistry",
+          "attr_no": 706,
+          "name": "battery_chemistry",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["lithium_ion", "lead_acid", "other"]
+        },
+        {
+          "id": "pr.battery_shelf.manufacturer",
+          "attr_no": 707,
+          "name": "manufacturer",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.battery_shelf.serial_number",
+          "attr_no": 708,
+          "name": "serial_number",
+          "value_type": "vt.serial_number",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.battery_shelf.manufacturer"
+            },
+            {
+              "property": "pr.battery_shelf.serial_number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.coolant_manifold",
+      "type_no": 171,
+      "name": "CoolantManifold",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "랙 안의 냉각수 분배관(공급 또는 회수). 장비의 퀵 커넥터가 여기에 이어진다",
+      "properties": [
+        {
+          "id": "pr.coolant_manifold.manifold_kind",
+          "attr_no": 709,
+          "name": "manifold_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["supply", "return", "supply_return"]
+        },
+        {
+          "id": "pr.coolant_manifold.port_count",
+          "attr_no": 710,
+          "name": "port_count",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.coolant_manifold.coolant",
+          "attr_no": 711,
+          "name": "coolant",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["water", "glycol_mix", "dielectric", "other"]
+        },
+        {
+          "id": "pr.coolant_manifold.manufacturer",
+          "attr_no": 712,
+          "name": "manufacturer",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.coolant_manifold.serial_number",
+          "attr_no": 713,
+          "name": "serial_number",
+          "value_type": "vt.serial_number",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.coolant_manifold.manufacturer"
+            },
+            {
+              "property": "pr.coolant_manifold.serial_number"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.quick_connector",
+      "type_no": 172,
+      "name": "QuickConnector",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "냉각수 관의 퀵 커넥터(분리해도 새지 않는 이음)",
+      "properties": [
+        {
+          "id": "pr.quick_connector.connector_kind",
+          "attr_no": 714,
+          "name": "connector_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["supply", "return", "other"]
+        },
+        {
+          "id": "pr.quick_connector.coupling_state",
+          "attr_no": 715,
+          "name": "coupling_state",
+          "value_type": "vt.enum",
+          "change_class": "dynamic",
+          "enum_values": ["connected", "disconnected", "unknown"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.equipment_tray",
+      "type_no": 173,
+      "name": "EquipmentTray",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.rack_mountable"],
+      "description": "랙 안에서 장비(서버 슬레드, 스위치)를 받치는 트레이",
+      "properties": [
+        {
+          "id": "pr.equipment_tray.tray_kind",
+          "attr_no": 716,
+          "name": "tray_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["compute_sled", "switch_tray", "power_tray", "blank", "other"]
+        },
+        {
+          "id": "pr.equipment_tray.slot_position",
+          "attr_no": 717,
+          "name": "slot_position",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.equipment_tray.manufacturer",
+          "attr_no": 718,
+          "name": "manufacturer",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.equipment_tray.serial_number",
+          "attr_no": 719,
+          "name": "serial_number",
+          "value_type": "vt.serial_number",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.equipment_tray.manufacturer"
+            },
+            {
+              "property": "pr.equipment_tray.serial_number"
+            }
+          ]
         }
       ]
     }

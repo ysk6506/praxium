@@ -14,7 +14,7 @@ import (
 // The standard model a row of the record of definitions was written with (migration 0015, ADR-0164). A release may change the
 // standard model by its labels alone, so that its hash changes and the shape of a KG does not; with the same definition set, the
 // order of a server against a KG is then told by the standard model the KG's row was written with, against the records of the
-// releases this build holds (pgschema.Releases): its own standard model is the same, the one of a release before it is behind the
+// releases this build holds (pgschema.Releases) and its own standard model: its own is the same, the one of a release before it is behind the
 // server, and one it does not know is ahead (a newer build wrote the row). Every row this store writes says its standard model.
 
 // buildStandard is the hash of the standard model of this build, read once.
@@ -39,6 +39,22 @@ var releasedStandards = sync.OnceValue(func() map[kernel.Hash]bool {
 		if h, err := r.StandardHash(); err == nil {
 			out[h] = true
 		}
+	}
+	return out
+})
+
+// knownStandards are the standard models this build can place in order: the releases it holds the records of, and its own. A build
+// carries its own standard model, so it needs no record of itself; a record is for the builds before it. Its own is the newest of
+// them, since a build holds only the records of releases that are not after it. A row that says another one was written by a build this
+// one does not know, which is a newer build (a development build between two releases leaves no record, so the rule has no better
+// reading). An unreleased build then needs no record for another build to place it before itself.
+var knownStandards = sync.OnceValue(func() map[kernel.Hash]bool {
+	out := map[kernel.Hash]bool{}
+	for h := range releasedStandards() {
+		out[h] = true
+	}
+	if h, err := buildStandard(); err == nil {
+		out[h] = true
 	}
 	return out
 })
@@ -90,7 +106,7 @@ func orderBy(w writing, m SchemaModel, rel pgschema.Relation, shapeModel string)
 	own := m.standard()
 	switch {
 	case w.standard == (kernel.Hash{}) || w.standard == own:
-	case releasedStandards()[w.standard]:
+	case knownStandards()[w.standard]:
 		return orderAhead
 	case w.recorded:
 		return orderBehind

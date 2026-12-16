@@ -73,6 +73,7 @@ praxium worldgen params                   # 인자 이름 목록
 | 규모 | `seed`(1), `scale`(100000), `sites`(0=규모에서 결정) | 객체와 링크를 합쳐 대략 `scale`개 |
 | 하위 개수(fan-out) | `racks_per_hall`(24), `racks_per_row`(8), `rows_per_zone`(2), `servers_per_rack`(14), `storage_rack_every`(8), `racks_per_cluster`(3), `agg_per_plane`(2), `spines_per_site`(4), `ups_per_side`(1), `cooling_units_n`(3), `sites_per_region`(4) | 층마다 하위 요소가 몇 개인가 |
 | 서버 내부 | `memory_modules`(4), `drives`(2), `fans`(3) | |
+| GPU와 스케줄러 | `gpu_servers`(0) | 사이트마다 이만큼의 GPU 서버와 스케줄러, 대기열, 노드, 작업, 할당을 더해요(ADR-0243). 0이면 만들지 않아요. 서버마다 GPU 4개를 한 할당이 가져요 |
 | 가상화와 플랫폼 | `host_share`(0.7), `vms_per_host`(8), `node_host_share`(0.25), `pods_per_node`(6), `workloads_per_cluster`(6) | |
 | 서비스 | `service_density`(VM당 0.04), `service_depth`(4), `dependency_degree`(1.6), `cross_site_ratio`(0.03), `cycle_ratio`(0.02), `database_share`(0.3) | |
 | 이중화 구성 비율 | `cooling_n2_share`(0.3), `cluster_spare2_share`(0.3), `strict_service_share`(0.3) | |
@@ -199,6 +200,7 @@ praxium worldgen params                   # 인자 이름 목록
 6. 식별자의 폭: MAC은 46비트(무작위인 부분), 일련번호는 60비트, 소스 식별자는 50비트예요. 아주 큰 세계(1억 건)에서 인터페이스 MAC(약한 키)은 드물게 중복될 수 있어요(생일 문제로 몇 쌍). 강한 키인 BMC의 MAC과 일련번호는 중복될 확률이 무시할 수 있을 만큼 작아요. 검증은 메모리에 올라가는 세계에서만 해요.
 7. 매니페스트의 `samples`는 종류당 25개로 제한해요(수가 많은 세계에서 매니페스트가 커지지 않게). 합계는 모두 정확해요.
 8. 변경 스트림의 `id`는 정답의 id가 아니라 소스의 id예요(소스는 자기 이름 기준으로 보고해요). 기대 상태만 정답의 id를 사용해요.
+9. 골든 세계의 해시는 표준 모델 2판(ADR-0243)에 맞춰 한 번 바꿨어요. 기존 종류에 속성과 식별 키가 더해져서 생성기가 속성을 채우는 몫이 달라졌기 때문이고, 객체와 링크의 수는 그대로예요. `gpu_servers`가 0이면 새 영역은 만들지 않아요.
 
 ## 13. 알려진 한계와 설계 담당에게 확인할 사항
 

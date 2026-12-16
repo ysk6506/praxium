@@ -6,22 +6,19 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// The standard model is frozen for the first closed beta (ADR-0139). A KG in PostgreSQL is bound to the hash of the model it was made
-// from (ADR-0085 decision 6): a release whose standard model has another hash leaves every KG already made closed (schema_mismatch), and
-// nothing opens it again. Until a KG can follow a change of its model (after the beta), the standard model does not change; what an
-// organization needs it adds as organization properties (kg-model.md 13.1, ADR-0050). Changing these values takes a new ADR that lists
-// this test in amends_tests.
+// The standard model has the version, hash and numbers of the second version (ADR-0243). REQ-999 (frozen for the closed beta) was lifted
+// by the product owner: a KG follows a change of its model (ADR-0142), so the model grows, by adding only (v2_additive_test.go checks
+// that against the record of version 1). A change of these values goes with a decision record and a new entry in model_changelog.json.
 const (
-	smfModelVersion = 1
-	smfHash         = "2d42f2f343d9316bd8711733bc54fa0da17512cdd92315f65841568f9d74a6bf"
-	smfNumbering    = "3b9b3505c4efd21ef3d90bce9ec8be956c87776868e622c9149f046342eb6f1e"
+	smfModelVersion = 2
+	smfHash         = "429515d400fa5486143d16bea432a9cd63f31bf4f04e5beb5fdd150edc546666"
+	smfNumbering    = "4ae2734a504f0a9c19c422bcc10a6542226e35e6f1f385e49efe5644c010d568"
 )
 
-const smfWhy = "the standard model changed: the KGs in PostgreSQL made from it would no longer open (schema_mismatch), and nothing opens them " +
-	"again. Until a KG follows a change of its model (after the beta), do not change the standard model; add what an organization needs " +
-	"as organization properties (overlays, ADR-0050). ADR-0139"
+const smfWhy = "the standard model changed: a new version needs a decision record, an entry in model_changelog.json and only additions " +
+	"to the version before (ADR-0243, REQ-1550). Update smfModelVersion, smfHash and smfNumbering with it"
 
-// [REQ-999]
+// [REQ-1550]
 // The embedded standard model has the frozen model_version, model hash and hash of its numbers.
 func TestSmfTheStandardModelKeepsTheVersionHashAndNumbersItHadForTheBeta(t *testing.T) {
 	reg, err := model.LoadStandard()
@@ -38,7 +35,7 @@ func TestSmfTheStandardModelKeepsTheVersionHashAndNumbersItHadForTheBeta(t *test
 	}
 }
 
-// [REQ-999]
+// [REQ-1550]
 // Names, display names and descriptions are labels and stay out of the hash, so changing them is not stopped; a change of meaning is.
 func TestSmfALabelOfTheStandardModelMayChangeAndAMeaningMayNot(t *testing.T) {
 	reg, err := model.LoadStandard()
