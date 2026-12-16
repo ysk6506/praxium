@@ -29,7 +29,7 @@ data folder (secrets.json) encrypted, and the key that opens them is a file of i
   delete      delete a secret with all its versions
   set-scope   replace the sources that may use a secret
   set-hosts   replace the addresses (host:port) a secret may be used for
-  keygen      make the master key file alone, before any secret (to put it where the server reads it)
+  keygen      make the master key file (or, with -hash-key-file, the hash key file of the installation) alone, to put it where the server reads it
   webhook-issue, webhook-rotate, webhook-retire, webhook-delete   the secrets of the receiving webhooks, which the server makes (praxium secret webhook-issue --help)
 
 A value is written and never read back: no command shows it. It is never an argument either, so it does not end up in
