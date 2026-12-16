@@ -130,16 +130,24 @@ func (s *Scanner) Pass(ctx context.Context, kg graph.KGID) (PassResult, error) {
 	if !more {
 		watermark = mark
 	}
-	return res, s.finish(ctx, kg, st, pc, watermark, started, more)
+	return res, s.finish(ctx, kg, st, pc, passEnd{watermark: watermark, started: started, more: more})
 }
 
 func (s *Scanner) newPass(kg graph.KGID, snap graph.Snapshot, seq int64, opts Options, res *PassResult) *pass {
 	return &pass{kg: kg, snap: snap, facts: NewFacts(s.Reg, snap), seq: seq, opts: opts, res: res, now: s.now(), counts: map[string]int{}, capped: map[string]bool{}}
 }
 
+// passEnd is where a pass ended: the change number it read to, when it began, and whether objects are left for the next one.
+type passEnd struct {
+	watermark int64
+	started   time.Time
+	more      bool
+}
+
 // finish keeps the state of the scan after a pass and lets go of the candidates that have been stale long enough.
-func (s *Scanner) finish(ctx context.Context, kg graph.KGID, st ScanState, pc *pass, watermark int64, started time.Time, more bool) error {
+func (s *Scanner) finish(ctx context.Context, kg graph.KGID, st ScanState, pc *pass, e passEnd) error {
 	res := pc.res
+	watermark, started, more := e.watermark, e.started, e.more
 	if _, err := s.Store.Purge(ctx, kg, pc.now.Add(-PurgeAfter)); err != nil {
 		return err
 	}
@@ -425,85 +433,4 @@ func evidenceOf(typeID string, matched []string, a, b model.IdentityFacts) []Evi
 		out = append(out, ev)
 	}
 	return out
-}
-
-// Rescan scans again, from the first object, a type a person asked for (Store.AskRescan): up to the limits of a pass of the objects of the type, and the next
-// call goes on from where it stopped. It gives false when no type is asked for.
-func (s *Scanner) Rescan(ctx context.Context, kg graph.KGID) (PassResult, bool, error) {
-	opts := s.Opts.fill()
-	started := s.now()
-	st, err := s.Store.State(ctx, kg)
-	if err != nil || len(st.Rescans) == 0 {
-		return PassResult{}, false, err
-	}
-	names := make([]string, 0, len(st.Rescans))
-	for t := range st.Rescans {
-		names = append(names, t)
-	}
-	sort.Strings(names)
-	typeID, after := names[0], st.Rescans[names[0]]
-	var res PassResult
-	tid, perr := kernel.ParseID[model.ObjectTypeKind](typeID)
-	ot, ok := s.Reg.ObjectType(tid)
-	if perr != nil || !ok {
-		return res, true, s.Store.SetRescan(ctx, kg, typeID, "", true)
-	}
-	head, err := s.Reader.Head(ctx, kg)
-	if err != nil {
-		return res, true, err
-	}
-	snap, err := s.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: head.ReadableThrough})
-	if err != nil {
-		return res, true, err
-	}
-	pc := s.newPass(kg, snap, head.ReadableThrough, opts, &res)
-	cursor, done, err := s.rescanType(ctx, pc, ot, after, started)
-	if err != nil {
-		return res, true, err
-	}
-	if err := s.Store.SetRescan(ctx, kg, typeID, cursor, done); err != nil {
-		return res, true, err
-	}
-	res.More = !done
-	st, err = s.Store.State(ctx, kg)
-	if err != nil {
-		return res, true, err
-	}
-	return res, true, s.finish(ctx, kg, st, pc, st.Watermark, started, res.More)
-}
-
-// rescanType judges the objects of a type after the object given, in the order of the ids, up to the limits. It gives the last object it read and whether the
-// type is done.
-func (s *Scanner) rescanType(ctx context.Context, pc *pass, ot model.ObjectType, after string, started time.Time) (string, bool, error) {
-	var last graph.ObjectID
-	if after != "" {
-		id, err := kernel.ParseID[graph.ObjectKind](after)
-		if err != nil {
-			return "", false, err
-		}
-		last = id
-	}
-	const page = 1000
-	for {
-		rows, err := pc.snap.ScanObjects(ctx, last, page)
-		if err != nil {
-			return "", false, err
-		}
-		for _, row := range rows {
-			last = row.ID
-			if row.SeqTo != 0 || row.TypeNo != ot.TypeNo {
-				continue
-			}
-			if err := s.judgeObject(ctx, pc, row.ID); err != nil {
-				return "", false, err
-			}
-			pc.res.Seen++
-			if pc.res.Seen >= pc.opts.MaxObjects || s.now().Sub(started) >= pc.opts.MaxTime {
-				return last.String(), false, nil
-			}
-		}
-		if len(rows) < page {
-			return "", true, nil
-		}
-	}
 }

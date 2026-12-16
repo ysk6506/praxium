@@ -41,16 +41,15 @@ type Overlap struct {
 // is left out, as it is the source's own earlier work and not an overlap with another source. The list is the likeliest first, then by the ref of the new object and the
 // id of the existing one, so the same trial gives the same list. maxBlock is how many objects may share a value before the value says nothing (the scan's limit).
 func Overlaps(ctx context.Context, reg *model.Registry, ex Existing, own string, news []NewObject, maxBlock int) ([]Overlap, error) {
-	own1 := map[graph.ObjectID][]graph.IdentifierRecord{}
+	mine := map[graph.ObjectID][]graph.IdentifierRecord{}
 	for _, n := range news {
-		own1[n.Row.ID] = n.Idents
+		mine[n.Row.ID] = n.Idents
 	}
-	s := &Scanner{Reg: reg, Index: ex}
-	pc := &pass{opts: Options{MaxBlock: maxBlock}.fill(), res: &PassResult{}}
-	mineFacts := NewFactsWith(reg, func(_ context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error) { return own1[id], nil })
+	r := &overlapRun{reg: reg, ex: ex, own: own, s: &Scanner{Reg: reg, Index: ex}, pc: &pass{opts: Options{MaxBlock: maxBlock}.fill(), res: &PassResult{}},
+		mine: NewFactsWith(reg, func(_ context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error) { return mine[id], nil })}
 	var out []Overlap
 	for _, n := range news {
-		found, err := s.overlapsOf(ctx, reg, ex, pc, mineFacts, own, n)
+		found, err := r.of(ctx, n)
 		if err != nil {
 			return nil, err
 		}
@@ -68,36 +67,52 @@ func Overlaps(ctx context.Context, reg *model.Registry, ex Existing, own string,
 	return out, nil
 }
 
-func (s *Scanner) overlapsOf(ctx context.Context, reg *model.Registry, ex Existing, pc *pass, mineFacts *Facts, own string, n NewObject) ([]Overlap, error) {
-	ot, ok := reg.ObjectTypeByNo(n.Row.TypeNo)
+// overlapRun is what the judgement of the new objects of one trial shares: the scan's lookup, the facts of the new objects, and the source the trial is of.
+type overlapRun struct {
+	reg  *model.Registry
+	ex   Existing
+	own  string
+	s    *Scanner
+	pc   *pass
+	mine *Facts
+}
+
+// of judges one new object against the objects that share a value with it.
+func (r *overlapRun) of(ctx context.Context, n NewObject) ([]Overlap, error) {
+	ot, ok := r.reg.ObjectTypeByNo(n.Row.TypeNo)
 	if !ok {
 		return nil, nil
 	}
-	j, ok := reg.IdentityJudgeOf(ot.ID)
+	j, ok := r.reg.IdentityJudgeOf(ot.ID)
 	if !ok {
 		return nil, nil
 	}
-	mine, err := mineFacts.Of(ctx, j, n.Row)
+	mine, err := r.mine.Of(ctx, j, n.Row)
 	if err != nil {
 		return nil, err
 	}
-	ids, err := s.sharing(ctx, pc, j, mine, n.Row.ID)
+	ids, err := r.s.sharing(ctx, r.pc, j, mine, n.Row.ID)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	rows, err := ex.Rows(ctx, ids)
+	return r.judgeShared(ctx, n, ot, j, mine, ids)
+}
+
+// judgeShared judges a new object against the objects of the KG that share a value with it.
+func (r *overlapRun) judgeShared(ctx context.Context, n NewObject, ot model.ObjectType, j model.IdentityJudge, mine model.IdentityFacts, ids []graph.ObjectID) ([]Overlap, error) {
+	rows, err := r.ex.Rows(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	idents, err := ex.Identifiers(ctx, ids)
+	idents, err := r.ex.Identifiers(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	theirFacts := NewFactsWith(reg, func(_ context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error) { return idents[id], nil })
+	theirFacts := NewFactsWith(r.reg, func(_ context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error) { return idents[id], nil })
 	var out []Overlap
 	for _, id := range ids {
 		row, ok := rows[id]
-		if !ok || onlyMadeBy(row.SourceRefs, own) {
+		if !ok || onlyMadeBy(row.SourceRefs, r.own) {
 			continue
 		}
 		theirs, err := theirFacts.Of(ctx, j, row)

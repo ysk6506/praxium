@@ -79,15 +79,9 @@ func runDuplicates(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
-	var res kgread.Result[kgread.DuplicateListData]
-	for {
-		if res, p = svc.DuplicateList(ctx, req, in); p != nil {
-			return Result{Problem: p, Read: read}
-		}
-		if sizeOf(res.Data) <= deps.maxBytes() || in.Limit <= 1 {
-			break
-		}
-		in.Limit /= 2
+	res, p := duplicatePage(ctx, deps, svc, req, in)
+	if p != nil {
+		return Result{Problem: p, Read: read}
 	}
 	items := make([]map[string]any, 0, len(res.Data.Items))
 	for _, it := range res.Data.Items {
@@ -105,6 +99,17 @@ func runDuplicates(ctx context.Context, deps ToolDeps, c Call) Result {
 	}
 	read.Reads, read.Count, read.Truncated = res.Reads, len(items), m.Truncated
 	return Result{Structured: envelope{Meta: m, Next: next, Data: safe}, Read: read}
+}
+
+// duplicatePage reads a page of candidates, and halves the page until it fits what an agent can take in.
+func duplicatePage(ctx context.Context, deps ToolDeps, svc *kgread.Service, req kgread.Request, in kgread.DuplicateListInput) (kgread.Result[kgread.DuplicateListData], *kgread.Problem) {
+	for {
+		res, p := svc.DuplicateList(ctx, req, in)
+		if p != nil || sizeOf(res.Data) <= deps.maxBytes() || in.Limit <= 1 {
+			return res, p
+		}
+		in.Limit /= 2
+	}
 }
 
 func duplicateOne(ctx context.Context, svc *kgread.Service, req kgread.Request, id string, read ReadNote) Result {

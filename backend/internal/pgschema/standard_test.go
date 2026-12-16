@@ -102,7 +102,7 @@ func TestTheStandardPlanIsTheSameTwiceAndItsManifestFollowsItself(t *testing.T) 
 	}
 }
 
-// [REQ-1709]
+// [REQ-1710]
 // The search set of the standard model holds the management address of every type the identity judge asks it of (and of its subtypes), and no host name or name: a
 // sign that cannot make a candidate alone is not asked, so it gets no index (ADR-0242 decision 2).
 func TestTheSearchSetHoldsTheSignsTheScanForDuplicatesAsks(t *testing.T) {

@@ -119,28 +119,30 @@ func (m *MemStore) matching(kg graph.KGID, f Filter) []Candidate {
 // List implements Store.
 func (m *MemStore) List(_ context.Context, kg graph.KGID, f Filter, after string, limit int) ([]Candidate, error) {
 	all := m.matching(kg, f)
-	start := 0
 	if after != "" {
-		start = len(all)
-		for i, c := range all {
-			if f.AfterScore != nil && (c.Score < *f.AfterScore || c.Score == *f.AfterScore && c.ID > after) {
-				start = i
-				break
-			}
-			if f.AfterScore == nil && c.ID == after {
-				start = i + 1
-				break
-			}
-		}
-		if f.AfterScore == nil && start == len(all) {
-			start = 0
-		}
+		all = all[startAfter(all, f, after):]
 	}
-	all = all[start:]
 	if limit > 0 && len(all) > limit {
 		all = all[:limit]
 	}
 	return all, nil
+}
+
+// startAfter is where a page that goes on after a candidate starts in the list: after the place of the score the page before ended at, or after the candidate itself;
+// a candidate that is not in the list starts the list again.
+func startAfter(all []Candidate, f Filter, after string) int {
+	for i, c := range all {
+		switch {
+		case f.AfterScore != nil && (c.Score < *f.AfterScore || c.Score == *f.AfterScore && c.ID > after):
+			return i
+		case f.AfterScore == nil && c.ID == after:
+			return i + 1
+		}
+	}
+	if f.AfterScore == nil {
+		return 0
+	}
+	return len(all)
 }
 
 // Count implements Store.

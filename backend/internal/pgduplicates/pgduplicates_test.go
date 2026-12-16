@@ -256,7 +256,7 @@ func TestTheStateOfTheScanIsKeptOnTheDatabase(t *testing.T) {
 	}
 }
 
-// [REQ-1709]
+// [REQ-1710]
 // The index finds a server by its management address with the index of the search set, not by reading the table: the server table has the index, and
 // the planner uses it for the lookup.
 func TestTheLookupByAddressUsesTheIndexOfTheSearchSet(t *testing.T) {

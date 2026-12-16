@@ -114,18 +114,14 @@ type Filter struct {
 }
 
 func (f Filter) matches(c Candidate) bool {
-	if f.Type != "" && c.Type != f.Type {
+	if f.Type != "" && c.Type != f.Type || f.Verdict != "" && c.Verdict != f.Verdict || c.Score < f.MinScore || f.State != "" && c.State != f.State {
 		return false
 	}
-	if f.Verdict != "" && c.Verdict != f.Verdict {
-		return false
-	}
-	if c.Score < f.MinScore {
-		return false
-	}
-	if f.State != "" && c.State != f.State {
-		return false
-	}
+	return f.matchesWhat(c)
+}
+
+// matchesWhat is the part of the filter that looks at what the candidate is about: its sources, its evidence and its objects.
+func (f Filter) matchesWhat(c Candidate) bool {
 	if f.Source != "" && !slices.Contains(c.Sources, f.Source) {
 		return false
 	}

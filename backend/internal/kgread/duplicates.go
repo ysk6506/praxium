@@ -2,7 +2,6 @@ package kgread
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -96,90 +95,122 @@ func (s *Service) DuplicateList(ctx context.Context, req Request, in DuplicateLi
 	if p != nil {
 		return zero, p
 	}
-	limit := min(max(in.Limit, 1), MaxDuplicatePage)
-	res := Result[DuplicateListData]{Meta: map[string]any{}}
-	after, scoreAfter := in.AfterID, in.AfterScore
-	var kept []duplicates.Candidate
-	var views map[string]*query.GetData
-	var examined int
-	var last duplicates.Candidate
-	exhausted := false
-	for len(kept) <= limit && examined < duplicateWindow {
-		f.AfterScore = scoreAfter
-		chunk := duplicateChunk
-		if whole {
-			chunk = limit + 1 - len(kept)
-		}
-		batch, err := s.Duplicates.List(ctx, kg, f, after, chunk)
-		if err != nil {
-			return zero, s.Refuse(req, err)
-		}
-		if len(batch) == 0 {
-			exhausted = true
-			break
-		}
-		seen, meta, reads, p := s.readDuplicateObjects(ctx, req, batch, []string{query.IncludeLinkCounts})
-		if p != nil {
-			return zero, p
-		}
-		if views == nil {
-			views = map[string]*query.GetData{}
-			res.Meta = meta
-		}
-		res.Reads = append(res.Reads, reads...)
-		for id, v := range seen {
-			views[id] = v
-		}
-		for _, c := range batch {
-			examined++
-			last = c
-			if whole || views[c.A.String()] != nil && views[c.B.String()] != nil {
-				kept = append(kept, c)
-			}
-			if len(kept) > limit {
-				break
-			}
-		}
-		after, scoreAfter = last.ID, &last.Score
-		if len(batch) < chunk {
-			exhausted = true
-			break
-		}
+	r := &duplicateRead{s: s, req: req, kg: kg, f: f, whole: whole, limit: min(max(in.Limit, 1), MaxDuplicatePage), views: map[string]*query.GetData{}}
+	if p := r.fill(ctx, in); p != nil {
+		return zero, p
 	}
 	data := DuplicateListData{TotalRelation: query.TotalEqual}
-	more := len(kept) > limit
+	more := len(r.kept) > r.limit
 	if more {
-		kept = kept[:limit]
+		r.kept = r.kept[:r.limit]
 	}
-	for _, c := range kept {
-		data.Items = append(data.Items, s.duplicateItem(c, views))
+	for _, c := range r.kept {
+		data.Items = append(data.Items, s.duplicateItem(c, r.views))
 	}
 	switch {
 	case more:
-		tail := kept[len(kept)-1]
+		tail := r.kept[len(r.kept)-1]
 		data.Next = &DuplicatePosition{ID: tail.ID, Score: tail.Score}
-	case !exhausted:
-		data.Next, data.Truncated = &DuplicatePosition{ID: last.ID, Score: last.Score}, true
+	case !r.exhausted:
+		data.Next, data.Truncated = &DuplicatePosition{ID: r.last.ID, Score: r.last.Score}, true
 	}
-	if data.Total, data.TotalRelation, p = s.duplicateTotal(ctx, req, kg, f, in, whole, len(data.Items), data.Next != nil); p != nil {
+	if data.Total, data.TotalRelation, p = r.total(ctx, in, len(data.Items), data.Next != nil); p != nil {
 		return zero, p
 	}
-	res.Data, res.Count = data, len(data.Items)
-	return res, nil
+	meta := r.meta
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	return Result[DuplicateListData]{Data: data, Meta: meta, Reads: r.reads, Count: len(data.Items)}, nil
 }
 
-// duplicateTotal is how many candidates the caller's filters match. A caller who reads the whole KG is counted by the store, up to the cap. For one whose reads are cut
+// duplicateRead is one read of a page of candidates: what it asks and what it has found so far.
+type duplicateRead struct {
+	s     *Service
+	req   Request
+	kg    graph.KGID
+	f     duplicates.Filter
+	whole bool
+	limit int
+
+	kept      []duplicates.Candidate
+	views     map[string]*query.GetData
+	examined  int
+	last      duplicates.Candidate
+	exhausted bool
+	meta      map[string]any
+	reads     []access.TypeRead
+}
+
+// fill reads the candidates in chunks, with the objects of each as the caller reads them, until the page is full (one more than it holds, to know there is more), the list
+// ends or the window of a request is used.
+func (r *duplicateRead) fill(ctx context.Context, in DuplicateListInput) *Problem {
+	after, scoreAfter := in.AfterID, in.AfterScore
+	for len(r.kept) <= r.limit && r.examined < duplicateWindow {
+		r.f.AfterScore = scoreAfter
+		chunk := duplicateChunk
+		if r.whole {
+			chunk = r.limit + 1 - len(r.kept)
+		}
+		batch, err := r.s.Duplicates.List(ctx, r.kg, r.f, after, chunk)
+		if err != nil {
+			return r.s.Refuse(r.req, err)
+		}
+		if len(batch) == 0 {
+			r.exhausted = true
+			return nil
+		}
+		if p := r.take(ctx, batch); p != nil {
+			return p
+		}
+		after, scoreAfter = r.last.ID, &r.last.Score
+		if len(batch) < chunk {
+			r.exhausted = true
+			return nil
+		}
+	}
+	return nil
+}
+
+// take reads the objects of a chunk of candidates and keeps those the caller sees both objects of (a caller who reads the whole KG sees every one).
+func (r *duplicateRead) take(ctx context.Context, batch []duplicates.Candidate) *Problem {
+	seen, meta, reads, p := r.s.readDuplicateObjects(ctx, r.req, batch, []string{query.IncludeLinkCounts})
+	if p != nil {
+		return p
+	}
+	if r.meta == nil {
+		r.meta = meta
+	}
+	r.reads = append(r.reads, reads...)
+	for id, v := range seen {
+		r.views[id] = v
+	}
+	for _, c := range batch {
+		r.examined++
+		r.last = c
+		if r.whole || r.views[c.A.String()] != nil && r.views[c.B.String()] != nil {
+			r.kept = append(r.kept, c)
+		}
+		if len(r.kept) > r.limit {
+			break
+		}
+	}
+	return nil
+}
+
+// total is how many candidates the caller's filters match. A caller who reads the whole KG is counted by the store, up to the cap. For one whose reads are cut
 // the store cannot tell which candidates it sees, so the total is what the page proved: exact on a first page that ends the list, at least that many otherwise.
-func (s *Service) duplicateTotal(ctx context.Context, req Request, kg graph.KGID, f duplicates.Filter, in DuplicateListInput, whole bool, returned int, more bool) (int, string, *Problem) {
-	if whole {
+func (r *duplicateRead) total(ctx context.Context, in DuplicateListInput, returned int, more bool) (int, string, *Problem) {
+	if r.whole {
+		f := r.f
 		f.AfterScore = nil
 		limit := in.TotalCap
 		if limit <= 0 {
 			limit = query.DefaultTotalCap
 		}
-		n, err := s.Duplicates.Count(ctx, kg, f, limit+1)
+		n, err := r.s.Duplicates.Count(ctx, r.kg, f, limit+1)
 		if err != nil {
-			return 0, "", s.Refuse(req, err)
+			return 0, "", r.s.Refuse(r.req, err)
 		}
 		total, relation := query.CapTotal(n, limit)
 		return total, relation, nil
@@ -367,57 +398,4 @@ func (s *Service) DuplicateRescan(ctx context.Context, req Request, objectType s
 		return s.Refuse(req, err)
 	}
 	return nil
-}
-
-// EvidenceValues are the values the evidence of a candidate has on its two objects, as the caller reads them: a value above the caller's grade is masked. The scan keeps
-// only the hash of a value, so the value is read again from the objects; a name that is not a sign of the judge of the type has no property to read.
-func (s *Service) EvidenceValues(it DuplicateItem, name string) []map[string]any {
-	tid, err := kernel.ParseID[model.ObjectTypeKind](it.Candidate.Type)
-	if err != nil {
-		return []map[string]any{}
-	}
-	j, ok := s.Registry.IdentityJudgeOf(tid)
-	if !ok {
-		return []map[string]any{}
-	}
-	var props []string
-	for _, ev := range j.Evidence {
-		if ev.ID != name {
-			continue
-		}
-		for _, key := range ev.Keys {
-			for _, part := range strings.Split(key, "+") {
-				if pid, err := kernel.ParseID[model.PropertyKind](part); err == nil {
-					if ref, ok := s.Registry.Property(pid); ok {
-						props = append(props, ref.Property.Name)
-					}
-				}
-			}
-		}
-	}
-	out := []map[string]any{}
-	for i, o := range it.Objects {
-		if o == nil {
-			continue
-		}
-		id := it.Candidate.A.String()
-		if i == 1 {
-			id = it.Candidate.B.String()
-		}
-		for _, a := range o.Attributes {
-			for _, p := range props {
-				if a.Name != p {
-					continue
-				}
-				v := map[string]any{"object_id": id, "attribute": a.Name}
-				if a.Masked {
-					v["masked"] = true
-				} else {
-					v["value"] = a.Value
-				}
-				out = append(out, v)
-			}
-		}
-	}
-	return out
 }

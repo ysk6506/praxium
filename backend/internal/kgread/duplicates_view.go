@@ -1,6 +1,13 @@
 package kgread
 
-import "github.com/ysk6506/praxium/backend/internal/query"
+import (
+	"slices"
+	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/query"
+)
 
 // DuplicateView is the JSON of a candidate, the same for REST and for the MCP tool. The one read (full) has the objects with their attributes within the caller's grade
 // and the values of the evidence read from them; the list has only who the objects are. The scan keeps a hash of a value and never the value.
@@ -50,4 +57,61 @@ func attributesOrEmpty(list []query.AttributeValue) []query.AttributeValue {
 		return []query.AttributeValue{}
 	}
 	return list
+}
+
+// EvidenceValues are the values the evidence of a candidate has on its two objects, as the caller reads them: a value above the caller's grade is masked. The scan keeps
+// only the hash of a value, so the value is read again from the objects; a name that is not a sign of the judge of the type has no property to read.
+func (s *Service) EvidenceValues(it DuplicateItem, name string) []map[string]any {
+	props := s.evidenceProperties(it.Candidate.Type, name)
+	out := []map[string]any{}
+	for i, o := range it.Objects {
+		if o == nil {
+			continue
+		}
+		id := it.Candidate.A.String()
+		if i == 1 {
+			id = it.Candidate.B.String()
+		}
+		for _, a := range o.Attributes {
+			if !slices.Contains(props, a.Name) {
+				continue
+			}
+			v := map[string]any{"object_id": id, "attribute": a.Name}
+			if a.Masked {
+				v["masked"] = true
+			} else {
+				v["value"] = a.Value
+			}
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// evidenceProperties are the names of the properties a sign of the judge of a type reads.
+func (s *Service) evidenceProperties(typeID, name string) []string {
+	tid, err := kernel.ParseID[model.ObjectTypeKind](typeID)
+	if err != nil {
+		return nil
+	}
+	j, ok := s.Registry.IdentityJudgeOf(tid)
+	if !ok {
+		return nil
+	}
+	var props []string
+	for _, ev := range j.Evidence {
+		if ev.ID != name {
+			continue
+		}
+		for _, key := range ev.Keys {
+			for _, part := range strings.Split(key, "+") {
+				if pid, err := kernel.ParseID[model.PropertyKind](part); err == nil {
+					if ref, ok := s.Registry.Property(pid); ok {
+						props = append(props, ref.Property.Name)
+					}
+				}
+			}
+		}
+	}
+	return props
 }

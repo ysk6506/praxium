@@ -111,8 +111,9 @@ func findQuery(reg *model.Registry, schema string, typeID model.ObjectTypeID, fa
 	}
 	var branches []string
 	var args []any
+	lk := &lookup{reg: reg, schema: schema, types: types}
 	for _, key := range keys {
-		b, a, err := branchesOf(reg, schema, types, key, value, len(args), limit)
+		b, a, err := lk.branchesOf(key, value, len(args), limit)
 		if err != nil {
 			return "", nil, err
 		}
@@ -146,8 +147,16 @@ func keysOfFact(reg *model.Registry, typeID model.ObjectTypeID, fact string) ([]
 	return nil, kernel.Errorf(kernel.CodeInvalidValue, "the fact %q is neither a key nor a sign", fact)
 }
 
+// lookup is what the selects of one lookup by value are made from: the model, the schema of the KG, and the types that can hold the value.
+type lookup struct {
+	reg    *model.Registry
+	schema string
+	types  []model.ObjectType
+}
+
 // branchesOf are the selects of the objects that have the value for a key, one for each table that can hold it. n is how many arguments there are already.
-func branchesOf(reg *model.Registry, schema string, types []model.ObjectType, key, value string, n, limit int) ([]string, []any, error) {
+func (l *lookup) branchesOf(key, value string, n, limit int) ([]string, []any, error) {
+	schema, types := l.schema, l.types
 	switch {
 	case key == model.EvidenceName:
 		var out []string
@@ -165,11 +174,12 @@ func branchesOf(reg *model.Registry, schema string, types []model.ObjectType, ke
 			pgschema.Qualified(schema, pgschema.TableObjectIdentifier), pgschema.Qualified(schema, pgschema.TableObject), n+1, n+2, strings.Join(nos, ","), limit)
 		return []string{q}, []any{key, value}, nil
 	}
-	return propertyBranches(reg, schema, types, key, value, n, limit)
+	return l.propertyBranches(key, value, n, limit)
 }
 
 // propertyBranches are the selects for a key that is a property or properties joined by "+", whose value is the values of the parts joined (model.JoinKeyValue).
-func propertyBranches(reg *model.Registry, schema string, types []model.ObjectType, key, value string, n, limit int) ([]string, []any, error) {
+func (l *lookup) propertyBranches(key, value string, n, limit int) ([]string, []any, error) {
+	reg, schema, types := l.reg, l.schema, l.types
 	parts := strings.Split(key, "+")
 	values := []string{value}
 	if len(parts) > 1 {

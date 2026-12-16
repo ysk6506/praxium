@@ -37,51 +37,9 @@ func (c *call) listDuplicateCandidates() {
 	if !c.graphReady() {
 		return
 	}
-	lq, fail := parseListQuery(c.r.URL.Query(), duplicateListDef)
-	if fail != nil {
-		c.fail(fail.code, fail.params)
+	lq, in, ok := c.duplicateListQuery()
+	if !ok {
 		return
-	}
-	for _, k := range lq.sort {
-		if k.field != "score" || !k.desc {
-			c.fail("invalid_input.sort_field_unknown", map[string]any{"field": k.field, "allowed": []string{"-score"}})
-			return
-		}
-	}
-	in := kgread.DuplicateListInput{Limit: lq.limit, TotalCap: c.s.totalCap}
-	for _, cond := range lq.filters {
-		v := cond.values[0]
-		switch cond.field {
-		case "object_type":
-			in.ObjectType = v
-		case "verdict":
-			in.Verdict = v
-		case "state":
-			in.State = v
-		case "source_id":
-			in.SourceID = v
-		case "evidence":
-			in.Evidence = v
-		case "object_id":
-			in.ObjectID = v
-		case "min_score":
-			n, err := strconv.ParseFloat(v, 64)
-			if err != nil || n < 0 || n > 1 {
-				c.fail("invalid_input.param_invalid", map[string]any{"param": "filter[min_score][equals]", "expected": "a number from 0 to 1"})
-				return
-			}
-			in.MinScore = n
-		}
-	}
-	fp := lq.fingerprint()
-	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, duplicateCursorGeneration, fp)
-		score, err := strconv.ParseFloat(firstOf(cur.Keys), 64)
-		if status != cursorOK || err != nil {
-			c.fail("invalid_input.cursor_invalid", nil)
-			return
-		}
-		in.AfterID, in.AfterScore = cur.ID, &score
 	}
 	res, p := c.v().read.DuplicateList(c.r.Context(), c.request(), in)
 	if p != nil {
@@ -94,7 +52,7 @@ func (c *call) listDuplicateCandidates() {
 	}
 	var next any
 	if n := res.Data.Next; n != nil {
-		next = encodeCursor(cursorBody{Gen: duplicateCursorGeneration, Query: fp, Keys: []string{strconv.FormatFloat(n.Score, 'g', -1, 64)}, ID: n.ID})
+		next = encodeCursor(cursorBody{Gen: duplicateCursorGeneration, Query: lq.fingerprint(), Keys: []string{strconv.FormatFloat(n.Score, 'g', -1, 64)}, ID: n.ID})
 	}
 	var reason any
 	if res.Data.Truncated {
@@ -110,6 +68,64 @@ func (c *call) listDuplicateCandidates() {
 	c.readRecord("duplicate_candidates", res.Reads, res.Count)
 	c.s.readLimits.Read(c.subject.ID, res.Count)
 	c.kgOK(items, meta)
+}
+
+// duplicateListQuery reads the query of the list into what the service is asked; it answers the request itself and says false when the query is wrong.
+func (c *call) duplicateListQuery() (*listQuery, kgread.DuplicateListInput, bool) {
+	var in kgread.DuplicateListInput
+	lq, fail := parseListQuery(c.r.URL.Query(), duplicateListDef)
+	if fail != nil {
+		c.fail(fail.code, fail.params)
+		return nil, in, false
+	}
+	for _, k := range lq.sort {
+		if k.field != "score" || !k.desc {
+			c.fail("invalid_input.sort_field_unknown", map[string]any{"field": k.field, "allowed": []string{"-score"}})
+			return nil, in, false
+		}
+	}
+	in = kgread.DuplicateListInput{Limit: lq.limit, TotalCap: c.s.totalCap}
+	for _, cond := range lq.filters {
+		if !c.duplicateFilter(&in, cond.field, cond.values[0]) {
+			return nil, in, false
+		}
+	}
+	if lq.cursor != "" {
+		cur, status := decodeCursor(lq.cursor, duplicateCursorGeneration, lq.fingerprint())
+		score, err := strconv.ParseFloat(firstOf(cur.Keys), 64)
+		if status != cursorOK || err != nil {
+			c.fail("invalid_input.cursor_invalid", nil)
+			return nil, in, false
+		}
+		in.AfterID, in.AfterScore = cur.ID, &score
+	}
+	return lq, in, true
+}
+
+// duplicateFilter puts one filter of the list into the input of the service; a score that is not a number from 0 to 1 is refused.
+func (c *call) duplicateFilter(in *kgread.DuplicateListInput, field, v string) bool {
+	switch field {
+	case "object_type":
+		in.ObjectType = v
+	case "verdict":
+		in.Verdict = v
+	case "state":
+		in.State = v
+	case "source_id":
+		in.SourceID = v
+	case "evidence":
+		in.Evidence = v
+	case "object_id":
+		in.ObjectID = v
+	case "min_score":
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || n < 0 || n > 1 {
+			c.fail("invalid_input.param_invalid", map[string]any{"param": "filter[min_score][equals]", "expected": "a number from 0 to 1"})
+			return false
+		}
+		in.MinScore = n
+	}
+	return true
 }
 
 func firstOf(list []string) string {

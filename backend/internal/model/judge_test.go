@@ -96,7 +96,7 @@ func TestStandardEvidenceIsChecked(t *testing.T) {
 	}
 }
 
-// [REQ-1709]
+// [REQ-1710]
 // A search asks for the signs that can make a candidate alone: of the standard signs of a server only the management address (the host name and the name
 // make 0.44 together), and the keys it asks for are those of the lines and of that sign.
 func TestTheSearchAsksForTheSignsThatCanMakeACandidateAlone(t *testing.T) {
