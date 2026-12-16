@@ -22,6 +22,9 @@ amends_tests:
   - go:backend/internal/httpsource::TestTheValuesOfASecretAreTakenOutInOneFileAndNothingIsLoggedOrPrinted
 test_change_reason: 단언을 바꾼 것은 둘이다 — TestHxeADetailThatHasNoKeyIsAValueThatWasNotRead는 목록 꼴 오류 원소 세 행을 더하고(기대 seen), 모든 값에 빈 목록이 온 행의 기대를 complete에서 seen으로 바꾼다(R2 빈 응답 가드, 이 ADR의 결정 1). TestHxeABatchOfValuesThatJSONWritesLongerFitsTheBody는 본문 한도를 1000에서 4000 바이트로, 값을 10개에서 40개로 바꿔 3배 추정이 통과하지 않게 한다(단언은 그대로). TestTheRequestIsMadeInOnePlaceWithTheTwoMethodsAndNoOtherNetworkCodeIsImported와 TestTheValuesOfASecretAreTakenOutInOneFileAndNothingIsLoggedOrPrinted는 단언과 금지 목록이 그대로이고, httpsource의 제품 코드를 글자로 읽으므로 child.go, parentscan.go, readloop.go, send.go의 변경으로 지문만 바뀌었다 (새 코드에 금지된 글자는 없다).
 decision_hash: b9c4ff5452b90480
+amended_by:
+  - adr: "0239"
+    what: 완결 판정을 단계마다 적용하고 앞 단계에서 이어 가게 한다(결정 7)
 ---
 # ADR-0117 HTTP 소스 자식 데이터셋의 완결 판정 보완
 

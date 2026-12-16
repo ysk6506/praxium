@@ -152,16 +152,14 @@ func walk(body io.Reader, limit int, recordsPath string, caps []ingest.Path, ski
 	return walkRecords(body, limit, recordSpec{path: recordsPath, maxElements: ingest.DefaultMaxElements, caps: caps, skip: skip}, each)
 }
 
-// recordSpec is what walkRecords reads: the records_path, the most elements of a record, the places the pagination reads, and
-// the records to leave out at the front.
+// recordSpec is what walkRecords reads: the records_path, its limits, the places the pagination reads and the records to leave out.
 type recordSpec struct {
 	path        string
 	maxElements int
 	caps        []ingest.Path
 	skip        int
 	single      bool
-	// scalar lets an element that is no object be a record (a column reads the element itself).
-	scalar bool
+	scalar      bool // an element that is no object is a record (a column reads the element itself)
 }
 
 // walkRecords is walk with the most elements one record may have (for a records_path that opens an array in each record).
@@ -436,9 +434,8 @@ func (w *walker) elements(idx int, outer any) (bool, error) {
 	return giveElements(w.rp, outer, idx, w.limit, &w.out, w.each)
 }
 
-// giveElements gives the elements of the array the record outer has at the place records_path opens one to each. A record that has
-// no array (or null) gives none and is counted in missing (and every record in outers); a value that is no array, or more elements than the limit, is a failure
-// of the shape of the answer. It tells whether to go on.
+// giveElements gives the elements of the array the record outer has at the place records_path opens one to each. A record with no array
+// (or null) gives none and is counted in missing (and in outers); a value that is no array, or too many elements, is a failure of the shape.
 func giveElements(rp ingest.RecordsPath, outer any, idx, limit int, out *walked, each func(it item) bool) (bool, error) {
 	out.outers++
 	elems, state := rp.Elements(outer)

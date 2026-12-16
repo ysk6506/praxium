@@ -93,60 +93,66 @@ func (s TransformStep) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(s))
 }
 
+// opArgs says which arguments an operation takes.
+type opArgs struct{ text, pattern, table, def bool }
+
+var opSpecs = map[string]opArgs{
+	OpTrim: {}, OpLower: {}, OpUpper: {}, OpLastSegment: {}, OpEpochSecs: {}, OpEpochMillis: {},
+	OpPrefix: {text: true}, OpSuffix: {text: true}, OpMatch: {pattern: true}, OpMap: {table: true, def: true},
+}
+
 // problem says why the step cannot be used, or "".
 func (s TransformStep) problem() string {
-	args := func(text, pattern, table, def bool) string {
-		switch {
-		case !text && s.Text != "":
-			return "the operation " + s.Op + " takes no text"
-		case !pattern && s.Pattern != "":
-			return "the operation " + s.Op + " takes no pattern"
-		case !table && s.Table != nil:
-			return "the operation " + s.Op + " takes no table"
-		case !def && s.Default != nil:
-			return "the operation " + s.Op + " takes no default"
+	spec, known := opSpecs[s.Op]
+	switch {
+	case s.Op == "":
+		return "a step has no operation"
+	case !known:
+		return fmt.Sprintf("the operation %q is not one of: %s", clip(s.Op, idClipAt), strings.Join(TransformOps(), ", "))
+	}
+	for _, a := range []struct {
+		given bool
+		taken bool
+		name  string
+	}{{s.Text != "", spec.text, "text"}, {s.Pattern != "", spec.pattern, "pattern"}, {s.Table != nil, spec.table, "table"}, {s.Default != nil, spec.def, "default"}} {
+		if a.given && !a.taken {
+			return "the operation " + s.Op + " takes no " + a.name
 		}
-		return ""
 	}
 	switch s.Op {
-	case OpTrim, OpLower, OpUpper, OpLastSegment, OpEpochSecs, OpEpochMillis:
-		return args(false, false, false, false)
 	case OpPrefix, OpSuffix:
-		if p := args(true, false, false, false); p != "" {
-			return p
-		}
 		if s.Text == "" || len(s.Text) > maxTransformText || !utf8.ValidString(s.Text) {
 			return "the operation " + s.Op + " needs a text of 1 to 256 bytes"
 		}
 	case OpMatch:
-		if p := args(false, true, false, false); p != "" {
-			return p
-		}
-		if s.Pattern == "" || len(s.Pattern) > MaxTransformPatLen {
-			return "the operation match needs a pattern of 1 to 256 bytes"
-		}
-		if _, err := regexp.Compile(s.Pattern); err != nil {
-			return "the pattern of match is not a regular expression (RE2): " + clip(err.Error(), 120)
-		}
+		return s.patternProblem()
 	case OpMap:
-		if p := args(false, false, true, true); p != "" {
-			return p
+		return s.tableProblem()
+	}
+	return ""
+}
+
+func (s TransformStep) patternProblem() string {
+	if s.Pattern == "" || len(s.Pattern) > MaxTransformPatLen {
+		return "the operation match needs a pattern of 1 to 256 bytes"
+	}
+	if _, err := regexp.Compile(s.Pattern); err != nil {
+		return "the pattern of match is not a regular expression (RE2): " + clip(err.Error(), 120)
+	}
+	return ""
+}
+
+func (s TransformStep) tableProblem() string {
+	if len(s.Table) == 0 || len(s.Table) > MaxTransformTable {
+		return "the table of map needs 1 to 64 entries"
+	}
+	for k, v := range s.Table {
+		if len(k) > maxTransformText || len(v) > maxTransformText {
+			return "an entry of the table of map is longer than 256 bytes"
 		}
-		if len(s.Table) == 0 || len(s.Table) > MaxTransformTable {
-			return "the table of map needs 1 to 64 entries"
-		}
-		for k, v := range s.Table {
-			if len(k) > maxTransformText || len(v) > maxTransformText {
-				return "an entry of the table of map is longer than 256 bytes"
-			}
-		}
-		if s.Default != nil && len(*s.Default) > maxTransformText {
-			return "the default of map is longer than 256 bytes"
-		}
-	case "":
-		return "a step has no operation"
-	default:
-		return fmt.Sprintf("the operation %q is not one of: %s", clip(s.Op, idClipAt), strings.Join(TransformOps(), ", "))
+	}
+	if s.Default != nil && len(*s.Default) > maxTransformText {
+		return "the default of map is longer than 256 bytes"
 	}
 	return ""
 }
@@ -212,33 +218,46 @@ func (s compiledStep) apply(v string) (string, bool) {
 	case OpSuffix:
 		return v + s.Text, true
 	case OpMatch:
-		if len(v) > MaxTransformInput {
-			return "", false
-		}
-		m := s.re.FindStringSubmatch(v)
-		switch {
-		case m == nil:
-			return "", false
-		case len(m) > 1:
-			return m[1], m[1] != ""
-		}
-		return m[0], m[0] != ""
+		return s.match(v)
 	case OpMap:
-		if to, ok := s.Table[v]; ok {
-			return to, true
-		}
-		if s.Default != nil {
-			return *s.Default, true
-		}
+		return s.mapTo(v)
+	}
+	return epoch(s.Op, v)
+}
+
+func (s compiledStep) match(v string) (string, bool) {
+	if len(v) > MaxTransformInput {
 		return "", false
-	case OpEpochSecs, OpEpochMillis:
-		n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-		if err != nil {
-			return "", false
-		}
-		if s.Op == OpEpochSecs {
-			return epochText(n, 0, "2006-01-02T15:04:05Z")
-		}
+	}
+	m := s.re.FindStringSubmatch(v)
+	switch {
+	case m == nil:
+		return "", false
+	case len(m) > 1:
+		return m[1], m[1] != ""
+	}
+	return m[0], m[0] != ""
+}
+
+func (s compiledStep) mapTo(v string) (string, bool) {
+	if to, ok := s.Table[v]; ok {
+		return to, true
+	}
+	if s.Default != nil {
+		return *s.Default, true
+	}
+	return "", false
+}
+
+// epoch writes a count of seconds or milliseconds since 1970 as an RFC 3339 text in UTC.
+func epoch(op, v string) (string, bool) {
+	n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+	switch {
+	case err != nil:
+		return "", false
+	case op == OpEpochSecs:
+		return epochText(n, 0, "2006-01-02T15:04:05Z")
+	case op == OpEpochMillis:
 		return epochText(n/1000, (n%1000)*int64(time.Millisecond), "2006-01-02T15:04:05.000Z")
 	}
 	return "", false

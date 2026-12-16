@@ -43,6 +43,8 @@ amended_by:
     what: TLS 확인을 끄는 길이 없다는 결정을 인증서 고정 한 곳으로 좁혀 고친 것, 평문 허용을 AllowInsecure 하나에서 IP/CIDR 목록(PlaintextRanges)으로 넓힌 것
   - adr: "0133"
     what: 남는 위험 2·12·13과 뒤로 미룬 일의 조립부 — Self를 듣는 주소와 서버 자신의 PostgreSQL로 채우고 플래그 둘을 조립한다
+  - adr: "0239"
+    what: 소스의 나가는 연결을 호스트와 포트의 쌍 목록으로 거르고 3xx 오류에 상태와 가린 Location을 담는다(결정 11)
 ---
 # ADR-0091 소스가 밖으로 붙는 연결을 한 곳에서 막는다
 

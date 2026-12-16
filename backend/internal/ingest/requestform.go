@@ -42,13 +42,23 @@ func (r Request) checkFormat(c *collector, source string, d Dataset, at string) 
 			bad(reason, "request", "body", k)
 		}
 	}
-	if p := d.Pagination; p != nil && p.inBody() {
-		for _, f := range []struct{ field, name string }{{"page_param", p.PageParam}, {"offset_param", p.OffsetParam}, {"size_param", p.SizeParam}, {"cursor_param", p.CursorParam}} {
-			if f.name != "" && p.BodyPaths() && len(f.name) > 0 && containsDot(f.name) {
-				bad("is a path with a dot, and a form has no objects: write one name", "pagination", f.field)
-			}
+	for _, field := range formPageParams(d.Pagination) {
+		bad("is a path with a dot, and a form has no objects: write one name", "pagination", field)
+	}
+}
+
+// formPageParams are the fields of the pagination whose name is a path with a dot where the parameters go in the body of a form.
+func formPageParams(p *Pagination) []string {
+	if p == nil || !p.inBody() || !p.BodyPaths() {
+		return nil
+	}
+	var out []string
+	for _, f := range []struct{ field, name string }{{"page_param", p.PageParam}, {"offset_param", p.OffsetParam}, {"size_param", p.SizeParam}, {"cursor_param", p.CursorParam}} {
+		if containsDot(f.name) {
+			out = append(out, f.field)
 		}
 	}
+	return out
 }
 
 // fieldOf is the name of a field as a person reads it (request.body.name).

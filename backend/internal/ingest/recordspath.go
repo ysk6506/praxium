@@ -192,6 +192,11 @@ func ParseColumnPath(s string, outer bool) (ColumnPath, error) {
 	if err != nil {
 		return ColumnPath{}, err
 	}
+	return columnSteps(s, steps)
+}
+
+// columnSteps makes the steps of a column path that is read where an array is opened: a ^ as the first step is the outer record.
+func columnSteps(s string, steps []rawStep) (ColumnPath, error) {
 	var cp ColumnPath
 	for i, st := range steps {
 		switch {

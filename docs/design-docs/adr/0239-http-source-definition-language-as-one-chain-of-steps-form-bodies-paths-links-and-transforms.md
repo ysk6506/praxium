@@ -1,20 +1,40 @@
 ---
-title: ADR-0239 HTTP 소스의 정의 언어를 하나로 — 요청과 읽기를 이어 붙인 단계, 폼 본문, 경로 문법, 링크 따라가기, 정해진 값 변환 (초안)
+title: ADR-0239 HTTP 소스의 정의 언어를 하나로 — 요청과 읽기를 이어 붙인 단계, 폼 본문, 경로 문법, 링크 따라가기, 정해진 값 변환
 kind: decision
 status: active
 enforced_by:
-  - none
-no_enforcement_reason: 초안이다. 구현은 아래 "구현 순서"의 변경마다 요구사항(REQ-1440부터 REQ-1459까지)에 테스트를 붙이고, 그때 enforced_by를 채운다. 지금은 문서의 연결(DOC 검사)만 기계가 본다.
+  - backend/internal/httpsource/hlf_form_test.go
+  - backend/internal/ingest/hlp_path_test.go
+  - backend/internal/ingest/hlt_transform_test.go
+  - backend/internal/httpsource/hlg_gate_test.go
 touches_protected: []
+amends:
+  - adr: "0091"
+    what: 소스의 나가는 연결을 호스트와 포트의 쌍 목록으로 거르고 3xx 오류에 상태와 가린 Location을 담는다(결정 11)
+  - adr: "0092"
+    what: 경로의 마디 상한, 필터의 키를 경로로 읽기, 원소 자신 `.`을 더한다(결정 4)
+  - adr: "0109"
+    what: 글자인 원소를 읽고 `[*]`의 일반 규칙을 `from.values`와 `items`에 쓴다(결정 4)
+  - adr: "0111"
+    what: 부모 한 단계를 단계의 줄로 일반화하고 `parent`를 짧은 쓰기로 남긴다(결정 1, 8)
+  - adr: "0117"
+    what: 완결 판정을 단계마다 적용하고 앞 단계에서 이어 가게 한다(결정 7)
+  - adr: "0171"
+    what: 요청 본문의 폼 인코딩과 목록 값을 더한다(결정 3)
+  - adr: "0189"
+    what: 읽기를 나눠 쓸 때의 증분 규칙을 정한다(결정 2)
+  - adr: "0222"
+    what: 정의 본문의 스키마에 `oneOf`를 쓰고 변환 단계를 글자나 객체로 쓴다(결정 12)
 updates_docs:
   - docs/design-docs/sources-and-adapters.md
   - docs/design-docs/source-editing.md
   - docs/product-specs/requirements-ingestion.md
   - docs/guides/ingest-definitions.md
+decision_hash: 3cd33da457f88fa5
 ---
-# ADR-0239 HTTP 소스의 정의 언어를 하나로 (초안)
+# ADR-0239 HTTP 소스의 정의 언어를 하나로
 
-이 문서는 초안이다. 봉인하지 않았고, 구현하지 않았다. 앞선 결정의 `amends` 연결(`link-amends`)도 봉인할 때 한다.
+이 결정은 확정됐다. 구현은 "구현 순서"의 1에서 5까지 끝났고 6에서 8(단계 모델, 링크 따라가기, 읽기 나눠 쓰기)은 이어서 한다. 그 사이 정의 언어에는 6에서 8의 필드(`steps`, `from`, `follow`, `reads`, `read`, `step`, `expand`)가 아직 없다.
 
 ## 맥락
 

@@ -159,41 +159,57 @@ func quotedName(s string) (string, int, error) {
 // filterStep reads [?name=value] from the front of the text: the key and the text it has to have, each bare (the key up to the =,
 // the text up to the ]) or in quotes with the escapes of a bracketed name.
 func filterStep(s string) (string, int, error) {
-	bad := func(reason string) (string, int, error) { return "", 0, &PathError{Reason: reason} }
-	i := 2
-	quoted := i < len(s) && s[i] == '"'
-	name, i, err := filterPart(s, i, '=')
+	quoted := 2 < len(s) && s[2] == '"'
+	name, value, end, err := filterPair(s)
 	if err != nil {
 		return "", 0, err
-	}
-	if i >= len(s) || s[i] != '=' {
-		return bad("has a [? that is not [?name=value]")
-	}
-	value, i, err := filterPart(s, i+1, ']')
-	if err != nil {
-		return "", 0, err
-	}
-	if i >= len(s) || s[i] != ']' {
-		return bad("has a [?name=value that is not closed by ]")
 	}
 	if name == "" {
-		return bad("has a [?name=value with no name")
+		return "", 0, &PathError{Reason: "has a [?name=value with no name"}
 	}
 	if strings.ContainsRune(name, 0) || strings.ContainsRune(value, 0) || strings.Contains(name, filterKeySep) {
-		return bad("has a NUL or a \\x01 character in [?name=value]")
+		return "", 0, &PathError{Reason: "has a NUL or a \\x01 character in [?name=value]"}
 	}
 	if !quoted {
 		// A bare key is a path inside the element (a.b is the key b under the key a); a key in quotes is one key, with its dots.
-		parts := strings.Split(name, ".")
-		if slices.Contains(parts, "") {
-			return bad("has a key with an empty step in [?name=value]")
+		key, reason := bareFilterKey(name)
+		if reason != "" {
+			return "", 0, &PathError{Reason: reason}
 		}
-		if len(parts) > MaxFilterKeySteps {
-			return bad("has a key of more than " + strconv.Itoa(MaxFilterKeySteps) + " steps in [?name=value]")
-		}
-		name = strings.Join(parts, filterKeySep)
+		name = key
 	}
-	return filterMark + name + "\x00" + value, i + 1, nil
+	return filterMark + name + "\x00" + value, end, nil
+}
+
+// filterPair reads the name and the text of [?name=value] from the front of s, and says where the step ends.
+func filterPair(s string) (name, value string, end int, err error) {
+	name, i, err := filterPart(s, 2, '=')
+	if err != nil {
+		return "", "", 0, err
+	}
+	if i >= len(s) || s[i] != '=' {
+		return "", "", 0, &PathError{Reason: "has a [? that is not [?name=value]"}
+	}
+	value, i, err = filterPart(s, i+1, ']')
+	if err != nil {
+		return "", "", 0, err
+	}
+	if i >= len(s) || s[i] != ']' {
+		return "", "", 0, &PathError{Reason: "has a [?name=value that is not closed by ]"}
+	}
+	return name, value, i + 1, nil
+}
+
+// bareFilterKey makes the key of a filter that is not in quotes into its steps, or says why it cannot.
+func bareFilterKey(name string) (string, string) {
+	parts := strings.Split(name, ".")
+	if slices.Contains(parts, "") {
+		return "", "has a key with an empty step in [?name=value]"
+	}
+	if len(parts) > MaxFilterKeySteps {
+		return "", "has a key of more than " + strconv.Itoa(MaxFilterKeySteps) + " steps in [?name=value]"
+	}
+	return strings.Join(parts, filterKeySep), ""
 }
 
 // filterPart reads the name or the text of a [?name=value] that begins at i: in quotes, or bare up to the end mark.

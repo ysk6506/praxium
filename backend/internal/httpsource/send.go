@@ -165,16 +165,8 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 	if err != nil {
 		return nil, rn.ofTokenRequest(p, rn.transportError(ctx, err))
 	}
-	if !(p.token && rn.crossToken) {
-		rn.prog.connected = true
-	}
-	if !p.token && resp.Status != 401 && resp.Status != 403 {
-		rn.prog.authenticated = true
-	}
 	rep := &reply{status: resp.Status, header: resp.Header, url: p.url, started: started, ended: resp.Ended}
-	if (resp.Status == 429 || resp.Status == 503) && rn.gate.slow(rn.share) {
-		rn.emit(ingest.Event{Kind: ingest.EventRateReduced, Status: resp.Status, Reason: "the source answered that it is limiting or busy; the rest of the read goes slower"})
-	}
+	rn.noteAnswer(p, resp.Status)
 	if resp.Status < 200 || resp.Status > 299 {
 		_ = resp.Body.Close()
 		rn.after(p, rep, 0)
@@ -193,4 +185,18 @@ func (rn *run) after(p plan, rep *reply, size int) {
 	rn.emit(ingest.Event{Kind: ingest.EventResponse, Method: p.method, Path: p.logPath(), Status: rep.status, Bytes: size,
 		ElapsedMillis: rn.r.cfg.Clock.Now().Sub(rep.started).Milliseconds()})
 	rn.record(p, rep)
+}
+
+// noteAnswer records what an answer shows of the read: that the source was reached and the sign-in was not refused, and that the source
+// limits or is busy, which slows the rest of the read at its host (ADR-0239).
+func (rn *run) noteAnswer(p plan, status int) {
+	if !(p.token && rn.crossToken) {
+		rn.prog.connected = true
+	}
+	if !p.token && status != 401 && status != 403 {
+		rn.prog.authenticated = true
+	}
+	if (status == 429 || status == 503) && rn.gate.slow(rn.share) {
+		rn.emit(ingest.Event{Kind: ingest.EventRateReduced, Status: status, Reason: "the source answered that it is limiting or busy; the rest of the read goes slower"})
+	}
 }

@@ -90,6 +90,16 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 
 선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
 
+### 2.3-1 HTTP 소스에서 값을 다듬기 (ADR-0239)
+HTTP나 PostgreSQL 데이터셋의 컬럼은 읽은 글자를 `transform`으로 다듬을 수 있어요. 인자가 없는 연산은 이름만 쓰고, 있는 연산은 객체로 써요. 세 개까지 차례로 적용해요.
+
+```json
+{"name": "id", "paths": ["[\"@odata.id\"]"], "transform": ["last_segment", "lower"]}
+{"name": "state", "paths": ["status"], "transform": [{"op": "map", "table": {"1": "up", "2": "down"}, "default": "unknown"}]}
+```
+
+연산은 `trim`, `lower`, `upper`, `last_segment`, `prefix`(`text`), `suffix`(`text`), `match`(`pattern`, 첫 묶음), `map`(`table`, 선택으로 `default`), `epoch_seconds`, `epoch_millis`예요. 결과가 없으면 그 컬럼은 값이 없어요(키 컬럼이면 그 줄은 읽을 수 없는 줄이 돼요). 폼 본문을 받는 API는 `request.format: "form"`을 쓰고, 값에 목록을 쓰면 같은 이름이 되풀이돼요. 글자 배열을 행으로 펼칠 때는 컬럼 경로 `.`로 원소 자신을 읽어요.
+
 ### 2.4 파일 종류별 읽는 규칙
 
 - **CSV**: UTF-8만 읽고, 구분자는 `delimiter`로 정한다(기본 쉼표). 앞의 BOM은 있어도 된다. 첫 줄이 머리글이다. 머리글 이름은 글자 그대로(대소문자, 공백 포함) 맞아야 한다. 빈 줄은 건너뛴다. 필드 수가 머리글과 다른 줄은 `wrong_field_count`, 따옴표가 깨진 줄은 `malformed_csv`로 읽을 수 없는 줄이 된다.

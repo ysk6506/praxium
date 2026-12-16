@@ -2,6 +2,7 @@ package httpsource
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,7 +97,7 @@ func TestHlgTheGateSpacesTheRequestsAndHoldsTheSlots(t *testing.T) {
 	f()
 }
 
-// [REQ-1449]
+// [REQ-1450]
 // A 429 ends with a retry and one event that says the rest of the read goes slower; the event is sent once for a read.
 func TestHlgA429SlowsTheRestOfTheReadAndSaysSo(t *testing.T) {
 	g := hsNew(t, hsDoc("", "", "", ""), func(n int, r hsRequest) hsReply {
@@ -119,5 +120,20 @@ func TestHlgA429SlowsTheRestOfTheReadAndSaysSo(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("%d events of rate_reduced", n)
+	}
+}
+
+// [REQ-1451]
+// max_concurrent_requests and follow_scope are read from the connection with their defaults (one at a time, under the base path),
+// and the origins of the source are the pair of base_url.
+func TestHlgTheConnectionGivesTheSlotsTheScopeAndTheOrigins(t *testing.T) {
+	g := hsNew(t, hsDoc("", "", "", ""), func(int, hsRequest) hsReply { return hsJSON(`{"items":[]}`) })
+	if s := g.hsReader.set; s.slots != 1 || s.followScope != ingest.FollowBasePath || len(s.endpoints()) != 1 {
+		t.Errorf("%d %q %v", s.slots, s.followScope, s.endpoints())
+	}
+	doc := strings.Replace(hsDoc("", "", "", ""), `"requests_per_second":`, `"max_concurrent_requests":3,"follow_scope":"origin","requests_per_second":`, 1)
+	g = hsNew(t, doc, func(int, hsRequest) hsReply { return hsJSON(`{"items":[]}`) })
+	if s := g.hsReader.set; s.slots != 3 || s.followScope != ingest.FollowOrigin {
+		t.Errorf("%d %q", s.slots, s.followScope)
 	}
 }
