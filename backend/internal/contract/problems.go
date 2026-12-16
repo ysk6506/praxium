@@ -77,6 +77,7 @@ var problemCodes = []problemRow{
 	{"blocked.proposal", "blocked", 409, "The proposal is blocked; see blockers."},
 	{"stale.branch_behind_trunk", "stale", 409, "The branch is behind the trunk; align it first."},
 	{"stale.since_too_old", "stale", 410, "The event id is older than the events kept; read the state again."},
+	{"stale.history_expired", "stale", 410, "The change number or the version asked for is older than the history the KG keeps (the retention deleted it). params.oldest_readable_at is when the oldest point that can be read was applied, and params.oldest_readable_seq is its change number (told only to a caller that reads the whole KG). Ask for a point at or after it; trying again does not help."},
 	{"stale.projection_not_ready", "stale", 503, "The projection the answer needs is not built yet."},
 	{"stale.min_seq_not_reached", "stale", 503, "The replica has not reached min_seq within the wait."},
 	// The receiving webhooks (ADR-0107): the codes of the entrance that other products call; every failure of the
@@ -208,6 +209,7 @@ var problemParams = map[string][]string{
 	"blocked.proposal":                       {"blockers", "conflicts", "problems", "impacts", "waits_for", "breaking", "message"},
 	"stale.branch_behind_trunk":              {"base_set_no", "head_set_no", "items"},
 	"stale.since_too_old":                    {"reason"},
+	"stale.history_expired":                  {"requested", "oldest_readable_seq", "oldest_readable_at"},
 	"stale.projection_not_ready":             {},
 	"stale.min_seq_not_reached":              {"detail"},
 	"stale.source_not_receiving":             {},

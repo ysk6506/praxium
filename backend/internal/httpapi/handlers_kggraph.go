@@ -82,6 +82,9 @@ func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
 		return nil, false
 	}
 	view := kgView(kg, head, whole)
+	if !c.addHistory(view, kg, whole) {
+		return nil, false
+	}
 	c.graphViews(kg, view, whole)
 	return view, true
 }
