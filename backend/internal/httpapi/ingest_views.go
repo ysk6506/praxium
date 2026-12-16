@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
@@ -26,7 +25,8 @@ func runView(r ingestsvc.Run) map[string]any {
 	}
 	guard := make([]map[string]any, 0, len(r.Guard))
 	for _, g := range r.Guard {
-		guard = append(guard, guardView(g, r.Report.Datasets))
+		leftOut, seenOnly := ingestsvc.DatasetsByCoverage(r.Report.Datasets)
+		guard = append(guard, guardView(g, leftOut, seenOnly))
 	}
 	var end any
 	if ingestsvc.StageOver(r.Stage) {
@@ -63,7 +63,7 @@ func timesView(times []ingestsvc.RunTime) []ingestsvc.RunTime {
 // guardView is a reason of the safeguards as the contract says it: the code, whether it stopped the run, and its numbers, each null when
 // the reason has none (the type and the objects closed and alive of mass_loss, the datasets of incomplete). The objects alive are not
 // counted for a type that closes ingestsvc.MassLossCount or more, and are null then.
-func guardView(g ingestsvc.GuardReason, datasets []ingest.ReportDataset) map[string]any {
+func guardView(g ingestsvc.GuardReason, leftOut, seenOnly []string) map[string]any {
 	out := map[string]any{"code": g.Code, "stop": g.Stop, "type": nil, "closed": nil, "live": nil, "datasets": nil, "left_out": nil, "seen_only": nil}
 	switch g.Code {
 	case ingestsvc.GuardMassLoss:
@@ -74,11 +74,11 @@ func guardView(g ingestsvc.GuardReason, datasets []ingest.ReportDataset) map[str
 	case ingestsvc.GuardIncomplete:
 		out["datasets"], out["left_out"], out["seen_only"] = g.Datasets, g.LeftOut, g.SeenOnly
 		// the datasets the report shows as left out (incomplete) and as read for what was seen: a dataset that was not given at all has no line in it and is not named
-		if names := datasetsOf(datasets, ingest.CoverageIncomplete); len(names) > 0 {
-			out["left_out_datasets"] = names
+		if len(leftOut) > 0 {
+			out["left_out_datasets"] = leftOut
 		}
-		if names := datasetsOf(datasets, ingest.CoverageSeenOnly); len(names) > 0 && g.SeenOnly > 0 {
-			out["seen_only_datasets"] = names
+		if len(seenOnly) > 0 && g.SeenOnly > 0 {
+			out["seen_only_datasets"] = seenOnly
 		}
 	case ingestsvc.GuardStageLimit:
 		out["bytes"], out["limit"] = g.Bytes, g.Limit
@@ -141,15 +141,4 @@ func kafkaView(k ingestsvc.KafkaStatus) map[string]any {
 	return map[string]any{"state": k.State, "reason": reason, "group": k.Group, "since": timeText(k.Since), "received": k.Received, "problems": k.Problems,
 		"connect_failures": k.ConnectFailures, "commit_failures": k.CommitFailures, "last_message_at": last, "read_delay_seconds": k.ReadDelay.Seconds(), "lag": k.Lag(),
 		"partitions": parts, "recent_problems": problems}
-}
-
-// datasetsOf is the ids of the datasets of a report whose coverage is the one given.
-func datasetsOf(datasets []ingest.ReportDataset, c ingest.Coverage) []string {
-	var out []string
-	for _, d := range datasets {
-		if ingest.Coverage(d.Coverage) == c {
-			out = append(out, d.Dataset)
-		}
-	}
-	return out
 }

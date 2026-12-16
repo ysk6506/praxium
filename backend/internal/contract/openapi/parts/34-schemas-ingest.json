@@ -754,12 +754,12 @@
           },
           "left_out_datasets": {
             "type": "array",
-            "items": {"type": "string"},
+            "items": { "type": "string" },
             "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as incomplete. A dataset that was not given at all has no line in the report and is not named; left_out counts it."
           },
           "seen_only_datasets": {
             "type": "array",
-            "items": {"type": "string"},
+            "items": { "type": "string" },
             "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as read for what was seen."
           },
           "bytes": {
