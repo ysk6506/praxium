@@ -66,7 +66,7 @@ praxium ingest run -store-dsn-file db.dsn -source $E/source.json -mapping $E/map
 praxium local -store-dsn-file db.dsn   # 출력된 주소를 연다. 도는 동안에도 ingest run을 할 수 있다
 ```
 
-CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필수 검사 `gate`가 통과할 때만 병합한다. 문서(`*.md`)만 변경한 풀 리퀘스트는 경량 경로를 거쳐 구조 검사만 실행된다([ADR-0002](docs/design-docs/adr/0002-harness-and-working-rules-from-terrarium.md)).
+CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필수 검사 `gate`가 통과할 때만 병합한다. 문서(`*.md`)만 변경한 풀 리퀘스트는 경량 경로를 거쳐 구조 검사만 실행된다([ADR-0002](docs/design-docs/adr/0002-harness-and-working-rules-from-terrarium.md)). main의 `gate`가 실패하거나 주간 검사(`entropy`)가 실패하면 CI가 이슈를 연다(`scripts/open-alarm-issue.sh`). 같은 제목의 열린 이슈가 있으면 댓글만 단다.
 
 실패 메시지는 `problem`과 `fix`를 알려 준다. 메시지를 따라 그대로 수정한다.
 

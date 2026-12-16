@@ -133,8 +133,9 @@ items:
     cost: "main에 합쳐진 뒤 봇이 표와 기록을 한 번에 새로 만들어 올리게 하거나 변경의 마지막 단계에서만 만들게 한다. 정리 작업의 보고가 열린 이슈나 담당자 알림으로 이어지게 한다"
     created: "2026-11-13"
     due: "2027-02-01"
-    status: open
+    status: done
     units: [harness]
+    resolution: "ADR-0246: 낡은 표가 병합을 막는 일은 없다(QUAL001은 알림이고, 변경은 생성물을 커밋하지 않으며 손으로 고치면 DOC099로 실패한다). 표와 커버리지 기록은 하루 한 번 정비 작업이 `pnpm check` 뒤에 한 번에 다시 만든다. CI가 만든 기록을 봇이 커밋하게 하는 길은 택하지 않았다: 기본 토큰으로 올린 변경은 필수 검사를 일으키지 않아 병합할 수 없다. 정비 작업이 본 문제를 사람에게 잇는 길은 더했다: main의 `gate` 실패와 주간 `entropy` 실패가 같은 제목의 이슈 하나를 열거나 댓글을 단다(`scripts/open-alarm-issue.sh`)."
   - id: TD-0018
     title: "스스로 선언하는 면제가 남아 있다. API 계약의 `x-safe`는 자기 선언이라 안전하다고 적은 POST가 `Idempotency-Key` 검사(`API013`)를 건너뛴다(지금 길 24개는 모두 GET이라 잠복). `breaks_contract`는 이유 40자만 요구한다. Go 부채 검사는 첫 줄의 `debt-ok` 하나(`waiverOn(file, 1)`)가 파일 안의 모든 함수 한도를 면제한다"
     severity: low
