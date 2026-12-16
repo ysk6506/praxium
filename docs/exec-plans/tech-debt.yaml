@@ -107,8 +107,9 @@ items:
     cost: "넓은 태그는 사례마다 `[REQ-NNN]`을 단 하위 테스트로 나누고, 보안 테스트의 태그를 REQ-245로 옮긴다. 둘 다 잠긴 테스트의 변경이라 `amends_tests`가 든다"
     created: "2026-11-13"
     due: "2027-02-01"
-    status: open
+    status: done
     units: [go:adapter.memstore, go:adapter.devauth, go:cmd.praxium]
+    resolution: "ADR-0246: `memstore`의 여섯 요구사항짜리 테스트를 쓰는 요구사항마다 하나씩인 테스트 여섯 개로 나눴다(REQ-132·249, REQ-135 둘, REQ-246, REQ-247). 나누기 전의 REQ-248은 이 테스트가 다루지 않던 것이라 다른 테스트의 태그로만 남는다. 개발용 인증의 시험 둘과 `TestApiServeInProductionAlwaysRefuses`는 REQ-148에서 REQ-245로 옮겼다."
   - id: TD-0015
     title: "Go 테스트 규칙(`GOTEST004`, `GOTEST005`)이 이름으로 닿는 상수(`const want = 3`와 `if got != want`)를 풀지 않고, `_ = err`처럼 에러를 버리는 것도 보지 않는다"
     severity: low
