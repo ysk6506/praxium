@@ -78,6 +78,9 @@ touches_protected:
   - docs/design-docs/adr/0174-definition-items-rest-save-preview-and-adapters.md
   - docs/design-docs/adr/0222-definition-bodies-in-the-contract-catalogs-validate-writes-etag-and-history-of-every-definition-kind.md
   - docs/design-docs/adr/0223-every-list-answers-the-same-way-sort-fields-total-tag-and-batch-get.md
+  - harness/src/checks/api-contract.test.ts
+  - harness/src/checks/api-real-go.test.ts
+  - harness/src/test-support/api-fixture.ts
 updates_docs:
   - docs/design-docs/rest-api.md
   - docs/design-docs/rest-api-feature-routes.md
