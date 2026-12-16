@@ -106,8 +106,6 @@ func (c *checker) checkEvidence(what string, evidence []IdentityEvidence) {
 }
 
 // checkEquivalenceKey checks one key of an equivalence: each part is an identifier scheme or a property of the model.
-
-// checkEquivalenceKey checks one key of an equivalence: each part is an identifier scheme or a property of the model.
 func (c *checker) checkEquivalenceKey(what, key string) {
 	for _, part := range strings.Split(key, "+") {
 		if strings.HasPrefix(part, "is.") {

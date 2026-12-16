@@ -254,7 +254,7 @@ func serverSoloFlag(fs *flag.FlagSet, on *bool) {
 // changesFor is the source of the routes that change the definitions: they need the data folder of the definitions; nil without one.
 func changesFor(o serveOptions, d wiring, records *recordsHolder, grants access.GrantStore, dups *dupDesk) httpapi.DefinitionChangesSource {
 	if dir := modelFolder(o); dir != "" {
-		return changesDesk{dir: dir, d: deps{clock: d.clock, ids: d.ids}, records: records, grants: grants, decisionsMerged: dups.definitionsMerged}
+		return changesDesk{dir: dir, d: d.deps, records: records, grants: grants, decisionsMerged: dups.definitionsMerged}
 	}
 	return nil
 }

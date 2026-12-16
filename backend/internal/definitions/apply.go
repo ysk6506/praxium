@@ -100,6 +100,7 @@ func (s *Service) applyOn(ctx context.Context, head *Set, in ApplyInput, proposa
 	if err := s.commit(ctx, p.write, before...); err != nil {
 		return ApplyResult{}, err
 	}
+	s.auditChange(ctx, head, p, in, changes, proposalID)
 	return ApplyResult{Set: p.set, Changed: true}, nil
 }
 

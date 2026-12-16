@@ -9,6 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -28,6 +29,7 @@ func markName(d *model.Definitions) {
 // [REQ-165] The built-in reads of the reader on the executor give a caller with conditions what the engine of the snapshots gives it: the objects the conditions allow, the
 // links between two of them, and no object, count, neighbour or step of a walk that the conditions do not allow.
 func TestTheBuiltInReadsOfAScopedCallerAreThoseOfTheSnapshotsAndHoldNoHiddenObject(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRigWith(t, 9, 500, markName)
 	ctx := context.Background()
 	common := query.Common{KG: graph.MainAlias}

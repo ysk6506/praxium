@@ -8,6 +8,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -23,6 +24,7 @@ func (l lastRead) ObservedThrough(context.Context, graph.KGID) (map[string]time.
 // against the period its property expects, a value of a source that was read in full since it was written is as fresh as that read, max_staleness cuts by
 // the same time, and the answer says how many values were stale. A read of a past point has no such lift.
 func TestTheValuesOfAnObjectAreAsFreshThroughTheExecutorAsThroughTheSnapshots(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	items, err := r.old.Find(ctx, query.FindInput{Common: query.Common{KG: graph.MainAlias, Shape: query.ShapeItems, Limit: 40}}, query.AllowAll())

@@ -67,6 +67,9 @@ func build(rc resolved) (*Pool, error) {
 		if err != nil {
 			return nil, err
 		}
+		if rc.Dialer != nil {
+			c.Dialer(rc.Dialer)
+		}
 		return newHandle(limitedConnector{inner: c, lim: lim}, size, rc.MaxIdleConns, rc.ConnMaxLifetime), nil
 	}
 	w, err := mk(rc.DSN, true, rc.MaxOpenConns)

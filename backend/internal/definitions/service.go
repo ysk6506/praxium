@@ -19,6 +19,8 @@ type Config struct {
 	// Rebase merges the changes of two proposals of an item of a kind that is a list of rows (the exceptions of identity); nil keeps every item whole, so a branch
 	// that touches an item the main line changed is stale.
 	Rebase RebaseFunc
+	// Auditor is told of every set the service makes and of the exports it is told of (ADR-0247); nil tells nobody.
+	Auditor Auditor
 }
 
 // RebaseFunc merges the body a branch wants of an item with the body the main line holds now, both changed from the body of the base the branch started
@@ -35,6 +37,8 @@ type Service struct {
 	rebase RebaseFunc
 	// observer is told what each write did (Observe).
 	observer observerFn
+	// auditor is told who changed what (SetAuditor).
+	auditor auditorPtr
 }
 
 // New makes a Service.
@@ -42,7 +46,9 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Store == nil || cfg.Clock == nil || cfg.IDs == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the definitions need a store, a clock and an ID generator")
 	}
-	return &Service{store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, limits: cfg.Limits.withDefaults(), rebase: cfg.Rebase}, nil
+	s := &Service{store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, limits: cfg.Limits.withDefaults(), rebase: cfg.Rebase}
+	s.SetAuditor(cfg.Auditor)
+	return s, nil
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC() }

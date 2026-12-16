@@ -43,10 +43,8 @@ func (r *diffRun) rowsUnit(ctx context.Context, tx *sql.Tx) error {
 	src := diffSources[r.st.Part]
 	var n int
 	var hi int64
-	q := r.q(diffExtentSQL(src.col, src.from, src.cond))
-	r.saw(tx, "find the end of the range of "+r.st.Part, q, r.st.Cur, r.st.Size)
-	if err := tx.QueryRowContext(ctx, q, r.st.Cur, r.st.Size).Scan(&n, &hi); err != nil {
-		return dbErr(err, "find the end of the range of "+r.st.Part)
+	if _, err := r.rangeEnd(ctx, tx, "find the end of the range of "+r.st.Part, diffExtentSQL(src.col, src.from, src.cond), []any{&n, &hi}, r.st.Cur, r.st.Size); err != nil {
+		return err
 	}
 	if n > 0 {
 		if err := src.do(r, ctx, tx, r.st.Cur, hi); err != nil {
@@ -148,13 +146,11 @@ func (r *diffRun) keys(ctx context.Context, tx *sql.Tx) error {
 	}
 	var end diffKeyCur
 	var endSig []byte
-	q := r.q(diffKeyEndSQL)
-	r.saw(tx, "find the end of the range of the keys", q, cur.TypeNo, cur.CtxNo, sig, r.st.Size-1)
-	err = tx.QueryRowContext(ctx, q, cur.TypeNo, cur.CtxNo, sig, r.st.Size-1).Scan(&end.TypeNo, &end.CtxNo, &endSig)
-	last := isNoRows(err)
-	if err != nil && !last {
-		return dbErr(err, "find the end of the range of the keys")
+	found, err := r.rangeEnd(ctx, tx, "find the end of the range of the keys", diffKeyEndSQL, []any{&end.TypeNo, &end.CtxNo, &endSig}, cur.TypeNo, cur.CtxNo, sig, r.st.Size-1)
+	if err != nil {
+		return err
 	}
+	last := !found
 	args := []any{cur.TypeNo, cur.CtxNo, sig}
 	if !last {
 		args = append(args, end.TypeNo, end.CtxNo, endSig)

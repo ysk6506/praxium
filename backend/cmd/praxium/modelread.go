@@ -79,8 +79,28 @@ func modelExport(f modelFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
+	exportAudit(rs, w)
 	_, err = out.Write(file)
 	return err
+}
+
+// exportAudit tells the audit that the properties of the set were handed out: which items, never their content (ADR-0247).
+func exportAudit(rs readSet, w wiring) {
+	if !rs.hasSet {
+		return
+	}
+	ctx := context.Background()
+	items, err := rs.st.svc.SetItems(ctx, rs.set.No)
+	if err != nil {
+		return
+	}
+	var out []definitions.ExportedItem
+	for _, it := range items {
+		if it.Kind == model.OverlayKind {
+			out = append(out, definitions.ExportedItem{ItemID: it.ItemID, Kind: it.Kind, Name: it.Name, Revision: it.RevNo})
+		}
+	}
+	rs.st.svc.RecordExport(ctx, definitions.Actor{ID: applyActor(w)}, rs.set.No, out)
 }
 
 // historyRow is one definition set of "model history".

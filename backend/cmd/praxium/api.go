@@ -81,7 +81,8 @@ type wiring struct {
 // systemWiring is the wiring of the real process.
 func systemWiring() wiring {
 	return wiring{
-		deps:   deps{clock: kernel.SystemClock{}, ids: kernel.NewRandomIDs(kernel.NewSystemRng())},
+		deps: deps{clock: kernel.SystemClock{}, ids: kernel.NewRandomIDs(kernel.NewSystemRng()),
+			audit: httpapi.LogDefinitionsAuditor{Logger: slog.New(slog.NewJSONHandler(os.Stderr, nil))}},
 		env:    cli.Env{Lookup: kernel.LookupEnv, ReadFile: os.ReadFile},
 		open:   systemOpen,
 		stdin:  os.Stdin,
@@ -198,6 +199,8 @@ type serveOptions struct {
 	// storeDSNFile); the sizes are those of the three pools and the most new connections a second (0: the default).
 	storeReadDSNFile                                                string
 	storeWriteConns, storeReadConns, storeQueryConns, storeNewConns int
+	// storeTCP are the settings of the sockets to the PostgreSQL of the server: keepalive and TCP_USER_TIMEOUT (0: the default, negative: off, ADR-0247).
+	storeTCP tcpSettings
 	// dbMaxConns is the budget of connections of a server to its PostgreSQL, all its sets and the lock of the server together (0: DefaultDBConnections).
 	dbMaxConns int
 	// web is whether the server also serves the embedded web UI at / (ADR-0035).
@@ -415,6 +418,9 @@ func modelFolder(o serveOptions) string {
 // say by their own problem code.
 func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service, sources *sourceKit) (*httpapi.Server, error) {
 	store, reg, log := on.store, on.reg, on.log
+	if kit.audit != nil { // every change and export of the definitions of this server goes into its audit record (ADR-0247)
+		d.deps.audit = httpapi.DefinitionsAuditor{Log: kit.audit, Logger: log}
+	}
 	queries, err := query.New(store, reg, d.clock)
 	if err != nil {
 		return nil, err

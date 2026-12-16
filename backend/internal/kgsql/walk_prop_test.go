@@ -119,6 +119,7 @@ func (r *rig) objectsOf(ctx context.Context) (ids []string, names map[string]str
 func TestTheWalkByNumbersGivesTheAnswersOfTheStatementItReplacedOverRandomWorlds(t *testing.T) {
 	for _, seed := range []uint64{3, 2031} {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
+			t.Parallel() // each seed has a database of its own (ADR-0247)
 			r := newRigWith(t, seed, 700+int64(seed%7)*60, markName)
 			ctx := context.Background()
 			ids, names := r.objectsOf(ctx)

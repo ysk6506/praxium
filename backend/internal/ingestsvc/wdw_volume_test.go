@@ -101,23 +101,26 @@ func TestWdvTheVolumeOfAStreamDoesNotGrowWithItsEvents(t *testing.T) {
 	seconds := wdvSeconds(t)
 	chunks := seconds / 2
 	for name, mixed := range map[string]bool{"volatile only": false, "mixed": true} {
-		tally := wdvRun(t, seconds, 5, mixed)
-		minutes := (seconds + 59) / 60
-		t.Logf("%s, %d s at 5 events a second, %d chunks: runs made %d, runs held %d, runs told %d, chunks told %d, signal points %d, judgements asked %d",
-			name, seconds, tally.chunksApplied, tally.runsMade, tally.runsHeld, tally.told, tally.chunks, tally.signals, tally.judged)
-		if tally.chunksApplied != chunks || tally.chunks != chunks {
-			t.Fatalf("%s: every chunk is told to the events of the KG: %+v", name, tally)
-		}
-		wantRuns := int64(0)
-		if mixed {
-			wantRuns = 1
-		}
-		if tally.runsHeld != wantRuns || tally.told != int(wantRuns) {
-			t.Errorf("%s: runs in the record %d and told %d, want %d", name, tally.runsHeld, tally.told, wantRuns)
-		}
-		// the points of the minutes: at most the datasets, the wait and the failures for each minute, and those of the run that is told once
-		if bound := (minutes + 1) + int(wantRuns); tally.signals > bound {
-			t.Errorf("%s: %d reports that signals are made from, at most %d", name, tally.signals, bound)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel() // each run has a database of its own (ADR-0247)
+			tally := wdvRun(t, seconds, 5, mixed)
+			minutes := (seconds + 59) / 60
+			t.Logf("%s, %d s at 5 events a second, %d chunks: runs made %d, runs held %d, runs told %d, chunks told %d, signal points %d, judgements asked %d",
+				name, seconds, tally.chunksApplied, tally.runsMade, tally.runsHeld, tally.told, tally.chunks, tally.signals, tally.judged)
+			if tally.chunksApplied != chunks || tally.chunks != chunks {
+				t.Fatalf("%s: every chunk is told to the events of the KG: %+v", name, tally)
+			}
+			wantRuns := int64(0)
+			if mixed {
+				wantRuns = 1
+			}
+			if tally.runsHeld != wantRuns || tally.told != int(wantRuns) {
+				t.Errorf("%s: runs in the record %d and told %d, want %d", name, tally.runsHeld, tally.told, wantRuns)
+			}
+			// the points of the minutes: at most the datasets, the wait and the failures for each minute, and those of the run that is told once
+			if bound := (minutes + 1) + int(wantRuns); tally.signals > bound {
+				t.Errorf("%s: %d reports that signals are made from, at most %d", name, tally.signals, bound)
+			}
+		})
 	}
 }

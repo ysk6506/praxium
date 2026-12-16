@@ -23,7 +23,8 @@ func ignoredFlags(o serveOptions) []string {
 		say("definitions-poll", "-store postgres with -store-data-dir")
 	}
 	if o.store != storePostgres {
-		for _, f := range []string{"store-read-dsn-file", "store-write-conns", "store-read-conns", "store-query-conns", "store-new-conns-per-second"} {
+		for _, f := range []string{"store-read-dsn-file", "store-write-conns", "store-read-conns", "store-query-conns", "store-new-conns-per-second",
+			"store-tcp-keepalive-idle", "store-tcp-keepalive-interval", "store-tcp-keepalive-count", "store-tcp-user-timeout"} {
 			if o.given[f] {
 				say(f, "-store postgres")
 			}

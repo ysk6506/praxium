@@ -69,40 +69,43 @@ func TestIdnARunThatStopsGoesOnFromTheNextUnitAndMakesWhatARunThatDoesNotStopMak
 	want := idnState(whole, t)
 
 	for _, cut := range []int{0, 1, 5, 17, 40, 80} {
-		s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
-		l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
-		if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: texts, Plan: s.plan, Options: ingest.PageOptions{MaxRows: 2}}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := ingest.RunRawDiff(s.e.ctx, s.e.st, l, s.rdfStart(rdfT0, 1)); err != nil {
-			t.Fatal(err)
-		}
-		keys := ingest.NewPlanKeys(map[int64]*ingest.Plan{s.ref.SrcNo: s.plan})
-		_, err := ingest.RunIdentify(s.e.ctx, &idnCut{Identifier: s.e.st, left: cut}, l, idnStart(s, 1, 1), keys)
-		died := err != nil
-		if died && err.Error() != idnDied.Error() {
-			t.Fatalf("cut %d: %v", cut, err)
-		}
-		// another server takes the run over once the lease has run out; the first one, woken late, changes nothing
-		s.e.expire(t, l.No)
-		l2, err := s.e.st.AcquireRun(s.e.ctx, l.No, "server-b", time.Minute)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if died {
-			before := idnState(s, t)
-			if err := s.e.st.IdentifyStep(s.e.ctx, l); kernel.CodeOf(err) != ingest.CodeRunLeaseLost {
-				t.Errorf("cut %d: a unit of the attempt that lost the run: %v", cut, err)
+		t.Run(fmt.Sprintf("cut %d", cut), func(t *testing.T) {
+			t.Parallel() // each cut has a database of its own (ADR-0247)
+			s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
+			l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
+			if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: texts, Plan: s.plan, Options: ingest.PageOptions{MaxRows: 2}}); err != nil {
+				t.Fatal(err)
 			}
-			if after := idnState(s, t); after != before {
-				t.Errorf("cut %d: a unit of the attempt that lost the run changed what the run made", cut)
+			if _, err := ingest.RunRawDiff(s.e.ctx, s.e.st, l, s.rdfStart(rdfT0, 1)); err != nil {
+				t.Fatal(err)
 			}
-		}
-		if _, err := ingest.RunIdentify(s.e.ctx, s.e.st, l2, idnStart(s, 1, 1), keys); err != nil {
-			t.Fatalf("cut %d: %v", cut, err)
-		}
-		if got := idnState(s, t); got != want {
-			t.Errorf("cut %d: the run made\n%s\nand the whole one\n%s", cut, got, want)
-		}
+			keys := ingest.NewPlanKeys(map[int64]*ingest.Plan{s.ref.SrcNo: s.plan})
+			_, err := ingest.RunIdentify(s.e.ctx, &idnCut{Identifier: s.e.st, left: cut}, l, idnStart(s, 1, 1), keys)
+			died := err != nil
+			if died && err.Error() != idnDied.Error() {
+				t.Fatalf("cut %d: %v", cut, err)
+			}
+			// another server takes the run over once the lease has run out; the first one, woken late, changes nothing
+			s.e.expire(t, l.No)
+			l2, err := s.e.st.AcquireRun(s.e.ctx, l.No, "server-b", time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if died {
+				before := idnState(s, t)
+				if err := s.e.st.IdentifyStep(s.e.ctx, l); kernel.CodeOf(err) != ingest.CodeRunLeaseLost {
+					t.Errorf("cut %d: a unit of the attempt that lost the run: %v", cut, err)
+				}
+				if after := idnState(s, t); after != before {
+					t.Errorf("cut %d: a unit of the attempt that lost the run changed what the run made", cut)
+				}
+			}
+			if _, err := ingest.RunIdentify(s.e.ctx, s.e.st, l2, idnStart(s, 1, 1), keys); err != nil {
+				t.Fatalf("cut %d: %v", cut, err)
+			}
+			if got := idnState(s, t); got != want {
+				t.Errorf("cut %d: the run made\n%s\nand the whole one\n%s", cut, got, want)
+			}
+		})
 	}
 }

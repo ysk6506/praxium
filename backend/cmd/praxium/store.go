@@ -140,7 +140,7 @@ func openPostgresWith(ctx context.Context, o serveOptions, d wiring, models pgst
 	}
 	size := d.pools.sizeFor(partStore, flagSize(o.storeWriteConns, o.storeReadConns, o.storeQueryConns))
 	cfg := pgstore.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: size.write, ReadConns: size.read,
-		QueryConns: size.query, AuditConns: size.audit, NewConnsPerSecond: o.storeNewConns, Models: models}
+		QueryConns: size.query, AuditConns: size.audit, NewConnsPerSecond: o.storeNewConns, Dialer: o.storeTCP.dialer(), Models: models}
 	st, err := pgstore.Open(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
@@ -249,4 +249,9 @@ func addPoolFlags(fs *flag.FlagSet, o *serveOptions) {
 	fs.IntVar(&o.storeReadConns, "store-read-conns", 0, "-store postgres: the most connections of the read pool (default 8)")
 	fs.IntVar(&o.storeQueryConns, "store-query-conns", 0, "-store postgres: the most connections of the pool of free-form queries (default 4)")
 	fs.IntVar(&o.storeNewConns, "store-new-conns-per-second", 0, "-store postgres: the most new connections all the pools open in a second (default 20)")
+	fs.DurationVar(&o.storeTCP.keepIdle, "store-tcp-keepalive-idle", 0, "-store postgres: how long a connection is idle before TCP keepalive probes it (default 10s; negative: no keepalive)")
+	fs.DurationVar(&o.storeTCP.keepInterval, "store-tcp-keepalive-interval", 0, "-store postgres: the time between keepalive probes (default 5s)")
+	fs.IntVar(&o.storeTCP.keepCount, "store-tcp-keepalive-count", 0, "-store postgres: the probes that go unanswered before the connection is closed (default 3)")
+	fs.DurationVar(&o.storeTCP.userTimeout, "store-tcp-user-timeout", 0, "-store postgres: how long sent data may go unacknowledged before the connection is closed, TCP_USER_TIMEOUT (default 30s; "+
+		"negative: off; Linux only)")
 }
