@@ -108,6 +108,9 @@ type Filter struct {
 	// Source keeps the candidates one of whose objects has a reference of the source; Evidence the ones that matched on the key or sign.
 	Source   string
 	Evidence string
+	// AfterScore, with the id the list is asked to go on after, is the place the page before it ended at, so a page goes on right even when the candidate it ended with is gone
+	// (purged or decided) by the time the next one is asked. Nil goes on after the place of the id in the list.
+	AfterScore *float64
 }
 
 func (f Filter) matches(c Candidate) bool {

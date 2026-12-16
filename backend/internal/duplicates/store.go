@@ -121,10 +121,19 @@ func (m *MemStore) List(_ context.Context, kg graph.KGID, f Filter, after string
 	all := m.matching(kg, f)
 	start := 0
 	if after != "" {
+		start = len(all)
 		for i, c := range all {
-			if c.ID == after {
-				start = i + 1
+			if f.AfterScore != nil && (c.Score < *f.AfterScore || c.Score == *f.AfterScore && c.ID > after) {
+				start = i
+				break
 			}
+			if f.AfterScore == nil && c.ID == after {
+				start = i + 1
+				break
+			}
+		}
+		if f.AfterScore == nil && start == len(all) {
+			start = 0
 		}
 	}
 	all = all[start:]
@@ -156,6 +165,10 @@ func (m *MemStore) Decide(_ context.Context, kg graph.KGID, typeID string, a, b 
 			return nil
 		}
 		c = Candidate{ID: id, Type: typeID, A: a, B: b, Verdict: VerdictDecided}
+	}
+	if decision == "" && c.Verdict == VerdictDecided {
+		delete(all, id)
+		return nil
 	}
 	c.State, c.Decision = StateOpen, ""
 	if decision != "" {
