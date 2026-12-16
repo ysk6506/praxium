@@ -221,11 +221,11 @@ func (r *stlRun) census(ctx context.Context, tx *sql.Tx) error {
 // truncate empties the tables of the computation of the KG and the partitions the source was received into (⑥). The run holds the gate of
 // the KG (no other run of the KG computes), and the partitions are the source's alone (a run of another source receives into its own).
 func (r *stlRun) truncate(ctx context.Context, tx *sql.Tx) error {
-	compute, err := pgschema.TruncateComputeSQL(r.kgNo)
+	compute, err := r.sp.TruncateComputeSQL()
 	if err != nil {
 		return err
 	}
-	receive, err := pgschema.TruncateReceiveSQL(r.kgNo, r.srcNo)
+	receive, err := r.sp.TruncateReceiveSQL(r.srcNo)
 	if err != nil {
 		return err
 	}

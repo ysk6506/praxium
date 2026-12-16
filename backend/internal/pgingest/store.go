@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // ownSources holds the Go files of this unit, for the test that scans them for what may not stay on a session
@@ -57,6 +58,8 @@ type Store struct {
 	liveSeen identObserver
 	// prbSeen is the same for the read of a page of the record problems of a source (ADR-0154); it is nil in the code that runs.
 	prbSeen identObserver
+	// work and ledger are the schemas of the work tables and of the record of runs of a trial (Trial); empty for a store of real runs.
+	work, ledger string
 }
 
 var _ ingest.RunLedger = (*Store)(nil)
@@ -101,4 +104,16 @@ func refuseClosed(ctx context.Context, tx *sql.Tx, kgID string) error {
 		return kernel.Errorf(graph.CodeKGNotFound, "KG %q is being made or deleted", kgID)
 	}
 	return nil
+}
+
+// space is where the tables of the KG are for a run this store drives: the schema of the KG for every table of a real run, and the schema of the trial
+// for the work tables of a trial (see Trial).
+func (s *Store) space(kgNo int64) pgschema.Space {
+	return pgschema.Space{KGNo: kgNo, Work: s.work, Ledger: s.ledger}
+}
+
+// spaceOfRun is the space of the KG a run is of.
+func (s *Store) spaceOfRun(ctx context.Context, tx *sql.Tx, kgID string) (pgschema.Space, error) {
+	no, err := kgNoOfRun(ctx, tx, kgID)
+	return s.space(no), err
 }

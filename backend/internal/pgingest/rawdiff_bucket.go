@@ -35,7 +35,7 @@ func (s *Store) DiffRawBucket(ctx context.Context, lease ingest.RunLease, part i
 		case part != run.part:
 			return kernel.Errorf(ingest.CodeRunStage, "the run %d is at bucket %d, not at %d", lease.No, run.part, part)
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
@@ -43,11 +43,11 @@ func (s *Store) DiffRawBucket(ctx context.Context, lease ingest.RunLease, part i
 		if err := tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&began); err != nil {
 			return dbErr(err, "read the clock of the database")
 		}
-		end, err := bucketEnd(ctx, tx, kgNo, run.srcNo, state)
+		end, err := bucketEnd(ctx, tx, sp, run.srcNo, state)
 		if err != nil {
 			return err
 		}
-		if out.Counts, err = execBucket(ctx, tx, bucketRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, state: state, end: end}); err != nil {
+		if out.Counts, err = execBucket(ctx, tx, bucketRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, state: state, end: end}); err != nil {
 			return err
 		}
 		out.Last = end == nil
@@ -62,15 +62,16 @@ func (s *Store) DiffRawBucket(ctx context.Context, lease ingest.RunLease, part i
 
 // bucketRun is what a bucket is done for.
 type bucketRun struct {
-	kgNo, srcNo, runNo int64
-	state              rawDiffState
-	end                *rawDiffKey
+	sp           pgschema.Space
+	srcNo, runNo int64
+	state        rawDiffState
+	end          *rawDiffKey
 }
 
 // bucketEnd finds the key the bucket ends before, which is where the next one begins: the key that is Size rows past the start in
 // the rows received, the raw records and the waits, the first of the three. Every table is read by its index, so it costs what a
 // bucket has of rows. A bucket that cannot go as far (the tables have no more rows) is the last and has no end (nil).
-func bucketEnd(ctx context.Context, tx *sql.Tx, kgNo, srcNo int64, state rawDiffState) (*rawDiffKey, error) {
+func bucketEnd(ctx context.Context, tx *sql.Tx, sp pgschema.Space, srcNo int64, state rawDiffState) (*rawDiffKey, error) {
 	lo := rawDiffKey{DatasetNo: rangeStartDataset}
 	if state.Lo != nil {
 		lo = *state.Lo
@@ -78,7 +79,7 @@ func bucketEnd(ctx context.Context, tx *sql.Tx, kgNo, srcNo int64, state rawDiff
 	find := func(after bool, size int) (*rawDiffKey, error) {
 		var no sql.NullInt64
 		var key sql.NullString
-		err := tx.QueryRowContext(ctx, endSQL(kgNo, srcNo, after), srcNo, lo.DatasetNo, lo.Key, size).Scan(&no, &key)
+		err := tx.QueryRowContext(ctx, endSQL(sp, srcNo, after), srcNo, lo.DatasetNo, lo.Key, size).Scan(&no, &key)
 		switch {
 		case isNoRows(err):
 			return nil, nil
@@ -135,7 +136,7 @@ func execBucket(ctx context.Context, tx *sql.Tx, b bucketRun) ([]ingest.RawDiffC
 	if _, err := tx.ExecContext(ctx, bucketSettingSQL); err != nil {
 		return nil, dbErr(err, "set the plan of the bucket")
 	}
-	rows, err := tx.QueryContext(ctx, rawDiffSQL(b.kgNo, b.srcNo), args...)
+	rows, err := tx.QueryContext(ctx, rawDiffSQL(b.sp, b.srcNo), args...)
 	if err != nil {
 		return nil, dbErr(err, "compare the bucket with the raw records")
 	}

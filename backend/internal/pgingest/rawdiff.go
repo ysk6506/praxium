@@ -94,7 +94,7 @@ func (s *Store) BeginRawDiff(ctx context.Context, lease ingest.RunLease, start i
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
@@ -110,7 +110,7 @@ func (s *Store) BeginRawDiff(ctx context.Context, lease ingest.RunLease, start i
 		for i, d := range datasets {
 			state.Totals[i].Dataset = d.Dataset
 		}
-		if err := s.startJob(ctx, tx, lease, kgNo, state); err != nil {
+		if err := s.startJob(ctx, tx, lease, sp, state); err != nil {
 			return err
 		}
 		for _, d := range datasets {
@@ -206,15 +206,15 @@ func rawDiffDatasets(ctx context.Context, tx *sql.Tx, run runRow, start ingest.R
 
 // startJob empties the tables of the computation, writes that they are this run's, and writes the state of the comparison to the
 // run, with the place at the first bucket.
-func (s *Store) startJob(ctx context.Context, tx *sql.Tx, l ingest.RunLease, kgNo int64, state rawDiffState) error {
-	truncate, err := pgschema.TruncateComputeSQL(kgNo)
+func (s *Store) startJob(ctx context.Context, tx *sql.Tx, l ingest.RunLease, sp pgschema.Space, state rawDiffState) error {
+	truncate, err := sp.TruncateComputeSQL()
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, truncate); err != nil {
 		return dbErr(err, "empty the tables of the computation")
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" ("+pgschema.ColRunNo+") VALUES ($1)", l.No); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO "+sp.Ref(pgschema.TableCalcOwner)+" ("+pgschema.ColRunNo+") VALUES ($1)", l.No); err != nil {
 		return dbErr(err, "write whose the tables of the computation are")
 	}
 	text, err := json.Marshal(map[string]any{"raw_diff": state})
@@ -250,11 +250,11 @@ func (s *Store) RawDiffPlace(ctx context.Context, no int64) (ingest.RawDiffPlace
 			pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).Scan(&stage, &kgID, &job, &place.Next, &counts); err != nil || job != pgschema.CalcJobRawDiff {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, kgID)
+		sp, err := s.spaceOfRun(ctx, tx, kgID)
 		if err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owned)
+		return tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owned)
 	})
 	if isNoRows(err) {
 		return place, kernel.Errorf(kernel.CodeNotFound, "no run %d", no)

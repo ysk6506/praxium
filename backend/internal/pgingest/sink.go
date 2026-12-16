@@ -27,7 +27,7 @@ import (
 type Sink struct {
 	st       *Store
 	lease    ingest.RunLease
-	kgNo     int64
+	sp       pgschema.Space
 	srcNo    int64
 	datasets map[string]int64
 	schemes  map[string]int
@@ -146,7 +146,7 @@ func (w *pageWriter) compare() error {
 		keys[i] = r.Key
 	}
 	rows, err := w.tx.QueryContext(w.ctx, "SELECT "+pgschema.ColKey+", "+pgschema.ColRawHash+", "+pgschema.ColFate+", "+pgschema.ColDeclRev+" FROM "+
-		pgschema.TableRef(s.kgNo, pgschema.SourcePartition(pgschema.TableRawRecord, s.srcNo))+" WHERE "+pgschema.ColDatasetNo+" = $1 AND "+
+		s.sp.Ref(pgschema.SourcePartition(pgschema.TableRawRecord, s.srcNo))+" WHERE "+pgschema.ColDatasetNo+" = $1 AND "+
 		pgschema.ColKey+" = ANY($2::text[])", w.dataset, textArray(keys))
 	if err != nil {
 		return dbErr(err, "look for the raw records of the page")
@@ -231,7 +231,7 @@ func (w *pageWriter) records() error {
 	if err != nil {
 		return err
 	}
-	c, err := openCopy(w.ctx, w.tx, w.sink.kgNo, w.sink.srcNo, pgschema.TableStageRecord, recordCols)
+	c, err := openCopy(w.ctx, w.tx, w.sink.sp, w.sink.srcNo, pgschema.TableStageRecord, recordCols)
 	if err != nil {
 		return err
 	}
@@ -336,5 +336,5 @@ func (w *pageWriter) copyOf(table string, cols []string, rows int) (*copier, err
 	if rows == 0 {
 		return nil, nil
 	}
-	return openCopy(w.ctx, w.tx, w.sink.kgNo, w.sink.srcNo, table, cols)
+	return openCopy(w.ctx, w.tx, w.sink.sp, w.sink.srcNo, table, cols)
 }

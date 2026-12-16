@@ -84,7 +84,7 @@ func rawShapeDiffers(ctx context.Context, tx *sql.Tx, sink *Sink, no int64, plan
 			columns = len(d.Columns)
 		}
 	}
-	table := pgschema.TableRef(sink.kgNo, pgschema.SourcePartition(pgschema.TableRawRecord, sink.srcNo))
+	table := sink.sp.Ref(pgschema.SourcePartition(pgschema.TableRawRecord, sink.srcNo))
 	var differs bool
 	err := tx.QueryRowContext(ctx, rawShapeSQL(table), sink.srcNo, no, columns).Scan(&differs)
 	return differs, dbErr(err, "look for a record of another declaration")

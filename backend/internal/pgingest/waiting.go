@@ -36,7 +36,7 @@ func (s *Store) SetAsideWaiting(ctx context.Context, l ingest.RunLease, refs []i
 		if !r.st.Finished {
 			return kernel.Errorf(ingest.CodeRunStage, "the difference of the run %d is not done, so its problems are not set aside", l.No)
 		}
-		calc, rec := pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem), pgschema.TableRef(r.kgNo, pgschema.TableCalcRecord)
+		calc, rec := r.sp.Ref(pgschema.TableCalcProblem), r.sp.Ref(pgschema.TableCalcRecord)
 		kinds := stlKinds(pgschema.ProblemOrphanValue, pgschema.ProblemLinkTarget, pgschema.ProblemContextParent)
 		err = tx.QueryRowContext(ctx, "WITH w AS (SELECT u.src_no, u.def_no, u.ref FROM unnest($4::text::int[], $5::text::int[], $6::text::text[]) AS u(src_no, def_no, ref)), "+
 			"d AS (DELETE FROM "+calc+" p USING "+rec+" c, w WHERE c.rid = p.rid AND c."+pgschema.ColSrcNo+" = w.src_no AND p.def_no = w.def_no AND p."+pgschema.ColKind+" IN ("+kinds+") "+
