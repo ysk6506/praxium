@@ -61,7 +61,7 @@ breaks_contract:
   - POST /v1/type-overlays param header:Idempotency-Key
   - POST /v1/users param header:Idempotency-Key
   - POST /v1/users/{user_id}:disable param header:Idempotency-Key
-contract_break_reason: 안전하지 않은 모든 POST의 Idempotency-Key 매개변수를 선택에서 필수로 바꿨다(서버는 일부 길에서 키 없이도 받았으나 이제 모두 400으로 거절한다). find와 객체 목록의 data.counts_by_type은 필수에서 선택으로 바뀌어 shape=summary이거나 counts_by_type=true일 때만 온다. 알파 단계라 지금이 가장 싸다.
+contract_break_reason: 안전하지 않은 모든 POST의 Idempotency-Key 매개변수를 선택에서 필수로 바꿨다(서버는 일부 길에서 키 없이도 받았으나 이제 모두 400으로 거절한다. 봉투와 변경 이벤트 받기는 본문의 id로 중복을 거르므로 키 매개변수의 선언을 없앴다. 이것도 선언이 사라지는 깨는 변경으로 센다). find와 객체 목록의 data.counts_by_type은 필수에서 선택으로 바뀌어 shape=summary이거나 counts_by_type=true일 때만 온다. 알파 단계라 지금이 가장 싸다.
 touches_protected:
   - harness/config/api-contract.yaml
   - harness/src/checks/api-lint-operations.ts
@@ -97,7 +97,7 @@ amends:
     what: 정의 종류 일곱 개가 같은 경로 모양을 쓴다(결정 2)
   - adr: "0223"
     what: 총 개수에 상한과 total_relation을 두고 API019를 바꾼다(결정 1)
-decision_hash: 9fbdc49d2bec5a2c
+decision_hash: a2a20149f702cd79
 ---
 # ADR-0241 REST API를 하나의 설계로 다시 정한다. 큰 목록의 총 개수, 정의를 쓰는 하나의 흐름, 트라이얼 수집, 멱등성 키 필수, oneOf
 
@@ -252,7 +252,8 @@ REST API 점검과 실제 API 수집에서 찾은 결함을 맞춰 보니, 고�
 - 응답 머리글 `Idempotent-Replayed`, `Retry-After`, `RateLimit`(429/503)를 계약에 선언한다. `blockers`, `conflicts`, `problems`는 `Problem.params`의 키로 선언한다.
 - **TD-0018**: x-safe 자기 선언 부분만 갚는다. 나머지 둘(`breaks_contract` 이유 40자 제한, Go 부채 첫 줄 `debt-ok` 면제)은 그대로 TD-0018에 남기고 항목의 설명을 줄인다. 새 부채는 만들지 않는다.
 - 알려진 한계: 키 저장소는 프로세스 메모리(10분, 10,000개, ADR-0044)라 서버 여러 대에서는 재생이 공유되지 않는다. DB로 옮기는 것은 이번에 하지 않는다.
-- CLI는 이미 늘 키를 보낸다.
+- CLI는 이미 쓰기 요청마다 새 키를 보낸다. 명령줄 클라이언트는 다시 보내지 않으므로(한 번 시도) 같은 키를 다시 쓸 일이 없다.
+- **수집 입구는 키 대신 본문의 id를 쓴다.** 외부 시스템이 밀어 넣는 `POST /v1/ingest/envelopes`는 `capture_id`(필수)로, `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`는 변경마다 `event_id`(필수)로 서버가 이미 중복을 거른다(같은 `capture_id`는 한 번만 받고 `duplicate: true`와 만든 실행을 다시 알려 주고, 같은 `event_id`는 한 번만 보관한다). 그래서 이 두 길은 `Idempotency-Key`를 요구하지도 선언하지도 않는다. 이유와 함께 보호 설정의 `own_id_posts`에 적고, 서버의 `ownIDPosts`와 같은지는 API053이, 키 매개변수를 선언하지 않았는지는 API013이 확인하고, 계약 설명이 id가 필수임을 말한다. 밀어 넣는 쪽은 키를 보낼 필요가 없고 id를 정해 두었다가 다시 보낼 때 그대로 쓰면 된다. 웹훅 입구(`hookin`)는 `/v1` 계약 밖에 있고 `Webhook-Id`로 따로 중복을 거른다.
 
 ### 결정 5. 계약 언어에 `oneOf`를 더하고, 정의 본문의 호환 규칙을 정한다
 
@@ -307,7 +308,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 | 1 총 개수 | 모두 했다: `total_relation`, `total_cap`(`-total-cap`, `limits.total_cap`), 상한에서 멈추는 세기(`find`, 문제 레코드 목록), `counts_by_type`의 선택화와 `count_relation`, API019 쌍 규칙, MCP, 화면의 "10,000+" 표시 | 다른 DB 세기 목록은 메모리 목록이라 상한만 씌웠다(세는 비용은 그대로) |
 | 2 쓰기 길 | `apply_mode`, `kind`, `trigger`를 열거형으로 했다 | 일곱 종류의 같은 경로 모양(`source-definitions`, `mapping-definitions`, `saved-queries:validate`), `POST /v1/proposals(:validate)`, `:apply`와 `:validate` 제거와 짧은 길 정책, 한 곳의 쓰기 검사, `include=before`, 단건 ETag, 202의 `Location` |
 | 3 트라이얼 수집 | 설계를 확정하고 요구사항(REQ-1513~1520)과 용어집에 적었다 | 구현 전부(`trial-ingests` 경로, 임시 스키마에서 도는 수집 단계, 마이그레이션 0032). 수집 단계가 KG 스키마 이름에 묶여 있어서(읽기는 KG 스키마, 쓰기는 `stage_*`, `calc_*`) 임시 스키마로 돌리려면 읽기와 쓰기의 스키마를 가르는 일이 먼저다 |
-| 4 멱등성 키와 `x-safe` | 키 필수(계약과 서버, 한 곳의 확인), `safe_posts` 허용 목록, `API017`, `API053`, TD-0018의 `x-safe` 부분을 갚음 | 머리글 선언(`Idempotent-Replayed`, `Retry-After`, `RateLimit`), `Problem.params` 키 선언 |
+| 4 멱등성 키와 `x-safe` | 키 필수(계약과 서버, 한 곳의 확인), `safe_posts` 허용 목록, 수집 입구 두 길은 본문의 id로 거르므로 키에서 뺌(`own_id_posts`), `API017`, `API053`, TD-0018의 `x-safe` 부분을 갚음 | 머리글 선언(`Idempotent-Replayed`, `Retry-After`, `RateLimit`), `Problem.params` 키 선언 |
 | 5 `oneOf`와 호환 규칙 | `oneOf`(검사기, 하네스, 표면, 시험) | 정의 본문 호환 규칙의 구현(`notices`, `schema_version`, `readable_versions`) |
 | 6 계획 목록 | 모두 했다(`trial-ingests`와 `POST /v1/proposals`는 구현할 때까지 계획에 남겼다) | |
 
@@ -325,7 +326,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 | `POST /v1/definition-items:validate` 제거 | 예 | 아니오(뒤로) | `POST /v1/proposals:validate` |
 | `POST /v1/saved-queries:check` 제거(이름 변경) | 예 | 아니오(뒤로) | `POST /v1/saved-queries:validate` |
 | `data.counts_by_type` 필수에서 선택으로 (`queries:find` 200, `objects` 목록 200) | 예 | 예 | 요청할 때만 오므로 소비자가 없을 때를 처리한다 |
-| `Idempotency-Key` 선택에서 필수로(안전하지 않은 POST) | 예 | 예 | 일부 길(스트림 이벤트와 봉투 받기, 시크릿 등)은 서버가 키 없이도 받았다. 이제 모두 거절한다. 밀어 넣는 쪽(수집 클라이언트)이 키를 보내야 한다 |
+| `Idempotency-Key` 선택에서 필수로(안전하지 않은 POST) | 예 | 예 | 일부 길(시크릿 등)은 서버가 키 없이도 받았다. 이제 모두 거절한다. 봉투와 변경 이벤트 받기는 본문의 id(`capture_id`, `event_id`)로 거르므로 키를 요구하는 대신 매개변수 선언을 없앴다(이전에도 읽지 않았고 보내도 무시한다). 하네스는 선언이 사라진 것을 깨는 변경으로 센다 |
 | `total`의 뜻: 정확한 값에서 상한 위는 "이상" | 아니오 | 예 | `total_relation`을 본다 |
 | `apply_mode` 값 이름이 `auto`/`after_review`로 정리 | 아니오 | 예 | 안쪽 이름(`automatic`, `after_confirmation`)을 쓰던 소비자(화면은 고쳤다) |
 | `:apply`의 검토 건너뛰기가 사라짐 | 아니오 (동작) | 아니오(뒤로) | 짧은 길은 서버 정책으로만. 업그레이드 안내는 아래 |

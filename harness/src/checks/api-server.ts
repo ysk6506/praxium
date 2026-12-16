@@ -16,6 +16,8 @@ export interface ServedRoute {
   readonly roles: readonly string[];
   /** Whether the server treats the route as one that changes nothing, so it asks no Idempotency-Key of it (ADR-0241). */
   readonly safe: boolean;
+  /** Whether the server asks no Idempotency-Key because the body carries its own id (ADR-0241). */
+  readonly ownId?: boolean;
 }
 
 /** Runs the routes command and returns what the server registers, or an error text. */
@@ -35,6 +37,7 @@ export function readServed(text: string): ServedRoute[] | null {
         path: asString(r.path),
         roles: asArray(r.roles).map(asString),
         safe: r.safe === true,
+        ownId: r.own_id === true,
       };
     });
   } catch {
@@ -93,19 +96,7 @@ export function checkServer(config: ApiConfig, doc: JsonObject, list: RouteListe
         ),
       );
   }
-  for (const listed of Object.values(config.safe_posts ?? {}).flat()) {
-    const id = listed.trim();
-    if (!specified.has(id))
-      out.push(
-        violation(
-          "API053",
-          config.openapi,
-          0,
-          `safe_posts names ${id}, which the contract does not have`,
-          "Take the entry out of safe_posts, or put the operation back in the contract.",
-        ),
-      );
-  }
+  out.push(...checkOwnId(config, served, specified), ...checkListedNames(config, specified));
   for (const id of served.keys())
     if (!specified.has(id))
       out.push(
@@ -118,4 +109,45 @@ export function checkServer(config: ApiConfig, doc: JsonObject, list: RouteListe
         ),
       );
   return out;
+}
+
+/** API053: the own_id_posts list of the contract configuration and the server's ownIDPosts name the same routes (ADR-0241). */
+function checkOwnId(
+  config: ApiConfig,
+  served: ReadonlyMap<string, ServedRoute>,
+  specified: ReadonlyMap<string, unknown>,
+): Violation[] {
+  const out: Violation[] = [];
+  for (const [id, route] of served) {
+    const listed = (config.own_id_posts ?? []).includes(id);
+    const kept = route.ownId === true;
+    if (listed !== kept && specified.has(id))
+      out.push(
+        violation(
+          "API053",
+          config.openapi,
+          0,
+          `${id} is ${listed ? "" : "not "}in own_id_posts and ${kept ? "" : "not "}kept once by its own id on the server`,
+          "Say the same on both sides: list it in own_id_posts (harness/config/api-contract.yaml) and in the server's ownIDPosts, or in neither.",
+        ),
+      );
+  }
+  return out;
+}
+
+/** API053: safe_posts and own_id_posts name only operations the contract has. */
+function checkListedNames(config: ApiConfig, specified: ReadonlyMap<string, unknown>): Violation[] {
+  const names = [...Object.values(config.safe_posts ?? {}).flat(), ...(config.own_id_posts ?? [])];
+  return names
+    .map((n) => n.trim())
+    .filter((id) => !specified.has(id))
+    .map((id) =>
+      violation(
+        "API053",
+        config.openapi,
+        0,
+        `safe_posts or own_id_posts names ${id}, which the contract does not have`,
+        "Take the entry out of the list, or put the operation back in the contract.",
+      ),
+    );
 }

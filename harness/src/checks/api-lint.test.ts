@@ -310,6 +310,15 @@ describe("contract lint [REQ-143]", () => {
     expect(lint(doc).map((v) => v.code)).toContain(code);
   });
 
+  test("a POST kept once by an id of its body declares no Idempotency-Key [ADR-0241]", () => {
+    const config = { ...API_CONFIG, own_id_posts: [`POST ${ACTS}`] };
+    const found = lintDocument(healthyContract(), config, "openapi.json");
+    expect(found.map((v) => v.code)).toEqual(["API013"]);
+    const doc = healthyContract();
+    put(op(doc, ACTS, "post"), "parameters", []);
+    expect(lintDocument(doc, config, "openapi.json")).toEqual([]);
+  });
+
   test("a list that excuses what it cannot do with a reason is healthy [REQ-1308]", () => {
     const doc = structuredClone(healthyContract());
     put(op(doc, GETS, "get"), "parameters", without(doc, "Sort"));

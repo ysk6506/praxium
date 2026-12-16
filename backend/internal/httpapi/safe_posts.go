@@ -45,5 +45,18 @@ func (r routeSpec) isSafe() bool {
 	return false
 }
 
-// needsIdempotencyKey says that the call must carry an Idempotency-Key: a POST that is not safe.
-func (r routeSpec) needsIdempotencyKey() bool { return r.method == "POST" && !r.isSafe() }
+// ownIDPosts are the POST routes that change state and ask for no Idempotency-Key, because the body carries its own id and what has the same id is kept once:
+// the capture_id of an envelope and the event_id of each change of a push (REQ-224, ADR-0212). The list is the one of own_id_posts of the contract
+// configuration, held to the server by API053 (ADR-0241).
+var ownIDPosts = map[string]bool{
+	envelopePath: true,
+	"/v1/sources/{source_id}/datasets/{dataset_id}/change-events": true,
+}
+
+// keptOnceByOwnID says whether the route is one of ownIDPosts.
+func (r routeSpec) keptOnceByOwnID() bool { return r.method == "POST" && ownIDPosts[r.path] }
+
+// needsIdempotencyKey says that the call must carry an Idempotency-Key: a POST that is neither safe nor kept once by an id of its own.
+func (r routeSpec) needsIdempotencyKey() bool {
+	return r.method == "POST" && !r.isSafe() && !r.keptOnceByOwnID()
+}

@@ -76,6 +76,12 @@ safe_posts:
   preview:
     - POST /v1/definition-items:preview
 
+# POSTs that change state and need no Idempotency-Key, because the body carries its own id and the server keeps what has the same id once
+# (ADR-0241): the capture_id of an envelope, the event_id of every change of a push. They declare no Idempotency-Key and say the id is needed.
+own_id_posts:
+  - POST /v1/ingest/envelopes
+  - POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events
+
 # Values of x-required-role: three that are no role, and the eight roles of access-control.md.
 # The only operations that may be called without a login (x-required-role: anonymous, security: []).
 # Everything else answers 401 until a real authenticator vouches for the caller (ADR-0024).

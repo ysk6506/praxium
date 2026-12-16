@@ -38,3 +38,50 @@ export function lintKeyRequired(ctx: LintContext, op: OperationRef, where: strin
       "Say required: true: the server refuses the call without the key (ADR-0241).",
     );
 }
+
+/** A POST of own_id_posts takes no Idempotency-Key: its body carries the id it is kept once by. Says whether the operation is one of them (ADR-0241). */
+export function lintOwnId(
+  ctx: LintContext,
+  op: OperationRef,
+  where: string,
+  names: readonly string[],
+): boolean {
+  if (!(ctx.config.own_id_posts ?? []).includes(`POST ${op.path}`)) return false;
+  if (names.includes("idempotency-key"))
+    add(
+      ctx,
+      "API013",
+      where,
+      "a POST that is kept once by an id of its body declares the Idempotency-Key header",
+      "Remove the header: the id of the body (capture_id, event_id) does its work, and the description says it is needed (ADR-0241).",
+    );
+  return true;
+}
+
+/** The Idempotency-Key of a POST: a safe one takes none, one kept once by an id of its body declares none, any other declares it, required (rest-api.md 3-6). */
+export function lintPostKey(
+  ctx: LintContext,
+  op: OperationRef,
+  where: string,
+  names: readonly string[],
+  safe: boolean,
+): void {
+  if (lintOwnId(ctx, op, where, names)) return;
+  if (!safe && !names.includes("idempotency-key"))
+    add(
+      ctx,
+      "API013",
+      where,
+      "a creating or acting POST needs the Idempotency-Key header",
+      "Add the IdempotencyKey parameter (rest-api.md 3-6).",
+    );
+  if (!safe) lintKeyRequired(ctx, op, where);
+  if (safe && names.includes("idempotency-key"))
+    add(
+      ctx,
+      "API013",
+      where,
+      "a safe POST must not take Idempotency-Key",
+      "Remove the header: a closed question can be sent again.",
+    );
+}

@@ -10,7 +10,7 @@ import {
   type OperationRef,
 } from "./api-json";
 import { add, type LintContext } from "./api-lint-context";
-import { lintKeyRequired, lintSafePost } from "./api-lint-writes";
+import { lintPostKey, lintSafePost } from "./api-lint-writes";
 
 export function lintOperations(ctx: LintContext, operations: readonly OperationRef[]): void {
   const seen = new Map<string, string>();
@@ -176,23 +176,7 @@ function parameterNames(ctx: LintContext, op: OperationRef): string[] {
 function lintWrites(ctx: LintContext, op: OperationRef, where: string): void {
   const names = parameterNames(ctx, op).map((n) => n.toLowerCase());
   const safe = op.operation["x-safe"] === true;
-  if (op.method === "POST" && !safe && !names.includes("idempotency-key"))
-    add(
-      ctx,
-      "API013",
-      where,
-      "a creating or acting POST needs the Idempotency-Key header",
-      "Add the IdempotencyKey parameter (rest-api.md 3-6).",
-    );
-  if (op.method === "POST" && !safe) lintKeyRequired(ctx, op, where);
-  if (op.method === "POST" && safe && names.includes("idempotency-key"))
-    add(
-      ctx,
-      "API013",
-      where,
-      "a safe POST must not take Idempotency-Key",
-      "Remove the header: a closed question can be sent again.",
-    );
+  if (op.method === "POST") lintPostKey(ctx, op, where, names, safe);
   if (["PATCH", "PUT", "DELETE"].includes(op.method) && !names.includes("if-match"))
     add(
       ctx,

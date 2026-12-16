@@ -36,7 +36,7 @@ describe("the default io builds and runs the real program [REQ-143]", () => {
     try {
       expect(made.assemble()).toEqual({ text: '{"openapi":"3.1.0"}\n' });
       expect(made.listRoutes()).toEqual({
-        routes: [{ method: "GET", path: "/v1/things", roles: ["read"], safe: true }],
+        routes: [{ method: "GET", path: "/v1/things", roles: ["read"], safe: true, ownId: false }],
       });
     } finally {
       made.dispose?.();

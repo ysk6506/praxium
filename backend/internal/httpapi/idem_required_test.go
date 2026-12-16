@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 )
 
 // [REQ-1521]
@@ -40,6 +41,28 @@ func TestASafePostNeedsNoKey(t *testing.T) {
 	r := h.send(sample{method: http.MethodPost, target: "/v1/kgs/main/queries:find", body: `{}`}, true, "Idempotency-Key", "")
 	if r.status != http.StatusOK {
 		t.Fatalf("a question without a key: %d %s", r.status, r.body)
+	}
+}
+
+// [REQ-1521]
+// A push of an envelope or of changes asks for no Idempotency-Key: its body carries the id it is kept once by (capture_id, event_id). The route says so in the
+// routes list, and the call with no key gets past the key check (here it is refused for another reason, the service that is not there).
+func TestAPushKeptOnceByItsOwnIDNeedsNoKey(t *testing.T) {
+	own := map[string]bool{}
+	for _, r := range httpapi.Routes() {
+		if r.Method == http.MethodPost && r.OwnID {
+			own[r.Path] = true
+		}
+	}
+	if len(own) != 2 || !own["/v1/ingest/envelopes"] || !own["/v1/sources/{source_id}/datasets/{dataset_id}/change-events"] {
+		t.Fatalf("the POSTs kept once by their own id: %v", own)
+	}
+	h := newSampleHarness(t, access.RoleIngester)
+	for _, target := range []string{"/v1/ingest/envelopes", "/v1/sources/crm/datasets/people/change-events"} {
+		r := h.send(sample{method: http.MethodPost, target: target, body: `{}`}, true, "Idempotency-Key", "")
+		if r.code(t) == "invalid_input.idempotency_key_required" {
+			t.Fatalf("%s asked for a key: %d %s", target, r.status, r.body)
+		}
 	}
 }
 

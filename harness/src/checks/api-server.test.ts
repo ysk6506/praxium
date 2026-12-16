@@ -43,6 +43,18 @@ describe("the server serves exactly what the contract says [REQ-143]", () => {
     expect(codes(hidden)).toEqual(["API053"]);
   });
 
+  test("API053: the server and the contract disagree on whether a POST is kept once by its own id", () => {
+    const config = { ...API_CONFIG, own_id_posts: ["POST /v1/things/{thing_id}:approve"] };
+    const found = (routes: ServedRoute[]) =>
+      checkServer(config, doc, () => ({ routes })).map((v) => v.code);
+    expect(found(SERVED)).toEqual(["API053"]);
+    const both = SERVED.map((r) =>
+      r.path === "/v1/things/{thing_id}:approve" ? { ...r, ownId: true } : r,
+    );
+    expect(found(both)).toEqual([]);
+    expect(codes(both)).toEqual(["API053"]);
+  });
+
   test("API053: safe_posts names an operation the contract does not have", () => {
     const config = { ...API_CONFIG, safe_posts: { question: ["POST /v1/nowhere"] } };
     const found = checkServer(config, doc, () => ({ routes: SERVED }));
@@ -61,8 +73,8 @@ describe("the server serves exactly what the contract says [REQ-143]", () => {
       routes: [{ method: "GET", path: "/v1/x", roles: ["read"], safe: true }, {}],
     });
     expect(readServed(text)).toEqual([
-      { method: "GET", path: "/v1/x", roles: ["read"], safe: true },
-      { method: "", path: "", roles: [], safe: false },
+      { method: "GET", path: "/v1/x", roles: ["read"], safe: true, ownId: false },
+      { method: "", path: "", roles: [], safe: false, ownId: false },
     ]);
     expect(readServed("{}")).toBeNull();
     expect(readServed("nope")).toBeNull();
