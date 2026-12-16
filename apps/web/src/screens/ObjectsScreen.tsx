@@ -7,8 +7,8 @@ import {
   type ErrorView,
   type FindItem,
   formatCount,
-  formatTotal,
   formatQuantity,
+  formatTotal,
   type GetData,
   gradeLabel,
   type ObjectsView,
@@ -208,7 +208,12 @@ function PageBody(props: {
         pageSize={view.size}
         pageSizes={PAGE_SIZES}
         onPageSize={(size) => show({ size, page: 1, cursor: undefined })}
-        summary={summaryOf(view.page, view.size, items.length, formatTotal(info.total, info.total_relation))}
+        summary={summaryOf(
+          view.page,
+          view.size,
+          items.length,
+          formatTotal(info.total, info.total_relation),
+        )}
       />
       <p className="mt-2 text-xs text-muted">{SUBTYPE_NOTE}</p>
     </>
