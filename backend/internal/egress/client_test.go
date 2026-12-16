@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -401,5 +402,35 @@ func TestResolveSameOriginTakesOnlyTheOriginOfTheSource(t *testing.T) {
 		if e := dtKind(t, err); e.Kind != KindPolicy || strings.Contains(err.Error(), "secret-detail") || strings.Contains(err.Error(), "evil") {
 			t.Errorf("%q: %v", in, err)
 		}
+	}
+}
+
+// [REQ-1448]
+// A redirect that is not followed is an error that has its status and the place it points to, without the query.
+func TestARedirectThatIsNotFollowedTellsItsStatusAndWhereItPoints(t *testing.T) {
+	port := ctRedirectServer(t)
+	c, _ := ctClient(t, nil, Policy{}, ClientOptions{})
+	_, err := ctGet(t, c, "http://127.0.0.1:"+port+"/cross?port=1&token=secret-detail")
+	e := dtKind(t, err)
+	if e.Kind != KindRedirect || e.Status != http.StatusFound || e.Location != "http://localhost:1/next" {
+		t.Errorf("%d %q", e.Status, e.Location)
+	}
+	if strings.Contains(err.Error(), "next") {
+		t.Errorf("the text of the error holds the place: %v", err)
+	}
+}
+
+// [REQ-1448]
+// A client that has endpoints sends a request only to a host and port that are a pair in the list: the right host at another port is refused.
+func TestAClientWithEndpointsReachesOnlyThePairsOfTheList(t *testing.T) {
+	port := ctRedirectServer(t)
+	n, _ := strconv.Atoi(port)
+	c, _ := ctClient(t, nil, Policy{}, ClientOptions{Endpoints: []Endpoint{{Host: "127.0.0.1", Port: n}}})
+	if _, err := ctGet(t, c, "http://127.0.0.1:"+port+"/next"); err != nil {
+		t.Fatalf("the pair of the list: %v", err)
+	}
+	other, _ := ctClient(t, nil, Policy{}, ClientOptions{Endpoints: []Endpoint{{Host: "127.0.0.1", Port: n + 1}}})
+	if _, err := ctGet(t, other, "http://127.0.0.1:"+port+"/next"); dtKind(t, err).Kind != KindPolicy {
+		t.Errorf("a port that is not paired with the host was reached: %v", err)
 	}
 }

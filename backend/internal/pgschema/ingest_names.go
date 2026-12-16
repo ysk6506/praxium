@@ -112,6 +112,7 @@ const (
 	ColRawHash     = "raw_hash"
 	ColFields      = "fields"
 	ColDeclRev     = "decl_rev"
+	ColDeclHash    = "decl_hash"
 	ColOpenedSeq   = "opened_seq"
 	ColFate        = "fate"
 	ColKind        = "kind"

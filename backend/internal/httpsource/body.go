@@ -3,6 +3,7 @@ package httpsource
 import (
 	"encoding/json"
 	"net/url"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
@@ -72,11 +73,9 @@ func (s *signer) bodyOf(p plan) ([]byte, string, error) {
 	if p.form {
 		form := url.Values{}
 		for k, v := range tree {
-			text, ok := v.(string)
-			if !ok {
-				return nil, "", ingest.NewSourceError(ingest.SrcInternal, "a form of the token request has a value that is not a text", nil)
+			if err := addFormValue(form, k, v, !p.dataForm); err != nil {
+				return nil, "", err
 			}
-			form.Set(k, text)
 		}
 		return []byte(form.Encode()), "application/x-www-form-urlencoded", nil
 	}
@@ -85,4 +84,48 @@ func (s *signer) bodyOf(p plan) ([]byte, string, error) {
 		return nil, "", ingest.NewSourceError(ingest.SrcInternal, "the body of the request could not be made", nil)
 	}
 	return body, "application/json", nil
+}
+
+// addFormValue puts a value of a form body in the form: a text, a number or a boolean once, and a list (of a dataset, not of the token
+// request) once for each of its values, in the order of the list. Anything else is the product's fault: the check of the definition
+// refuses it before a request is made.
+func addFormValue(form url.Values, name string, v any, textsOnly bool) error {
+	if list, ok := v.([]any); ok && !textsOnly {
+		for _, e := range list {
+			text, ok := formText(e)
+			if !ok {
+				return ingest.NewSourceError(ingest.SrcInternal, "a form has a list that holds a value that is not a text", nil)
+			}
+			form.Add(name, text)
+		}
+		return nil
+	}
+	text, ok := formText(v)
+	if textsOnly {
+		_, ok = v.(string)
+	}
+	if !ok {
+		return ingest.NewSourceError(ingest.SrcInternal, "a form has a value that is not a text", nil)
+	}
+	form.Set(name, text)
+	return nil
+}
+
+// formText is the text a scalar of a body is sent as in a form: a number as JSON writes it, a boolean as true or false.
+func formText(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case bool:
+		return strconv.FormatBool(x), true
+	case int:
+		return strconv.Itoa(x), true
+	case int64:
+		return strconv.FormatInt(x, 10), true
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64), true
+	case json.Number:
+		return x.String(), true
+	}
+	return "", false
 }

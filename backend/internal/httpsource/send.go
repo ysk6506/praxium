@@ -142,6 +142,9 @@ func isHugeNumber(v string, err error) bool {
 // (Retry-After) are there to be read; its body is not read then. The body of a success is open, and the one who asked reads
 // it, so that an answer is never held whole.
 func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
+	if rep := rn.fromMemo(p); rep != nil {
+		return rep, nil
+	}
 	clock := rn.r.cfg.Clock
 	started := clock.Now()
 	if err := rn.chargeChild(p); err != nil {
@@ -156,23 +159,24 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 	}
 	rn.where = rn.destination(p)
 	rn.emit(ingest.Event{Kind: ingest.EventRequest, Method: p.method, Path: p.logPath(), Attempt: attempt + 1})
+	free, err := rn.gate.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := rn.doerFor(p).Do(ctx, req)
+	free()
 	if err != nil {
 		return nil, rn.ofTokenRequest(p, rn.transportError(ctx, err))
 	}
-	if !(p.token && rn.crossToken) {
-		rn.prog.connected = true
-	}
-	if !p.token && resp.Status != 401 && resp.Status != 403 {
-		rn.prog.authenticated = true
-	}
 	rep := &reply{status: resp.Status, header: resp.Header, url: p.url, started: started, ended: resp.Ended}
+	rn.noteAnswer(p, resp.Status)
 	if resp.Status < 200 || resp.Status > 299 {
 		_ = resp.Body.Close()
 		rn.after(p, rep, 0)
 		return rep, rn.ofTokenRequest(p, rn.statusError(resp.Status, p.token))
 	}
 	rep.rc = resp.Body
+	rn.keepAnswer(p, rep)
 	rn.open = rep
 	return rep, nil
 }
@@ -185,4 +189,18 @@ func (rn *run) after(p plan, rep *reply, size int) {
 	rn.emit(ingest.Event{Kind: ingest.EventResponse, Method: p.method, Path: p.logPath(), Status: rep.status, Bytes: size,
 		ElapsedMillis: rn.r.cfg.Clock.Now().Sub(rep.started).Milliseconds()})
 	rn.record(p, rep)
+}
+
+// noteAnswer records what an answer shows of the read: that the source was reached and the sign-in was not refused, and that the source
+// limits or is busy, which slows the rest of the read at its host (ADR-0239).
+func (rn *run) noteAnswer(p plan, status int) {
+	if !(p.token && rn.crossToken) {
+		rn.prog.connected = true
+	}
+	if !p.token && status != 401 && status != 403 {
+		rn.prog.authenticated = true
+	}
+	if (status == 429 || status == 503) && rn.gate.slow(rn.share) {
+		rn.emit(ingest.Event{Kind: ingest.EventRateReduced, Status: status, Reason: "the source answered that it is limiting or busy; the rest of the read goes slower"})
+	}
 }

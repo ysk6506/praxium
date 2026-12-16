@@ -113,6 +113,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -360,6 +361,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },

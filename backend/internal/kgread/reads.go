@@ -101,6 +101,16 @@ func (s *Service) readsOfFind(in query.FindInput, data query.FindData) []access.
 	for _, c := range data.CountsByType {
 		types = append(types, c.ObjectType)
 	}
+	// the counts are not in the answer unless asked for (ADR-0241): the types of the items are the types read then
+	if !data.HasCounts {
+		seen := map[string]bool{}
+		for _, it := range data.Items {
+			if !seen[it.ObjectType] {
+				seen[it.ObjectType] = true
+				types = append(types, it.ObjectType)
+			}
+		}
+	}
 	var names []string
 	for _, f := range in.Attributes {
 		names = append(names, f.Name)

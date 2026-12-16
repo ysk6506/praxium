@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -21,6 +22,16 @@ type ClientOptions struct {
 	// MaxRedirects is how many redirects to the same origin the client follows. Zero, the default of the design,
 	// follows none and makes a 3xx an error. A redirect to another origin is never followed.
 	MaxRedirects int
+	// Endpoints, when not empty, are the only host and port pairs the client sends a request to (ADR-0239): the origins of one
+	// source, so that a host that the source may reach is not tied to a port it may not, as the separate Hosts and Ports lists of a
+	// Policy would allow. A request to any other pair is refused as a policy failure.
+	Endpoints []Endpoint
+}
+
+// Endpoint is a host (as NormalizeHost writes it) and a port.
+type Endpoint struct {
+	Host string
+	Port int
 }
 
 const (
@@ -89,7 +100,7 @@ func NewClient(d *Dialer, opt ClientOptions) (*Client, error) {
 		MaxIdleConns:           2,
 		MaxIdleConnsPerHost:    2,
 	}
-	hc := &http.Client{Transport: guard{base: base}, Timeout: timeout, CheckRedirect: redirectRule(opt.MaxRedirects)}
+	hc := &http.Client{Transport: guard{base: base, endpoints: opt.Endpoints}, Timeout: timeout, CheckRedirect: redirectRule(opt.MaxRedirects)}
 	return &Client{hc: hc, d: d}, nil
 }
 
@@ -108,7 +119,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		_ = resp.Body.Close()
-		return nil, &Error{Kind: KindRedirect, Reason: "the source answered with a redirect, which is not followed"}
+		return nil, &Error{Kind: KindRedirect, Reason: "the source answered with a redirect, which is not followed", Status: resp.StatusCode, Location: redirectPlace(resp)}
 	}
 	return &Response{Status: resp.StatusCode, Header: resp.Header.Clone(), Body: safeBody{resp.Body}, Ended: endMarked(resp)}, nil
 }
@@ -192,7 +203,8 @@ func redirectRule(limit int) func(*http.Request, []*http.Request) error {
 // information or an opaque part in the address, and a Host header that is not the host of the address. It marks an
 // http request as one without TLS, so that the dialer lets it go only to the loopback (see WithPlaintext).
 type guard struct {
-	base http.RoundTripper
+	base      http.RoundTripper
+	endpoints []Endpoint
 }
 
 func (g guard) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -203,6 +215,9 @@ func (g guard) RoundTrip(req *http.Request) (*http.Response, error) {
 	host, _, bad := NormalizeHost(u.Hostname())
 	if bad != "" {
 		return nil, refused("", bad)
+	}
+	if len(g.endpoints) > 0 && !hasEndpoint(g.endpoints, Endpoint{Host: host, Port: portNumber(u)}) {
+		return nil, refused(host, "the host and port are not one of the origins of the source")
 	}
 	if req.Host != "" && req.Host != u.Host {
 		return nil, refused(host, "the Host header is not the host of the address")
@@ -228,6 +243,11 @@ func SameOrigin(a, b *url.URL) bool {
 		return false
 	}
 	return strings.EqualFold(a.Scheme, b.Scheme) && portOf(a) == portOf(b)
+}
+
+func portNumber(u *url.URL) int {
+	n, _ := strconv.Atoi(portOf(u))
+	return n
 }
 
 func portOf(u *url.URL) string {
@@ -257,4 +277,30 @@ func ResolveSameOrigin(base *url.URL, ref string) (*url.URL, error) {
 		return nil, refused("", "the next address is not of the origin of the source")
 	}
 	return next, nil
+}
+
+// maxLocationBytes is how much of the place of a redirect an error keeps.
+const maxLocationBytes = 200
+
+// redirectPlace is where a redirect points to, as the error tells it: the scheme, the host and the path, and nothing of the user
+// information, the query or the fragment, which may hold a secret. A place that cannot be read is "".
+func redirectPlace(resp *http.Response) string {
+	loc, err := resp.Location()
+	if err != nil || loc == nil {
+		return ""
+	}
+	place := loc.Scheme + "://" + loc.Host + loc.EscapedPath()
+	if len(place) > maxLocationBytes {
+		place = strings.ToValidUTF8(place[:maxLocationBytes], "") + "..."
+	}
+	return place
+}
+
+func hasEndpoint(list []Endpoint, e Endpoint) bool {
+	for _, x := range list {
+		if x == e {
+			return true
+		}
+	}
+	return false
 }

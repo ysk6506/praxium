@@ -108,10 +108,13 @@ type Config struct {
 	// that set instead (ADR-0156). Nil, with sources that hold none, makes it with the hash of the model of the run, the hash of a set
 	// with no items.
 	DefinitionSet func() kernel.Hash
-	// Keys is the key provider the contents of the KGs are hashed with.
-	Keys  graph.KeyProvider
-	Clock kernel.Clock
-	IDs   kernel.IDGenerator
+	// Keys is the key provider the contents of the KGs are hashed with. KeysFor, when it is given, is asked for it for each run, by its KG, and
+	// Keys is not read: the key a KG is hashed with is a fact of the KG (graph.HashKeyKeeper, ADR-0244), so it is read when a run starts and not once
+	// for the service. One of the two is needed.
+	Keys    graph.KeyProvider
+	KeysFor func(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error)
+	Clock   kernel.Clock
+	IDs     kernel.IDGenerator
 	// Owner is the name the server holds runs as (-instance-name): a server that starts again with the same name takes its runs over at
 	// once, and another waits until their lease has run out.
 	Owner string
@@ -146,6 +149,8 @@ type Config struct {
 	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
 	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
 	ScheduleTick time.Duration
+	// RetakeTick is how often the service takes the runs that were left where they are over again (0 does not: the server takes them over when it starts).
+	RetakeTick time.Duration
 	// StreamTick is how often the service looks for sources whose gathered events are due to be applied (0 applies none by itself: FlushStream
 	// does it), StreamBatch how many events one run applies at the most (0 is DefaultStreamBatch), StreamWait how long the oldest gathered event waits
 	// for more before its run is started (0 is DefaultStreamWait), and StreamBuffer how many events the service holds for all sources before it
@@ -201,13 +206,15 @@ const (
 	// to nothing (canceled or failed) pause it until a person starts a run of the source.
 	DefaultScheduleTick = time.Minute
 	SchedulePause       = 3
+	// DefaultRetakeTick is the tick a server takes left runs over again with (ADR-0238).
+	DefaultRetakeTick = 5 * time.Minute
 	// Semantic is the semantic version of the engine the service applies with.
 	Semantic = 1
 )
 
 // check says whether the configuration has what the service needs.
 func (c Config) check() error {
-	if c.Store == nil || c.KGs == nil || c.Sources == nil || c.Registry == nil || c.Keys == nil || c.Clock == nil || c.IDs == nil {
+	if c.Store == nil || c.KGs == nil || c.Sources == nil || c.Registry == nil || (c.Keys == nil && c.KeysFor == nil) || c.Clock == nil || c.IDs == nil {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the service of the runs needs the record of runs, the store of the KGs, the sources, a model, a key provider, a clock and ids")
 	}
 	if c.Owner == "" {

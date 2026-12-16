@@ -144,6 +144,8 @@ type ExpandCounts struct {
 	RetireRecords int `json:"retire_records"`
 	KeyRecords    int `json:"key_records"`
 	LimitRecords  int `json:"limit_records"`
+	// OrphanObjects is the objects of the source of a computation of everything that no record stands under and that the run retires (TD-0020).
+	OrphanObjects int `json:"orphan_objects"`
 	// ClaimObjects is the objects that claim an identifier a record of the run claims.
 	ClaimObjects int `json:"claim_objects"`
 	// Unsettled is how many pairs of a record and a feed the identification left because the search for their groups was stopped by its

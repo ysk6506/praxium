@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { josa, withJosa } from ".";
+import { josa, withJosa } from "./korean";
 
 describe("particles after quoted names [REQ-002]", () => {
   test("closing quotes and brackets are not read aloud", () => {

@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "deploy/kubernetes/base/statefulset.yaml"
-hash: "6cb28a09d276a03c"
-date: "2026-12-03"
-note: "매니페스트, Containerfile, build-image.sh, 운영 안내서와 줄 단위로 대조해 고침: 실행 시작 REST와 operator 사용자, 부트스트랩 이미지 태그, SSL_CERT_FILE 경로, docker 이미지 파일 읽기, 베타 버전 이름"
+hash: "6dab40be433dad65"
+date: "2026-12-15"
+note: "서버 컨테이너의 /tmp emptyDir 마운트를 안내서 7절과 문제 해결 표에 맞춰 적었다"
 text_changed: true
-doc_hash: "a94dbd25b82d50ec"
+doc_hash: "39f1b443fceb7cfd"

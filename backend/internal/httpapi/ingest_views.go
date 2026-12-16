@@ -25,18 +25,31 @@ func runView(r ingestsvc.Run) map[string]any {
 	}
 	guard := make([]map[string]any, 0, len(r.Guard))
 	for _, g := range r.Guard {
-		guard = append(guard, guardView(g))
+		leftOut, seenOnly := ingestsvc.DatasetsByCoverage(r.Report.Datasets)
+		guard = append(guard, guardView(g, leftOut, seenOnly))
 	}
 	var end any
 	if ingestsvc.StageOver(r.Stage) {
-		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason)}
+		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason), "cause": causeView(r.End)}
 	}
 	return map[string]any{
-		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": r.ApplyMode, "stage": r.Stage,
+		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
+}
+
+// causeView is the cause of the end of a run as the contract says it: null when the run has none, and otherwise the code of the end, the words (null when
+// the caller may not read them) and whether the caller reads them, so that a cause that is not there and one that is not shown are told apart (ADR-0238).
+func causeView(e ingestsvc.End) any {
+	switch {
+	case e.Cause != "":
+		return map[string]any{"code": textOrNil(e.Code), "text": e.Cause, "shown": true}
+	case e.CauseHidden:
+		return map[string]any{"code": textOrNil(e.Code), "text": nil, "shown": false}
+	}
+	return nil
 }
 
 // timesView is the times of a run as a list, empty and not null for a run that has none.
@@ -50,7 +63,7 @@ func timesView(times []ingestsvc.RunTime) []ingestsvc.RunTime {
 // guardView is a reason of the safeguards as the contract says it: the code, whether it stopped the run, and its numbers, each null when
 // the reason has none (the type and the objects closed and alive of mass_loss, the datasets of incomplete). The objects alive are not
 // counted for a type that closes ingestsvc.MassLossCount or more, and are null then.
-func guardView(g ingestsvc.GuardReason) map[string]any {
+func guardView(g ingestsvc.GuardReason, leftOut, seenOnly []string) map[string]any {
 	out := map[string]any{"code": g.Code, "stop": g.Stop, "type": nil, "closed": nil, "live": nil, "datasets": nil, "left_out": nil, "seen_only": nil}
 	switch g.Code {
 	case ingestsvc.GuardMassLoss:
@@ -60,6 +73,13 @@ func guardView(g ingestsvc.GuardReason) map[string]any {
 		}
 	case ingestsvc.GuardIncomplete:
 		out["datasets"], out["left_out"], out["seen_only"] = g.Datasets, g.LeftOut, g.SeenOnly
+		// the datasets the report shows as left out (incomplete) and as read for what was seen: a dataset that was not given at all has no line in it and is not named
+		if len(leftOut) > 0 {
+			out["left_out_datasets"] = leftOut
+		}
+		if len(seenOnly) > 0 && g.SeenOnly > 0 {
+			out["seen_only_datasets"] = seenOnly
+		}
 	case ingestsvc.GuardStageLimit:
 		out["bytes"], out["limit"] = g.Bytes, g.Limit
 	case ingestsvc.GuardExpectation:
@@ -121,4 +141,16 @@ func kafkaView(k ingestsvc.KafkaStatus) map[string]any {
 	return map[string]any{"state": k.State, "reason": reason, "group": k.Group, "since": timeText(k.Since), "received": k.Received, "problems": k.Problems,
 		"connect_failures": k.ConnectFailures, "commit_failures": k.CommitFailures, "last_message_at": last, "read_delay_seconds": k.ReadDelay.Seconds(), "lag": k.Lag(),
 		"partitions": parts, "recent_problems": problems}
+}
+
+// applyModeView is the apply_mode of a run as the contract says it (ADR-0241): the same two words the request of a run uses, auto and after_review. The store
+// keeps the older words and they are not changed.
+func applyModeView(stored string) string {
+	switch stored {
+	case ingestsvc.ApplyAutomatic:
+		return "auto"
+	case ingestsvc.ApplyAfterConfirmation:
+		return "after_review"
+	}
+	return stored
 }

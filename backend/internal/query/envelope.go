@@ -81,23 +81,51 @@ type GradeCounts struct {
 	Unknown int `json:"unknown"`
 }
 
-// ResultComplete says whether the answer holds everything the query matched.
-type ResultComplete struct {
-	Total      int     `json:"total"`
-	Returned   int     `json:"returned"`
-	Truncated  bool    `json:"truncated"`
-	Reason     *string `json:"reason"`
-	NextCursor *string `json:"next_cursor"`
+// DefaultTotalCap is how many matches a list counts exactly (the server setting total_cap, ADR-0241): a list that matches more says the cap and
+// total_relation "gte", the way a search engine says "10,000+".
+const DefaultTotalCap = 10000
+
+// The two things total_relation says about total.
+const (
+	TotalEqual   = "eq"
+	TotalAtLeast = "gte"
+)
+
+// CapTotal cuts a count at the cap: a count above the cap is the cap and "gte". A cap of zero or less is DefaultTotalCap.
+func CapTotal(total, limit int) (int, string) {
+	if limit <= 0 {
+		limit = DefaultTotalCap
+	}
+	if total > limit {
+		return limit, TotalAtLeast
+	}
+	return total, TotalEqual
 }
 
-// MarshalJSON writes the result_complete with has_more, the one flag every list answers with whether another page follows (ADR-0223): it is true when a
+// ResultComplete says whether the answer holds everything the query matched.
+type ResultComplete struct {
+	Total int `json:"total"`
+	// TotalRelation is "gte" when Total is only the cap and more match; empty is "eq".
+	TotalRelation string  `json:"-"`
+	Returned      int     `json:"returned"`
+	Truncated     bool    `json:"truncated"`
+	Reason        *string `json:"reason"`
+	NextCursor    *string `json:"next_cursor"`
+}
+
+// MarshalJSON writes the result_complete with total_relation (ADR-0241) and has_more, the one flag every list answers with whether another page follows (ADR-0223): it is true when a
 // cursor of the next page is given, so that no read can say one thing and the other.
 func (r ResultComplete) MarshalJSON() ([]byte, error) {
 	type plain ResultComplete
+	relation := r.TotalRelation
+	if relation == "" {
+		relation = TotalEqual
+	}
 	return json.Marshal(struct {
 		plain
-		HasMore bool `json:"has_more"`
-	}{plain(r), r.NextCursor != nil})
+		TotalRelation string `json:"total_relation"`
+		HasMore       bool   `json:"has_more"`
+	}{plain(r), relation, r.NextCursor != nil})
 }
 
 // Hidden is what the read filter took out of the answer. A caller whose scope

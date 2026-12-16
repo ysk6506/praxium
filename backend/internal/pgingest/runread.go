@@ -217,6 +217,7 @@ func scanRun(row scanner) (ingest.RunRecord, error) {
 		return out, kernel.Wrap(kernel.CodeInternal, err, "read what the run was asked")
 	}
 	out.Totals, err = totalsOf(counts)
+	out.EndCause = out.Totals.EndCause
 	return out, err
 }
 

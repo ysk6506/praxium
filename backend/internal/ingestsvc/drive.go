@@ -147,7 +147,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 	if s.cfg.Guards != nil {
 		guard = s.cfg.Guards(j.accept)
 	}
-	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: s.cfg.Keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
+	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: j.keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
 		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool,
 		Note: s.noterOf(j)}
 }
@@ -158,13 +158,17 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 	switch {
 	case res.End.Stage != "":
 		attrs = append(attrs, slog.String("end", string(res.End.Stage)), slog.String("code", res.End.Code))
+		if res.Cause != "" {
+			attrs = append(attrs, slog.String("cause", res.Cause))
+		}
 	case res.Left != "":
 		attrs = append(attrs, slog.String("left", res.Left))
 	}
 	if err != nil {
-		attrs = append(attrs, slog.String("error", err.Error()))
+		attrs = append(attrs, slog.String("error", ingest.CauseText(err)))
 	}
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	s.tellLines(no, res)
 	s.tell(no, res)
 	if s.cfg.Done != nil {
 		s.cfg.Done(no, res, err)
@@ -186,8 +190,23 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 	if j.held != nil {
 		kgs, opts.DefinitionSet = &bringingKGs{KGs: s.cfg.KGs, j: j}, j.set.Hash
 	}
-	j.app, err = graph.NewApplier(kgs, setup.Registry(), s.cfg.Keys, s.cfg.Clock, s.cfg.IDs, opts)
+	if j.keys, err = s.keysOf(ctx, kg); err != nil {
+		return nil, err
+	}
+	j.app, err = graph.NewApplier(kgs, setup.Registry(), j.keys, s.cfg.Clock, s.cfg.IDs, opts)
 	return j, err
+}
+
+// keysOf is the key provider a run of the KG hashes with: the one the KG has (KeysFor), read now, or the one of the service.
+func (s *Service) keysOf(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error) {
+	if s.cfg.KeysFor == nil {
+		return s.cfg.Keys, nil
+	}
+	keys, err := s.cfg.KeysFor(ctx, kg)
+	if err == nil && keys == nil {
+		err = kernel.Errorf(kernel.CodeInternal, "the key provider of KG %s was not given", kg)
+	}
+	return keys, err
 }
 
 // pin is what holds a run to the definition of its source: the sources of the service when they can say what it is now (ingest.SourcePin), and none
@@ -223,5 +242,18 @@ func (s *Service) tell(no int64, res ingest.FlowResult) {
 	}
 	if s.cfg.Changed != nil {
 		s.cfg.Changed(change)
+	}
+}
+
+// tellLines tells the log, for each dataset of a run that has lines it could not read, how many there were and the first of them with why
+// (ADR-0238): the words are the ones of the report, taken out of the secrets and cut.
+func (s *Service) tellLines(no int64, res ingest.FlowResult) {
+	for _, d := range res.Report.Datasets {
+		if d.Unreadable == 0 || d.Samples == nil || len(d.Samples.Items) == 0 {
+			continue
+		}
+		first := d.Samples.Items[0]
+		s.cfg.Log.Warn("praxium could not read lines of a dataset", slog.Int64("run", no), slog.String("dataset", d.Dataset), slog.Int("unreadable", d.Unreadable),
+			slog.Int("sampled", len(d.Samples.Items)), slog.Int("first_line", first.Line), slog.String("first_column", first.Column), slog.String("first_reason", first.Text))
 	}
 }

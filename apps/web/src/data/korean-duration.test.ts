@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatDuration } from ".";
+import { formatDuration } from "./korean";
 
 describe("durations [REQ-002]", () => {
   test("durations read at a glance", () => {

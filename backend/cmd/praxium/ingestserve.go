@@ -24,10 +24,6 @@ import (
 // (ADR-0133), the record of runs on its own pools (openIngestStore) and the store of the KGs, takes over the runs it may in the
 // background once the server listens, and is closed before the pools and the store.
 
-// ingestHashKey is the key the contents of the KGs the runs write are hashed with: the fixed key the ingestion of the command line has
-// always used (ingest.Runner), until each KG has a key of its own (ingestion-service.md 9).
-const ingestHashKey = "praxium-ingest"
-
 // servedStore is what the server opened that the service of the runs and the API server are made over.
 type servedStore struct {
 	store graph.Store
@@ -59,6 +55,15 @@ type servedStore struct {
 	observe *observeDesk
 }
 
+// ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
+// cannot does not start.
+func ownerAfterChecks(p serverPlan, d wiring, addr net.Addr) (string, error) {
+	if err := checkSpoolDir(""); err != nil {
+		return "", err
+	}
+	return instanceName(p.opts.sources.instance, d, addr)
+}
+
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
 // it and takes the runs over in the background. The function it gives closes the service and then the record of runs; it does nothing
 // without -source-ingestion.
@@ -67,7 +72,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if err != nil || kit == nil {
 		return func() {}, err
 	}
-	owner, err := instanceName(p.opts.sources.instance, d, addr)
+	owner, err := ownerAfterChecks(p, d, addr)
 	if err != nil {
 		return func() {}, err
 	}
@@ -84,8 +89,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
-	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
+	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)
@@ -107,6 +113,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)
 		})
 	}
+	keys.tellLegacyKGs(ctx)
 	on.log.Info("praxium drives the runs of the sources", slog.String("owner", owner), slog.Int("max_running", ingestsvc.MaxRunning))
 	if d.ingestReady != nil {
 		d.ingestReady(service)

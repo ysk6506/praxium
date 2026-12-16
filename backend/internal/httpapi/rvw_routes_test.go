@@ -70,7 +70,7 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 	r := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"after_review"}`, "key-rvw-0001")
 	e.irFits("POST", "/v1/sync-runs", r)
 	data := irData(t, r)
-	if r.status != http.StatusAccepted || data["stage"] != "awaiting_confirmation" || data["apply_mode"] != "after_confirmation" || len(fake.applies) != 1 || fake.applies[0] != "after_confirmation" {
+	if r.status != http.StatusAccepted || data["stage"] != "awaiting_confirmation" || data["apply_mode"] != "after_review" || len(fake.applies) != 1 || fake.applies[0] != "after_confirmation" {
 		t.Fatalf("a start after the review: %d %s %v", r.status, r.body, fake.applies)
 	}
 	actions := r.json(t)["meta"].(map[string]any)["allowed_actions"].([]any)

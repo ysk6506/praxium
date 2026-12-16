@@ -171,6 +171,9 @@ func (r *flowRun) verdict(marks SourceMarks) (GuardVerdict, error) {
 	if g, ok := r.f.Guard.(RunGuard); ok {
 		in := GuardInput{KG: r.kg, Received: report.Datasets, Closed: r.f.Plans.closedOf(totals.Diff), Marks: marks}
 		for _, d := range r.plan.Source.Datasets {
+			if d.Helper() {
+				continue // a dataset read only for the values of its children has no rows and no line in the report: it is not one that was left out (ADR-0237)
+			}
 			in.Datasets = append(in.Datasets, d.ID)
 		}
 		return g.JudgeRun(r.work, in)

@@ -152,14 +152,14 @@ func walk(body io.Reader, limit int, recordsPath string, caps []ingest.Path, ski
 	return walkRecords(body, limit, recordSpec{path: recordsPath, maxElements: ingest.DefaultMaxElements, caps: caps, skip: skip}, each)
 }
 
-// recordSpec is what walkRecords reads: the records_path, the most elements of a record, the places the pagination reads, and
-// the records to leave out at the front.
+// recordSpec is what walkRecords reads: the records_path, its limits, the places the pagination reads and the records to leave out.
 type recordSpec struct {
 	path        string
 	maxElements int
 	caps        []ingest.Path
 	skip        int
 	single      bool
+	scalar      bool // an element that is no object is a record (a column reads the element itself)
 }
 
 // walkRecords is walk with the most elements one record may have (for a records_path that opens an array in each record).
@@ -169,6 +169,7 @@ func walkRecords(body io.Reader, limit int, spec recordSpec, each func(it item) 
 	if err != nil {
 		return &walked{}, errRecordsPath
 	}
+	rp.Scalar = spec.scalar
 	win := &window{src: body, sum: sha256.New(), limit: limit}
 	dec := json.NewDecoder(win)
 	dec.UseNumber()
@@ -433,9 +434,8 @@ func (w *walker) elements(idx int, outer any) (bool, error) {
 	return giveElements(w.rp, outer, idx, w.limit, &w.out, w.each)
 }
 
-// giveElements gives the elements of the array the record outer has at the place records_path opens one to each. A record that has
-// no array (or null) gives none and is counted in missing (and every record in outers); a value that is no array, or more elements than the limit, is a failure
-// of the shape of the answer. It tells whether to go on.
+// giveElements gives the elements of the array the record outer has at the place records_path opens one to each. A record with no array
+// (or null) gives none and is counted in missing (and in outers); a value that is no array, or too many elements, is a failure of the shape.
 func giveElements(rp ingest.RecordsPath, outer any, idx, limit int, out *walked, each func(it item) bool) (bool, error) {
 	out.outers++
 	elems, state := rp.Elements(outer)
@@ -449,7 +449,7 @@ func giveElements(rp ingest.RecordsPath, outer any, idx, limit int, out *walked,
 		return false, &formatError{"a record has more than " + strconv.Itoa(limit) + " elements in the array records_path opens (max_elements)"}
 	}
 	for j, el := range elems {
-		if _, ok := el.(map[string]any); !ok {
+		if _, ok := el.(map[string]any); !ok && !rp.Scalar {
 			return false, errElementKind
 		}
 		if !each(item{rec: el, outer: outer, index: idx, elem: j, last: j == len(elems)-1, expanded: true, missing: out.missing, outers: out.outers}) {

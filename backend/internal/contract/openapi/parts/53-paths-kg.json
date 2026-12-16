@@ -73,7 +73,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, history_floor, history_floor_at, kg_id, name, projection_state, readable_through, role, state.",
             "schema": {
               "type": "string"
             }
@@ -103,6 +103,8 @@
                       "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "generation": 1,
                       "head_change_seq": 1,
+                      "history_floor": 0,
+                      "history_floor_at": null,
                       "kg_id": "kg-63033b0ca389c35a",
                       "name": "main-kg",
                       "projection_state": "none",
@@ -117,6 +119,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -207,6 +210,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 1,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -321,6 +326,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -630,6 +637,15 @@
             }
           },
           {
+            "name": "counts_by_type",
+            "in": "query",
+            "required": false,
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "kg_version_id",
             "in": "query",
             "required": false,
@@ -749,7 +765,8 @@
                     "counts_by_type": [
                       {
                         "object_type": "Rack",
-                        "count": 4
+                        "count": 4,
+                        "count_relation": "eq"
                       }
                     ],
                     "items": [
@@ -803,6 +820,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true,
                       "has_more": true
                     },
@@ -1092,6 +1110,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1442,6 +1461,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1560,7 +1580,8 @@
                     "counts_by_type": [
                       {
                         "object_type": "Rack",
-                        "count": 4
+                        "count": 4,
+                        "count_relation": "eq"
                       }
                     ],
                     "items": [
@@ -1614,6 +1635,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true,
                       "has_more": true
                     },
@@ -1812,6 +1834,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1982,6 +2005,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -2121,6 +2145,7 @@
                       "reason": null,
                       "next_cursor": null,
                       "total": 1,
+                      "total_relation": "eq",
                       "has_more": false
                     },
                     "served_by": {
@@ -2428,6 +2453,7 @@
                     "model_limits": [],
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,

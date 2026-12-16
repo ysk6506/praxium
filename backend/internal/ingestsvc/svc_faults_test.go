@@ -374,3 +374,30 @@ func TestSvcMainIsMadeOnceAndNotWithoutAnID(t *testing.T) {
 		t.Errorf("%d KGs, not one main", n)
 	}
 }
+
+// [REQ-1424]
+// A service with a retake tick takes the runs it left over again, and a try that fails says why in the log, with the cause the way every run does (ADR-0238).
+func TestSvcTheRunsThatWereLeftAreTakenOverAgainAndATryThatFailsSaysItsCause(t *testing.T) {
+	e := svcOpen(t)
+	e.svcDefineSmall("src_s")
+	log := &svcLog{}
+	var fail *svcFailStore
+	a, _ := e.svcService("srv-a", func(c *ingestsvc.Config) {
+		fail = &svcFailStore{Store: c.Store, fail: map[string]error{}}
+		c.Store = fail
+		c.Log = slog.New(slog.NewTextHandler(log, nil))
+		c.RetakeTick = 10 * time.Millisecond
+	})
+	fail.svcFail("RunsToTakeOver", 0, kernel.Errorf(kernel.CodeInternal, "the database said no, password=hunter2-secret"))
+	a.Resume()
+	svcEventually(t, "no try to take the left runs over again said why it failed", func() bool {
+		text := log.svcText()
+		return strings.Contains(text, "take over again the runs that were left") && strings.Contains(text, "the database said no")
+	})
+	if strings.Contains(log.svcText(), "hunter2-secret") {
+		t.Errorf("the log has the password:\n%s", log.svcText())
+	}
+	if err := a.Close(time.Second); err != nil {
+		t.Fatal(err)
+	}
+}

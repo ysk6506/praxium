@@ -165,12 +165,20 @@ func (rn *run) readChild(ctx context.Context, ds ingest.Dataset, opts ingest.Pag
 	span := min(time.Duration(orDefault(ds.Parent.MaxSeconds, ingest.DefaultChildSeconds))*time.Second, rn.r.ceil.ChildTime)
 	rn.child = &childBudget{max: maxReq, deadline: rn.r.cfg.Clock.Now().Add(span)}
 	need, caps := rn.valuesNeeded(size), min(rn.r.ceil.ParentValues, maxReq*size)
+	rn.trackUp = rn.chainTracksUp(ds)
 	sc, err := rn.scanParent(ctx, ds, parent, sep, need, caps)
 	if err != nil {
 		l.fail(err)
 		return
 	}
-	k.invalid, k.total, k.parentNote = sc.invalid, sc.invalid+len(sc.vals), sc.seenNote
+	k.invalid, k.total, k.parentNote = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote
+	if notes := sc.notes; len(notes) > 0 || sc.over > 0 {
+		if sc.over > 0 {
+			notes = append(notes, strconv.Itoa(sc.over)+" values of the steps before were not read, so what they have was not seen")
+		}
+		k.parentNote = strings.Join(append(notes, firstOf(sc.seenNote, "")), "; ")
+		k.parentNote = strings.TrimSuffix(k.parentNote, "; ")
+	}
 	if sc.invalid > 0 {
 		rn.emit(ingest.Event{Kind: ingest.EventSkipped, Rows: sc.invalid, Reason: strconv.Itoa(sc.invalid) + " values of the parent were not used (source.parent_value_invalid)"})
 	}
@@ -182,7 +190,7 @@ func (rn *run) readChild(ctx context.Context, ds ingest.Dataset, opts ingest.Pag
 		l.finish(ingest.Completeness{Reason: "the first " + strconv.Itoa(previewParentRequests) + " requests of the parent gave no value, so no request of the dataset was made"})
 		return
 	}
-	rn.readUnits(l, sc.vals, size, sep)
+	rn.readUnits(l, sc, size, sep)
 }
 
 // checkEnded ends a check after the first response it reads. A value whose detail is one object with no natural key made no row, which
@@ -196,11 +204,14 @@ func (l *loop) checkEnded() {
 }
 
 // readUnits reads the units, one value or one batch after the other, and ends the read.
-func (rn *run) readUnits(l *loop, vals []string, size int, sep string) {
+func (rn *run) readUnits(l *loop, sc *scan, size int, sep string) {
 	ds, k := l.ds, l.kid
 	names := sortedValueNames(ds)
-	for _, chunk := range rn.chunks(ds, vals, size) {
+	for _, chunk := range rn.chunks(ds, sc.vals, size) {
 		k.u = &unit{names: names, rows: decodeRows(chunk), batch: ds.Parent.Batch != nil, sep: sep, seen: map[string]bool{}}
+		if !k.u.batch {
+			k.u.ctx = unitCtx(k.u, sc.upOf[chunk[0]])
+		}
 		rn.unit = k.u
 		l.startUnit()
 		l.runUnit()

@@ -183,8 +183,8 @@ func gsSend(e *irEnv, method, target, body, key string) reply {
 	headers := []string{}
 	if key != "" && (method == http.MethodPatch || method == http.MethodDelete) { // a change names the version it changes (If-Match), a make the key
 		headers = append(headers, "If-Match", key)
-	} else if key != "" {
-		headers = append(headers, "Idempotency-Key", key)
+	} else if method == http.MethodPost {
+		headers = append(headers, "Idempotency-Key", key) // an empty key is an empty header: the call has none
 	}
 	return e.send(sample{method: method, target: target, body: body}, true, headers...)
 }

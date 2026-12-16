@@ -34,11 +34,13 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addEventFlags(fs, &o.events)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
+	fs.IntVar(&o.totalCap, "total-cap", 0, "how many matches a list counts exactly: a list with more says this number and total_relation gte (the setting total_cap; default 10000)")
 	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+
 		"the first run of what a change of a high risk grade reaches still waits for its review")
 	addFalkorFlags(fs, &o.falkor)
 	addQueryFlags(fs, &o.queries)
 	addAuditFlags(fs, &o.audit)
+	addHistoryFlags(fs, &o.history)
 	fs.DurationVar(&o.definitionsPoll, "definitions-poll", defaultDefinitionsPoll, "-store postgres with -store-data-dir: how often the server looks whether the head "+
 		"of the definitions changed and follows it without a restart (0: only when POST /v1/definitions:reload asks)")
 	fs.BoolVar(&o.allowUnverifiedDBTLS, "allow-unverified-db-tls", false, "production mode: allow a PostgreSQL connection to another machine that does not check the server certificate (the start log warns)")

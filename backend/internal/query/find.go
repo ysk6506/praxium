@@ -54,6 +54,8 @@ type FindInput struct {
 	// Fields are the attributes whose values the items carry, in the form get gives them: masked above the grade of the caller and the object, stale and valueless
 	// when too old, and counted as read (REQ-1305).
 	Fields []string
+	// CountsByType asks for counts_by_type with the items shape too (the summary shape always has it, ADR-0241).
+	CountsByType bool
 }
 
 // MaxFindFields is how many attributes an item of find carries at most.
@@ -63,6 +65,8 @@ const MaxFindFields = 20
 type TypeCount struct {
 	ObjectType string `json:"object_type"`
 	Count      int    `json:"count"`
+	// CountRelation is "gte" when Count is only the cap (total_cap) and more match; empty is "eq" (ADR-0241).
+	CountRelation string `json:"count_relation"`
 }
 
 // FindItem is one matching object.
@@ -75,11 +79,8 @@ type FindItem struct {
 	Attributes []AttributeValue `json:"attributes,omitempty"`
 }
 
-// FindData is the body of the answer of find.
-type FindData struct {
-	CountsByType []TypeCount `json:"counts_by_type"`
-	Items        []FindItem  `json:"items,omitempty"`
-}
+// WantsCounts says whether the answer carries counts_by_type: the summary shape always does, the items shape only when asked.
+func (in FindInput) WantsCounts() bool { return in.Shape != ShapeItems || in.CountsByType }
 
 type attrSpec struct {
 	no   int
@@ -125,7 +126,7 @@ func (e *Engine) Find(ctx context.Context, in FindInput, f ReadFilter) (Answer[F
 	if err != nil {
 		return zero, err
 	}
-	data, rc, err := e.runFind(ctx, r, plan, fp, in.Fields)
+	data, rc, err := e.runFind(ctx, r, plan, fp, in.Fields, in.WantsCounts())
 	if err != nil {
 		return zero, err
 	}

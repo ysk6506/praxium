@@ -36,7 +36,7 @@ func (c *call) kgList() {
 		return
 	}
 	def := &listDef{filters: map[string][]string{"role": {"equals", "in"}, "state": {"equals", "in"}}, sorts: []string{"name", "created_at"},
-		outFields: []string{"kg_id", "name", "alias", "role", "state", "definition_set", "generation", "projection_state", "created_at", "head_change_seq", "readable_through"}}
+		outFields: []string{"kg_id", "name", "alias", "role", "state", "definition_set", "generation", "projection_state", "created_at", "head_change_seq", "readable_through", "history_floor", "history_floor_at"}}
 	kgs, err := c.s.kgs.ListKGs(c.r.Context())
 	if err != nil {
 		c.failErr(err)
@@ -89,16 +89,17 @@ func (c *call) kgListOut(def *listDef, generation string) {
 	if items == nil {
 		items = []map[string]any{}
 	}
-	c.kgOK(items, map[string]any{"result_complete": pageComplete(pg.total, len(items), pg.next)})
+	c.kgOK(items, map[string]any{"result_complete": c.pageComplete(pg.total, len(items), pg.next)})
 }
 
 // pageComplete is the result_complete of a page of a list held in memory: the count of the whole list, the page and the cursor of the next one.
-func pageComplete(total, returned int, next string) map[string]any {
+func (c *call) pageComplete(total, returned int, next string) map[string]any {
 	var cursor any
 	if next != "" {
 		cursor = next
 	}
-	return map[string]any{"total": total, "returned": returned, "truncated": false, "reason": nil, "next_cursor": cursor, "has_more": next != ""}
+	total, relation := c.cappedTotal(total)
+	return map[string]any{"total": total, "total_relation": relation, "returned": returned, "truncated": false, "reason": nil, "next_cursor": cursor, "has_more": next != ""}
 }
 
 // kgRow is the row of one KG of the list; its head is read for a caller that is told it (whole). false when the head cannot be read (the answer is made).
@@ -111,7 +112,34 @@ func (c *call) kgRow(kg graph.KG, whole bool) (row, bool) {
 			return row{}, false
 		}
 	}
-	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State), "name": kg.Name, "created_at": kg.CreatedAt.UTC().Format("2006-01-02T15:04:05Z")}, out: kgView(kg, head, whole)}, true
+	view := kgView(kg, head, whole)
+	if !c.addHistory(view, kg, whole) {
+		return row{}, false
+	}
+	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State), "name": kg.Name, "created_at": kg.CreatedAt.UTC().Format("2006-01-02T15:04:05Z")}, out: view}, true
+}
+
+// addHistory puts into the view of a KG how far back its history can be read (ADR-0240): the oldest change number a past read may ask for, which counts the changes of the
+// whole KG and so is told to a caller that reads it whole alone, and when that change was applied, which any caller that sees the KG is told. A store that does not delete
+// its history (memory, file) says from the beginning: 0 and no time.
+func (c *call) addHistory(view map[string]any, kg graph.KG, whole bool) bool {
+	var b graph.HistoryBounds
+	if src, ok := c.s.kgs.(graph.Bounds); ok {
+		var err error
+		if b, err = src.HistoryBounds(c.r.Context(), kg.ID); err != nil {
+			c.failErr(err)
+			return false
+		}
+	}
+	var at any
+	if !b.FloorAt.IsZero() {
+		at = b.FloorAt.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	view["history_floor_at"] = at
+	if whole {
+		view["history_floor"] = b.Floor
+	}
+	return true
 }
 
 // kgOne serves GET /v1/kgs/{kg}; {kg} is an id, a name or the alias main.
@@ -210,7 +238,7 @@ func (c *call) objectsFind() {
 		return
 	}
 	rest, filters := splitFilters(c.r.URL.Query())
-	lq, fail := parseListQuery(rest, &listDef{freeSort: true, freeFields: true}, append([]string{"include_subtypes"}, kgParams...)...)
+	lq, fail := parseListQuery(rest, &listDef{freeSort: true, freeFields: true}, append([]string{"include_subtypes", "counts_by_type"}, kgParams...)...)
 	if fail != nil {
 		c.fail(fail.code, fail.params)
 		return
@@ -227,6 +255,13 @@ func (c *call) objectsFind() {
 			return
 		}
 		in.IncludeSubtypes = &flag
+	}
+	if v := lq.others["counts_by_type"]; v != "" {
+		if v != "true" && v != "false" {
+			c.fail("invalid_input.param_invalid", map[string]any{"param": "counts_by_type", "expected": "true or false"})
+			return
+		}
+		in.CountsByType = v == "true"
 	}
 	if fail := findInput(filters, &in); fail != nil {
 		c.fail(fail.code, fail.params)

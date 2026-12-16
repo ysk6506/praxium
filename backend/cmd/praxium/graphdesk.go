@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -260,7 +261,7 @@ func (g *graphDesk) KGGraph(ctx context.Context, kg graph.KG) (httpapi.KGGraph, 
 	if err != nil { // a name that cannot be used: the binding is told, and there is no copy to tell of
 		return out, nil
 	}
-	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID), Stale: g.cp.isStale(kg.ID)}
+	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID), Stale: g.cp.isStale(kg.ID), Cause: g.cp.causeOf(kg.ID)}
 	st, found, err := g.cp.keeper.ExportState(ctx, kg.ID, p.key)
 	if err != nil {
 		return out, err
@@ -374,6 +375,6 @@ func (c *falkorCopy) rebuildOnce(kg graph.KGID) {
 		_, _, err = c.sync(c.base, row, true)
 	}
 	if err != nil && c.log != nil {
-		c.log.Warn("praxium could not copy the KG into FalkorDB again", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))))
+		c.log.Warn("praxium could not copy the KG into FalkorDB again", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))
 	}
 }

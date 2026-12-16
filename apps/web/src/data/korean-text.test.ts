@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { josa, withJosa } from ".";
+import { josa, withJosa } from "./korean";
 
 describe("Korean particles [REQ-002]", () => {
   test("Hangul words take the particle that matches their final consonant", () => {

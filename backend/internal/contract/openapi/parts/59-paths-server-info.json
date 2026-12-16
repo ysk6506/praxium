@@ -4,7 +4,7 @@
       "get": {
         "operationId": "getServerInfo",
         "summary": "The version numbers of the running server",
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
         "tags": ["health"],
         "x-required-role": ["operator", "admin"],
         "x-safe": true,
@@ -51,6 +51,28 @@
                     },
                     "falkordb_schema": {
                       "build": 1
+                    },
+                    "ingest_hash_key": { "legacy_kgs": [] },
+                    "history_retention": {
+                      "history_days": 365,
+                      "light_change_days": 7,
+                      "kgs": [
+                        {
+                          "kg": "kg-63033b0ca389c35a",
+                          "name": "main",
+                          "history_floor": 1200,
+                          "history_floor_at": "2026-01-02T03:04:05Z",
+                          "light_floor": 4800,
+                          "last_run_at": "2026-12-15T10:00:00Z",
+                          "last_ok_at": "2026-12-15T10:00:00Z",
+                          "last_error": null,
+                          "removed": {
+                            "object_hist": 1500,
+                            "change_entry": 900
+                          },
+                          "removed_total": 2400
+                        }
+                      ]
                     }
                   },
                   "meta": {

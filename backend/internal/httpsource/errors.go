@@ -52,7 +52,7 @@ func (rn *run) transportError(ctx context.Context, err error) error {
 	case egress.KindTimeout:
 		return rn.fail(ingest.SrcTimeout, "the source did not answer in time", err)
 	case egress.KindRedirect:
-		return rn.fail(ingest.SrcRequestRejected, "the source answered with a redirect, which is not followed; the address of the source or of the request may have moved", err)
+		return rn.fail(ingest.SrcRequestRejected, redirectMessage(ee), err)
 	case egress.KindCanceled:
 		return context.Canceled
 	}
@@ -168,4 +168,18 @@ func (rn *run) ofTokenRequest(p plan, err error) error {
 		out = out.WithDetail(se.Detail)
 	}
 	return out
+}
+
+// redirectMessage tells a redirect that is not followed: the status, and where it points to when the source said (ADR-0091, ADR-0239).
+// The place has no query, and the secrets of the source are taken out of the message by fail.
+func redirectMessage(ee *egress.Error) string {
+	text := "the source answered with a redirect"
+	if ee.Status != 0 {
+		text += " (" + strconv.Itoa(ee.Status) + ")"
+	}
+	text += ", which is not followed; the address of the source or of the request may have moved"
+	if ee.Location != "" {
+		text += ". It points to " + ee.Location
+	}
+	return text
 }
