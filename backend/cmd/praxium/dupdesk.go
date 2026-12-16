@@ -1,0 +1,285 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgduplicates"
+)
+
+// The scan for duplicates (ADR-0242 decision 2): a worker that follows the change number of each KG, judges the objects that changed against the objects that share
+// a value with them, and keeps the candidates in the tables of PostgreSQL. It wakes at the end of a run and every dupEvery, and one pass takes at most the objects and
+// the time of duplicates.DefaultOptions. A server that is not on PostgreSQL has none: the routes of the candidates answer server.unavailable.
+
+// dupEvery is how often every KG is scanned without a run to prompt it: a run that ended while the server was down, a change another server wrote, a rescan that was
+// asked. An assumption (defaults.md): five minutes, the same as the health of the KGs.
+const dupEvery = 5 * time.Minute
+
+// dupRound is the longest one KG is scanned in one round (many passes, one after the other); what is left waits for the next round, which goes on from the watermark.
+const dupRound = 10 * time.Minute
+
+// dupDesk is the scan the server runs: the store of the candidates and the worker over it.
+type dupDesk struct {
+	*pgduplicates.Store
+	pool   *pgconn.Pool
+	kgs    graph.Store
+	reader interface {
+		graph.Reader
+		graph.Feed
+	}
+	reg func() *model.Registry
+	// head is what the job that applies the decisions reads of the definitions; nil without a data folder, and the job does not run.
+	head *dupHead
+	// newWriter makes the writer of a KG over its key provider; keysFor is set by the service of the runs (setKeys), without which the job writes nothing.
+	newWriter func(graph.KeyProvider) (*graph.Applier, error)
+	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
+	log       *slog.Logger
+	base      context.Context
+	clock     kernel.Clock
+	every     time.Duration
+
+	mu      sync.Mutex
+	pending map[string]graph.KGID
+	wake    chan struct{}
+	done    chan struct{}
+}
+
+// serveDuplicates makes the scan over the pool and the store of the KGs, and starts the worker. It gives nil for a store that cannot be scanned (not PostgreSQL). The
+// function it gives stops the worker; the pool is the caller's.
+func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn.Pool, dir string) (*dupDesk, func()) {
+	reader, ok := on.store.(interface {
+		graph.Reader
+		graph.Feed
+	})
+	if pool == nil || !ok {
+		return nil, func() {}
+	}
+	o := &dupDesk{Store: pgduplicates.NewStore(pool), pool: pool, kgs: on.store, reader: reader, reg: func() *model.Registry { return servedRegistry(on) }, log: on.log, base: ctx,
+		clock: d.clock, every: dupEvery, pending: map[string]graph.KGID{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	stop := make(chan struct{})
+	if dir != "" {
+		o.head = &dupHead{dir: dir, d: deps{clock: d.clock, ids: d.ids}, reg: o.reg}
+		o.newWriter = func(keys graph.KeyProvider) (*graph.Applier, error) {
+			return graph.NewApplier(on.store, o.reg(), keys, d.clock, d.ids, graph.Options{Semantic: ingestsvc.Semantic})
+		}
+	}
+	go o.work(stop)
+	return o, func() {
+		close(stop)
+		<-o.done
+	}
+}
+
+// service is the candidates the reads use, or nil for a server that has none (never a typed nil in an interface).
+func (o *dupDesk) service() kgread.DuplicateBook {
+	if o == nil {
+		return nil
+	}
+	return o
+}
+
+// AskRescan asks for a type to be scanned again from its first object, and wakes the worker for the KG.
+func (o *dupDesk) AskRescan(ctx context.Context, kg graph.KGID, typeID string) error {
+	if err := o.Store.AskRescan(ctx, kg, typeID); err != nil {
+		return err
+	}
+	o.scanSoon(kg)
+	return nil
+}
+
+// changed is ingestsvc.Config.Changed for the scan: a run that ended may have changed the KG, so the KG is scanned soon.
+func (o *dupDesk) changed(c ingestsvc.RunChange) {
+	if c.End.Stage == "" {
+		return
+	}
+	o.scanSoon(c.KG)
+}
+
+func (o *dupDesk) scanSoon(kg graph.KGID) {
+	o.mu.Lock()
+	o.pending[kg.String()] = kg
+	o.mu.Unlock()
+	nudge(o.wake)
+}
+
+// work scans the KGs that were asked for and, every dupEvery, every KG. The KGs go one after the other, so the scan is one reader of the database at a time.
+func (o *dupDesk) work(stop <-chan struct{}) {
+	defer close(o.done)
+	tick := time.NewTicker(o.every)
+	defer tick.Stop()
+	o.scanAll(stop)
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			o.scanAll(stop)
+		case <-o.wake:
+			o.mu.Lock()
+			list := make([]graph.KGID, 0, len(o.pending))
+			for _, kg := range o.pending {
+				list = append(list, kg)
+			}
+			o.pending = map[string]graph.KGID{}
+			o.mu.Unlock()
+			for _, kg := range list {
+				o.scanKG(stop, kg)
+			}
+		}
+	}
+}
+
+func (o *dupDesk) scanAll(stop <-chan struct{}) {
+	ctx, cancel := context.WithTimeout(o.base, time.Minute)
+	kgs, err := o.kgs.ListKGs(ctx)
+	cancel()
+	if err != nil {
+		o.log.Warn("the KGs could not be listed to scan them for duplicates", slog.String("error", err.Error()))
+		return
+	}
+	for _, kg := range kgs {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		o.scanKG(stop, kg.ID)
+	}
+}
+
+// scanKG runs passes over one KG while there are changes left, then the rescans that were asked, for at most dupRound. A failure is said in the log and the KG waits
+// for the next round: the watermark is where it was.
+func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
+	ctx, cancel := context.WithTimeout(o.base, dupRound)
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
+	for ctx.Err() == nil {
+		res, err := s.Pass(ctx, kg)
+		if err != nil {
+			o.fail(kg, err)
+			return
+		}
+		if !res.More {
+			break
+		}
+	}
+	for ctx.Err() == nil {
+		_, did, err := s.Rescan(ctx, kg)
+		if err != nil {
+			o.fail(kg, err)
+			return
+		}
+		if !did {
+			break
+		}
+	}
+	o.applyDecisions(ctx, kg)
+}
+
+// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It follows the scan, so the candidates
+// are as the scan left them when their decided state is put in line with the rows.
+func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
+	keysFor := o.keysOf()
+	if o.head == nil || keysFor == nil {
+		return
+	}
+	keys, err := keysFor(ctx, kg)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	writer, err := o.newWriter(keys)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
+		Audit: func(event string, attrs ...any) {
+			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
+		}}
+	sum, err := rec.Pass(ctx, kg)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted > 0 {
+		o.log.Info("the decisions about duplicates were applied", slog.String("kg", kg.String()), slog.Int("merged", sum.Merged), slog.Int("split", sum.Split),
+			slog.Int("waiting_for_lease", sum.Waiting), slog.Int("refused", sum.Refused), slog.Int("contradicted", sum.Contradicted))
+	}
+	if sum.Waiting > 0 {
+		time.AfterFunc(time.Minute, func() { o.scanSoon(kg) }) // an ingest run holds the lease: look again soon
+	}
+}
+
+// setKeys is given by the service of the runs, which owns the hash key of the installation (ADR-0244): a merge writes content hashes, and they are the KG's own.
+func (o *dupDesk) setKeys(f func(context.Context, graph.KGID) (graph.KeyProvider, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.keysFor = f
+	o.mu.Unlock()
+}
+
+func (o *dupDesk) keysOf() func(context.Context, graph.KGID) (graph.KeyProvider, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.keysFor
+}
+
+// definitionsMerged is told that the head of the definitions moved: the decisions of every KG are looked at again soon.
+func (o *dupDesk) definitionsMerged() {
+	if o == nil || o.head == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(o.base, time.Minute)
+	defer cancel()
+	kgs, err := o.kgs.ListKGs(ctx)
+	if err != nil {
+		return
+	}
+	for _, kg := range kgs {
+		o.scanSoon(kg.ID)
+	}
+}
+
+func (o *dupDesk) fail(kg graph.KGID, err error) {
+	if o.base.Err() != nil || kernel.CodeOf(err) == graph.CodeKGNotFound {
+		return
+	}
+	o.log.Warn("the scan for duplicates of a KG failed and goes on at the next round", slog.String("kg", kg.String()), slog.String("error", err.Error()))
+}
+
+// IdentityEvents is the identity history of the KG (kgread.IdentityEventBook).
+func (o *dupDesk) IdentityEvents(ctx context.Context, kg graph.KGID) ([]graph.IdentityEvent, error) {
+	snap, err := o.reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
+	if err != nil {
+		return nil, err
+	}
+	return snap.IdentityEvents(ctx)
+}
+
+// StrongKeys are the strong keys the objects hold now (kgread.DuplicateKeyReader): what a decision keeps of the two objects of a pair.
+func (o *dupDesk) StrongKeys(ctx context.Context, kg graph.KGID, typeID model.ObjectTypeID, ids ...graph.ObjectID) ([]duplicates.ExceptionKey, error) {
+	snap, err := o.reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
+	if err != nil {
+		return nil, err
+	}
+	return duplicates.StrongKeysOf(ctx, o.reg(), snap, typeID, ids...)
+}

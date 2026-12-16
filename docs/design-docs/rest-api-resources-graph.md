@@ -20,7 +20,7 @@ KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 
 | `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `kg_id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `history_floor`(읽을 수 있는 가장 오래된 변경 번호. KG를 통째로 읽는 호출자에게만)와 `history_floor_at`(그 시각. KG가 보이는 모든 호출자. 지운 적이 없으면 `null`. ADR-0240), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
 | `/kgs/{kg}/objects` | GET | `find`의 짧은 형태: `filter[object_type][equals]`, `filter[<속성>][equals\|in\|prefix\|range]`, `filter[identifier][equals]`, `filter[text][equals]`, `filter[scope_id][equals]`. 숨김 속성으로 필터링하면 `permission.hidden_attribute`로 거절해요 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}` | GET | `get`: `include`로 `attributes`, `identifiers`, `link_counts`, `evidence`, `provenance`. 속성별로 `value`, `unit`, `grade`, `basis`, `seen_at`, `stale` | 읽기 | - | kg-queries |
-| `/kgs/{kg}/objects:batch-get` | POST | 여러 객체를 한 번에 읽어요(`object_ids`, 같은 `include`). 안전함 | 읽기 | - | ADR-0016 |
+| `/kgs/{kg}/objects:batch-get` | POST | 여러 객체를 한 번에 읽어요(`object_ids`, 같은 `include`). 합쳐진 옛 ID는 살아남은 객체로 답하고 항목의 `resolved_from`이 옛 ID를 말해요(ADR-0242). 안전함 | 읽기 | - | ADR-0016 |
 | `/kgs/{kg}/objects/{object_id}/links` | GET | 그 객체의 링크(`link_id`, `link_type`, `peer_object_id`, `grade`). 허브는 `groups`(수)를 먼저 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/links/{link_id}` | GET | 링크 하나: 타입, 의미, 양 끝, 근거 등급, 유효한 버전 구간 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}/issue-reports` | POST | KG가 틀렸다고 신고해요(`user_report`가 문제 목록으로 들어가요. KG를 직접 수정하지 않아요) | 읽기를 가진 누구나 | - | kg-operations 2.6 |

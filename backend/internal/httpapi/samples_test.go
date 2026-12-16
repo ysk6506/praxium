@@ -36,7 +36,7 @@ var pathSamples = map[string]string{
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
 	"source_id": "src_inventory", "run_id": "7", "trial_id": "3", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
-	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
+	"candidate_id": "dc-0123456789abcdef01234567", "event_id": "ie-7-0", "type_name": "Rack", "from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -83,6 +83,24 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/alerts/{alert_id}:acknowledge": {Status: http.StatusForbidden},
 	"POST /v1/alerts/{alert_id}:silence":     {Status: http.StatusForbidden},
 	"POST /v1/alerts/{alert_id}:unsilence":   {Status: http.StatusForbidden},
+	// The candidates for duplicates (ADR-0242): the world of the samples keeps none (503), and the rescan is for operators. Their answers with candidates are
+	// in duplicates_rest_test.go.
+	"GET /v1/kgs/{kg}/duplicate-candidates":                {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}": {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/duplicate-scans":                     {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/duplicate-scans:rescan":             {Status: http.StatusForbidden},
+	// The decisions on duplicates (ADR-0242): the identity exceptions are written like the other kinds (ADR-0245), and the identity events are read from the book
+	// of the graph, which the world of the samples lacks. Their answers are in duplicates_rest_test.go.
+	"GET /v1/identity-exceptions":                                   {Status: http.StatusServiceUnavailable},
+	"POST /v1/identity-exceptions":                                  {Status: http.StatusForbidden},
+	"POST /v1/identity-exceptions:validate":                         {Status: http.StatusServiceUnavailable},
+	"GET /v1/identity-exceptions/{type_name}":                       {Status: http.StatusServiceUnavailable},
+	"PUT /v1/identity-exceptions/{type_name}":                       {Status: http.StatusForbidden},
+	"DELETE /v1/identity-exceptions/{type_name}":                    {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose": {Status: http.StatusForbidden},
+	"GET /v1/kgs/{kg}/identity-events":                              {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/identity-events/{event_id}":                   {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/identity-events/{event_id}:revert":           {Status: http.StatusForbidden},
 	// The difference of two versions (REQ-130): the world of the samples has sealed none, so the versions are not found. Its answers
 	// with versions are in kg_versions_test.go.
 	"GET /v1/kgs/{kg}/graph-versions/{from_kg_version_id}/diff/{to_kg_version_id}": {Status: http.StatusNotFound},

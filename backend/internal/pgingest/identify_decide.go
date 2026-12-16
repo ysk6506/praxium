@@ -40,7 +40,7 @@ const groupsSQL = "g AS (SELECT label FROM ps GROUP BY label HAVING bool_and(fou
 	" JOIN kord ko ON ko.src_no = ps.src_no AND ko.feed_no = ps.feed_no AND ko.key_ord = ps.key_ord" +
 	" JOIN feeds fe ON fe.src_no = ps.src_no AND fe.feed_no = ps.feed_no" +
 	" CROSS JOIN LATERAL (SELECT x.dataset_no, x.key, x.fields FROM {rec} x WHERE x.rid = ps.rid LIMIT 1) wc " +
-	"ORDER BY ps.label, (k.anc_types IS NOT NULL AND NOT (fe.name_col >= 0 AND btrim(COALESCE(wc.fields[fe.name_col + 1], '')) <> '')), ko.model_ord, ps.sig_hash, wc.dataset_no, wc.key COLLATE \"C\", ps.feed_no, ps.key_ord)"
+	"ORDER BY ps.label, (k.anc_types IS NOT NULL AND NOT (fe.name_col >= 0 AND btrim(COALESCE(wc.fields[fe.name_col + 1], '')) <> '')), ko.model_ord, (ps.sig_hash = ANY({pref})) DESC, ps.sig_hash, wc.dataset_no, wc.key COLLATE \"C\", ps.feed_no, ps.key_ord)"
 
 // makeSQL gives numbers to the objects of ex (label, rid, feed_no, key_ord, type_no, ref, reg: the number the registry has for the
 // ref, or NULL), gives every pair of the groups its object (mb), and writes the new objects to calc_newobj: the rows it changes are the

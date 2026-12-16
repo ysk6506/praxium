@@ -1027,7 +1027,7 @@
           },
           "group": {
             "type": "string",
-            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read."
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay, identity_exceptions) or definition for what is wrong before the document is read."
           },
           "status": {
             "type": ["integer", "null"],

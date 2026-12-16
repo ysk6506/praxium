@@ -86,12 +86,10 @@ func (k kindsDesk) plan(ctx context.Context, kind, name string, body json.RawMes
 		return httpapi.DefinitionPlan{Name: name, Title: "remove the " + words + " " + name,
 			Changes: []definitions.Change{{ItemID: info.Prefix + name, Kind: kind, Name: name, Remove: true}}}, nil
 	}
-	if name == "" { // a new one: its name is the id its document says
-		var head struct {
-			ID string `json:"id"`
-		}
-		_ = json.Unmarshal(body, &head)
-		name = head.ID
+	if name == "" { // a new one: its name is the id its document says (the type of the exceptions of identity)
+		name = documentName(kind, body)
+	} else if kind == definitions.KindIdentityExceptions {
+		body = withDocumentType(body, name)
 	} else if filled, changed := withDocumentID(body, name); changed { // the id is the one in the path when the document leaves it out
 		body = filled
 	}
@@ -254,4 +252,35 @@ func planProblems(p *modelPlan) []httpapi.DocProblem {
 // kindsFor is the kinds of the definitions the server serves: the catalogs and the check of a document need no data folder, the writes do (the routes say so).
 func kindsFor(o serveOptions, d wiring) kindsDesk {
 	return kindsDesk{dir: modelFolder(o), d: d.deps}
+}
+
+// documentName is the name a document gives its item: its id, or the type of the exceptions of identity.
+func documentName(kind string, body json.RawMessage) string {
+	var head struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(body, &head)
+	if kind == definitions.KindIdentityExceptions {
+		return head.Type
+	}
+	return head.ID
+}
+
+// withDocumentType puts the type of the path in a document of the exceptions of identity that leaves it out.
+func withDocumentType(body json.RawMessage, name string) json.RawMessage {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil {
+		return body
+	}
+	if _, has := doc["type"]; has {
+		return body
+	}
+	quoted, _ := json.Marshal(name)
+	doc["type"] = quoted
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return body
+	}
+	return out
 }

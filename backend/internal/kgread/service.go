@@ -87,6 +87,8 @@ type Service struct {
 	// Alerts are the alerts of the product (ADR-0216): the issues made from the health, how they were handed over and whether the way they go is well. Nil means the
 	// server makes none: its routes answer server.unavailable. They need Observe, which judges what a caller sees.
 	Alerts *alert.Service
+	// Duplicates keeps the candidates for duplicates the scan found (ADR-0242). Nil means the server keeps none: its routes answer server.unavailable.
+	Duplicates DuplicateBook
 }
 
 // Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.
@@ -198,7 +200,7 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 		return Result[query.GetData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Get(ctx, who, in)
+	ans, err := s.getResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
@@ -217,7 +219,7 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 		return Result[query.NeighborsData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Neighbors(ctx, who, in)
+	ans, err := s.neighborsResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
@@ -242,7 +244,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Reach(ctx, who, in)
+	ans, err := s.reachResolving(ctx, req, rd, who, in)
 	if err != nil {
 		if req.Object == "" {
 			req.Object = in.ObjectID

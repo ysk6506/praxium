@@ -317,7 +317,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "description": "The kind of definition; needed for a new item."
           },
@@ -387,7 +388,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "description": "The kind of the item. Every kind of definition is written the same way."
           },
@@ -454,7 +456,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "description": "The kind of the item. Every kind of definition is written the same way."
           },

@@ -293,7 +293,7 @@ func TestKdsCatalogsAreServedFromTheChecks(t *testing.T) {
 	for _, it := range out["data"].([]any) {
 		kinds[it.(map[string]any)["id"].(string)] = it.(map[string]any)["attributes"].(map[string]any)
 	}
-	if st != 200 || len(kinds) != 7 || kinds["objective"]["schema"] != "ObjectiveBody" || kinds["type_overlay"]["read_schema"] != "TypeOverlayBody" || kinds["objective"]["collection"] != "/v1/objectives" {
+	if st != 200 || len(kinds) != 8 || kinds["objective"]["schema"] != "ObjectiveBody" || kinds["type_overlay"]["read_schema"] != "TypeOverlayBody" || kinds["objective"]["collection"] != "/v1/objectives" {
 		t.Fatalf("the kinds of definition: %d %v", st, kinds)
 	}
 	if st, out, _ = s.call("GET", "/v1/catalog/definition-error-codes?limit=500", ""); st != 200 || len(out["data"].([]any)) < 50 {

@@ -50,14 +50,15 @@ type trialEnd struct {
 
 // trialOutcome is everything a trial ends with.
 type trialOutcome struct {
-	stage   string
-	used    trialUsed
-	reads   []trialRead
-	report  *ingest.RunReport
-	guard   []map[string]any
-	end     trialEnd
-	times   []ingest.ReportTime
-	samples []pgingest.TrialSample
+	stage    string
+	used     trialUsed
+	reads    []trialRead
+	report   *ingest.RunReport
+	guard    []map[string]any
+	end      trialEnd
+	times    []ingest.ReportTime
+	samples  []pgingest.TrialSample
+	overlaps trialOverlaps
 }
 
 // trialResult is the result as it is kept with the trial and read back.
@@ -68,6 +69,8 @@ type trialResult struct {
 	End     json.RawMessage `json:"end"`
 	Times   json.RawMessage `json:"times"`
 	Samples json.RawMessage `json:"samples"`
+	// Overlaps is the possible overlaps with the KG (trialoverlap.go); a trial kept before they were made has none.
+	Overlaps json.RawMessage `json:"possible_overlaps"`
 }
 
 // trialRead says how a dataset was read and why: a trial has no cursor and no kept records of its own, so every dataset is read whole; the reason is that it is
@@ -172,7 +175,7 @@ func (d *trialDesk) flow(ctx context.Context, j trialJob, pages *trialPages, out
 	if err != nil {
 		return err
 	}
-	return d.settle(ctx, trialRan{store: ts, plans: plans, lease: lease, src: ref.SrcNo}, res, out)
+	return d.settle(ctx, trialRan{store: ts, plans: plans, lease: lease, src: ref.SrcNo, no: j.row.No, kg: j.kg, source: j.plan.Source.ID}, res, out)
 }
 
 // noter moves the trial to computing when the flow has taken in the datasets.
@@ -204,6 +207,10 @@ type trialRan struct {
 	plans *ingest.PlanBundle
 	lease ingest.RunLease
 	src   int64
+	// no, kg and source are the trial, the KG it is of and the source it reads.
+	no     int64
+	kg     graph.KGID
+	source string
 }
 
 // settle takes the report, the reasons of the safeguards, the times and the places of the problems of the run the flow left, and the end it came to.
@@ -217,6 +224,9 @@ func (d *trialDesk) settle(ctx context.Context, ran trialRan, res ingest.FlowRes
 		rep := ran.plans.Report(totals)
 		out.report, out.guard, out.times = &rep, httpapi.GuardViews(rep, totals.Guard), ingest.ReportTimes(totals.Times)
 		if out.samples, err = ran.store.TrialSamples(ctx, ran.src, maxTrialSamples); err != nil {
+			return err
+		}
+		if out.overlaps, err = d.overlapsOf(ctx, ran); err != nil {
 			return err
 		}
 		out.stage, out.end = pgingest.TrialSucceeded, trialEnd{}
@@ -332,5 +342,9 @@ func (d *trialDesk) resultOf(out trialOutcome) json.RawMessage {
 	if samples == nil {
 		samples = []pgingest.TrialSample{}
 	}
-	return mustJSON(map[string]any{"report": out.report, "guard": guard, "reads": reads, "end": end, "times": times, "samples": samples})
+	overlaps := out.overlaps
+	if overlaps.Items == nil {
+		overlaps.Items = []trialOverlapItem{}
+	}
+	return mustJSON(map[string]any{"report": out.report, "guard": guard, "reads": reads, "end": end, "times": times, "samples": samples, "possible_overlaps": overlaps})
 }

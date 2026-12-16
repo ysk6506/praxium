@@ -53,8 +53,15 @@ func (k OrderKind) Valid() bool {
 // object's id is derived from Type and Key; Attrs hold versioned properties
 // only (a volatile value goes in Batch.Volatile).
 type ObjectUpsert struct {
-	Type       model.ObjectTypeID
-	Key        []KeyPart
+	Type model.ObjectTypeID
+	Key  []KeyPart
+	// Existing names an object that is in the KG already (ADR-0242 decision 4): the batch changes it, Key is not needed and not looked at, and the id is this one. The object
+	// must be live when the batch is applied.
+	Existing ObjectID
+	// Revive, for an Existing object, says the object is one that was retired and comes back (a split gives back the object a merge retired): it must not be live.
+	Revive bool
+	// MinGrade, for an Existing object, is the minimum grade the row keeps instead of the lowest grade of its attributes.
+	MinGrade   model.Grade
 	Name       string
 	Attrs      map[int]Attr
 	SourceRefs []string
@@ -70,6 +77,9 @@ type LinkUpsert struct {
 	Basis         model.Basis
 	Attrs         map[int]Attr
 	SourceRefs    []string
+	// RefsChange says that a change of the references alone is a change of the link, though they are not part of its content hash (a merge puts the references of the link it moves
+	// on the link the survivor has).
+	RefsChange bool
 }
 
 // VolatileWrite sets the current value of a volatile attribute of an object.

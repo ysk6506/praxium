@@ -141,6 +141,8 @@ type NeighborsData struct {
 	Object ObjectRef       `json:"object"`
 	Groups []NeighborGroup `json:"groups"`
 	Items  []NeighborItem  `json:"items,omitempty"`
+	// ResolvedFrom is the id that was asked when it is the old id of an object that was merged into the one answered (get has the same field).
+	ResolvedFrom string `json:"resolved_from,omitempty"`
 }
 
 type walkPlan struct {
@@ -171,20 +173,21 @@ func (e *Engine) Neighbors(ctx context.Context, in NeighborsInput, f ReadFilter)
 	if err != nil {
 		return zero, kernel.Errorf(CodeObjectNotFound, "no object %q", in.ObjectID)
 	}
-	sv, err := e.object(ctx, r, start)
+	sv, asked, err := e.objectOrSurvivor(ctx, r, start)
 	if err != nil {
 		return zero, err
 	}
 	if !sv.ok || !sv.dec.Visible {
 		return zero, kernel.Errorf(CodeObjectNotFound, "no object %s", start)
 	}
+	start = sv.row.ID
 	items, err := e.walk(ctx, r, plan, start)
 	if err != nil {
 		return zero, err
 	}
 	data := NeighborsData{
 		Object: ObjectRef{ObjectID: start.String(), ObjectType: e.types.byNo[sv.row.TypeNo].typ.Name, DisplayName: sv.row.Name},
-		Groups: groupItems(items),
+		Groups: groupItems(items), ResolvedFrom: asked,
 	}
 	page, rc, err := e.pageItems(r, items, fp, in.Sort)
 	if err != nil {

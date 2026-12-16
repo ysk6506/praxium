@@ -1000,6 +1000,128 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "IdentityExceptionsItemSummary": {
+        "type": "object",
+        "description": "An item of the exceptions of identity of the head, without its document.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The id of the target."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to change it by."
+          }
+        },
+        "required": ["item_id", "kind", "name", "revision", "etag"]
+      },
+      "IdentityExceptionsListMeta": {
+        "type": "object",
+        "description": "The meta of the list of the exceptions of identity.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "type": "integer",
+            "description": "The definition set the list is of; 0 when nothing is stored."
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "IdentityExceptionsList": {
+        "type": "object",
+        "description": "The exceptions of identity of the object types the head holds.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityExceptionsItemSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityExceptionsListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IdentityExceptionsItem": {
+        "type": "object",
+        "description": "An item of the exceptions of identity as the head of the definitions holds it: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/IdentityExceptionsBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "IdentityExceptionsItemAnswer": {
+        "type": "object",
+        "description": "One item of the exceptions of identity with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IdentityExceptionsItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
       }
     }
   }

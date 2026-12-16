@@ -2467,7 +2467,7 @@
         "type": "object"
       },
       "BatchGetData": {
-        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist.",
+        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist. The old id of an object that was merged into another is answered with the survivor, which says it was asked by the old id (resolved_from), when the caller may read the survivor; there is an item for each id asked.",
         "properties": {
           "items": {
             "description": "The objects found, each as get gives one.",
@@ -3596,6 +3596,76 @@
           "id",
           "natural_key",
           "columns"
+        ],
+        "type": "object"
+      },
+      "DefDuplicatesExceptionKey": {
+        "additionalProperties": false,
+        "description": "ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.",
+        "properties": {
+          "object": {
+            "description": "Object is the id of the object of the pair that has the key.",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "Scheme is the name of the identifier scheme of the key (serial_number, hostname).",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is the value of the key, tidied by the scheme.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "scheme",
+          "value"
+        ],
+        "type": "object"
+      },
+      "DefDuplicatesExceptionRow": {
+        "additionalProperties": false,
+        "description": "ExceptionRow is the decision of one pair of objects.",
+        "properties": {
+          "evidence_ref": {
+            "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
+            "type": "string"
+          },
+          "keys": {
+            "description": "Keys are the strong keys of the two objects when the decision was made.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionKey"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "description": "The ids of the two objects, the smaller first; the pair is the key of the row.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason is why the person decided so; it is needed and is never put in an audit line.",
+            "type": "string"
+          },
+          "survivor": {
+            "description": "Survivor is the object that stays when the verdict is same; empty means the one that was made first (the smaller id when both were made at once).",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "Verdict is same (the two are one thing) or different (they are two things).",
+            "enum": [
+              "same",
+              "different"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "verdict",
+          "reason"
         ],
         "type": "object"
       },
@@ -6800,7 +6870,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -6889,7 +6960,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -7028,7 +7100,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -10336,6 +10409,724 @@
         ],
         "type": "object"
       },
+      "DuplicateCandidate": {
+        "description": "Two objects of one type that may be one thing. The scan found them by evidence (ADR-0242); it never merges them. A caller sees a candidate only when it reads both objects.",
+        "properties": {
+          "apply_state": {
+            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge was refused (see problems). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "enum": [
+              "",
+              "waiting_for_lease",
+              "applied",
+              "too_large",
+              "blocked",
+              "decision_contradicted"
+            ],
+            "type": "string"
+          },
+          "candidate_id": {
+            "description": "The id of the candidate; the same pair always has the same id.",
+            "type": "string"
+          },
+          "decision": {
+            "description": "What the definitions decide of the pair; empty while it is open. It follows the row of the exceptions of the type and is derived from it.",
+            "enum": [
+              "",
+              "same",
+              "different"
+            ],
+            "type": "string"
+          },
+          "evidence": {
+            "description": "What matched.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateEvidence"
+            },
+            "type": "array"
+          },
+          "first_seq": {
+            "description": "The change number the candidate was first found at.",
+            "type": "integer"
+          },
+          "last_seq": {
+            "description": "The change number it was last found at.",
+            "type": "integer"
+          },
+          "merge_preview": {
+            "$ref": "#/components/schemas/DuplicateMergePreview"
+          },
+          "object_type": {
+            "description": "The type of the two objects.",
+            "type": "string"
+          },
+          "objects": {
+            "description": "The two objects, the one with the lower id first.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateObject"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "Only in the read of one candidate: what the application of the decision found.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateProblem"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "How strong the evidence is, from 0 to 1.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "source_ids": {
+            "description": "The sources that hold either of the two objects.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "open: to be looked at. decided: a row of the definitions decides it. stale: the evidence or an object is gone; it is kept for seven days and then removed. merged_without_decision: the two were merged and no row decides it now (the row was taken out); the merge stays, and splitting needs a decision of different.",
+            "enum": [
+              "open",
+              "decided",
+              "stale",
+              "merged_without_decision"
+            ],
+            "type": "string"
+          },
+          "verdict": {
+            "description": "What the evidence says: same (a strong key matches), possibly_same (signs add up to the score), none (a pair that a person decided and the scan never found).",
+            "enum": [
+              "same",
+              "possibly_same",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "object_type",
+          "verdict",
+          "score",
+          "state",
+          "decision",
+          "evidence",
+          "source_ids",
+          "objects",
+          "first_seq",
+          "last_seq"
+        ],
+        "type": "object"
+      },
+      "DuplicateCandidateAnswer": {
+        "description": "One candidate with its objects read as the caller reads them.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateCandidate"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DuplicateCandidateList": {
+        "description": "A page of candidates, the likeliest first. For a caller whose reads are cut by type or by row, total counts what the pages proved and is gte when more may follow.",
+        "properties": {
+          "data": {
+            "description": "The candidates of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCandidate"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DuplicateDecisionAnswer": {
+        "description": "The proposal a decision made, with what it would do.",
+        "properties": {
+          "data": {
+            "description": "Where the proposal stands and what it would do.",
+            "properties": {
+              "approvals_given": {
+                "description": "How many approvals the proposal has.",
+                "type": "integer"
+              },
+              "approvals_needed": {
+                "description": "How many approvals, by which roles.",
+                "properties": {
+                  "count": {
+                    "description": "How many approvals.",
+                    "type": "integer"
+                  },
+                  "roles": {
+                    "description": "The roles that may approve.",
+                    "items": {
+                      "description": "A role.",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "count",
+                  "roles"
+                ],
+                "type": "object"
+              },
+              "candidate_id": {
+                "description": "The candidate the decision is about.",
+                "type": "string"
+              },
+              "dry_run": {
+                "description": "The summary of the dry run of the proposal.",
+                "properties": {
+                  "adds": {
+                    "description": "Items it adds.",
+                    "type": "integer"
+                  },
+                  "kg_effect": {
+                    "description": "What it does to the KG: none, for the item of the exceptions, since the merge is the work of the job after the approval.",
+                    "type": "string"
+                  },
+                  "modifies": {
+                    "description": "Items it changes.",
+                    "type": "integer"
+                  },
+                  "removes": {
+                    "description": "Items it removes.",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "adds",
+                  "modifies",
+                  "removes",
+                  "kg_effect"
+                ],
+                "type": "object"
+              },
+              "item": {
+                "description": "Always null: the item of the exceptions is not given back, the caller reads it by its own route."
+              },
+              "merge_preview": {
+                "$ref": "#/components/schemas/DuplicateMergePreview"
+              },
+              "pair": {
+                "description": "The two objects of the pair, the smaller id first.",
+                "items": {
+                  "description": "An object id.",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "proposal_id": {
+                "description": "The proposal; null when nothing was proposed.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "risk_grade": {
+                "description": "The risk grade of the proposal (R1 to R3).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "set_no": {
+                "description": "The number of the set of definitions the merge made; null before the merge.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "unchanged: the definitions hold the decision already. in_review: the proposal waits for approval. approved: approved and waiting in the queue. merged: merged.",
+                "type": "string"
+              },
+              "verdict": {
+                "description": "The verdict of the row.",
+                "enum": [
+                  "same",
+                  "different"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "proposal_id",
+              "risk_grade",
+              "approvals_needed",
+              "approvals_given",
+              "set_no",
+              "item",
+              "candidate_id",
+              "pair",
+              "verdict",
+              "merge_preview",
+              "dry_run"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DuplicateDecisionRequest": {
+        "description": "What a person decides about a candidate (ADR-0242 decision 5).",
+        "properties": {
+          "reason": {
+            "description": "Why the person decided so. It is needed, is at most 1000 characters, and is never put in an audit line.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "survivor": {
+            "description": "For same: the object that stays (one of the two). Left out, the one that was made first stays, and the smaller id when both were made at once.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "same: the two objects are one thing and are merged. different: they are two things and the pair is never raised again.",
+            "enum": [
+              "same",
+              "different"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DuplicateEvidence": {
+        "description": "One thing that made two objects a candidate: the name of the key or sign that matched and a hash of the value. The scan keeps no value; the one read of a candidate reads the values again from the two objects, within the caller's grade.",
+        "properties": {
+          "name": {
+            "description": "The key or sign that matched, as the identity judge of the type names it (for example management_address).",
+            "type": "string"
+          },
+          "value_hash": {
+            "description": "A hash of the value both objects have. The same value gives the same hash within a type, so two candidates that matched on one value can be told. Empty when the match has no single value.",
+            "type": "string"
+          },
+          "values": {
+            "description": "Only in the read of one candidate: the value each object has for the sign, as the caller reads it. A value above the caller's grade is masked (masked true, no value).",
+            "items": {
+              "properties": {
+                "attribute": {
+                  "description": "The property the value is of.",
+                  "type": "string"
+                },
+                "masked": {
+                  "description": "True when the caller's grade does not let it read the value.",
+                  "type": "boolean"
+                },
+                "object_id": {
+                  "description": "The object.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The value."
+                }
+              },
+              "required": [
+                "object_id",
+                "attribute"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "value_hash"
+        ],
+        "type": "object"
+      },
+      "DuplicateListMeta": {
+        "description": "DuplicateMeta with how much of the list the page holds. For a caller whose reads are cut, total counts what the pages proved; truncated with the reason scan_window says one request looked at as many candidates as it may and the page is short: go on with the cursor.",
+        "properties": {
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "model_limits": {
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "served_by": {
+            "description": "How the read was served.",
+            "type": "object"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "DuplicateMergePreview": {
+        "description": "What putting the two objects of a candidate together would do, as far as the caller reads them. It tells places and counts, never a value.",
+        "properties": {
+          "differing_properties": {
+            "description": "The properties both objects have a value of and that differ. The value of the source that comes first in the order of the sources stays; the other is told as merge_value_differs.",
+            "items": {
+              "description": "The name of the property.",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links_if_absorbed": {
+            "description": "For each object, how many links would move to the other if it were the one that is absorbed.",
+            "items": {
+              "properties": {
+                "links": {
+                  "description": "How many links it has.",
+                  "type": "integer"
+                },
+                "object_id": {
+                  "description": "The object.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "object_id",
+                "links"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "scope_changes": {
+            "description": "The scope keys whose value differs: who reads by them sees the merged object change scope, so an approval needs to cover both.",
+            "items": {
+              "properties": {
+                "property": {
+                  "description": "The scope key.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "property"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "links_if_absorbed",
+          "differing_properties",
+          "scope_changes"
+        ],
+        "type": "object"
+      },
+      "DuplicateMeta": {
+        "description": "The meta of a read of candidates: the state of the KG the objects were read at and how it was served. The counts of what was hidden are left out on purpose: a candidate with an object the caller cannot read is not there for it.",
+        "properties": {
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "model_limits": {
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "served_by": {
+            "description": "How the read was served.",
+            "type": "object"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "DuplicateObject": {
+        "description": "One of the two objects of a candidate. In a list: who it is and how many links it has. In the read of one candidate: the object as get gives it (attributes within the caller's grade, link counts, provenance). An object that was retired since the scan is told as gone.",
+        "properties": {
+          "attributes": {
+            "description": "Only in the read of one candidate: the attributes of the object within the caller's grade, as get gives them (a value above the grade is masked).",
+            "items": {
+              "description": "One attribute with its evidence: name, value, grade, basis, masked and the rest of what get gives.",
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "display_name": {
+            "description": "The name of the object.",
+            "type": "string"
+          },
+          "gone": {
+            "description": "True when the object is retired and the caller reads nothing of it.",
+            "type": "boolean"
+          },
+          "link_counts": {
+            "description": "How many links go out of the object and into it.",
+            "properties": {
+              "in": {
+                "description": "Links in.",
+                "type": "integer"
+              },
+              "out": {
+                "description": "Links out.",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "object_id": {
+            "description": "The id of the object.",
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The type of the object.",
+            "type": "string"
+          },
+          "provenance_refs": {
+            "description": "Only in the read of one candidate: where the object's values came from (source/dataset/key).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "object_id"
+        ],
+        "type": "object"
+      },
+      "DuplicateProblem": {
+        "description": "A thing the application of a decision found: where and how sure, never the value.",
+        "properties": {
+          "grade": {
+            "description": "The grade of the value that lost; empty for the other kinds.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "merge_value_differs (a value lost to another), decision_contradicted (a pair decided to be different has a strong key in common now) or merge_refused (the merge was refused, location says why).",
+            "enum": [
+              "merge_value_differs",
+              "decision_contradicted",
+              "merge_refused"
+            ],
+            "type": "string"
+          },
+          "location": {
+            "description": "The property, the key or the reason.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "location",
+          "grade"
+        ],
+        "type": "object"
+      },
+      "DuplicateRescanAnswer": {
+        "description": "The rescan was asked.",
+        "properties": {
+          "data": {
+            "description": "The rescan that was asked: the type and that the scan will look at it again.",
+            "properties": {
+              "object_type": {
+                "description": "The type.",
+                "type": "string"
+              },
+              "state": {
+                "description": "asked: the scan looks at the type again soon.",
+                "enum": [
+                  "asked"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "object_type",
+              "state"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "DuplicateRescanRequest": {
+        "description": "The type to scan again.",
+        "properties": {
+          "object_type": {
+            "description": "The name of an object type of the model.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_type"
+        ],
+        "type": "object"
+      },
+      "DuplicateScan": {
+        "description": "How far the scan for duplicates of a KG is. A caller whose reads are cut by type or by row is told how far and when (detail false), not what the scan found: those counts are of the whole KG.",
+        "properties": {
+          "behind": {
+            "description": "How many change numbers the KG is ahead of the scan.",
+            "type": "integer"
+          },
+          "candidate_cap_reached": {
+            "description": "The types that reached their limit of candidates, whose new candidates are not kept. Only when detail is true.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "conflicts": {
+            "description": "How many pairs were judged to conflict. Only when detail is true.",
+            "type": "integer"
+          },
+          "detail": {
+            "description": "Whether the counts below are given.",
+            "type": "boolean"
+          },
+          "last_pass": {
+            "description": "What the last pass did. Only when detail is true.",
+            "properties": {
+              "candidates": {
+                "description": "Candidates kept.",
+                "type": "integer"
+              },
+              "conflicts": {
+                "description": "Pairs that conflict.",
+                "type": "integer"
+              },
+              "millis": {
+                "description": "How long it took, in milliseconds.",
+                "type": "integer"
+              },
+              "seen": {
+                "description": "Objects looked at.",
+                "type": "integer"
+              },
+              "shared_value": {
+                "description": "Values that too many objects share.",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "last_pass_at": {
+            "description": "When the last pass ended, UTC; null before the first.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passes": {
+            "description": "How many passes the scan has made.",
+            "type": "integer"
+          },
+          "rescans": {
+            "description": "The types asked to be scanned again that are not done. Only when detail is true.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "shared_value": {
+            "description": "How many values were left out because more objects share them than the block holds. Only when detail is true.",
+            "type": "integer"
+          },
+          "watermark_seq": {
+            "description": "The change number up to which the scan has seen the changes.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "watermark_seq",
+          "behind",
+          "passes",
+          "last_pass_at",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "DuplicateScanAnswer": {
+        "description": "The state of the scan.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateScan"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "EdgeDefinition": {
         "description": "An edge definition: a SELECT that gives src and dst, kept in the definition store. Every KG makes it a view of its query schemas under the name in view, and the graph functions take that name as an edge.",
         "properties": {
@@ -10641,7 +11432,7 @@
             "type": "string"
           },
           "group": {
-            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read.",
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay, identity_exceptions) or definition for what is wrong before the document is read.",
             "type": "string"
           },
           "kind": {
@@ -10995,6 +11786,10 @@
           },
           "object": {
             "$ref": "#/components/schemas/ObjectRef"
+          },
+          "resolved_from": {
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own.",
+            "type": "string"
           },
           "results": {
             "description": "One result for each expected attribute, by name.",
@@ -11619,6 +12414,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "resolved_from": {
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own.",
+            "type": "string"
           },
           "valid": {
             "$ref": "#/components/schemas/Valid"
@@ -13917,6 +14716,345 @@
         ],
         "type": "object"
       },
+      "IdentityEvent": {
+        "description": "A merge, a split or a revival of an object (kg-model 10.4). The history is never rewound.",
+        "properties": {
+          "change_seq": {
+            "description": "The change number the event was written at.",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "The id of the event.",
+            "type": "string"
+          },
+          "into": {
+            "description": "One of the two objects of an event: who it is, and how many links it has when the caller read them. An object that is gone is told as gone.",
+            "properties": {
+              "display_name": {
+                "description": "Its name.",
+                "type": "string"
+              },
+              "gone": {
+                "description": "True when the object is not in the KG now.",
+                "type": "boolean"
+              },
+              "link_counts": {
+                "description": "How many links it has.",
+                "properties": {
+                  "in": {
+                    "description": "Links into it.",
+                    "type": "integer"
+                  },
+                  "out": {
+                    "description": "Links out of it.",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "object_id": {
+                "description": "The object.",
+                "type": "string"
+              },
+              "object_type": {
+                "description": "Its type.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "object_id"
+            ],
+            "type": "object"
+          },
+          "kind": {
+            "description": "merge: retired went into into. split: the retired object came back. revive: an object retired for another reason came back.",
+            "enum": [
+              "merge",
+              "split",
+              "revive"
+            ],
+            "type": "string"
+          },
+          "link_map": {
+            "description": "Only in the read of one event: the old link id and the new one of each link that moved. A change notice and the fulfilment read it as a link that moved, not as a delete and an add.",
+            "items": {
+              "properties": {
+                "new_link_id": {
+                  "description": "The id it has now.",
+                  "type": "string"
+                },
+                "old_link_id": {
+                  "description": "The id the link had.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_link_id",
+                "new_link_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "links_moved": {
+            "description": "How many links moved from the absorbed object to the survivor.",
+            "type": "integer"
+          },
+          "object_type": {
+            "description": "The type of the two objects.",
+            "type": "string"
+          },
+          "retired": {
+            "description": "One of the two objects of an event: who it is, and how many links it has when the caller read them. An object that is gone is told as gone.",
+            "properties": {
+              "display_name": {
+                "description": "Its name.",
+                "type": "string"
+              },
+              "gone": {
+                "description": "True when the object is not in the KG now.",
+                "type": "boolean"
+              },
+              "link_counts": {
+                "description": "How many links it has.",
+                "properties": {
+                  "in": {
+                    "description": "Links into it.",
+                    "type": "integer"
+                  },
+                  "out": {
+                    "description": "Links out of it.",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "object_id": {
+                "description": "The object.",
+                "type": "string"
+              },
+              "object_type": {
+                "description": "Its type.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "object_id"
+            ],
+            "type": "object"
+          },
+          "revertible": {
+            "description": "True for a merge nobody has split: the revert of it can be proposed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "change_seq",
+          "object_type",
+          "retired",
+          "into",
+          "links_moved",
+          "revertible"
+        ],
+        "type": "object"
+      },
+      "IdentityEventAnswer": {
+        "description": "One event.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IdentityEvent"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityEventList": {
+        "description": "A page of events, the newest first.",
+        "properties": {
+          "data": {
+            "description": "The events of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityEvent"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsBody": {
+        "additionalProperties": false,
+        "description": "ExceptionsDoc is the document of the item of the exceptions of one object type.",
+        "properties": {
+          "rows": {
+            "description": "Rows are the decisions, sorted by pair.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionRow"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Type is the name of the object type the decisions are about; it is the name of the item.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItem": {
+        "description": "An item of the exceptions of identity as the head of the definitions holds it: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/IdentityExceptionsBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItemAnswer": {
+        "description": "One item of the exceptions of identity with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IdentityExceptionsItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItemSummary": {
+        "description": "An item of the exceptions of identity of the head, without its document.",
+        "properties": {
+          "etag": {
+            "description": "The tag to change it by.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The id of the target.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsList": {
+        "description": "The exceptions of identity of the object types the head holds.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityExceptionsItemSummary"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityExceptionsListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsListMeta": {
+        "description": "The meta of the list of the exceptions of identity.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "description": "The definition set the list is of; 0 when nothing is stored.",
+            "type": "integer"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "IdentityKey": {
         "description": "One identity key of a type, in priority order.",
         "properties": {
@@ -13943,6 +15081,21 @@
           "strength",
           "scheme",
           "components"
+        ],
+        "type": "object"
+      },
+      "IdentityRevertRequest": {
+        "description": "The reason to undo a merge.",
+        "properties": {
+          "reason": {
+            "description": "Why the merge is undone. It is needed, is at most 1000 characters, and is never put in an audit line.",
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -17726,6 +18879,10 @@
           },
           "object": {
             "$ref": "#/components/schemas/ObjectRef"
+          },
+          "resolved_from": {
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own.",
+            "type": "string"
           }
         },
         "required": [
@@ -20184,6 +21341,10 @@
           },
           "object": {
             "$ref": "#/components/schemas/ObjectRef"
+          },
+          "resolved_from": {
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own.",
+            "type": "string"
           }
         },
         "required": [
@@ -24852,12 +26013,26 @@
             "$ref": "#/components/schemas/TrialLimit"
           },
           "possible_overlaps": {
-            "description": "Targets the candidate may make that another source already made. Always empty for now; the shape of an item is the work of the next change (ADR-0242). A list, not an optional value.",
+            "description": "Objects the trial's run would make that the KG may already have, the likeliest first, at most 50 (ADR-0242 decision 6). Only for a caller who inspects the source, and only the objects of the KG the caller reads; the others are counted in possible_overlaps_hidden_total. Empty while the trial is not over, and in the list of trials (read one trial for them). A list, not an optional value.",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/TrialOverlap"
             },
+            "maxItems": 50,
             "type": "array"
+          },
+          "possible_overlaps_hidden_total": {
+            "description": "How many of the listed overlaps this caller does not see (an object it may not read, or a source it may not inspect). Nothing else is said of them.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "possible_overlaps_total": {
+            "description": "How many overlaps the trial found among the objects it judged, whoever reads it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "possible_overlaps_truncated": {
+            "description": "True when the trial found more than it lists, or made more new objects than it judged.",
+            "type": "boolean"
           },
           "read": {
             "description": "What the request asked.",
@@ -24949,6 +26124,9 @@
           "times",
           "samples",
           "possible_overlaps",
+          "possible_overlaps_total",
+          "possible_overlaps_truncated",
+          "possible_overlaps_hidden_total",
           "cancel_asked",
           "started_at",
           "ended_at",
@@ -25072,6 +26250,67 @@
           "max_requests",
           "max_records",
           "max_seconds"
+        ],
+        "type": "object"
+      },
+      "TrialOverlap": {
+        "additionalProperties": false,
+        "description": "An object the trial's run would make that the KG may already have. No value and no hash of one is in it.",
+        "properties": {
+          "evidence_kinds": {
+            "description": "The kinds of evidence the two share (names of the model, never a value).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "existing_name": {
+            "description": "The name of that object as the caller reads it now.",
+            "type": "string"
+          },
+          "existing_object_id": {
+            "description": "The object of the KG it may be the same as.",
+            "type": "string"
+          },
+          "existing_source_ids": {
+            "description": "The sources that made the existing object, those the caller may see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "How sure the judge is.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "trial_ref": {
+            "description": "The id the object would get if the run were applied; it is no object of the KG until then.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The name of the object type of both.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "What the judge of identity says.",
+            "enum": [
+              "same",
+              "possibly_same"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "trial_ref",
+          "existing_object_id",
+          "existing_name",
+          "verdict",
+          "score",
+          "evidence_kinds",
+          "existing_source_ids"
         ],
         "type": "object"
       },
@@ -34842,6 +36081,890 @@
         "x-safe": true
       }
     },
+    "/v1/identity-exceptions": {
+      "get": {
+        "description": "The items of the exceptions of identity the head of the definitions holds, one for each object type, without their documents.",
+        "operationId": "listIdentityExceptions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. Two filters on one field both apply (and). A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "name": {
+                  "description": "Filter on name.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: etag, item_id, kind, name, revision.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "set_no": 4,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityExceptionsList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Adds an item of the exceptions of identity as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createIdentityExceptions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "rows": [
+                          {
+                            "evidence_ref": "dc-0123456789abcdef01234567",
+                            "keys": [
+                              {
+                                "object": "obj_00000000000000000000000000000001",
+                                "scheme": "serial_number",
+                                "value": "SN-0001"
+                              }
+                            ],
+                            "pair": [
+                              "obj_00000000000000000000000000000001",
+                              "obj_00000000000000000000000000000002"
+                            ],
+                            "reason": "The two records are the same server; the serial number was missing in one source.",
+                            "survivor": "obj_00000000000000000000000000000001",
+                            "verdict": "same"
+                          }
+                        ],
+                        "type": "PhysicalServer"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the exceptions of identity is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/identity-exceptions/{type_name}": {
+      "delete": {
+        "description": "Proposes the removal of the exceptions of identity the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "The exceptions of identity as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. The item of a type is a list of rows; each row is the decision of one pair of objects, same or different. It is written by deciding a candidate of duplicates (POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose) and not by hand.",
+        "operationId": "getIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "document": {
+                      "rows": [
+                        {
+                          "evidence_ref": "dc-0123456789abcdef01234567",
+                          "keys": [
+                            {
+                              "object": "obj_00000000000000000000000000000001",
+                              "scheme": "serial_number",
+                              "value": "SN-0001"
+                            }
+                          ],
+                          "pair": [
+                            "obj_00000000000000000000000000000001",
+                            "obj_00000000000000000000000000000002"
+                          ],
+                          "reason": "The two records are the same server; the serial number was missing in one source.",
+                          "survivor": "obj_00000000000000000000000000000001",
+                          "verdict": "same"
+                        }
+                      ],
+                      "type": "PhysicalServer"
+                    },
+                    "etag": "\"r1\"",
+                    "item_id": "ix.PhysicalServer",
+                    "kind": "identity_exceptions",
+                    "name": "PhysicalServer",
+                    "revision": 1,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityExceptionsItemAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the exceptions of identity and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the exceptions of identity changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "rows": [
+                          {
+                            "evidence_ref": "dc-0123456789abcdef01234567",
+                            "keys": [
+                              {
+                                "object": "obj_00000000000000000000000000000001",
+                                "scheme": "serial_number",
+                                "value": "SN-0001"
+                              }
+                            ],
+                            "pair": [
+                              "obj_00000000000000000000000000000001",
+                              "obj_00000000000000000000000000000002"
+                            ],
+                            "reason": "The two records are the same server; the serial number was missing in one source.",
+                            "survivor": "obj_00000000000000000000000000000001",
+                            "verdict": "same"
+                          }
+                        ],
+                        "type": "PhysicalServer"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/identity-exceptions:validate": {
+      "post": {
+        "description": "Checks a document of an item of the exceptions of identity as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. The item of a type is a list of rows; each row is the decision of one pair of objects, same or different. It is written by deciding a candidate of duplicates (POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose) and not by hand.",
+        "operationId": "validateIdentityExceptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "ix.PhysicalServer",
+                    "kind": "identity_exceptions",
+                    "name": "PhysicalServer",
+                    "notices": [],
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
     "/v1/ingest/envelopes": {
       "post": {
         "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id of the envelope is required and is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
@@ -35527,6 +37650,928 @@
         ],
         "x-long-running": false,
         "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-candidates": {
+      "get": {
+        "description": "The pairs of objects of one type that may be one thing, found by the scan for duplicates from the keys and the signs the objects share (the identity judge of the model). The likeliest first (score falling, then candidate_id); only that order is given. A caller sees a candidate only when it reads both of its objects: a candidate with an object the caller cannot read is not listed and not counted. The default list is every state; filter[state][equals]=open leaves out the decided and the stale ones. The scan keeps no value, only a hash; the values are in the read of one candidate, within the caller's grade.",
+        "operationId": "listDuplicateCandidates",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "evidence": {
+                  "description": "The candidates that matched on this key or sign.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "min_score": {
+                  "description": "The candidates with at least this score, a number from 0 to 1.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "object_id": {
+                  "description": "The candidates that have this object.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "object_type": {
+                  "description": "The candidates of this object type (by its name).",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "source_id": {
+                  "description": "The candidates one of whose two objects came from this source.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "state": {
+                  "description": "open, decided or stale. Left out, every state is listed.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "verdict": {
+                  "description": "The verdict: same, possibly_same or none.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Only -score (the likeliest first) is given, which is also the order when it is left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: candidate_id, decision, evidence, first_seq, last_seq, object_type, objects, score, source_ids, state, verdict.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "candidate_id": "dc-285d13eaea67703982c7001c",
+                      "decision": "",
+                      "evidence": [
+                        {
+                          "name": "management_address",
+                          "value_hash": "712611dfa9007096678ea332"
+                        }
+                      ],
+                      "first_seq": 4,
+                      "last_seq": 7,
+                      "object_type": "PhysicalServer",
+                      "objects": [
+                        {
+                          "display_name": "srv-1.example.test",
+                          "link_counts": {
+                            "in": 0,
+                            "out": 2
+                          },
+                          "object_id": "obj_0123456789abcdef0123456789abcdef",
+                          "object_type": "PhysicalServer"
+                        },
+                        {
+                          "display_name": "srv-1-copy.example.test",
+                          "link_counts": {
+                            "in": 0,
+                            "out": 2
+                          },
+                          "object_id": "obj_fedcba9876543210fedcba9876543210",
+                          "object_type": "PhysicalServer"
+                        }
+                      ],
+                      "score": 0.5,
+                      "source_ids": [
+                        "src_inventory",
+                        "src_scan"
+                      ],
+                      "state": "open",
+                      "verdict": "possibly_same"
+                    }
+                  ],
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 41,
+                      "generation": 1,
+                      "kg": "kg-0123456789abcdef",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCandidateList"
+                }
+              }
+            },
+            "description": "A page of candidates.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the candidates for duplicates of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}": {
+      "get": {
+        "description": "One candidate: the two objects as the caller reads them (attributes within its grade, link counts, provenance) and what matched, with the values read again from the objects. A value above the caller's grade is masked. A candidate that is not there and one with an object the caller cannot read answer the same: not found.",
+        "operationId": "getDuplicateCandidate",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the candidate.",
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "decision": "",
+                    "evidence": [
+                      {
+                        "name": "management_address",
+                        "value_hash": "712611dfa9007096678ea332",
+                        "values": [
+                          {
+                            "attribute": "primary_address",
+                            "object_id": "obj_0123456789abcdef0123456789abcdef",
+                            "value": "192.0.2.10"
+                          },
+                          {
+                            "attribute": "primary_address",
+                            "object_id": "obj_fedcba9876543210fedcba9876543210",
+                            "value": "192.0.2.10"
+                          }
+                        ]
+                      }
+                    ],
+                    "first_seq": 4,
+                    "last_seq": 7,
+                    "object_type": "PhysicalServer",
+                    "objects": [
+                      {
+                        "attributes": [
+                          {
+                            "basis": "configured",
+                            "grade": "fact",
+                            "name": "primary_address",
+                            "stale": false,
+                            "value": "192.0.2.10"
+                          }
+                        ],
+                        "display_name": "srv-1.example.test",
+                        "link_counts": {
+                          "in": 0,
+                          "out": 2
+                        },
+                        "object_id": "obj_0123456789abcdef0123456789abcdef",
+                        "object_type": "PhysicalServer",
+                        "provenance_refs": [
+                          "src_inventory/servers/SN-1"
+                        ]
+                      },
+                      {
+                        "attributes": [],
+                        "display_name": "srv-1-copy.example.test",
+                        "link_counts": {
+                          "in": 0,
+                          "out": 2
+                        },
+                        "object_id": "obj_fedcba9876543210fedcba9876543210",
+                        "object_type": "PhysicalServer",
+                        "provenance_refs": []
+                      }
+                    ],
+                    "score": 0.5,
+                    "source_ids": [
+                      "src_inventory",
+                      "src_scan"
+                    ],
+                    "state": "open",
+                    "verdict": "possibly_same"
+                  },
+                  "meta": {
+                    "as_of": {
+                      "change_seq": 41,
+                      "generation": 1,
+                      "kg": "kg-0123456789abcdef",
+                      "sealed_version": null,
+                      "volatile_as_of": "current"
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCandidateAnswer"
+                }
+              }
+            },
+            "description": "The candidate.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one candidate for duplicates",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose": {
+      "post": {
+        "description": "Turns what a person decides about a candidate into a proposal of the definitions (ADR-0242, ADR-0245): the row of the pair is put in the item of the exceptions of the type (identity_exceptions), and the proposal goes the way of every change of the definitions (check, approval, merge). A person never writes the item by hand. The caller needs the editor role on the scope of the type and has to read both objects. The approver reads both objects too. When the proposal is merged the job that applies the decisions merges the two objects (same) or keeps them apart for good (different). The answer is the proposal with the summary of its dry run and what the merge would do. The Idempotency-Key is needed.",
+        "operationId": "proposeDuplicateDecision",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the candidate.",
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "The same chassis, entered twice.",
+                "survivor": "obj_0123456789abcdef0123456789abcdef",
+                "verdict": "same"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateDecisionRequest"
+              }
+            }
+          },
+          "description": "What is decided.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The decision changes nothing: the definitions hold it already.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The proposal was merged at once (a test deployment where the caller may approve it).",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits for its approval.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Propose a decision about a candidate",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-scans": {
+      "get": {
+        "description": "How far the scan of the KG is: the change number it has seen, how far behind the KG it is, how many passes it made and when the last one ended. A caller who reads the whole KG is told what it found too (shared values, conflicts, the types at their limit of candidates, the rescans waiting); the others are told how far it is, since those counts are of the whole KG.",
+        "operationId": "getDuplicateScan",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "behind": 0,
+                    "candidate_cap_reached": [],
+                    "conflicts": 1,
+                    "detail": true,
+                    "last_pass": {
+                      "candidates": 3,
+                      "conflicts": 1,
+                      "millis": 820,
+                      "seen": 120,
+                      "shared_value": 0
+                    },
+                    "last_pass_at": "2030-01-02T03:04:05Z",
+                    "passes": 12,
+                    "rescans": [],
+                    "shared_value": 0,
+                    "watermark_seq": 41
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateScanAnswer"
+                }
+              }
+            },
+            "description": "The state of the scan.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read how far the scan for duplicates is",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/duplicate-scans:rescan": {
+      "post": {
+        "description": "Asks the scan to look at every object of a type again, from the first, in passes of its own limits. The answer (202) says the rescan was asked; how far it is shows in the scan state (rescans). Asking twice is one rescan. The Idempotency-Key is needed. For administrators and operators.",
+        "operationId": "rescanDuplicates",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "object_type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateRescanRequest"
+              }
+            }
+          },
+          "description": "The type.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "object_type": "PhysicalServer",
+                    "state": "asked"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateRescanAnswer"
+                }
+              }
+            },
+            "description": "The rescan was asked.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Scan a type for duplicates again",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "admin",
           "operator"
         ],
         "x-safe": false
@@ -36726,6 +39771,563 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/identity-events": {
+      "get": {
+        "description": "The merges, splits and revivals of objects, the newest first. An event is listed for a caller who reads both of its objects. The history is never rewound: a merge that was wrong is split by a decision (see the revert of an event), and the split is a new event. Filters: kind (merge, split, revive) and object_id (either of the two objects).",
+        "operationId": "listIdentityEvents",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "kind": {
+                  "description": "The kind of the event: merge, split or revive.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "object_id": {
+                  "description": "The events that have this object, absorbed or surviving.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Only -change_seq (the newest first) is given, which is also the order when it is left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: event_id, kind, change_seq, object_type, retired, into, links_moved, revertible.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "change_seq": 4,
+                      "event_id": "ie-4-0",
+                      "into": {
+                        "display_name": "Server SN-1",
+                        "object_id": "obj_0123456789abcdef0123456789abcdef",
+                        "object_type": "PhysicalServer"
+                      },
+                      "kind": "merge",
+                      "links_moved": 1,
+                      "object_type": "PhysicalServer",
+                      "retired": {
+                        "display_name": "srv-1.example.test",
+                        "object_id": "obj_fedcba9876543210fedcba9876543210",
+                        "object_type": "PhysicalServer"
+                      },
+                      "revertible": true
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityEventList"
+                }
+              }
+            },
+            "description": "A page of events.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the identity history of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/identity-events/{event_id}": {
+      "get": {
+        "description": "One event with the map of the links that moved (the old link id and the new one). An event that is not there and one with an object the caller cannot read answer the same: not found.",
+        "operationId": "getIdentityEvent",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the identity event.",
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "change_seq": 4,
+                    "event_id": "ie-4-0",
+                    "into": {
+                      "display_name": "Server SN-1",
+                      "object_id": "obj_0123456789abcdef0123456789abcdef",
+                      "object_type": "PhysicalServer"
+                    },
+                    "kind": "merge",
+                    "link_map": [
+                      {
+                        "new_link_id": "lnk_fedcba9876543210fedcba9876543210",
+                        "old_link_id": "lnk_0123456789abcdef0123456789abcdef"
+                      }
+                    ],
+                    "links_moved": 1,
+                    "object_type": "PhysicalServer",
+                    "retired": {
+                      "display_name": "srv-1.example.test",
+                      "object_id": "obj_fedcba9876543210fedcba9876543210",
+                      "object_type": "PhysicalServer"
+                    },
+                    "revertible": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityEventAnswer"
+                }
+              }
+            },
+            "description": "The event.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one identity event",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/identity-events/{event_id}:revert": {
+      "post": {
+        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
+        "operationId": "revertIdentityEvent",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the identity event.",
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "The two servers are two machines."
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRevertRequest"
+              }
+            }
+          },
+          "description": "What is decided.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The decision changes nothing: the definitions hold it already.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The proposal was merged at once (a test deployment where the caller may approve it).",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": [
+                        "approver"
+                      ]
+                    },
+                    "candidate_id": "dc-285d13eaea67703982c7001c",
+                    "dry_run": {
+                      "adds": 0,
+                      "kg_effect": "none",
+                      "modifies": 1,
+                      "removes": 0
+                    },
+                    "item": null,
+                    "merge_preview": {
+                      "differing_properties": [
+                        "primary_address"
+                      ],
+                      "links_if_absorbed": [
+                        {
+                          "links": 2,
+                          "object_id": "obj_0123456789abcdef0123456789abcdef"
+                        },
+                        {
+                          "links": 1,
+                          "object_id": "obj_fedcba9876543210fedcba9876543210"
+                        }
+                      ],
+                      "scope_changes": []
+                    },
+                    "pair": [
+                      "obj_0123456789abcdef0123456789abcdef",
+                      "obj_fedcba9876543210fedcba9876543210"
+                    ],
+                    "proposal_id": "p-0123456789abcdef",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review",
+                    "verdict": "same"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateDecisionAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits for its approval.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Propose to revert a merge",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}/objects": {
@@ -54082,7 +57684,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: id, kg, source_id, stage, read, created_by, candidate, limits, used, report, reads, end, times, possible_overlaps, cancel_asked, started_at, ended_at, expires_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: id, kg, source_id, stage, read, created_by, candidate, limits, used, report, reads, end, times, possible_overlaps, possible_overlaps_total, possible_overlaps_truncated, possible_overlaps_hidden_total, cancel_asked, started_at, ended_at, expires_at.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -54137,6 +57739,9 @@
                         "max_seconds": 120
                       },
                       "possible_overlaps": [],
+                      "possible_overlaps_hidden_total": 0,
+                      "possible_overlaps_total": 0,
+                      "possible_overlaps_truncated": false,
                       "read": "incremental",
                       "reads": [
                         {
@@ -54391,6 +57996,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": null,
                     "report": null,
@@ -54543,6 +58151,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": [
                       {
@@ -54771,6 +58382,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": null,
                     "report": null,

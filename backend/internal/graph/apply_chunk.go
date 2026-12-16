@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"slices"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -100,15 +101,20 @@ func (c *chunkBuilder) linkKey(typeNo int) (PartKey, error) {
 func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error {
 	row := ObjectRow{ID: po.id, TypeNo: po.typ.TypeNo, Name: po.upsert.Name, Attrs: cloneAttrs(po.upsert.Attrs),
 		SourceRefs: append([]string(nil), po.upsert.SourceRefs...), MinGrade: minGrade(po.upsert.Attrs)}
+	old, found, err := c.snap.Object(ctx, po.id)
+	if err != nil {
+		return err
+	}
+	if !po.upsert.Existing.IsZero() {
+		if found, err = existingObject(po, old, found, &row); err != nil {
+			return err
+		}
+	}
 	content, err := c.hs.objectContent(row)
 	if err != nil {
 		return err
 	}
 	row.ContentHash = content
-	old, found, err := c.snap.Object(ctx, po.id)
-	if err != nil {
-		return err
-	}
 	key := PartKey{Entity: entityObject, TypeID: po.typ.ID.String()}
 	entry := ChangeEntry{Entity: entityObject, ID: po.id.String(), Change: ChangeAdded, NewHash: content}
 	change := ObjectChange{New: &row}
@@ -116,7 +122,7 @@ func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error
 		change.Key = cloneKey(po.upsert.Key)
 	}
 	if found {
-		if old.ContentHash == content {
+		if objectUnchanged(po, old, row) {
 			return nil
 		}
 		entry.Change, entry.OldHash = ChangeChanged, old.ContentHash
@@ -166,7 +172,7 @@ func (c *chunkBuilder) upsertLink(ctx context.Context, pl plannedLink) error {
 	entry := ChangeEntry{Entity: entityLink, ID: pl.id.String(), Change: ChangeAdded, NewHash: content}
 	change := LinkChange{New: &row}
 	if found {
-		if old.ContentHash == content {
+		if old.ContentHash == content && !(u.RefsChange && !slices.Equal(old.SourceRefs, row.SourceRefs)) {
 			return nil
 		}
 		entry.Change, entry.OldHash = ChangeChanged, old.ContentHash
@@ -326,4 +332,22 @@ func (c *chunkBuilder) prefetch(ctx context.Context, p *plan, items []item, obje
 		return err
 	}
 	return prefetchLinks(ctx, c.snap, linkIDs)
+}
+
+// existingObject checks an update of an object that exists (an upsert that names it: a merge or a split, ADR-0242) and puts its minimum grade into the row. It says whether the
+// object counts as found: a revived object does not, so that it is written as a new version.
+func existingObject(po plannedObject, old ObjectRow, found bool, row *ObjectRow) (bool, error) {
+	live := found && old.SeqTo == 0
+	if po.upsert.Revive == live || (found && old.TypeNo != po.typ.TypeNo) {
+		return false, kernel.Errorf(CodeBatchInvalid, "the object %s is not %s object of type %s", po.id, map[bool]string{true: "a retired", false: "a live"}[po.upsert.Revive], po.typ.Name)
+	}
+	if po.upsert.MinGrade != "" {
+		row.MinGrade = po.upsert.MinGrade
+	}
+	return found && !po.upsert.Revive, nil
+}
+
+// objectUnchanged says an upsert leaves the object as it is: the same content and, when it names the object (a merge or a split), the same source records and grade too.
+func objectUnchanged(po plannedObject, old, row ObjectRow) bool {
+	return old.ContentHash == row.ContentHash && (po.upsert.Existing.IsZero() || (slices.Equal(old.SourceRefs, row.SourceRefs) && old.MinGrade == row.MinGrade))
 }

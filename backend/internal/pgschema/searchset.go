@@ -2,6 +2,7 @@ package pgschema
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -60,10 +61,36 @@ func DefaultSearchSet(reg *model.Registry) (SearchSet, error) {
 			continue
 		}
 		entries = append(entries, identityEntries(reg, t, ts)...)
+		entries = append(entries, judgeEntries(reg, t, ts)...)
 		// the scope keys of a type are what a row scope cuts its rows by (ADR-0204): the scoped views read them from the index
 		entries = append(entries, indexedColumns(ts, reg.ScopeSlots(t.ID))...)
 	}
 	return NewSearchSet(entries...), nil
+}
+
+// judgeEntries are the entries of the properties the scan for duplicates asks of a type by value (ADR-0242 decision 2): the properties of the keys of the lines of the
+// equivalence table of the types the type is a subtype of (or is), and of the signs that can make a candidate alone (model.IdentityJudge.SearchKeys). The scan finds
+// an object by one of these values among the objects of the type and of its subtypes, so each of those tables has the index and the search is the time of an index
+// on a KG of any size. A sign that cannot make a candidate alone (the host name, the name) is not asked and has none. A name and an identifier are found by the
+// indexes every type and the identifiers have.
+func judgeEntries(reg *model.Registry, t model.ObjectType, ts typeShape) []SearchEntry {
+	var nos []int
+	for _, id := range append([]model.ObjectTypeID{t.ID}, reg.Ancestors(t.ID)...) {
+		j, ok := reg.IdentityJudgeOf(id)
+		if !ok {
+			continue
+		}
+		for _, key := range j.SearchKeys() {
+			for _, part := range strings.Split(key, "+") {
+				if pid, err := kernel.ParseID[model.PropertyKind](part); err == nil {
+					if ref, ok := reg.Property(pid); ok {
+						nos = append(nos, ref.Property.AttrNo)
+					}
+				}
+			}
+		}
+	}
+	return indexedColumns(ts, nos)
 }
 
 // identityEntries are the entries of the properties that make up an identity key of the type.

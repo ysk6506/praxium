@@ -32,6 +32,7 @@ var kindRoutes = []kindRoute{
 	{kindMapping, "/v1/mapping-definitions", "mapping_id", true, true},
 	{definitions.KindObjective, "/v1/objectives", "objective_id", true, false},
 	{definitions.KindAlertRule, "/v1/alert-rules", "rule_id", true, false},
+	{definitions.KindIdentityExceptions, "/v1/identity-exceptions", "type_name", true, true},
 	{definitions.KindEdgeDefinition, "/v1/edge-definitions", "edge_id", false, false},
 	{model.OverlayKind, "/v1/type-overlays", "target_id", true, true},
 }

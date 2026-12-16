@@ -22,7 +22,7 @@ func (r *identRun) q(query string) string {
 		"{newobj}", r.t(pgschema.TableCalcNewObj), "{ask}", r.t(pgschema.TableCalcAsk), "{ref}", r.t(pgschema.TableCalcRef),
 		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey),
 		"{rec}", r.t(pgschema.TableCalcRecord), "{claim}", r.t(pgschema.TableCalcClaim), "{ident}", r.t(pgschema.TableObjectIdentifier),
-		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(),
+		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(), "{pref}", r.preferSQL(),
 	}
 	return strings.NewReplacer(pairs...).Replace(query)
 }
@@ -105,6 +105,9 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.RoundSlots += n
+	if err := r.exceptionSlots(ctx, tx, st.Cur, hi); err != nil {
+		return err
+	}
 	st.Cur = hi
 	return nil
 }

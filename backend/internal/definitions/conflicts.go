@@ -63,7 +63,8 @@ func (s *Service) Conflicts(ctx context.Context, branchID string, check CheckFun
 		return ConflictReport{}, err
 	}
 	rep := ConflictReport{BaseSetNo: b.BaseSetNo, HeadSetNo: headNo, Conflicts: []Conflict{}}
-	if err := s.checkStale(ctx, b, head, headNo); err != nil {
+	entries, err := s.rebaseEntries(ctx, b, head, headNo)
+	if err != nil {
 		stale, ok := err.(*StaleError)
 		if !ok {
 			return ConflictReport{}, err
@@ -83,7 +84,7 @@ func (s *Service) Conflicts(ctx context.Context, branchID string, check CheckFun
 		if err != nil {
 			return ConflictReport{}, err
 		}
-		for _, pr := range check(ctx, overlayItems(items, b.Entries)) {
+		for _, pr := range check(ctx, overlayItems(items, entries)) {
 			rep.Conflicts = append(rep.Conflicts, Conflict{Class: ConflictResult, ItemID: pr.ItemID, Code: pr.Code, Message: pr.Message})
 		}
 	}

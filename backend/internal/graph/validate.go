@@ -85,11 +85,16 @@ func (v *validator) object(u ObjectUpsert) (model.ObjectType, ObjectID, error) {
 	if len(u.Name) > MaxNameBytes {
 		return typ, ObjectID{}, invalid("the name of an object of type %s is %d bytes: at most %d", typ.Name, len(u.Name), MaxNameBytes)
 	}
-	if err := v.key(typ, u.Key); err != nil {
-		return typ, ObjectID{}, err
+	if u.Existing.IsZero() {
+		if err := v.key(typ, u.Key); err != nil {
+			return typ, ObjectID{}, err
+		}
 	}
 	if err := v.attrs(v.objectProps(typ.ID), u.Attrs, true); err != nil {
 		return typ, ObjectID{}, err
+	}
+	if !u.Existing.IsZero() {
+		return typ, u.Existing, nil
 	}
 	id, err := NewObjectID(typ.ID, u.Key)
 	return typ, id, err

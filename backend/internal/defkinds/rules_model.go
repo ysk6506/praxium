@@ -2,6 +2,7 @@ package defkinds
 
 import (
 	"github.com/ysk6506/praxium/backend/internal/alert"
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
@@ -71,5 +72,13 @@ func observeRules() map[string]rule {
 		"savedquery.EdgeDoc.title":          {Describe: "A short title to show."},
 		"savedquery.EdgeDoc.description":    {Describe: "What an edge of the definition means."},
 		"savedquery.EdgeDoc.sql":            {Describe: "A SELECT that gives src and dst, the ids of the two ends of an edge."},
+	}
+}
+
+// duplicateRules are the rules of the document of the exceptions of identity.
+func duplicateRules() map[string]rule {
+	return map[string]rule{
+		"duplicates.ExceptionRow.verdict": {Enum: strs(duplicates.VerdictSame, duplicates.VerdictDifferent)},
+		"duplicates.ExceptionRow.pair":    {Describe: "The ids of the two objects, the smaller first; the pair is the key of the row."},
 	}
 }

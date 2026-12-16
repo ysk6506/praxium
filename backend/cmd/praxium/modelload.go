@@ -42,7 +42,7 @@ func openModelState(dir string, readOnly bool, d deps) (*modelState, error) {
 	if err != nil {
 		return nil, err
 	}
-	svc, err := definitions.New(definitions.Config{Store: store, Clock: d.clock, IDs: d.ids, Auditor: d.audit})
+	svc, err := definitions.New(definitions.Config{Store: store, Clock: d.clock, IDs: d.ids, Rebase: rebaseKinds, Auditor: d.audit})
 	if err != nil {
 		return nil, err
 	}

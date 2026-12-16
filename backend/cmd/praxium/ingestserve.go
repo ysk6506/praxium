@@ -55,6 +55,8 @@ type servedStore struct {
 	trials *trialHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
+	// dups is the scan for duplicates (ADR-0242) and the candidates it keeps; nil for a store that is not PostgreSQL.
+	dups *dupDesk
 }
 
 // ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
@@ -93,6 +95,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.observe.alertDesk().attach(kit)
 	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
 	on.trials.set(ctx, runs, owner, kit.trial, keys.ForTrial)
+	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
@@ -152,6 +155,9 @@ func changedHook(on servedStore, sink *eventSink) func(ingestsvc.RunChange) {
 	}
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)
+	}
+	if on.dups != nil {
+		tell = append(tell, on.dups.changed)
 	}
 	switch len(tell) {
 	case 0:
@@ -224,11 +230,14 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.observe = observing
+	var closeDups func()
+	on.dups, closeDups = serveDuplicates(ctx, d, *on, observing.pool, modelFolder(p.opts))
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
 	}
 	if err != nil {
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()
@@ -236,6 +245,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	}
 	return func() {
 		closeSources()
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()
@@ -372,8 +382,16 @@ func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
 }
 
 // Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).
-func (r *sourceRun) Plans() []*ingest.Plan                             { return r.plans }
-func (r *sourceRun) Registry() *model.Registry                         { return r.registry }
+func (r *sourceRun) Plans() []*ingest.Plan     { return r.plans }
+func (r *sourceRun) Registry() *model.Registry { return r.registry }
+
+// Exceptions are the decisions of people about pairs of objects of the definitions the run read (ingestsvc.ExceptionSetup).
+func (r *sourceRun) Exceptions() []ingest.IdentityException {
+	if r.bundle == nil {
+		return nil
+	}
+	return r.bundle.exceptions
+}
 func (r *sourceRun) Reader(sourceID string) (ingest.PageReader, error) { return r.reader(sourceID) }
 
 // holdKit is holdService for the assembly of the sources: it chains the hook that is given the kit, so that the server which makes the kit

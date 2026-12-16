@@ -59,7 +59,8 @@ follows:
 | 정의 항목 하나의 개정 목록, 개정 하나(본문 포함), 두 개정의 차이(JSON Pointer로 나온다. 모든 종류) | `GET /v1/definition-items/{item_id}/revisions`, `GET /v1/definition-items/{item_id}/revisions/{revision}`, `GET /v1/definition-items/{item_id}/diff` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
-| 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
+| 중복 후보의 목록과 한 건, 훑기 상태, 한 타입 다시 훑기(`operator`, `admin`. ADR-0242) | `GET /v1/kgs/{kg}/duplicate-candidates`, `GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`, `GET /v1/kgs/{kg}/duplicate-scans`, `POST /v1/kgs/{kg}/duplicate-scans:rescan` |
+| 이 병합을 리버트와 식별 이력(ADR-0242) | `GET /v1/kgs/{kg}/identity-events`, `GET /v1/kgs/{kg}/identity-events/{event_id}`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
 | 대량 읽기 | `POST /v1/kgs/{kg}/scopes/{scope_id}/bulk-reads`(결과를 읽는 경로는 이 기능과 함께 정해요. rest-api.md 3-7) |
 | 저장해 둔 범위 | `GET, POST /v1/kgs/{kg}/scopes`, `DELETE /v1/kgs/{kg}/scopes/{scope_id}` |
 
@@ -115,6 +116,7 @@ follows:
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
 | 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/proposals:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
 | 정의 일곱 종류의 쓰기(ADR-0245. 종류마다 같은 경로 모양, 여러 항목은 한 제안으로) | `GET, POST /v1/source-definitions`, `GET, PUT, DELETE /v1/source-definitions/{source_id}`, `POST /v1/source-definitions:validate`, `GET, POST /v1/mapping-definitions`, `GET, PUT, DELETE /v1/mapping-definitions/{mapping_id}`, `POST /v1/mapping-definitions:validate`, `POST /v1/proposals` |
+| 사람의 같다/다르다 결정(ADR-0242. 정의의 여덟 번째 종류 `identity_exceptions`는 같은 경로 모양이지만 사람이 항목을 직접 쓰지 않고 후보에서 제안한다) | `GET, POST /v1/identity-exceptions`, `GET, PUT, DELETE /v1/identity-exceptions/{type_name}`, `POST /v1/identity-exceptions:validate`, `POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
 | 서킷 브레이커(자동 병합 중지) | 해당 없음(서버의 동작). 알림과 `merge-policies`에 표시돼요 |

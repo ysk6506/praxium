@@ -54,6 +54,14 @@ func (c *cliSources) Plans() []*ingest.Plan                          { return c.
 func (c *cliSources) Registry() *model.Registry                      { return c.reg }
 func (c *cliSources) Close() error                                   { return nil }
 
+// Exceptions are the decisions of people of the definitions the command holds (ingestsvc.ExceptionSetup).
+func (c *cliSources) Exceptions() []ingest.IdentityException {
+	if c.bundle == nil {
+		return nil
+	}
+	return c.bundle.exceptions
+}
+
 // DefinitionsOf is the definition set the command holds (ingestsvc.HeldSources): its runs all read by it.
 func (c *cliSources) DefinitionsOf(ingestsvc.Setup) ingestsvc.Definitions {
 	return ingestsvc.Definitions{No: c.bundle.setNo, Hash: c.bundle.setHash}

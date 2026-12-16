@@ -646,6 +646,10 @@
               "type": "string",
               "description": "A reference."
             }
+          },
+          "resolved_from": {
+            "type": "string",
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
           }
         },
         "required": ["object", "valid"]
@@ -777,6 +781,10 @@
             "items": {
               "$ref": "#/components/schemas/NeighborItem"
             }
+          },
+          "resolved_from": {
+            "type": "string",
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
           }
         },
         "required": ["object", "groups"]
@@ -1349,6 +1357,10 @@
             "items": {
               "$ref": "#/components/schemas/ReachItem"
             }
+          },
+          "resolved_from": {
+            "type": "string",
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
           }
         },
         "required": ["object", "items"]
@@ -1653,7 +1665,7 @@
       },
       "BatchGetData": {
         "type": "object",
-        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist.",
+        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist. The old id of an object that was merged into another is answered with the survivor, which says it was asked by the old id (resolved_from), when the caller may read the survivor; there is an item for each id asked.",
         "properties": {
           "items": {
             "type": "array",

@@ -8,6 +8,7 @@ var safePosts = map[string]bool{
 	"/v1/definition-items:preview":                  true,
 	"/v1/definitions-lineage/what-depends":          true,
 	"/v1/edge-definitions:validate":                 true,
+	"/v1/identity-exceptions:validate":              true,
 	"/v1/kgs/{kg}/graph-store:query":                true,
 	"/v1/kgs/{kg}/objects:batch-get":                true,
 	"/v1/kgs/{kg}/queries:explain":                  true,
