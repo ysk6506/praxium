@@ -178,8 +178,8 @@ func qrSend(e *irEnv, method, target, body string, headers ...string) reply {
 func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	f := qrNew()
 	e := qrServer(t, f, access.SubjectPerson, nil, access.RoleEditor, access.RoleOperator)
-	r := qrSend(e, http.MethodPost, "/v1/saved-queries:check", qrDef)
-	e.irFits("POST", "/v1/saved-queries:check", r)
+	r := qrSend(e, http.MethodPost, "/v1/saved-queries:validate", qrDef)
+	e.irFits("POST", "/v1/saved-queries:validate", r)
 	if d := irData(t, r); r.status != http.StatusOK || d["valid"] != true || d["min_grade"] != "open" {
 		t.Fatalf("a check: %d %s", r.status, r.body)
 	}

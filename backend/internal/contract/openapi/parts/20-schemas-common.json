@@ -22,7 +22,33 @@
           },
           "params": {
             "type": "object",
-            "description": "The values a screen needs to write the message. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused); detail is the same with the internal code in front."
+            "description": "The values a screen needs to write the message. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused); detail is the same with the internal code in front. blocked.proposal has blockers (the names of what holds the proposal), conflicts (each with its class, item and code) and problems (what the check of the set found); a refusal of several items says which item with item (the place in the request).",
+            "additionalProperties": true,
+            "properties": {
+              "blockers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What holds a proposal (blocked.proposal)."
+              },
+              "conflicts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "description": "The conflicts of a proposal with the head (blocked.proposal)."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "description": "The problems the check of the set found (blocked.proposal, conflict.state_not_allowed)."
+              }
+            }
           },
           "trace_id": {
             "type": "string",

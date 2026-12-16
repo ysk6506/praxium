@@ -123,3 +123,14 @@ func matchesETag(header, etag string) bool {
 	}
 	return false
 }
+
+// tagOf is the ETag of the single resource whose answer is data: a hash of its text, so that the tag changes with whatever the caller reads (ADR-0245). A
+// resource that has a number of its own for each change (a branch, a proposal) says that instead.
+func tagOf(data any) string {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return `"0"`
+	}
+	sum := sha256.Sum256(raw)
+	return `"` + hex.EncodeToString(sum[:8]) + `"`
+}

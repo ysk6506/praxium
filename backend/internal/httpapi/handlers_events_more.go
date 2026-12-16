@@ -14,6 +14,7 @@ import (
 //   - the progress of a run, a number of rows, and the sealing of a version: for a caller that reads the whole KG;
 //   - the health of a resource and the series of metrics that moved: for a caller that sees the resource (the same sight as the health and the metrics
 //     routes), and the series are cut to those it sees;
+//   - the end of a trial ingest, for the person who started it only (ADR-0245);
 //   - the proposals and the sets of the definitions: for a caller that reads the definitions whole. The routes of the proposals do not cut them by scope,
 //     but an event is pushed to everyone who listens, so it keeps to the callers whose grants name no member (source, type, mapping) to narrow them.
 
@@ -24,6 +25,9 @@ func (s seeing) seeMore(ev events.Event) (shown events.Event, handled, ok bool) 
 		return ev, true, true
 	case events.KindRunProgress, events.KindVersionSealed:
 		return ev, true, s.readsWholeKG(ev.KG)
+	case events.KindTrialEnded:
+		who, _ := ev.Data["created_by"].(string)
+		return ev, true, who != "" && who == s.subject.ID
 	case events.KindProposalState, events.KindDefinitionMerged:
 		return ev, true, s.readsDefinitionsWhole()
 	case events.KindHealthChanged:

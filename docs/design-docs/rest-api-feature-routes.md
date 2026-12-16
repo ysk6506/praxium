@@ -51,7 +51,7 @@ follows:
 | 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 따로 두지 않아요) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/sync-runs/{run_id}` |
 | 도달 집합과 스키마 설명, KG 아래의 저장한 질의의 실행과 실행 계획(ADR-0198) | `POST /v1/kgs/{kg}/queries:reach`, `GET /v1/kgs/{kg}/schema`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:explain` |
 | 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
-| 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
+| 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:validate` |
 | 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |
 | 간선 정의의 목록과 읽기(정의 저장소의 항목이고 KG마다 뷰의 상태가 `ok`나 `unusable`과 이유로 나온다. ADR-0195) | `GET /v1/edge-definitions`, `GET /v1/edge-definitions/{edge_id}` |
 | 목표, 알림 규칙, 간선 정의, 타입 오버레이의 쓰기: 더하기, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기. 저장한 질의처럼 라우트가 브랜치와 제안을 만들고 위험 등급과 승인 경로는 그대로예요(`editor`. ADR-0222) | `POST /v1/objectives`, `POST /v1/objectives:validate`, `PUT, DELETE /v1/objectives/{objective_id}`, `POST /v1/alert-rules`, `POST /v1/alert-rules:validate`, `PUT, DELETE /v1/alert-rules/{rule_id}`, `POST /v1/edge-definitions`, `POST /v1/edge-definitions:validate`, `PUT, DELETE /v1/edge-definitions/{edge_id}`, `POST /v1/type-overlays`, `POST /v1/type-overlays:validate`, `PUT, DELETE /v1/type-overlays/{target_id}` |
@@ -110,11 +110,11 @@ follows:
 | 리버트, 리비전으로 복원, 긴급 리버트 | `POST /v1/proposals/{proposal_id}/reverts`, `GET /v1/proposals/{proposal_id}/revert-preview`, `POST /v1/definition-sets/{set_no}/restores` |
 | 에이전트 실행 하나가 만든 병합을 일괄 리버트 | `POST /v1/agent-runs/{agent_run_id}/reverts` |
 | 프로그램을 이전 버전으로 다운그레이드한 뒤 KG가 쓰는 정의를 서버의 정의로 바꾸기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
-| 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
+| 트라이얼 수집(저장하지 않고 해 보기, ADR-0245) | `GET, POST /v1/trial-ingests`, `GET /v1/trial-ingests/{trial_id}`, `POST /v1/trial-ingests/{trial_id}:cancel` |
 | 계보와 참조 관계(ADR-0177. 값의 규칙 추적 포함) | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends`, `GET /v1/definitions-lineage/trace` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
-| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/definition-items:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
-| 정의의 직접 적용(ADR-0058, ADR-0174. 소스와 매핑) | `POST /v1/definition-items:apply` |
+| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/proposals:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
+| 정의 일곱 종류의 쓰기(ADR-0245. 종류마다 같은 경로 모양, 여러 항목은 한 제안으로) | `GET, POST /v1/source-definitions`, `GET, PUT, DELETE /v1/source-definitions/{source_id}`, `POST /v1/source-definitions:validate`, `GET, POST /v1/mapping-definitions`, `GET, PUT, DELETE /v1/mapping-definitions/{mapping_id}`, `POST /v1/mapping-definitions:validate`, `POST /v1/proposals` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
 | 서킷 브레이커(자동 병합 중지) | 해당 없음(서버의 동작). 알림과 `merge-policies`에 표시돼요 |

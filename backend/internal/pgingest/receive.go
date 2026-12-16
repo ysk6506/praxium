@@ -105,7 +105,7 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 // A declaration that changed (raised, ADR-0237) is received whole as a mark would have it, whatever the marks say: the records it was kept under are
 // the ones of another declaration.
 func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
-	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
+	m, err := fixMarks(ctx, tx, sink.sp, sink.lease)
 	if err != nil {
 		return err
 	}
@@ -133,9 +133,11 @@ func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
 // loadSource reads the number of the KG and the numbers of the datasets of the source, and checks that every dataset of the plan
 // is one the source was put to the KG with.
 func (s *Store) loadSource(ctx context.Context, tx *sql.Tx, sink *Sink, kgID string, plan *ingest.Plan) error {
-	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&sink.kgNo); err != nil {
+	var kgNo int64
+	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&kgNo); err != nil {
 		return dbErr(err, "read the number of the KG")
 	}
+	sink.sp = s.space(kgNo)
 	if err := refuseClosed(ctx, tx, kgID); err != nil {
 		return err
 	}
@@ -164,7 +166,7 @@ func restart(ctx context.Context, tx *sql.Tx, sink *Sink) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return miss(ctx, tx, sink.lease)
 	}
-	truncate, err := pgschema.TruncateReceiveSQL(sink.kgNo, sink.srcNo)
+	truncate, err := sink.sp.TruncateReceiveSQL(sink.srcNo)
 	if err != nil {
 		return err
 	}

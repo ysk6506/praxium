@@ -33,13 +33,13 @@ type rcpState struct {
 }
 
 type rcpRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	runNo int64
 	st    *rcpState
 	seen  identObserver
 }
 
-func (r *rcpRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *rcpRun) t(table string) string { return r.sp.Ref(table) }
 
 // q writes the names of the tables into a statement.
 func (r *rcpRun) q(query string) string {
@@ -62,11 +62,11 @@ func (s *Store) BeginRecompute(ctx context.Context, lease ingest.RunLease, start
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		if run.job == pgschema.CalcJobRecompute {
@@ -85,7 +85,7 @@ func (s *Store) BeginRecompute(ctx context.Context, lease ingest.RunLease, start
 			return kernel.Errorf(ingest.CodeRunStage, "the expansion of the run %d is at %s, so its objects cannot be computed", lease.No, in.Expand.Rule)
 		}
 		st := rcpState{Size: orInt(start.Lines, ingest.DefaultRecomputeLines), Max: orInt(start.ObjectMax, ingest.DefaultRecomputeObjectMax), Seen: start.Seen, Schemes: start.Schemes}
-		r := &rcpRun{kgNo: kgNo, runNo: lease.No, st: &st, seen: s.rcpSeen}
+		r := &rcpRun{sp: sp, runNo: lease.No, st: &st, seen: s.rcpSeen}
 		var retiring int
 		query := r.q("SELECT count(*) FROM {objrun} WHERE why = {RETIRE}")
 		r.saw(tx, "count the objects to retire", query)
@@ -123,11 +123,11 @@ func (s *Store) loadRecompute(ctx context.Context, tx *sql.Tx, lease ingest.RunL
 	if err != nil {
 		return nil, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
 	if run.job != pgschema.CalcJobRecompute {
@@ -139,7 +139,7 @@ func (s *Store) loadRecompute(ctx context.Context, tx *sql.Tx, lease ingest.RunL
 	if err := json.Unmarshal(run.counts, &in); err != nil {
 		return nil, kernel.Wrap(kernel.CodeInternal, err, "read the place of the computation of the objects")
 	}
-	return &rcpRun{kgNo: kgNo, runNo: lease.No, st: &in.Recompute, seen: s.rcpSeen}, nil
+	return &rcpRun{sp: sp, runNo: lease.No, st: &in.Recompute, seen: s.rcpSeen}, nil
 }
 
 // RecomputePlace says where the computation stands: see ingest.Recomputer.

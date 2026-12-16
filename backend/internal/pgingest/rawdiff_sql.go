@@ -169,8 +169,8 @@ const (
 // endSQL is the statement that finds the end of a bucket from its start by the indexes of the three tables the bucket reads:
 // the key that is $4 rows past the start in each, and the smallest of the three. With ">" in place of ">=" and 0 rows it is the
 // key that comes after the start, which a bucket whose start is a key of more rows than the size of a bucket goes on by.
-func endSQL(kgNo, srcNo int64, after bool) string {
-	ref := func(table string) string { return pgschema.TableRef(kgNo, table) }
+func endSQL(sp pgschema.Space, srcNo int64, after bool) string {
+	ref := func(table string) string { return sp.Ref(table) }
 	op := ">="
 	if after {
 		op = ">"
@@ -185,8 +185,8 @@ func endSQL(kgNo, srcNo int64, after bool) string {
 }
 
 // rawDiffSQL is the statement of a bucket of the comparison, for the source of a KG.
-func rawDiffSQL(kgNo, srcNo int64) string {
-	ref := func(table string) string { return pgschema.TableRef(kgNo, table) }
+func rawDiffSQL(sp pgschema.Space, srcNo int64) string {
+	ref := func(table string) string { return sp.Ref(table) }
 	num := func(v int16) string { return strconv.Itoa(int(v)) }
 	return strings.NewReplacer(
 		"{source_dataset}", pgschema.TableSourceDataset,

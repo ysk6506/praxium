@@ -51,6 +51,8 @@ type servedStore struct {
 	jobs *auditJobs
 	// kafka is the consumers of the Kafka sources, which the status of a source and the health read; empty where the server reads no source.
 	kafka *kafkaHolder
+	// trials is where the service of the trial ingests (ADR-0245) is given what the service of the runs has; nil in the tests that make a part alone.
+	trials *trialHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
 }
@@ -90,6 +92,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
 	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
+	on.trials.set(ctx, runs, owner, kit.trial, keys.ForTrial)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
@@ -123,6 +126,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	stopKafka := startKafka(ctx, kit, service, on, on.holdFunc(), d.clock)
 	return func() {
 		stopKafka()
+		on.trials.close()
 		if err := service.Close(httpapi.DefaultGrace); err != nil {
 			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
 		}

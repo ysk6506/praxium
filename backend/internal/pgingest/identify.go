@@ -108,7 +108,7 @@ func (s *identState) need() ingest.IdentifyNeed {
 
 // identRun is what a unit works for.
 type identRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	srcNo int64
 	runNo int64
 	st    *identState
@@ -118,7 +118,7 @@ type identRun struct {
 }
 
 // t is the name of a table of the KG of the run.
-func (r *identRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *identRun) t(table string) string { return r.sp.Ref(table) }
 
 // feedSQL are the literals of the feeds that the statements of the identification use: the feeds that make objects, and the order of
 // the keys of the model, for the feeds of every source whose plan was given (a feed is by the source and its number).
@@ -188,11 +188,11 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		if !slices.ContainsFunc(start.Feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == run.srcNo }) {
@@ -272,22 +272,22 @@ func (s *Store) loadIdent(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err != nil {
 		return nil, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
-	return &identRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
+	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
 }
 
 // ownsCalc says that the tables of the computation are the run's: the comparison of the step before wrote its number there, and a
 // run that is not that one (it went back to wait for a confirmation and another run took the tables, or the tables were emptied) must
 // not read what is in them.
-func ownsCalc(ctx context.Context, tx *sql.Tx, kgNo, runNo int64) error {
+func ownsCalc(ctx context.Context, tx *sql.Tx, sp pgschema.Space, runNo int64) error {
 	var owned bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owned); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owned); err != nil {
 		return dbErr(err, "read whose the tables of the computation are")
 	}
 	if !owned {

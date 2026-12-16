@@ -54,7 +54,7 @@ func (m runMarks) marks() ingest.SourceMarks {
 // whether it is received whole and what it applied; any source of the KG marks the KG to be computed whole; the head of the KG gives its
 // generation. One statement reads them, so a restore that marks the sources and raises the generation in one transaction is seen whole or
 // not at all. The attempt is the condition.
-func fixMarks(ctx context.Context, tx *sql.Tx, kgNo int64, l ingest.RunLease) (runMarks, error) {
+func fixMarks(ctx context.Context, tx *sql.Tx, sp pgschema.Space, l ingest.RunLease) (runMarks, error) {
 	state, sync := pgschema.TableSourceState, pgschema.TableSyncRun
 	marked := "o.kg_id = r.kg_id AND o.full_compute"
 	_, err := tx.ExecContext(ctx, "UPDATE "+sync+" r SET counts = r.counts || jsonb_build_object('marks', jsonb_build_object("+
@@ -63,7 +63,7 @@ func fixMarks(ctx context.Context, tx *sql.Tx, kgNo int64, l ingest.RunLease) (r
 		"'first', s.applied_definition_set IS NULL, "+
 		"'set_changed', s.applied_definition_set IS NOT NULL AND "+setChangedSQL+", "+
 		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
-		"'generation', (SELECT h.generation FROM "+pgschema.TableRef(kgNo, pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
+		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
 		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)
 	if err != nil {
 		return runMarks{}, dbErr(err, "keep the marks of the source")
@@ -140,13 +140,13 @@ func (s *Store) LiveObjects(ctx context.Context, kg graph.KGID, bounds map[int]i
 	sort.Ints(types)
 	out := make(map[int]int, len(types))
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		kgNo, err := kgNoOfRun(ctx, tx, kg.String())
+		sp, err := s.spaceOfRun(ctx, tx, kg.String())
 		if err != nil {
 			return err
 		}
 		for _, no := range types {
 			var n int
-			query := liveObjectsSQL(kgNo, no)
+			query := liveObjectsSQL(sp, no)
 			if s.liveSeen != nil {
 				s.liveSeen(tx, "count the objects alive", query, []any{bounds[no]})
 			}
@@ -161,6 +161,6 @@ func (s *Store) LiveObjects(ctx context.Context, kg graph.KGID, bounds map[int]i
 }
 
 // liveObjectsSQL counts the rows of the table of a type, up to $1.
-func liveObjectsSQL(kgNo int64, typeNo int) string {
-	return "SELECT count(*) FROM (SELECT 1 FROM " + pgschema.TableRef(kgNo, pgschema.TypeTable(typeNo)) + " LIMIT $1) x"
+func liveObjectsSQL(sp pgschema.Space, typeNo int) string {
+	return "SELECT count(*) FROM (SELECT 1 FROM " + sp.Ref(pgschema.TypeTable(typeNo)) + " LIMIT $1) x"
 }

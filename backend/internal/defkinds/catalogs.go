@@ -57,7 +57,7 @@ func plain(ids []string, about map[string]string) []CatalogItem {
 func Catalogs() []Catalog {
 	kinds := make([]CatalogItem, 0, len(Kinds()))
 	for _, k := range Kinds() {
-		a := map[string]any{"title": k.Title, "schema": k.Schema, "read_schema": k.ReadSchema, "item_id_prefix": k.Prefix, "collection": k.Collection}
+		a := map[string]any{"title": k.Title, "schema": k.Schema, "read_schema": k.ReadSchema, "item_id_prefix": k.Prefix, "collection": k.Collection, "schema_version": SchemaVersion, "readable_versions": ReadableVersions()}
 		kinds = append(kinds, CatalogItem{ID: k.Name, Description: k.Description, Attributes: a})
 	}
 	var codes []CatalogItem

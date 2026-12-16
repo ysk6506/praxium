@@ -1,0 +1,400 @@
+{
+  "components": {
+    "schemas": {
+      "TrialIngestStart": {
+        "type": "object",
+        "description": "The trial to start.",
+        "properties": {
+          "kg": {
+            "type": "string",
+            "description": "The KG whose definitions the candidate is laid over: its id, its name or main."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "The source to read."
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/TrialCandidateInput"
+          },
+          "read": {
+            "type": "string",
+            "enum": ["incremental", "full"],
+            "description": "incremental (the default) reads as a run of the source would; a trial has no cursor of its own, so both read each dataset whole, and read says only what the reads list gives as the reason."
+          },
+          "limits": {
+            "type": "object",
+            "description": "What to hold the trial to, at most the caps of the server (capabilities.features trial_ingests).",
+            "properties": {
+              "max_requests": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The most requests (pages) to make; the server's default when left out, never more than its cap."
+              },
+              "max_records": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The most records of each dataset to read."
+              },
+              "max_seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The most seconds to read."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": ["kg", "source_id", "candidate"],
+        "additionalProperties": false
+      },
+      "TrialCandidateInput": {
+        "description": "What the trial reads by: one of the two. A candidate is laid over the head of the definitions; a branch is read as it would be if it were merged now (a branch that conflicts with the head is refused as blocked.proposal).",
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Items to lay over the head.",
+            "properties": {
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionItemInput"
+                },
+                "description": "The sources and mappings to lay over the head, as POST /v1/proposals reads them; nothing is stored."
+              }
+            },
+            "required": ["items"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "A branch of the definitions.",
+            "properties": {
+              "branch_id": {
+                "type": "string",
+                "description": "The branch to read as merged."
+              }
+            },
+            "required": ["branch_id"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "TrialCandidate": {
+        "type": "object",
+        "description": "What the trial was started with.",
+        "properties": {
+          "content_hash": {
+            "type": "string",
+            "description": "A hash of the candidate's items, the same for the same candidate."
+          },
+          "change_class": {
+            "type": "string",
+            "enum": ["none", "mapping", "connection"],
+            "description": "How far the candidate goes: connection changes how a source is reached, mapping only what a run makes of the rows."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One item of the candidate.",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "description": "source or mapping"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of the item."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "What the item is against the head."
+                },
+                "change": {
+                  "type": "string",
+                  "description": "The class of the change of the item."
+                }
+              },
+              "required": ["kind", "name", "status", "change"],
+              "additionalProperties": false
+            },
+            "description": "The items as they are read against the head."
+          }
+        },
+        "required": ["content_hash", "change_class", "items"],
+        "additionalProperties": false
+      },
+      "TrialLimit": {
+        "type": "object",
+        "description": "What the trial is held to.",
+        "properties": {
+          "max_requests": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most requests (pages)."
+          },
+          "max_records": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most records of each dataset."
+          },
+          "max_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most seconds."
+          }
+        },
+        "required": ["max_requests", "max_records", "max_seconds"],
+        "additionalProperties": false
+      },
+      "TrialUsed": {
+        "type": "object",
+        "description": "What the trial used of its limits.",
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pages read."
+          },
+          "records": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Records read."
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Seconds the trial took."
+          },
+          "limit_reached": {
+            "type": ["string", "null"],
+            "enum": ["requests", "records", "seconds", null],
+            "description": "The first limit the trial reached, null when it reached none. A dataset a limit cut is read as seen only: nothing is counted gone from it."
+          }
+        },
+        "required": ["requests", "records", "seconds", "limit_reached"],
+        "additionalProperties": false
+      },
+      "TrialRead": {
+        "type": "object",
+        "description": "How a dataset was read.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["full"],
+            "description": "A trial reads each dataset whole."
+          },
+          "because": {
+            "type": "string",
+            "enum": ["first_read", "declaration_changed", "full_requested", "cursor"],
+            "x-open-enum": true,
+            "description": "Why: first_read (a trial has no cursor and no kept records) or full_requested. The list may grow."
+          }
+        },
+        "required": ["dataset", "mode", "because"],
+        "additionalProperties": false
+      },
+      "TrialSample": {
+        "type": "object",
+        "description": "A problem of a row by its place, never by its value.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "feed": {
+            "type": "string",
+            "description": "The feed, empty when the place does not say it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of the problem."
+          },
+          "field": {
+            "type": "string",
+            "description": "The column, empty when it is about none."
+          },
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The place of the row among those read, from 1; 0 for a problem that is about no row."
+          }
+        },
+        "required": ["dataset", "feed", "kind", "field", "row"],
+        "additionalProperties": false
+      },
+      "TrialIngest": {
+        "type": "object",
+        "description": "One trial ingest: the flow of a run of a source, read with a definition that is not stored, in a schema of its own and up to where a run waits for its review. It writes nothing to a KG and nothing to the state of a source.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The number of the trial."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "The source."
+          },
+          "stage": {
+            "type": "string",
+            "enum": ["receiving", "computing", "succeeded", "failed", "canceled"],
+            "description": "Where the trial stands; the last three are its ends."
+          },
+          "read": {
+            "type": "string",
+            "enum": ["incremental", "full"],
+            "description": "What the request asked."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who started it."
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/TrialCandidate"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/TrialLimit"
+          },
+          "used": {
+            "$ref": "#/components/schemas/TrialUsed"
+          },
+          "report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SyncRunReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run of the trial made, as the report of a run says it (counts and codes, never a value of the source): the datasets read, what each feed identified, the links, and the difference the run would make in the KG (diff). Null until the trial has computed. The run is the real flow, to where a run waits for its review; nothing of it is left out."
+          },
+          "guard": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/SyncRunGuardReason"
+            },
+            "description": "The reasons the safeguards found for the difference, as a run says them (whether a run that was not told to accept them would have been stopped is stop of each). Empty when the safeguards found none; null before the trial is over."
+          },
+          "reads": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/TrialRead"
+            },
+            "description": "How each dataset was read; null before the trial is over."
+          },
+          "end": {
+            "$ref": "#/components/schemas/SyncRunEnd"
+          },
+          "times": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/SyncRunTime"
+            },
+            "description": "How long each step took, the steps of a run (read, stage, rawdiff, identify, expand, recompute, links, isolate, diff)."
+          },
+          "samples": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/TrialSample"
+            },
+            "description": "Where the first problems of the rows are; only for the person who started the trial, null for anyone else."
+          },
+          "possible_overlaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "Targets the candidate may make that another source already made. Always empty for now; the shape of an item is the work of the next change (ADR-0242). A list, not an optional value."
+          },
+          "cancel_asked": {
+            "type": "boolean",
+            "description": "Whether a person asked to cancel."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it started, UTC."
+          },
+          "ended_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When it ended; null while it is not over."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the trial is let go of: a day after it started."
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "source_id",
+          "stage",
+          "read",
+          "created_by",
+          "candidate",
+          "limits",
+          "used",
+          "report",
+          "guard",
+          "reads",
+          "end",
+          "times",
+          "samples",
+          "possible_overlaps",
+          "cancel_asked",
+          "started_at",
+          "ended_at",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "TrialIngestAnswer": {
+        "type": "object",
+        "description": "One trial.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TrialIngest"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": ["data", "meta"],
+        "additionalProperties": false
+      },
+      "TrialIngestList": {
+        "type": "object",
+        "description": "Trials, newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrialIngest"
+            },
+            "description": "The trials of this page."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PagedListMeta"
+          }
+        },
+        "required": ["data", "meta"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

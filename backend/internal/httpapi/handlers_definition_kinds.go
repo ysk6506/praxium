@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -20,7 +21,15 @@ type kindRoute struct {
 	list bool
 }
 
+// The kinds of the documents of the sources; their item ids are made by the store (the name is what a caller knows), so the routes find them by kind and name.
+const (
+	kindSource  = "source"
+	kindMapping = "mapping"
+)
+
 var kindRoutes = []kindRoute{
+	{kindSource, "/v1/source-definitions", "source_id", true, true},
+	{kindMapping, "/v1/mapping-definitions", "mapping_id", true, true},
 	{definitions.KindObjective, "/v1/objectives", "objective_id", true, false},
 	{definitions.KindAlertRule, "/v1/alert-rules", "rule_id", true, false},
 	{definitions.KindEdgeDefinition, "/v1/edge-definitions", "edge_id", false, false},
@@ -136,15 +145,35 @@ func (c *call) validateKind(k kindRoute) {
 	}
 	plan, err := dk.Plan(c.r.Context(), k.kind, "", raw, false)
 	if err != nil {
-		c.changesFailed(err)
+		c.planFailed(err, k.kind, "")
 		return
 	}
 	info, _ := c.kindInfo(dk, k.kind)
 	var itemID any
-	if plan.Name != "" {
+	if plan.Name != "" && info.Prefix != "" {
 		itemID = info.Prefix + plan.Name
 	}
-	c.ok(map[string]any{"valid": len(plan.Problems) == 0, "kind": k.kind, "name": textOrNil(plan.Name), "item_id": itemID, "problems": problemViewsOf(plan.Problems)}, nil)
+	c.ok(map[string]any{"valid": len(plan.Problems) == 0, "kind": k.kind, "name": textOrNil(plan.Name), "item_id": itemID, "problems": problemViewsOf(plan.Problems), "notices": problemViewsOf(plan.Notices)}, nil)
+}
+
+// headRevisionOf is the revision of an item of a kind the head of the definitions holds, with its document; false when the head has no such item. The item
+// of a kind with a prefix has the id prefix+name; the id of a source or a mapping is made by the store, so those are found by their kind and name.
+func (c *call) headRevisionOf(ch *DefinitionChanges, info DefinitionKindInfo, name string) (definitions.Revision, bool, error) {
+	ctx := c.r.Context()
+	set, has, err := ch.Svc.Head(ctx)
+	if err != nil || !has {
+		return definitions.Revision{}, false, err
+	}
+	items, err := ch.Svc.SetItems(ctx, set.No)
+	if err != nil {
+		return definitions.Revision{}, false, err
+	}
+	for _, it := range items {
+		if (info.Prefix != "" && it.ItemID == info.Prefix+name) || (info.Prefix == "" && it.Kind == info.Name && it.Name == name) {
+			return definitions.Revision{ItemID: it.ItemID, RevNo: it.RevNo, ContentHash: it.ContentHash, SchemaVersion: it.SchemaVersion, Body: it.Body}, true, nil
+		}
+	}
+	return definitions.Revision{}, false, nil
 }
 
 // headRevision is the revision of an item the head of the definitions holds, with its document; false when the head has no such item.
@@ -200,10 +229,13 @@ func (c *call) readKind(k kindRoute) {
 		return
 	}
 	name := c.r.PathValue(k.param)
-	rev, found, err := c.headRevision(ch, info.Prefix+name)
+	rev, found, err := c.headRevisionOf(ch, info, name)
 	if err != nil {
 		c.changesFailed(err)
 		return
+	}
+	if found && k.kind == kindSource && !c.newSight().source(name) { // the definition of a source is read by the callers whose grants cover it (REQ-1232)
+		found = false
 	}
 	if !found {
 		c.notFound(k.kind, name)
@@ -219,8 +251,7 @@ func (c *call) listKind(k kindRoute) {
 	if !ok {
 		return
 	}
-	info, ok := c.kindInfo(dk, k.kind)
-	if !ok {
+	if _, ok := c.kindInfo(dk, k.kind); !ok {
 		return
 	}
 	ch, ok := c.changes()
@@ -235,13 +266,18 @@ func (c *call) listKind(k kindRoute) {
 	d := &listDef{filters: map[string][]string{"name": opsText}, sorts: []string{"name"}, defSort: []string{"name"},
 		outFields: []string{"item_id", "kind", "name", "revision", "etag"}}
 	if has {
-		for _, e := range set.Entries {
-			if len(e.ItemID) <= len(info.Prefix) || e.ItemID[:len(info.Prefix)] != info.Prefix {
+		items, err := ch.Svc.SetItems(c.r.Context(), set.No)
+		if err != nil {
+			c.changesFailed(err)
+			return
+		}
+		sees := c.newSight()
+		for _, it := range items {
+			if it.Kind != k.kind || (k.kind == kindSource && !sees.source(it.Name)) {
 				continue
 			}
-			name := e.ItemID[len(info.Prefix):]
-			d.rows = append(d.rows, row{id: name, vals: map[string]any{"name": name},
-				out: map[string]any{"item_id": e.ItemID, "kind": k.kind, "name": name, "revision": e.RevNo, "etag": ItemETag(e.RevNo)}})
+			d.rows = append(d.rows, row{id: it.Name, vals: map[string]any{"name": it.Name},
+				out: map[string]any{"item_id": it.ItemID, "kind": k.kind, "name": it.Name, "revision": it.RevNo, "etag": ItemETag(it.RevNo)}})
 		}
 	}
 	c.serveList(d, "", "", map[string]any{"set_no": set.No})
@@ -311,11 +347,14 @@ func (c *call) planWrite(k kindRoute, op string) (*kindWrite, bool) {
 	}
 	plan, err := dk.Plan(c.r.Context(), k.kind, name, raw, op == opDelete)
 	if err != nil {
-		c.changesFailed(err)
+		c.planFailed(err, k.kind, name)
 		return nil, false
 	}
 	if len(plan.Problems) > 0 {
 		c.failProblem(&kgread.Problem{Code: "invalid_input.field", Fields: problemFields(plan.Problems)})
+		return nil, false
+	}
+	if !c.mayChangeConnection(plan.Connection) {
 		return nil, false
 	}
 	ch, ok := c.changes()
@@ -323,9 +362,12 @@ func (c *call) planWrite(k kindRoute, op string) (*kindWrite, bool) {
 		return nil, false
 	}
 	w := &kindWrite{k: k, info: info, op: op, plan: plan, ch: ch, itemID: info.Prefix + plan.Name}
-	if w.cur, w.exists, err = c.headRevision(ch, w.itemID); err != nil {
+	if w.cur, w.exists, err = c.headRevisionOf(ch, info, plan.Name); err != nil {
 		c.changesFailed(err)
 		return nil, false
+	}
+	if w.exists {
+		w.itemID = w.cur.ItemID
 	}
 	return w, true
 }
@@ -376,7 +418,7 @@ func (c *call) answerKindMerged(k kindRoute, info DefinitionKindInfo, name strin
 	if !ok {
 		return
 	}
-	rev, found, err := c.headRevision(ch, info.Prefix+name)
+	rev, found, err := c.headRevisionOf(ch, info, name)
 	if err != nil || !found {
 		c.ok(out.viewAs("item", nil), nil)
 		return
@@ -393,4 +435,30 @@ func (c *call) answerKindMerged(k kindRoute, info DefinitionKindInfo, name strin
 // sameAsHead says the only change of a plan is the document the head holds already.
 func sameAsHead(changes []definitions.Change, itemID string, cur definitions.Revision) bool {
 	return len(changes) == 1 && changes[0].ItemID == itemID && !changes[0].Remove && bytes.Equal(changes[0].Body, cur.Body)
+}
+
+// planFailed answers an error of the plan of a document: one of the service of the sources and mappings is told in its words, any other is an error of the
+// definitions.
+func (c *call) planFailed(err error, kind, name string) {
+	var missing *ItemsMissing
+	switch {
+	case errors.Is(err, ErrDefinitionItemsOff):
+		c.featureOff(featureIngest)
+	case errors.As(err, &missing):
+		c.notFound(kind, name)
+	case isItemsError(err):
+		c.itemsError(err)
+	default:
+		c.changesFailed(err)
+	}
+}
+
+// mayChangeConnection says whether the caller may make a change that changes how a source is reached (reasons say how): that takes run_sources as well as
+// edit_definitions (REQ-439). It answers a caller who may not.
+func (c *call) mayChangeConnection(reasons []string) bool {
+	if len(reasons) == 0 || c.s.authz.Decide(c.subject, access.AbilityRunSources, access.Target{Kind: "definition-item"}).Allowed {
+		return true
+	}
+	c.itemsError(&ItemsNeedConnection{Reasons: reasons})
+	return false
 }

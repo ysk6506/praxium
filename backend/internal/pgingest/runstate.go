@@ -65,7 +65,8 @@ func (s *Store) RunState(ctx context.Context, no int64) (ingest.RunState, error)
 		if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1", kgID).Scan(&kgNo); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&out.OwnsCalc)
+		sp := s.space(kgNo)
+		return tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&out.OwnsCalc)
 	})
 	if isNoRows(err) {
 		return out, kernel.Errorf(kernel.CodeNotFound, "no run %d", no)

@@ -28,12 +28,19 @@ func checkSourceNos(kgNo, srcNo int64) error {
 // does no DDL), and they are the same on a second call: IF NOT EXISTS makes the table, and an attach of a table
 // that is attached already is left out by the caller (the executor checks the partitions it finds).
 func SourcePartitionSteps(kgNo, srcNo int64) ([]Step, error) {
-	if err := checkSourceNos(kgNo, srcNo); err != nil {
+	return SpaceOf(kgNo).SourcePartitionSteps(srcNo)
+}
+
+// SourcePartitionSteps puts a source to the space: the partitions of the staged tables are made in the work schema and the one of the raw records
+// in the schema of the KG.
+func (sp Space) SourcePartitionSteps(srcNo int64) ([]Step, error) {
+	if err := checkSourceNos(sp.KGNo, srcNo); err != nil {
 		return nil, err
 	}
-	schema, n := SchemaName(kgNo), strconv.FormatInt(srcNo, 10)
+	n := strconv.FormatInt(srcNo, 10)
 	var steps []Step
 	for _, parent := range SourceTables() {
+		schema := sp.schemaOf(parent)
 		part := SourcePartition(parent, srcNo)
 		with := ""
 		if parent == TableRawRecord {
@@ -52,12 +59,17 @@ func SourcePartitionSteps(kgNo, srcNo int64) ([]Step, error) {
 // with it. The records the source's runs made (record_ref, record_wait, record_problem) are rows of tables that
 // are not partitioned and are deleted by the caller, in chunks.
 func DropSourcePartitionSteps(kgNo, srcNo int64) ([]Step, error) {
-	if err := checkSourceNos(kgNo, srcNo); err != nil {
+	return SpaceOf(kgNo).DropSourcePartitionSteps(srcNo)
+}
+
+// DropSourcePartitionSteps takes a source off the space.
+func (sp Space) DropSourcePartitionSteps(srcNo int64) ([]Step, error) {
+	if err := checkSourceNos(sp.KGNo, srcNo); err != nil {
 		return nil, err
 	}
-	schema := SchemaName(kgNo)
 	var steps []Step
 	for _, parent := range SourceTables() {
+		schema := sp.schemaOf(parent)
 		part := SourcePartition(parent, srcNo)
 		steps = append(steps, Step{Phase: InTx, What: WhatTable, Name: part, SQL: "DROP TABLE IF EXISTS " + Qualified(schema, part)})
 	}
@@ -67,29 +79,35 @@ func DropSourcePartitionSteps(kgNo, srcNo int64) ([]Step, error) {
 // TruncateReceiveSQL empties what a source was received into: the four staged tables of its partition. It is the
 // start of a receiving that begins again from the first page, the end of a cleaning, and a discard.
 func TruncateReceiveSQL(kgNo, srcNo int64) (string, error) {
-	if err := checkSourceNos(kgNo, srcNo); err != nil {
+	return SpaceOf(kgNo).TruncateReceiveSQL(srcNo)
+}
+
+// TruncateReceiveSQL empties what a source was received into, in the work schema.
+func (sp Space) TruncateReceiveSQL(srcNo int64) (string, error) {
+	if err := checkSourceNos(sp.KGNo, srcNo); err != nil {
 		return "", err
 	}
-	schema := SchemaName(kgNo)
 	names := make([]string, 0, len(ReceiveTables()))
 	for _, t := range ReceiveTables() {
-		names = append(names, Qualified(schema, SourcePartition(t, srcNo)))
+		names = append(names, Qualified(sp.WorkSchema(), SourcePartition(t, srcNo)))
 	}
 	return "TRUNCATE " + strings.Join(names, ", "), nil
 }
 
 // TruncateComputeSQL empties the tables of the computation of a KG and starts the numbers of the rows again.
-func TruncateComputeSQL(kgNo int64) (string, error) {
-	if err := checkSourceNos(kgNo, 1); err != nil {
+func TruncateComputeSQL(kgNo int64) (string, error) { return SpaceOf(kgNo).TruncateComputeSQL() }
+
+// TruncateComputeSQL empties the tables of the computation of the space, which are in the work schema.
+func (sp Space) TruncateComputeSQL() (string, error) {
+	if err := checkSourceNos(sp.KGNo, 1); err != nil {
 		return "", err
 	}
-	schema := SchemaName(kgNo)
 	names := make([]string, 0, len(ComputeTables()))
 	for _, t := range ComputeTables() {
-		names = append(names, Qualified(schema, t))
+		names = append(names, Qualified(sp.WorkSchema(), t))
 	}
 	return "TRUNCATE " + strings.Join(names, ", ") + " RESTART IDENTITY", nil
 }
 
 // TableRef is the name of a table of a KG, with the schema, quoted, for a statement that reads or writes it.
-func TableRef(kgNo int64, table string) string { return Qualified(SchemaName(kgNo), table) }
+func TableRef(kgNo int64, table string) string { return SpaceOf(kgNo).Ref(table) }

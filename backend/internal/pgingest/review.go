@@ -56,19 +56,19 @@ func (s *Store) ReviewDigest(ctx context.Context, no int64) (string, error) {
 		if err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColKGID+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).Scan(&kgID); err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, kgID)
+		sp, err := s.spaceOfRun(ctx, tx, kgID)
 		if err != nil {
 			return err
 		}
 		var owns bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owns); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owns); err != nil {
 			return err
 		}
 		if !owns {
 			return kernel.Errorf(ingest.CodeRunStage, "the tables of the computation are not the run %d's: its difference is not there to read", no)
 		}
-		q := strings.NewReplacer("{KK}", strconv.Itoa(int(pgschema.DiffKindKey)), "{diff}", pgschema.TableRef(kgNo, pgschema.TableIngestDiff),
-			"{stobj}", pgschema.TableRef(kgNo, pgschema.TableStageObject), "{obj}", pgschema.TableRef(kgNo, pgschema.TableObject)).Replace(reviewDigestSQL)
+		q := strings.NewReplacer("{KK}", strconv.Itoa(int(pgschema.DiffKindKey)), "{diff}", sp.Ref(pgschema.TableIngestDiff),
+			"{stobj}", sp.Ref(pgschema.TableStageObject), "{obj}", sp.Ref(pgschema.TableObject)).Replace(reviewDigestSQL)
 		return tx.QueryRowContext(ctx, q).Scan(&rows, &sum)
 	})
 	if isNoRows(err) {

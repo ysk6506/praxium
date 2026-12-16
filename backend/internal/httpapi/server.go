@@ -116,6 +116,8 @@ type Config struct {
 	// SourceOps reaches the sources for a person: the check and the introspection of a source (REQ-491). Nil means the server was not
 	// started with -source-ingestion: the routes answer server.feature_disabled.
 	SourceOps SourceOps
+	// TrialIngests runs the trial ingests (ADR-0245). Nil means the server was not started with -source-ingestion: the routes answer server.feature_disabled.
+	TrialIngests TrialIngests
 	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
 	Secrets SecretAdmin
 	// Changes is what the routes that change the definitions need (ADR-0175). Nil means the server serves none: they answer server.unavailable.
@@ -207,6 +209,7 @@ type Server struct {
 	items        DefinitionItems
 	defKinds     DefinitionKinds
 	sourceOps    SourceOps
+	trials       TrialIngests
 	secrets      SecretAdmin
 	samples      *sampleStore
 	streamAudit  streamAudits
@@ -255,7 +258,7 @@ func New(cfg Config) (*Server, error) {
 		items:    cfg.DefinitionItems,
 		defKinds: cfg.DefinitionKinds,
 		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
-		sourceOps: cfg.SourceOps, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
+		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
 	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays

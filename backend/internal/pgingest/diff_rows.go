@@ -84,7 +84,7 @@ func (r *diffRun) typesOf(ctx context.Context, tx *sql.Tx, what, query string, l
 
 // ofType is a statement of the rows of a type, which reads the table of the type.
 func (r *diffRun) ofType(query string, typeNo int) string {
-	return strings.ReplaceAll(query, "{T}", pgschema.TableRef(r.kgNo, pgschema.TypeTable(typeNo)))
+	return strings.ReplaceAll(query, "{T}", r.sp.Ref(pgschema.TypeTable(typeNo)))
 }
 
 // objects writes the objects of a range the run staged that are new or changed, a type at a time, and their identifiers that changed.

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -52,6 +53,8 @@ type sourceKit struct {
 	bring func(ctx context.Context, b *held, kg graph.KGID) error
 	// keep keeps the bundle of a run until the run lets it go (holder.take, ADR-0162); nil keeps nothing.
 	keep func(b *held) func()
+	// trial are the limits of the trial ingests (ADR-0245), checked when the kit is made.
+	trial httpapi.TrialLimits
 }
 
 // newSourceKit puts the kit together once the server listens on addr.
@@ -68,7 +71,11 @@ func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
 	if err != nil {
 		return nil, err
 	}
-	kit := &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
+	trial, err := o.sources.trial.limits()
+	if err != nil {
+		return nil, err
+	}
+	kit := &sourceKit{trial: trial, w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
 		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
 	if o.sources.inbox != "" {
 		if kit.inbox, err = openInboxFolder(o.sources.inbox); err != nil {

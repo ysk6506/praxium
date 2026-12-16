@@ -53,7 +53,8 @@
                     "kind": "objective",
                     "name": "fresh-servers",
                     "item_id": "ob.fresh-servers",
-                    "problems": []
+                    "problems": [],
+                    "notices": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -147,6 +148,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -208,6 +212,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -734,7 +741,8 @@
                     "kind": "alert_rule",
                     "name": "servers-failing",
                     "item_id": "al.servers-failing",
-                    "problems": []
+                    "problems": [],
+                    "notices": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -824,6 +832,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -881,6 +892,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1391,7 +1405,8 @@
                     "kind": "edge_definition",
                     "name": "rack-of",
                     "item_id": "ed.rack-of",
-                    "problems": []
+                    "problems": [],
+                    "notices": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -1477,6 +1492,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1530,6 +1548,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1953,7 +1974,8 @@
                     "kind": "type_overlay",
                     "name": "ot.physical_server",
                     "item_id": "ov.ot.physical_server",
-                    "problems": []
+                    "problems": [],
+                    "notices": []
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef"
@@ -2045,6 +2067,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -2112,6 +2137,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -3250,6 +3278,1858 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/source-definitions:validate": {
+      "post": {
+        "operationId": "validateSourceDefinition",
+        "summary": "Check a source",
+        "description": "Checks a document of a source as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. An source is judged each time the health is evaluated. The existing GET /v1/source-definitions lists where each source stands; the routes here write the source itself.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole, as a write takes it.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "src_inventory",
+                "name": "Inventory",
+                "adapter": "http",
+                "connection": {
+                  "base_url": "https://inventory.example.test",
+                  "auth": {
+                    "kind": "bearer",
+                    "credential": {
+                      "secret_id": "inventory_token"
+                    }
+                  }
+                },
+                "datasets": [
+                  {
+                    "id": "ds_servers",
+                    "natural_key": ["asset_id"],
+                    "columns": [
+                      {
+                        "name": "asset_id"
+                      },
+                      {
+                        "name": "serial_number"
+                      }
+                    ],
+                    "request": {
+                      "path": "/servers"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                },
+                "example": {
+                  "data": {
+                    "valid": true,
+                    "kind": "source",
+                    "name": "src_inventory",
+                    "item_id": "item-0123456789abcdef",
+                    "problems": [],
+                    "notices": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/source-definitions": {
+      "post": {
+        "operationId": "createSourceDefinition",
+        "summary": "Add a source",
+        "description": "Adds a source as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "src_inventory",
+                "name": "Inventory",
+                "adapter": "http",
+                "connection": {
+                  "base_url": "https://inventory.example.test",
+                  "auth": {
+                    "kind": "bearer",
+                    "credential": {
+                      "secret_id": "inventory_token"
+                    }
+                  }
+                },
+                "datasets": [
+                  {
+                    "id": "ds_servers",
+                    "natural_key": ["asset_id"],
+                    "columns": [
+                      {
+                        "name": "asset_id"
+                      },
+                      {
+                        "name": "serial_number"
+                      }
+                    ],
+                    "request": {
+                      "path": "/servers"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The source was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\"",
+                      "content_hash": "c0ffee0123456789",
+                      "schema_version": 1,
+                      "document": {
+                        "version": 1,
+                        "id": "src_inventory",
+                        "name": "Inventory",
+                        "adapter": "http",
+                        "connection": {
+                          "base_url": "https://inventory.example.test",
+                          "auth": {
+                            "kind": "bearer",
+                            "credential": {
+                              "secret_id": "inventory_token"
+                            }
+                          }
+                        },
+                        "datasets": [
+                          {
+                            "id": "ds_servers",
+                            "natural_key": ["asset_id"],
+                            "columns": [
+                              {
+                                "name": "asset_id"
+                              },
+                              {
+                                "name": "serial_number"
+                              }
+                            ],
+                            "request": {
+                              "path": "/servers"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review: the source is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listSourceDefinitions",
+        "summary": "List the source definitions",
+        "description": "The source definitions the head of the definitions holds, by name, without their documents.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. Two filters on one field both apply (and). A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "description": "Filter on name.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "Starts with this text."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: etag, item_id, kind, name, revision.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDefinitionList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\""
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "has_more": false,
+                      "next_cursor": null
+                    },
+                    "set_no": 4
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/source-definitions/{source_id}": {
+      "put": {
+        "operationId": "replaceSourceDefinition",
+        "summary": "Save a new revision of a source",
+        "description": "Proposes the document as a new revision of the source and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the source changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "src_inventory",
+                "name": "Inventory",
+                "adapter": "http",
+                "connection": {
+                  "base_url": "https://inventory.example.test",
+                  "auth": {
+                    "kind": "bearer",
+                    "credential": {
+                      "secret_id": "inventory_token"
+                    }
+                  }
+                },
+                "datasets": [
+                  {
+                    "id": "ds_servers",
+                    "natural_key": ["asset_id"],
+                    "columns": [
+                      {
+                        "name": "asset_id"
+                      },
+                      {
+                        "name": "serial_number"
+                      }
+                    ],
+                    "request": {
+                      "path": "/servers"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The source was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "source",
+                      "name": "src_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\"",
+                      "content_hash": "c0ffee0123456789",
+                      "schema_version": 1,
+                      "document": {
+                        "version": 1,
+                        "id": "src_inventory",
+                        "name": "Inventory",
+                        "adapter": "http",
+                        "connection": {
+                          "base_url": "https://inventory.example.test",
+                          "auth": {
+                            "kind": "bearer",
+                            "credential": {
+                              "secret_id": "inventory_token"
+                            }
+                          }
+                        },
+                        "datasets": [
+                          {
+                            "id": "ds_servers",
+                            "natural_key": ["asset_id"],
+                            "columns": [
+                              {
+                                "name": "asset_id"
+                              },
+                              {
+                                "name": "serial_number"
+                              }
+                            ],
+                            "request": {
+                              "path": "/servers"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSourceDefinition",
+        "summary": "Remove a source",
+        "description": "Proposes the removal of the source the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The source was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSourceDefinition",
+        "summary": "Read a source",
+        "description": "The source as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. An source is judged each time the health is evaluated. The existing GET /v1/source-definitions lists where each source stands; the routes here write the source itself.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The source with its document.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDefinitionItemAnswer"
+                },
+                "example": {
+                  "data": {
+                    "item_id": "item-0123456789abcdef",
+                    "kind": "source",
+                    "name": "src_inventory",
+                    "revision": 1,
+                    "etag": "\"r1\"",
+                    "content_hash": "c0ffee0123456789",
+                    "schema_version": 1,
+                    "document": {
+                      "version": 1,
+                      "id": "src_inventory",
+                      "name": "Inventory",
+                      "adapter": "http",
+                      "connection": {
+                        "base_url": "https://inventory.example.test",
+                        "auth": {
+                          "kind": "bearer",
+                          "credential": {
+                            "secret_id": "inventory_token"
+                          }
+                        }
+                      },
+                      "datasets": [
+                        {
+                          "id": "ds_servers",
+                          "natural_key": ["asset_id"],
+                          "columns": [
+                            {
+                              "name": "asset_id"
+                            },
+                            {
+                              "name": "serial_number"
+                            }
+                          ],
+                          "request": {
+                            "path": "/servers"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/mapping-definitions:validate": {
+      "post": {
+        "operationId": "validateMappingDefinition",
+        "summary": "Check a mapping",
+        "description": "Checks a document of a mapping as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. An mapping is judged each time the health is evaluated. The existing GET /v1/mapping-definitions lists where each mapping stands; the routes here write the mapping itself.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole, as a write takes it.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "map_inventory",
+                "feeds": [
+                  {
+                    "id": "f_servers",
+                    "dataset": "ds_servers",
+                    "object_type": "PhysicalServer",
+                    "creates_objects": true,
+                    "basis": "declared",
+                    "attributes": [
+                      {
+                        "attribute": "name",
+                        "column": "asset_id"
+                      },
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial_number"
+                      }
+                    ],
+                    "identity": [
+                      {
+                        "components": [
+                          {
+                            "property": "serial_number",
+                            "column": "serial_number"
+                          }
+                        ],
+                        "priority": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                },
+                "example": {
+                  "data": {
+                    "valid": true,
+                    "kind": "mapping",
+                    "name": "map_inventory",
+                    "item_id": "item-0123456789abcdef",
+                    "problems": [],
+                    "notices": []
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/mapping-definitions": {
+      "post": {
+        "operationId": "createMappingDefinition",
+        "summary": "Add a mapping",
+        "description": "Adds a mapping as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "map_inventory",
+                "feeds": [
+                  {
+                    "id": "f_servers",
+                    "dataset": "ds_servers",
+                    "object_type": "PhysicalServer",
+                    "creates_objects": true,
+                    "basis": "declared",
+                    "attributes": [
+                      {
+                        "attribute": "name",
+                        "column": "asset_id"
+                      },
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial_number"
+                      }
+                    ],
+                    "identity": [
+                      {
+                        "components": [
+                          {
+                            "property": "serial_number",
+                            "column": "serial_number"
+                          }
+                        ],
+                        "priority": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The mapping was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "mapping",
+                      "name": "map_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\"",
+                      "content_hash": "c0ffee0123456789",
+                      "schema_version": 1,
+                      "document": {
+                        "version": 1,
+                        "id": "map_inventory",
+                        "feeds": [
+                          {
+                            "id": "f_servers",
+                            "dataset": "ds_servers",
+                            "object_type": "PhysicalServer",
+                            "creates_objects": true,
+                            "basis": "declared",
+                            "attributes": [
+                              {
+                                "attribute": "name",
+                                "column": "asset_id"
+                              },
+                              {
+                                "attribute": "serial_number",
+                                "column": "serial_number"
+                              }
+                            ],
+                            "identity": [
+                              {
+                                "components": [
+                                  {
+                                    "property": "serial_number",
+                                    "column": "serial_number"
+                                  }
+                                ],
+                                "priority": 1
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review: the mapping is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listMappingDefinitions",
+        "summary": "List the mapping definitions",
+        "description": "The mapping definitions the head of the definitions holds, by name, without their documents.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. Two filters on one field both apply (and). A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "description": "Filter on name.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "Starts with this text."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: etag, item_id, kind, name, revision.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingDefinitionList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "mapping",
+                      "name": "map_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\""
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "has_more": false,
+                      "next_cursor": null
+                    },
+                    "set_no": 4
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/mapping-definitions/{mapping_id}": {
+      "put": {
+        "operationId": "replaceMappingDefinition",
+        "summary": "Save a new revision of a mapping",
+        "description": "Proposes the document as a new revision of the mapping and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the mapping changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "mapping_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the mapping.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The document, whole.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingBody"
+              },
+              "example": {
+                "version": 1,
+                "id": "map_inventory",
+                "feeds": [
+                  {
+                    "id": "f_servers",
+                    "dataset": "ds_servers",
+                    "object_type": "PhysicalServer",
+                    "creates_objects": true,
+                    "basis": "declared",
+                    "attributes": [
+                      {
+                        "attribute": "name",
+                        "column": "asset_id"
+                      },
+                      {
+                        "attribute": "serial_number",
+                        "column": "serial_number"
+                      }
+                    ],
+                    "identity": [
+                      {
+                        "components": [
+                          {
+                            "property": "serial_number",
+                            "column": "serial_number"
+                          }
+                        ],
+                        "priority": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mapping was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": {
+                      "item_id": "item-0123456789abcdef",
+                      "kind": "mapping",
+                      "name": "map_inventory",
+                      "revision": 1,
+                      "etag": "\"r1\"",
+                      "content_hash": "c0ffee0123456789",
+                      "schema_version": 1,
+                      "document": {
+                        "version": 1,
+                        "id": "map_inventory",
+                        "feeds": [
+                          {
+                            "id": "f_servers",
+                            "dataset": "ds_servers",
+                            "object_type": "PhysicalServer",
+                            "creates_objects": true,
+                            "basis": "declared",
+                            "attributes": [
+                              {
+                                "attribute": "name",
+                                "column": "asset_id"
+                              },
+                              {
+                                "attribute": "serial_number",
+                                "column": "serial_number"
+                              }
+                            ],
+                            "identity": [
+                              {
+                                "components": [
+                                  {
+                                    "property": "serial_number",
+                                    "column": "serial_number"
+                                  }
+                                ],
+                                "priority": 1
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMappingDefinition",
+        "summary": "Remove a mapping",
+        "description": "Proposes the removal of the mapping the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "mapping_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the mapping.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mapping was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "merged",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 1,
+                    "set_no": 4,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                },
+                "example": {
+                  "data": {
+                    "state": "in_review",
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "approvals_given": 0,
+                    "set_no": null,
+                    "item": null
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMappingDefinition",
+        "summary": "Read a mapping",
+        "description": "The mapping as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. An mapping is judged each time the health is evaluated. The existing GET /v1/mapping-definitions lists where each mapping stands; the routes here write the mapping itself.",
+        "tags": ["definitions"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "mapping_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the mapping.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mapping with its document.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingDefinitionItemAnswer"
+                },
+                "example": {
+                  "data": {
+                    "item_id": "item-0123456789abcdef",
+                    "kind": "mapping",
+                    "name": "map_inventory",
+                    "revision": 1,
+                    "etag": "\"r1\"",
+                    "content_hash": "c0ffee0123456789",
+                    "schema_version": 1,
+                    "document": {
+                      "version": 1,
+                      "id": "map_inventory",
+                      "feeds": [
+                        {
+                          "id": "f_servers",
+                          "dataset": "ds_servers",
+                          "object_type": "PhysicalServer",
+                          "creates_objects": true,
+                          "basis": "declared",
+                          "attributes": [
+                            {
+                              "attribute": "name",
+                              "column": "asset_id"
+                            },
+                            {
+                              "attribute": "serial_number",
+                              "column": "serial_number"
+                            }
+                          ],
+                          "identity": [
+                            {
+                              "components": [
+                                {
+                                  "property": "serial_number",
+                                  "column": "serial_number"
+                                }
+                              ],
+                              "priority": 1
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
           },
           "500": {
             "$ref": "#/components/responses/ServerError"

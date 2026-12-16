@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // ownSources holds the Go files of this unit, for the test that scans them for what may not stay on a session
@@ -57,6 +58,8 @@ type Store struct {
 	liveSeen identObserver
 	// prbSeen is the same for the read of a page of the record problems of a source (ADR-0154); it is nil in the code that runs.
 	prbSeen identObserver
+	// work and ledger are the schemas of the work tables and of the record of runs of a trial (Trial); empty for a store of real runs.
+	work, mirror, ledger string
 }
 
 var _ ingest.RunLedger = (*Store)(nil)
@@ -67,7 +70,17 @@ func New(pool *pgconn.Pool) *Store { return &Store{pool: pool} }
 // tx runs fn in one transaction of the role on the write pool: the record of runs is read there too, because a read
 // that follows a write must not meet a replica that has not caught up.
 func (s *Store) tx(ctx context.Context, role pgconn.Role, fn func(*sql.Tx) error) error {
-	return s.pool.Tx(ctx, role, false, fn)
+	if s.ledger == "" {
+		return s.pool.Tx(ctx, role, false, fn)
+	}
+	// a trial reads and writes the record of runs in tables of its own, which have the names of the shared ones: its schema comes first on the path of the
+	// transaction (and only of it)
+	return s.pool.Tx(ctx, role, false, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "SELECT set_config('search_path', quote_ident($1) || ', ' || current_setting('search_path'), true)", s.ledger); err != nil {
+			return dbErr(err, "put the schema of the trial on the path")
+		}
+		return fn(tx)
+	})
 }
 
 func dbErr(err error, what string) error { return pgconn.DBErr(err, what) }
@@ -101,4 +114,16 @@ func refuseClosed(ctx context.Context, tx *sql.Tx, kgID string) error {
 		return kernel.Errorf(graph.CodeKGNotFound, "KG %q is being made or deleted", kgID)
 	}
 	return nil
+}
+
+// space is where the tables of the KG are for a run this store drives: the schema of the KG for every table of a real run, and the schema of the trial
+// for the work tables of a trial (see Trial).
+func (s *Store) space(kgNo int64) pgschema.Space {
+	return pgschema.Space{KGNo: kgNo, Work: s.work, Mirror: s.mirror, Ledger: s.ledger}
+}
+
+// spaceOfRun is the space of the KG a run is of.
+func (s *Store) spaceOfRun(ctx context.Context, tx *sql.Tx, kgID string) (pgschema.Space, error) {
+	no, err := kgNoOfRun(ctx, tx, kgID)
+	return s.space(no), err
 }
