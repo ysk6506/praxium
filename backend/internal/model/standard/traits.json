@@ -489,5 +489,28 @@
     "name": "VersionedArtifact",
     "description": "내용 해시로 가리키는 산출물(컨테이너 이미지, 빌드 산출물, 모델 가중치)의 공통 표지",
     "properties": []
+  },
+  {
+    "id": "tr.planned_capacity",
+    "name": "PlannedCapacity",
+    "description": "용량 계획의 한 객체가 계획의 어느 단계에 있는가",
+    "properties": [
+      {
+        "id": "pr.planned_capacity.capacity_stage",
+        "attr_no": 878,
+        "name": "capacity_stage",
+        "value_type": "vt.enum",
+        "change_class": "slow",
+        "enum_values": [
+          "demand_survey",
+          "investment_review",
+          "allotment",
+          "receiving_setup",
+          "service_open",
+          "allocation"
+        ],
+        "description": "수요 조사, 투자 심의, 배분, 입고와 설치, 서비스 개시, 자원 할당 중 어느 단계인가"
+      }
+    ]
   }
 ]

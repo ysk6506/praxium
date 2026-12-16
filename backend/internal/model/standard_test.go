@@ -32,7 +32,7 @@ func TestStandardCounts(t *testing.T) {
 		}
 	}
 	wantCore := map[model.Layer]int{"facility": 28, "hardware": 12, "network": 22, "storage": 9, "virtualization": 11, "container": 12, "platform": 11, "service": 8, "cross_cutting": 9}
-	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 7, "cross_cutting": 1, "accelerator": 4, "scheduling": 9, "software": 8, "ai": 8}
+	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 7, "cross_cutting": 1, "accelerator": 4, "scheduling": 9, "software": 8, "ai": 8, "planning": 5}
 	if !reflect.DeepEqual(core, wantCore) {
 		t.Errorf("core types per layer = %v, want %v", core, wantCore)
 	}
@@ -53,7 +53,7 @@ func TestStandardCounts(t *testing.T) {
 		"object types": len(r.ObjectTypes()), "link types": len(r.LinkTypes()), "bindings": bindings,
 		"action types": len(r.ActionTypes()), "traits": len(r.Traits()), "properties": props, "named value types": len(r.ValueTypes()) - len(model.BaseKinds()),
 	}
-	want := map[string]int{"object types": 208, "link types": 67, "bindings": 646, "action types": 112, "traits": 22, "properties": 856, "named value types": 4}
+	want := map[string]int{"object types": 213, "link types": 71, "bindings": 658, "action types": 112, "traits": 23, "properties": 888, "named value types": 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
@@ -200,7 +200,7 @@ func TestReadDefinitionsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(good.ObjectTypes) != 208 {
+	if len(good.ObjectTypes) != 213 {
 		t.Fatalf("StandardDefinitions has %d object types", len(good.ObjectTypes))
 	}
 	meta := `{"model_version":1,"reserved":{}}`
@@ -294,7 +294,8 @@ func TestStandardIdentityAndRules(t *testing.T) {
 	}
 	for _, ot := range r.ObjectTypes() {
 		for _, p := range ot.Properties {
-			if p.ScopeKey {
+			// ADR-0243 E names the scope keys of the second version: the types that carry what a person asked or used.
+			if p.ScopeKey && !scopeKeyTypesOfVersion2[ot.Name] {
 				t.Errorf("%s.%s is a scope key, but no design document names one", ot.Name, p.Name)
 			}
 		}
@@ -341,8 +342,8 @@ func TestStandardIdentityKeysResolve(t *testing.T) {
 			}
 		}
 	}
-	if keys != 300 || contexts != 137 || sets != 5 {
-		t.Errorf("%d keys, %d context components of which %d sets, want 300, 137 and 5", keys, contexts, sets)
+	if keys != 306 || contexts != 137 || sets != 5 {
+		t.Errorf("%d keys, %d context components of which %d sets, want 306, 137 and 5", keys, contexts, sets)
 	}
 }
 
@@ -442,3 +443,6 @@ func TestLoadStandardIsReadOnceAndWhatItGivesOutIsACopy(t *testing.T) {
 		t.Errorf("a change to what the registry gave out reached the registry")
 	}
 }
+
+// scopeKeyTypesOfVersion2 are the only types of the standard model that have scope keys (ADR-0243 E).
+var scopeKeyTypesOfVersion2 = map[string]bool{"Job": true, "Allocation": true, "UsageSummary": true, "DemandRequest": true}

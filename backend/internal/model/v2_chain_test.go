@@ -114,3 +114,55 @@ func TestV2AgentScopesTellWhatAnAgentMayDoWhere(t *testing.T) {
 		t.Errorf("the permission level is %v, want read", got)
 	}
 }
+
+// The planning flow of ADR-0243 C7 from the request to the allocation, in one walk: request, investment, allotment, order, arrived
+// server, its GPU, the allocation and the job.
+func TestV2PlanningFromTheDemandRequestToTheAllocation(t *testing.T) {
+	s := newSynth(t)
+	cycle := s.obj("PlanningCycle", "cycle-1", nil, map[string]any{"cycle_code": "c1", "capacity_stage": "demand_survey"})
+	req := s.obj("DemandRequest", "req-001", nil, map[string]any{"purpose": "training", "resource_kind": "gpu", "quantity": int64(16), "owner_team": "team-a", "project_code": "proj-p", "capacity_stage": "demand_survey"})
+	prod := s.obj("GpuProduct", "Reference accelerator", nil, map[string]any{"product_kind": "gpu", "manufacturer": "ACME", "product_name": "Reference accelerator", "part_number": "RA-1"})
+	inv := s.obj("InvestmentCase", "inv-001", nil, map[string]any{"review_state": "approved", "amount": int64(1000), "currency": "XXX"})
+	allot := s.obj("CapacityAllotment", "allot-001", nil, map[string]any{"resource_kind": "gpu", "quantity": int64(16), "state": "confirmed"})
+	po := s.obj("PurchaseOrder", "po-001", nil, map[string]any{"quantity_ordered": int64(2), "state": "received"})
+	proj := s.obj("Project", "proj-p", nil, nil)
+	team := s.obj("Team", "team-a", nil, nil)
+	srv := s.obj("PhysicalServer", "plan-srv-01", nil, nil)
+	gpu := s.obj("Accelerator", "plan-srv-01-g0", nil, map[string]any{"accelerator_kind": "gpu", "gpu_uuid": "GPU-00000000-0000-4000-8000-0000000000d0"})
+	sched := s.obj("Scheduler", "plan-sched", nil, map[string]any{"scheduler_family": "hpc_batch", "scheduler_kind": "slurm"})
+	job := s.obj("Job", "plan-job", map[string]graph.ObjectID{"lt.managed_by": sched}, map[string]any{"job_kind": "batch", "project_code": "proj-p"})
+	alloc := s.obj("Allocation", "plan-job-a0", map[string]graph.ObjectID{"lt.part_of": job}, map[string]any{"resource_kind": "gpu", "amount": int64(1)})
+	limit := s.obj("UsageLimit", "plan-limit", map[string]graph.ObjectID{"lt.managed_by": sched, "lt.applies_to": proj}, map[string]any{"limit_kind": "quota"})
+	s.link("PART_OF", req, cycle)
+	s.link("OWNED_BY", req, team)
+	s.link("FOR_PROJECT", req, proj)
+	s.link("FOR_PRODUCT", req, prod)
+	s.link("COVERED_BY", req, inv)
+	s.link("FUNDED_BY", allot, inv)
+	s.link("APPLIES_TO", allot, proj)
+	s.link("FULFILLS", po, allot)
+	s.link("FULFILLS", po, inv)
+	s.link("FULFILLS", srv, po)
+	s.link("PART_OF", gpu, srv)
+	s.link("INSTANCE_OF", gpu, prod)
+	s.link("PART_OF", alloc, job)
+	s.link("ALLOCATES", alloc, gpu)
+	s.link("FOR_PROJECT", job, proj)
+	s.link("APPLIES_TO", limit, proj)
+	s.link("ENFORCES", limit, allot)
+	s.apply()
+
+	s.want("the allotment that pays back a request", s.walk(req, "COVERED_BY", "<FUNDED_BY"), "allot-001")
+	s.want("the servers that arrived for a request", s.walk(req, "COVERED_BY", "<FUNDED_BY", "<FULFILLS", "<FULFILLS"), "plan-srv-01")
+	s.want("the GPUs that arrived for a request", s.walk(req, "COVERED_BY", "<FUNDED_BY", "<FULFILLS", "<FULFILLS", "<PART_OF"), "plan-srv-01-g0")
+	s.want("the jobs on the GPUs of a request", s.walk(req, "COVERED_BY", "<FUNDED_BY", "<FULFILLS", "<FULFILLS", "<PART_OF", "<ALLOCATES", "PART_OF"), "plan-job")
+	s.want("the jobs of the project of a request", sorted(s.walk(req, "FOR_PROJECT", "<FOR_PROJECT")), "plan-job", "req-001")
+	s.want("the limit that holds an allotment", s.walk(allot, "<ENFORCES"), "plan-limit")
+	s.want("the product of a request that a GPU is an instance of", s.walk(req, "FOR_PRODUCT", "<INSTANCE_OF"), "plan-srv-01-g0")
+	for _, name := range []string{"Job", "Allocation", "UsageSummary", "DemandRequest"} {
+		ot, _ := s.reg.ObjectTypeByName(name)
+		if got := len(s.reg.ScopeKeys(ot.ID)); got != 3 {
+			t.Errorf("%s has %d scope keys, want 3", name, got)
+		}
+	}
+}

@@ -13,8 +13,12 @@
         "lt.defined_in",
         "lt.deploys",
         "lt.derived_from",
+        "lt.enforces",
+        "lt.for_product",
         "lt.for_project",
         "lt.for_service",
+        "lt.fulfills",
+        "lt.funded_by",
         "lt.produced_by",
         "lt.published_as",
         "lt.serves",
@@ -28,9 +32,11 @@
         "ot.battery_shelf",
         "ot.build_artifact",
         "ot.build_run",
+        "ot.capacity_allotment",
         "ot.capacity_pool",
         "ot.code_module",
         "ot.coolant_manifold",
+        "ot.demand_request",
         "ot.equipment_tray",
         "ot.gpu_cluster",
         "ot.gpu_fabric",
@@ -38,6 +44,7 @@
         "ot.gpu_partition",
         "ot.gpu_product",
         "ot.hardware_product",
+        "ot.investment_case",
         "ot.job",
         "ot.mcp_server",
         "ot.mcp_tool",
@@ -45,7 +52,9 @@
         "ot.network_device_product",
         "ot.package",
         "ot.package_version",
+        "ot.planning_cycle",
         "ot.project",
+        "ot.purchase_order",
         "ot.queue",
         "ot.quick_connector",
         "ot.rack_busbar",
@@ -62,6 +71,7 @@
         "ot.usage_summary",
         "tr.gpu_device",
         "tr.job_host",
+        "tr.planned_capacity",
         "tr.versioned_artifact"
       ],
       "compatible_change": [
@@ -71,7 +81,8 @@
         "Rack에 속성 8개(규격, 단위, 단위 높이, 레일 폭, 전원 공급, 냉각, 규격 메모, 제조 번호)와 식별 키 하나를 더함(ADR-0243 C3)",
         "Accelerator에 특성 tr.gpu_device(GPU 속성 5개)와 식별 키 하나, Fabric과 NetworkInstance와 Interface의 열거 값(roce_ethernet, ultra_ethernet, ib_subnet, gpu_link)을 더함(ADR-0243 C1)",
         "ClusterNode에 특성 tr.job_host(노드 상태, GPU 수)를 더하고, 새 종류의 스케줄러 영역(scheduling)과 과제(Project)를 더함(ADR-0243 C2)",
-        "ContainerImage에 표지 특성 tr.versioned_artifact와 식별 키(내용 해시) 하나를 더함. 컨테이너 이미지의 부모는 바꾸지 않음(ADR-0243 C4, 정한 것 1)"
+        "ContainerImage에 표지 특성 tr.versioned_artifact와 식별 키(내용 해시) 하나를 더함. 컨테이너 이미지의 부모는 바꾸지 않음(ADR-0243 C4, 정한 것 1)",
+        "Job, Allocation, UsageSummary와 DemandRequest에 행 범위 키(project_code, service_name, owner_team)를 둠. 모두 이 판이 더한 종류다(ADR-0243 E)"
       ]
     }
   ]

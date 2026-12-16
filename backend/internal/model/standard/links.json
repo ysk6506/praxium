@@ -3879,6 +3879,18 @@
           "ref": "ot.training_run"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.demand_request.planning_cycle",
+        "from": {
+          "kind": "type",
+          "ref": "ot.demand_request"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.planning_cycle"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -8161,6 +8173,18 @@
           "ref": "ot.contract"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.covered_by.demand_request.investment_case",
+        "from": {
+          "kind": "type",
+          "ref": "ot.demand_request"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.investment_case"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -8343,6 +8367,30 @@
           "kind": "any"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.capacity_allotment.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.capacity_allotment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.capacity_allotment.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.capacity_allotment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -8458,6 +8506,18 @@
           "ref": "ot.application_service"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.for_service.demand_request.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.demand_request"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -8485,6 +8545,18 @@
         "from": {
           "kind": "type",
           "ref": "ot.allocation"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.project"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.for_project.demand_request.project",
+        "from": {
+          "kind": "type",
+          "ref": "ot.demand_request"
         },
         "to": {
           "kind": "type",
@@ -8750,6 +8822,114 @@
         "to": {
           "kind": "type",
           "ref": "ot.mcp_tool"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.for_product",
+    "link_type_no": 68,
+    "name": "FOR_PRODUCT",
+    "meaning": "record_only",
+    "description": "어느 제품 모델을 원하는가",
+    "bindings": [
+      {
+        "id": "bd.for_product.demand_request.hardware_product",
+        "from": {
+          "kind": "type",
+          "ref": "ot.demand_request"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.hardware_product"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.funded_by",
+    "link_type_no": 69,
+    "name": "FUNDED_BY",
+    "meaning": "record_only",
+    "description": "어느 투자 건이 돈을 대는가",
+    "bindings": [
+      {
+        "id": "bd.funded_by.capacity_allotment.investment_case",
+        "from": {
+          "kind": "type",
+          "ref": "ot.capacity_allotment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.investment_case"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.fulfills",
+    "link_type_no": 70,
+    "name": "FULFILLS",
+    "meaning": "record_only",
+    "description": "무엇을 채우는가",
+    "bindings": [
+      {
+        "id": "bd.fulfills.purchase_order.investment_case",
+        "from": {
+          "kind": "type",
+          "ref": "ot.purchase_order"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.investment_case"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.fulfills.purchase_order.capacity_allotment",
+        "from": {
+          "kind": "type",
+          "ref": "ot.purchase_order"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.capacity_allotment"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.fulfills.trait_serialized.purchase_order",
+        "from": {
+          "kind": "trait",
+          "ref": "tr.serialized"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.purchase_order"
+        },
+        "cardinality": "N:1"
+      }
+    ]
+  },
+  {
+    "id": "lt.enforces",
+    "link_type_no": 71,
+    "name": "ENFORCES",
+    "meaning": "record_only",
+    "description": "어느 배분을 한도로 걸었는가",
+    "bindings": [
+      {
+        "id": "bd.enforces.usage_limit.capacity_allotment",
+        "from": {
+          "kind": "type",
+          "ref": "ot.usage_limit"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.capacity_allotment"
         },
         "cardinality": "N:M"
       }

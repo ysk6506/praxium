@@ -370,14 +370,16 @@
           "attr_no": 782,
           "name": "project_code",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
         },
         {
           "id": "pr.job.service_name",
           "attr_no": 783,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
         },
         {
           "id": "pr.job.requested_job_name",
@@ -387,6 +389,14 @@
           "change_class": "slow",
           "sensitivity": "restricted",
           "description": "사용자가 붙인 작업 이름(사람이 쓴 글이므로 기본 꺼짐)"
+        },
+        {
+          "id": "pr.job.owner_team",
+          "attr_no": 907,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "scope_key": true
         }
       ],
       "identity_keys": [
@@ -495,14 +505,24 @@
           "attr_no": 791,
           "name": "project_code",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
         },
         {
           "id": "pr.allocation.service_name",
           "attr_no": 792,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
+        },
+        {
+          "id": "pr.allocation.owner_team",
+          "attr_no": 908,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "scope_key": true
         }
       ],
       "identity_keys": [
@@ -739,14 +759,24 @@
           "attr_no": 807,
           "name": "project_code",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
         },
         {
           "id": "pr.usage_summary.service_name",
           "attr_no": 808,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow"
+          "change_class": "slow",
+          "scope_key": true
+        },
+        {
+          "id": "pr.usage_summary.owner_team",
+          "attr_no": 909,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "scope_key": true
         }
       ],
       "identity_keys": [

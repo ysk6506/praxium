@@ -11,8 +11,8 @@ import (
 // that against the record of version 1). A change of these values goes with a decision record and a new entry in model_changelog.json.
 const (
 	smfModelVersion = 2
-	smfHash         = "7a258ab62c171ce7ff55586b81ad08e4611cb49906c376b205ac932ae7c4b569"
-	smfNumbering    = "3578c9747ed75c2e1edfbb5260aaf26623668fa76653fff836a50f78d2828839"
+	smfHash         = "7c7cd5efe499fe74f928e935ee075396a7dba4cc9cfc067363388f09fa1fa64b"
+	smfNumbering    = "eb567f44a4ccf1d9bd4d91f49d4cec9753d360e5f0567604e4772918d47438b3"
 )
 
 const smfWhy = "the standard model changed: a new version needs a decision record, an entry in model_changelog.json and only additions " +
