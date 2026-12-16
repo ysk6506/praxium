@@ -41,7 +41,9 @@ from a file (-store-dsn-file) so no secret is in the process list. The connectio
 primary server; -store-write-conns, 8), reads (-store-read-conns, 8, with -store-read-dsn-file for another connection
 string) and free-form queries (-store-query-conns, 4) in every part of the server (the KGs, the runs of the sources, the graph stores, the observability,
 the queries); the server holds at most -db-max-connections (40) to PostgreSQL in all, the lock of the server included, divides them among the parts it runs and
-refuses to start when they do not fit; -store-new-conns-per-second (20) spaces new connections. The
+refuses to start when they do not fit; -store-new-conns-per-second (20) spaces new connections. A connection whose peer vanished is noticed in
+about 30 seconds: -store-tcp-keepalive-idle (10s), -store-tcp-keepalive-interval (5s), -store-tcp-keepalive-count (3) and -store-tcp-user-timeout (30s,
+Linux only) set the TCP keepalive and TCP_USER_TIMEOUT of every connection; a negative value turns one off. The
 server refuses to start on PostgreSQL older than 18, and while an environment variable of the driver (PGHOST, ...) is set.
 
 With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the
