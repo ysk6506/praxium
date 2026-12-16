@@ -32,6 +32,8 @@ type Sink struct {
 	datasets map[string]int64
 	schemes  map[string]int
 	skipped  map[string]map[string]int
+	// declHash is the fingerprint of the declaration, by dataset id, of every dataset whose fingerprint the run is to keep when it succeeds (declare.go).
+	declHash map[string]string
 	// decl is the revision of the declaration of every dataset when the source is received whole (ADR-0130), nil otherwise.
 	decl map[int64]int64
 	// whole says that every dataset of the source is read whole this time (the run asked for it, or the source is new, marked or changed), and

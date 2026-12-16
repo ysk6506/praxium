@@ -44,7 +44,7 @@ type namedSet struct {
 }
 
 func (cn Connection) httpFields() []namedSet {
-	return []namedSet{{"files", cn.Files != nil}, {"base_url", cn.BaseURL != ""}, {"timeout_seconds", cn.TimeoutSeconds != 0}, {"requests_per_second", cn.RequestsPerSecond != 0},
+	return []namedSet{{"files", cn.Files != nil}, {"base_url", cn.BaseURL != ""}, {"timeout_seconds", cn.TimeoutSeconds != 0}, {"requests_per_second", cn.RequestsPerSecond != 0}, {"max_concurrent_requests", cn.MaxConcurrentRequests != 0}, {"follow_scope", cn.FollowScope != ""},
 		{"headers", cn.Headers != nil}, {"auth", cn.Auth != nil},
 		{"max_response_bytes", cn.MaxResponseBytes != 0}, {"max_retry_wait_seconds", cn.MaxRetryWaitSeconds != 0},
 		{"max_dataset_bytes", cn.MaxDatasetBytes != 0}, {"max_run_seconds", cn.MaxRunSeconds != 0}}
@@ -141,6 +141,8 @@ func (cn *Connection) normalizeHTTP(c *collector, id string) {
 	cn.checkHeaders(c, id)
 	c.intOr(id, "timeout_seconds", &cn.TimeoutSeconds, 1, 3600, DefaultHTTPTimeoutSeconds)
 	cn.RequestsPerSecond = defaultedF(c.checkRange(ecAdRange, Params{"source": id}, "requests_per_second", ptr("connection", "requests_per_second"), cn.RequestsPerSecond, numBounds{0.01, 1000}), cn.RequestsPerSecond, DefaultRequestsPerSecond)
+	c.intOr(id, "max_concurrent_requests", &cn.MaxConcurrentRequests, 1, MaxConcurrentCeiling, DefaultMaxConcurrent)
+	cn.checkFollowScope(c, id)
 	c.intOr(id, "max_response_bytes", &cn.MaxResponseBytes, 1<<10, MaxResponseBytesLimit, DefaultMaxResponseBytes)
 	c.intOr(id, "max_retry_wait_seconds", &cn.MaxRetryWaitSeconds, 1, 3600, DefaultMaxRetryWaitSeconds)
 	c.intOr(id, "max_dataset_bytes", &cn.MaxDatasetBytes, 1<<20, MaxDatasetBytesLimit, DefaultMaxDatasetBytes)

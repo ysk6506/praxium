@@ -42,6 +42,14 @@
             "type": "integer",
             "description": "The last change number that readers may see. Only a caller that reads the whole KG is told it."
           },
+          "history_floor": {
+            "type": "integer",
+            "description": "The oldest change number a read of the past may ask for: the history under it is deleted (the retention of the history). 0 is from the beginning. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too."
+          },
+          "history_floor_at": {
+            "type": ["string", "null"],
+            "description": "When the change of history_floor was applied, UTC; null while the history is whole. A caller that does not read the whole KG is told this and not the number."
+          },
           "projection_state": {
             "type": "string",
             "description": "The state of the projections of the KG; none while there are none."
@@ -89,6 +97,25 @@
               "code": {
                 "type": ["string", "null"],
                 "description": "Why the last try failed: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed, falkordb_protocol_error or falkordb_model_unknown; null when it did not."
+              },
+              "cause": {
+                "type": ["object", "null"],
+                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail, and after a restart of the server until the next try. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
+                "properties": {
+                  "code": {
+                    "type": ["string", "null"],
+                    "description": "The code of the failure (the same as code above)."
+                  },
+                  "text": {
+                    "type": ["string", "null"],
+                    "description": "The words; null when shown is false."
+                  },
+                  "shown": {
+                    "type": "boolean",
+                    "description": "Whether the caller may read the words."
+                  }
+                },
+                "required": ["code", "text", "shown"]
               },
               "whole": {
                 "type": "boolean",
@@ -296,10 +323,15 @@
           },
           "count": {
             "type": "integer",
-            "description": "How many objects."
+            "description": "How many objects, counted up to the server's total_cap (GET /v1/capabilities, limits)."
+          },
+          "count_relation": {
+            "type": "string",
+            "enum": ["eq", "gte"],
+            "description": "eq: count is exact. gte: more objects of this type match than count, which is then the total_cap."
           }
         },
-        "required": ["object_type", "count"]
+        "required": ["object_type", "count", "count_relation"]
       },
       "FindItem": {
         "type": "object",
@@ -341,7 +373,7 @@
         "properties": {
           "counts_by_type": {
             "type": "array",
-            "description": "The matches by object type.",
+            "description": "The matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
             "items": {
               "$ref": "#/components/schemas/TypeCount"
             }
@@ -353,8 +385,7 @@
               "$ref": "#/components/schemas/FindItem"
             }
           }
-        },
-        "required": ["counts_by_type"]
+        }
       },
       "FindAnswer": {
         "type": "object",
@@ -813,6 +844,10 @@
           "include_subtypes": {
             "type": "boolean",
             "description": "Whether subtypes match; default true."
+          },
+          "counts_by_type": {
+            "type": "boolean",
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap."
           },
           "trait": {
             "type": "string",

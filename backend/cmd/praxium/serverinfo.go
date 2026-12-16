@@ -18,6 +18,8 @@ type serverInfoDesk struct {
 	db interface {
 		Numbers(context.Context) (pgstore.Numbers, error)
 	}
+	// retention reads what the retention of the history did (ADR-0240); nil for a store that deletes none.
+	retention func(context.Context) (*httpapi.Retention, error)
 }
 
 // serverInfoFor makes the desk of a server over its store.
@@ -28,6 +30,12 @@ func serverInfoFor(kind string, store any) serverInfoDesk {
 	}); ok {
 		d.db = db
 	}
+	return d
+}
+
+// keepingHistory makes the desk say what the retention of the history did (ADR-0240) when the store can tell.
+func (d serverInfoDesk) keepingHistory(store any, history historyOptions) serverInfoDesk {
+	d.retention = retentionOf(store, history)
 	return d
 }
 
@@ -56,6 +64,11 @@ func (d serverInfoDesk) Numbers(ctx context.Context) (httpapi.ServerNumbers, err
 	got, err := d.db.Numbers(ctx)
 	if err != nil {
 		return httpapi.ServerNumbers{}, err
+	}
+	if d.retention != nil {
+		if out.Retention, err = d.retention(ctx); err != nil {
+			return httpapi.ServerNumbers{}, err
+		}
 	}
 	out.Migrations.Stored, out.StorageFormat.Stored = &got.MigrationsApplied, &got.StorageFormat
 	for _, k := range got.KGs {

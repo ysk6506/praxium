@@ -14,6 +14,7 @@ import (
 // text of the exchanges (ADR-0097).
 func (r *Reader) Preview(ctx context.Context, source string, ds ingest.Dataset, opts ingest.PreviewOptions) (ingest.Preview, error) {
 	opts = opts.WithDefaults()
+	ds = r.resolve(ds)
 	rn, err := r.begin(ctx, source, ds, secrets.PurposeDiscover)
 	if err != nil {
 		return ingest.Preview{}, err

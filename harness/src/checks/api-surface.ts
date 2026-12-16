@@ -52,12 +52,35 @@ function flatten(walk: Walk, raw: Json, pointer: string, required: boolean, dept
   const schema = asObject(deref(doc, raw));
   const key = `${base} ${pointer || "/"}`;
   surface.set(key, { kind, type: typeOf(schema), enum: enumOf(schema), required });
+  flattenChildren(walk, schema, pointer, depth, false);
+  // oneOf (ADR-0241): the fields of every branch are on the surface, and a field that only one branch has is
+  // optional, because a value of another branch does not have it. A branch the same field is in keeps what the
+  // first branch said about its type, so a field that two branches type differently is seen as the first's.
+  for (const branch of asArray(schema.oneOf)) {
+    const inner = asObject(deref(doc, branch));
+    flattenChildren(walk, inner, pointer, depth, true);
+  }
+}
+
+function flattenChildren(
+  walk: Walk,
+  schema: JsonObject,
+  pointer: string,
+  depth: number,
+  fromBranch: boolean,
+): void {
+  const { surface, base } = walk;
   const needed = new Set(asArray(schema.required).map(asString));
-  for (const [name, child] of Object.entries(asObject(schema.properties)))
-    flatten(walk, child, `${pointer}/${name}`, needed.has(name), depth + 1);
-  if (schema.items !== undefined) flatten(walk, schema.items, `${pointer}[]`, true, depth + 1);
+  for (const [name, child] of Object.entries(asObject(schema.properties))) {
+    const at = `${pointer}/${name}`;
+    if (fromBranch && surface.has(`${base} ${at}`)) continue;
+    flatten(walk, child, at, !fromBranch && needed.has(name), depth + 1);
+  }
+  if (schema.items !== undefined && !fromBranch)
+    flatten(walk, schema.items, `${pointer}[]`, true, depth + 1);
   const extra = asObject(schema.additionalProperties);
-  if (Object.keys(extra).length > 0) flatten(walk, extra, `${pointer}/*`, false, depth + 1);
+  if (Object.keys(extra).length > 0 && !fromBranch)
+    flatten(walk, extra, `${pointer}/*`, false, depth + 1);
 }
 
 export function surfaceOf(doc: JsonObject): Surface {

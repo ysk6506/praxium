@@ -105,6 +105,29 @@ func (e *Engine) flapWindow(ctx context.Context, kg graph.KGID, head int64, in F
 	return 0, nil
 }
 
+// flapStart is the change number the window starts after: where the question puts it, moved up to where the light changes are kept (see clipToKept).
+func (e *Engine) flapStart(ctx context.Context, feed LightFeed, kg graph.KGID, head int64, in FlappingInput) (int64, error) {
+	after, err := e.flapWindow(ctx, kg, head, in)
+	if err != nil {
+		return 0, err
+	}
+	return clipToKept(ctx, feed, kg, after)
+}
+
+// clipToKept moves the start of the window up to the oldest change number whose light changes the store still keeps (ADR-0240): the window is then the part of
+// the window asked for that is kept, and from_change_seq says where it starts. A feed that deletes none keeps the window as it is.
+func clipToKept(ctx context.Context, feed LightFeed, kg graph.KGID, after int64) (int64, error) {
+	b, ok := feed.(graph.Bounds)
+	if !ok {
+		return after, nil
+	}
+	bounds, err := b.HistoryBounds(ctx, kg)
+	if err != nil {
+		return 0, err
+	}
+	return max(after, bounds.FeedFloor), nil
+}
+
 // countFlips follows the marks of every object and attribute through the lines.
 func countFlips(lines []graph.LightChange) map[flapKey]*flapState {
 	states := map[flapKey]*flapState{}
@@ -232,7 +255,7 @@ func (e *Engine) Flapping(ctx context.Context, in FlappingInput, feed LightFeed,
 		return zero, err
 	}
 	head := snap.Info().Seq
-	after, err := e.flapWindow(ctx, kg.ID, head, in)
+	after, err := e.flapStart(ctx, feed, kg.ID, head, in)
 	if err != nil {
 		return zero, err
 	}

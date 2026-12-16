@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 )
@@ -27,6 +28,23 @@ type KGGenerator struct {
 	LegacyHashKey bool
 }
 
+// KGRetention is what the retention of the history has done to one KG (ADR-0240). The times are zero for a round that never ran.
+type KGRetention struct {
+	KG, Name                 string
+	HistoryFloor, LightFloor int64
+	HistoryFloorAt           time.Time
+	LastRunAt, LastOKAt      time.Time
+	LastError                string
+	Removed                  map[string]int64
+	RemovedTotal             int64
+}
+
+// Retention is how long the server keeps the history and what it has deleted. The periods are in days, 0 for a period that keeps for ever.
+type Retention struct {
+	HistoryDays, LightChangeDays int
+	KGs                          []KGRetention
+}
+
 // ServerNumbers is the answer of ServerInfo.
 type ServerNumbers struct {
 	// Store is memory, file or postgres.
@@ -39,6 +57,8 @@ type ServerNumbers struct {
 	// Generator is the generator of the build and KGs the generator of each KG (empty without a database).
 	Generator int
 	KGs       []KGGenerator
+	// Retention is the retention of the history; nil for a store that deletes none (memory, file).
+	Retention *Retention
 }
 
 // ServerInfo gives the numbers of the server. The database is read at each call.
@@ -75,8 +95,7 @@ func (c *call) serverInfo() {
 			legacy = append(legacy, map[string]any{"kg": k.KG, "name": k.Name})
 		}
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(map[string]any{
+	out := map[string]any{
 		"version": c.s.version, "store": n.Store,
 		"migrations":             pair(n.Migrations, "applied"),
 		"storage_format":         pair(n.StorageFormat, "stored"),
@@ -84,5 +103,34 @@ func (c *call) serverInfo() {
 		"query_schema_generator": map[string]any{"build": n.Generator, "kgs": kgs},
 		"falkordb_schema":        map[string]any{"build": n.FalkorSchema},
 		"ingest_hash_key":        map[string]any{"legacy_kgs": legacy},
-	}, nil)
+	}
+	if n.Retention != nil {
+		out["history_retention"] = retentionView(*n.Retention)
+	}
+	c.w.Header().Set("Cache-Control", "no-store")
+	c.ok(out, nil)
+}
+
+// retentionView is the retention of the history as the answer of the server numbers shows it.
+func retentionView(r Retention) map[string]any {
+	stamp := func(t time.Time) any {
+		if t.IsZero() {
+			return nil
+		}
+		return t.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	kgs := make([]map[string]any, 0, len(r.KGs))
+	for _, k := range r.KGs {
+		var failed any
+		if k.LastError != "" {
+			failed = k.LastError
+		}
+		removed := k.Removed
+		if removed == nil {
+			removed = map[string]int64{}
+		}
+		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "history_floor": k.HistoryFloor, "history_floor_at": stamp(k.HistoryFloorAt),
+			"light_floor": k.LightFloor, "last_run_at": stamp(k.LastRunAt), "last_ok_at": stamp(k.LastOKAt), "last_error": failed, "removed": removed, "removed_total": k.RemovedTotal})
+	}
+	return map[string]any{"history_days": r.HistoryDays, "light_change_days": r.LightChangeDays, "kgs": kgs}
 }

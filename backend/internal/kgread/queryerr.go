@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -35,6 +36,9 @@ type (
 	QueryRefused struct {
 		Reason, Message, SQLState, Value string
 		RetryAfter                       time.Duration
+		// Floor and FloorAt are, for history_gone, the oldest change number that can be read and when it was applied.
+		Floor   int64
+		FloorAt time.Time
 	}
 )
 
@@ -104,7 +108,13 @@ func QueryProblemOf(err error, resource, id, kg string) (p *Problem, known bool)
 	case errors.As(err, &version):
 		return NotFound("graph_version", version.ID), true
 	case errors.As(err, &refused):
+		if refused.Reason == "history_gone" && refused.Floor > 0 {
+			return HistoryExpired("", refused.Floor, refused.FloorAt, false), true
+		}
 		return refusedQuery(refused, kg), true
+	}
+	if gone, ok := graph.HistoryGoneOf(err); ok {
+		return HistoryExpired(gone.Requested, gone.Floor, gone.FloorAt, false), true
 	}
 	switch kernel.CodeOf(err) {
 	case kernel.CodeNotFound:
@@ -136,7 +146,7 @@ func refusedQuery(r *QueryRefused, kg string) *Problem {
 		return &Problem{Code: "conflict.generation_changed"}
 	case "not_ready":
 		return &Problem{Code: "stale.min_seq_not_reached", Params: why}
-	case "history_gone":
+	case "history_gone": // a refusal that does not say where the history starts (the retention of ADR-0240 always does)
 		return &Problem{Code: "stale.since_too_old", Params: why}
 	case "unhardened", "internal", "cancelled":
 		return &Problem{Code: "server.unavailable", Params: why}

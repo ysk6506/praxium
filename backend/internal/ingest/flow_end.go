@@ -157,7 +157,7 @@ func (r *flowRun) fail(cause error) error {
 		}
 	}
 	class, code := ClassifyRunError(cause)
-	return r.endEmptied(RunEnd{Stage: RunFailed, Class: class, Code: code, Reason: RunErrorReason(cause)})
+	return r.endEmptied(RunEnd{Stage: RunFailed, Class: class, Code: code, Reason: RunErrorReason(cause), Cause: CauseText(cause)})
 }
 
 // endEmptied ends the run with its staged tables emptied.
@@ -168,7 +168,8 @@ func (r *flowRun) endEmptied(end RunEnd) error {
 		}
 		return err
 	}
-	r.ended = end
+	r.ended, r.cause = end, end.Cause
+	r.ended.Cause = ""
 	return nil
 }
 

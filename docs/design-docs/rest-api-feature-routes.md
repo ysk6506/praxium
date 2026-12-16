@@ -40,7 +40,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 객체 타입, 링크 타입, 액션 타입, 값 타입, 특성, 층, 식별자 방식 읽기 | `GET /v1/object-types`, `GET /v1/object-types/{type_id}`, `GET /v1/link-types`, `GET /v1/link-types/{link_type_id}`, `GET /v1/link-types/{link_type_id}/bindings`, `GET /v1/action-types`, `GET /v1/action-types/{action_type_id}`, `GET /v1/value-types`, `GET /v1/traits`, `GET /v1/traits/{trait_id}`, `GET /v1/layers`, `GET /v1/identifier-schemes`, `GET /v1/identifier-schemes/{scheme_id}` |
-| 타입 생성과 수정(UI에서 CRUD) | 브랜치의 항목(`POST /v1/branches/{branch_id}/items`)과 제안 |
+| 타입 생성과 수정(UI에서 CRUD) | 브랜치의 항목(`POST /v1/branches/{branch_id}/items:batch`)과 제안 |
 | 유사 타입 탐지, 겹치는 쌍의 목록, 타입의 사용 현황 | `POST /v1/type-similarity-checks`, `GET /v1/similar-type-pairs`, `GET /v1/type-usage`, `GET /v1/object-types/{type_id}/usage` |
 | 타입 병합과 승격(`ext`를 `org`로) | `POST /v1/branches/{branch_id}/type-merges`, `POST /v1/branches/{branch_id}/type-promotions` |
 | `scope_keys`를 타입의 속성에 선언하기 | 타입 항목의 필드(브랜치의 항목) |
@@ -48,7 +48,7 @@ follows:
 | 객체 검색과 객체 하나, 링크, 이웃 조회 | `GET /v1/kgs/{kg}/objects`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, `GET /v1/kgs/{kg}/links`, `GET /v1/kgs/{kg}/links/{link_id}` |
 | 여러 객체를 한 번에 읽기 | `POST /v1/kgs/{kg}/objects:batch-get` |
 | 사전 정의 질의 12종 | `POST /v1/kgs/{kg}/queries:find`, `POST /v1/kgs/{kg}/queries:get`, `POST /v1/kgs/{kg}/queries:neighbors`, `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`, `POST /v1/kgs/{kg}/queries:health`(나머지 9종 가운데 6종. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`) |
-| 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 예정) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/kgs/{kg}/refreshes/{refresh_id}` |
+| 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 따로 두지 않아요) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/sync-runs/{run_id}` |
 | 도달 집합과 스키마 설명, KG 아래의 저장한 질의의 실행과 실행 계획(ADR-0198) | `POST /v1/kgs/{kg}/queries:reach`, `GET /v1/kgs/{kg}/schema`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:explain` |
 | 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
 | 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
@@ -60,7 +60,7 @@ follows:
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
-| 대량 읽기 | `POST /v1/kgs/{kg}/scopes/{scope_id}/bulk-reads`, `GET /v1/jobs/{job_id}/result` |
+| 대량 읽기 | `POST /v1/kgs/{kg}/scopes/{scope_id}/bulk-reads`(결과를 읽는 경로는 이 기능과 함께 정해요. rest-api.md 3-7) |
 | 저장해 둔 범위 | `GET, POST /v1/kgs/{kg}/scopes`, `DELETE /v1/kgs/{kg}/scopes/{scope_id}` |
 
 ## 3. 수집과 매핑 (ADR-0008, 8-21, 8-29, 8-30, 8-31)
@@ -72,7 +72,7 @@ follows:
 | 엑셀·CSV 업로드와 필드 샘플 | `POST /v1/sources/{source_id}/uploads`, `GET /v1/sources/{source_id}/upload-template` |
 | 소스 일시 정지와 재개, 즉시 1회 실행 | `POST /v1/sources/{source_id}:pause`, `POST /v1/sources/{source_id}:resume`, `POST /v1/schedules/{id}:run-now` |
 | 데이터셋의 샘플 행과 컬럼 통계 | `POST /v1/datasets/{dataset_id}:preview` |
-| 매핑의 미리 보기와 제안 | `POST /v1/definition-items:preview`, `POST /v1/definition-items:suggest`(`kind: feed`) |
+| 매핑의 미리 보기와 제안 | `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
 | 데이터셋의 열을 객체 타입의 속성과 키에 맞춘 제안(이름만 보고 정함. REQ-227) | `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions?object_type=` |
 | 비어 있는 속성에서 시작해 그 값을 줄 수 있는 데이터셋 후보 찾기(이름만 보고 정함. REQ-227) | `GET /v1/sources/{source_id}/dataset-candidates?object_type=&attribute=` |
 | 타입 기준 조회와 빈 속성의 후보 | `GET /v1/object-types/{type_id}/feed-table`, `GET /v1/object-types/{type_id}/feed-candidates` |
@@ -85,8 +85,8 @@ follows:
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |
 | 소스의 레코드 문제(KG에 지금 남아 있는 것. 종류로 필터링하고 커서로 이어 읽음. KG를 읽는 역할, ADR-0154) | `GET /v1/kgs/{kg}/sources/{source_id}/record-problems` |
-| 보류된 스트림의 해제와 폐기 | `GET /v1/feed-flows`, `POST /v1/feed-flows/{id}:release`, `POST /v1/feed-flows/{id}:release:discard` |
-| 안전장치가 작동한 적용의 확인 | `POST /v1/guard-confirmations` |
+| 보류된 스트림의 해제와 폐기 | `GET /v1/feed-flows`, `POST /v1/feed-flows/{id}:release`, `POST /v1/feed-flows/{id}:discard` |
+| 안전장치가 작동한 적용의 확인 | `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 대기 중인 값(연결 대상이 없는 값) | `GET /v1/kgs/{kg}/pending-values` |
 | 완전성 선언과 상태 | `GET /v1/kgs/{kg}/completeness-declarations`(수정은 피드 항목) |
 | 자동으로 중단된 완전성 선언을 다시 활성화하기 | 없음. 경로와 역할을 정하지 않았어요 |
@@ -99,10 +99,10 @@ follows:
 | 정의 항목의 목록(ADR-0058, ADR-0174. `filter[kind][equals]`로 필터링) | `GET /v1/definition-items` |
 | 개요, 정의 세트, 차이, 항목의 이력 | `GET /v1/definitions-overview`, `GET /v1/definition-sets`, `GET /v1/definition-sets/{from}/diff/{to}`, `GET /v1/definition-items/{item_id}` |
 | 서버가 쓰고 있는 정의 세트와 KG마다 쓰는 세트, 최신 정의 세트를 지금 반영하기(재시작 없는 반영, ADR-0162) | `GET /v1/definitions-status`, `POST /v1/definitions:reload` |
-| 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `GET, POST /v1/branches/{branch_id}/items`, `PATCH, DELETE /v1/branches/{branch_id}/items/{item_id}`, `POST /v1/branches/{branch_id}/items:batch` |
-| 작은 변경을 제안 하나로 | `POST /v1/proposals:from-items` |
+| 브랜치 생성, 항목 기록, 일괄 기록 | `GET, POST /v1/branches`, `GET /v1/branches/{branch_id}`, `POST /v1/branches/{branch_id}/items:batch` |
+| 작은 변경을 제안 하나로 | `POST /v1/proposals` |
 | 메인 브랜치 최신화, 충돌 해결 | `POST /v1/branches/{branch_id}:align`, `GET /v1/branches/{branch_id}/conflicts`, `POST /v1/branches/{branch_id}/conflicts/{conflict_id}:resolve` |
-| 제안, 검사, 드라이 런 | `GET, POST /v1/proposals`, `GET /v1/proposals/{proposal_id}`, `GET /v1/proposals/{proposal_id}/checks`, `GET /v1/proposals/{proposal_id}/entries`, `POST /v1/proposals/{proposal_id}/candidate-runs`, `GET /v1/candidate-runs/{run_id}` |
+| 제안, 검사, 드라이 런 | `GET, POST /v1/proposals`, `GET /v1/proposals/{proposal_id}`, `GET /v1/proposals/{proposal_id}/checks`, `GET /v1/proposals/{proposal_id}/entries`, `POST /v1/proposals/{proposal_id}:dry-run` |
 | 변경 이유 기록, 제안의 드라이 런(위험 등급과 선언한 의도 비교) | `POST /v1/proposals/{proposal_id}:record-rationale`, `POST /v1/proposals/{proposal_id}:dry-run` |
 | 검토, 승인, 큐, 닫기 | `POST /v1/proposals/{proposal_id}:request-review`, `POST /v1/proposals/{proposal_id}:approve`, `POST /v1/proposals/{proposal_id}:reject`, `POST /v1/proposals/{proposal_id}:enqueue`, `POST /v1/proposals/{proposal_id}:merge`, `POST /v1/proposals/{proposal_id}:close`, `GET /v1/merge-queue` |
 | 위험 등급, 자동 병합의 정책 | `GET /v1/merge-policies`, 수정은 브랜치의 항목 |
@@ -113,7 +113,7 @@ follows:
 | 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
 | 계보와 참조 관계(ADR-0177. 값의 규칙 추적 포함) | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends`, `GET /v1/definitions-lineage/trace` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
-| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/definition-items:validate`, `POST /v1/definition-items:preview`, `POST /v1/definition-items:suggest` |
+| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/definition-items:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
 | 정의의 직접 적용(ADR-0058, ADR-0174. 소스와 매핑) | `POST /v1/definition-items:apply` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
@@ -150,11 +150,11 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 기동 여부, 요청 수신 가능 여부, 기동 완료 여부 | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
-| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기. `operator`, `admin`. ADR-0214) | `GET /v1/server-info` |
+| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기)와 이력 보존(`history_retention`: 기간과 KG마다 하한과 마지막 정리. `operator`, `admin`. ADR-0214, ADR-0240) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |
 | 운영 액션 요청(액션마다 하나) | `POST /v1/ops/actions/{action}/runs` |
-| 운영 액션의 승인과 거부(사람만) | `POST /v1/ops/action-runs/{run_id}:approve`, `POST /v1/ops/action-runs/{run_id}:approve:reject` |
+| 운영 액션의 승인과 거부(사람만) | `POST /v1/ops/action-runs/{run_id}:approve`, `POST /v1/ops/action-runs/{run_id}:reject` |
 | 실행의 목록, 한 건 조회, 취소 | `GET /v1/ops/action-runs`, `GET /v1/ops/action-runs/{run_id}`, `POST /v1/ops/action-runs/{run_id}:cancel` |
 | 롤아웃 중의 상태 | `GET /v1/ops/rollout` |
 | 이벤트 코드, 오류 코드, 기본값 | `GET /v1/catalog/event-codes`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/defaults` |
@@ -167,9 +167,9 @@ follows:
 | FalkorDB 연결(그래프 저장소)의 등록, 목록, 읽기, 수정, 삭제, 연결 시험(`admin`, `operator`. 비밀번호는 시크릿 저장소의 비밀을 가리켜요. 수정과 삭제는 `If-Match`가 필요해요. ADR-0173) | `GET, POST /v1/graph-stores`, `GET, PATCH, DELETE /v1/graph-stores/{store_id}`, `POST /v1/graph-stores/{store_id}:test` |
 | KG마다 적재할 그래프 저장소 고르기와 그래프 다시 적재(`admin`, `operator`. 고르기는 `If-Match`가 필요해요. ADR-0173) | `PATCH /v1/kgs/{kg}`, `POST /v1/kgs/{kg}/graph-store:rebuild` |
 | KG를 적재한 FalkorDB 그래프에 읽기 전용 Cypher 질의 보내기(읽기 역할. KG 전체를 읽을 수 있어야 하고 등급이 그래프의 민감도 이상이어야 해요. 호출마다 감사 기록에 해시와 행 수가 남아요. ADR-0207) | `POST /v1/kgs/{kg}/graph-store:query` |
-| 마스터 키의 목록, 재암호화(rewrap), 폐기 | `GET /v1/master-keys`, `POST /v1/master-keys/{key_id}:rewrap`, `POST /v1/master-keys/{key_id}:rewrap:retire` |
+| 마스터 키의 목록, 재암호화(rewrap), 폐기 | `GET /v1/master-keys`, `POST /v1/master-keys/{key_id}:rewrap`, `POST /v1/master-keys/{key_id}:retire` |
 | 복호화 이력 조회 | `GET /v1/audit-records`(`action`과 `target_id`) |
-| 시크릿 기준으로 소스를 한 번에 중단하기 | 운영 액션(`POST /v1/ops/actions/pause_sources_by_secret/runs`) |
+| 시크릿 기준으로 소스를 한 번에 중단하기 | `POST /v1/secrets/{secret_id}:hold-sources`, `POST /v1/secrets/{secret_id}:release-sources` |
 | 검증을 끈 연결의 승인과 기한 | 없음. 소스 항목의 필드와 `admin` 승인 경로를 정하지 않았어요 |
 | 웹 화면 제공 | 해당 없음. 화면은 정적 파일이고 공개된 API만 호출해요. 활성화 여부는 `GET /v1/capabilities`에 표시돼요 |
 
@@ -178,7 +178,7 @@ follows:
 |---|---|
 | 계약 문서, 서버의 기능(`GET /v1/capabilities`는 구현했어요. ADR-0224), 오류 설명 | `GET /v1/contract`, `GET /v1/capabilities`, `GET /v1/problems/{code}` |
 | 카탈로그(정제 연산, 파서, 수집 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값) | `GET /v1/catalog`, `GET /v1/catalog/{catalog_name}`(정제 연산 `refinement-ops`, 파서 `parsers`, 수집 방식 `receive-modes`, 순수 함수 `pure-functions` 같은 이름. ADR-0222), `GET /v1/catalog/link-meanings`, `GET /v1/catalog/channels`, `GET /v1/value-types`, `GET /v1/catalog/queries`, `GET /v1/roles`, `GET /v1/catalog/error-codes`, `GET /v1/catalog/event-codes`, `GET /v1/catalog/event-codes/{code}`, `GET /v1/catalog/reason-codes`, `GET /v1/catalog/defaults`(rest-api-resources-additions.md 1절) |
-| 작업의 진행 상황, 취소, 결과 | `GET /v1/jobs`, `GET /v1/jobs/{job_id}`, `POST /v1/jobs/{job_id}:cancel`, `GET /v1/jobs/{job_id}/result` |
+| 작업의 진행 상황, 취소, 결과 | 없음. 오래 걸리는 일은 자기 자원 하나로 만들고 `202` + `Location`으로 알려요(`x-long-running`. rest-api.md 3-7) |
 | 이벤트 스트림과 이어서 조회(구현했어요. ADR-0184, 종류를 늘렸어요. ADR-0224) | `GET /v1/events/stream`, `GET /v1/events`(`since`로 이어서 조회해요) |
 | 자원마다 가능한 액션과 불가 사유 | `meta.allowed_actions`, `GET /v1/catalog/reason-codes` |
 | 시각화용 형태와 집계 요약 | 질의의 `shape` 입력 |

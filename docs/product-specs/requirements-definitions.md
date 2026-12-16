@@ -96,3 +96,11 @@ follows:
 | REQ-1324 | **구현(ADR-0225)** `GET /v1/proposals/{proposal_id}/entries`는 제안이 바꾸는 항목을 항목마다 한 줄로 준다(추가, 수정, 삭제 구분, 기준 개정과 새 개정, 기준이 앞서 나갔는지, 내용 해시, 바뀐 위치의 목록). 승인 화면은 이 목록, 제안 상세(위험 이유, 드라이 런 결과), 정의 계보(`GET /v1/definitions-lineage?item_id=`)만으로 그려진다. 목록은 `filter`, `sort`, `fields`, `total`을 갖는다. |
 | REQ-1343 | **구현(ADR-0232)** 타입 오버레이의 변경이 scope key를 켜거나 끄거나, scope key 속성을 지우거나 이름을 바꾸거나, scope key가 있는 오버레이를 더하거나 지우면, 그 이름을 객체 조건으로 쓰는 지금 유효한 부여(취소되거나 만료된 것은 뺀다)의 수를 위험 이유에 적는다. 부여가 하나라도 있으면 등급은 R3 이상이고 하한이다(이름을 바꾸면 옛 이름과 새 이름의 부여를 함께 센다). 쓰는 부여가 없으면 종류의 등급이 그대로다. 부여를 읽는 일은 조립 지점이 맡고 위험 점검은 포트(`Input.ScopeGrants`)로만 받는다. |
 | REQ-1344 | **구현(ADR-0232)** 타입 오버레이를 쓸 때(`/v1/type-overlays`, `praxium model apply`) 새 속성의 번호는 장부의 카운터와 머리 모델의 다음 번호와 열린 제안이 가진 가장 큰 조직 속성 번호 다음 번호 가운데 가장 큰 값이다. 열린 제안 둘이 같은 번호를 받지 않는다. 병합 때의 번호 겹침 검사는 그대로다. |
+| REQ-1505 | **예정(ADR-0241)** 정의 일곱 종류(소스, 매핑, 타입 덧씌움, 저장된 질의, 엣지 정의, 목표, 경보 규칙)가 같은 경로 모양 `POST|PUT|DELETE /v1/<모음>`, `POST /v1/<모음>:validate`, `GET /v1/<모음>[/{이름}]`을 쓴다. 소스와 매핑의 모음은 `source-definitions`, `mapping-definitions`다. `saved-queries:check`는 `saved-queries:validate`가 된다. |
+| REQ-1506 | **예정(ADR-0241)** 여러 정의를 한 제안으로 바꾸는 `POST /v1/proposals`와 `POST /v1/proposals:validate`가 있다. `agent_run_id`와 `on_behalf_of`는 이 경로에서만 받는다. |
+| REQ-1507 | **예정(ADR-0241)** 어느 경로로 쓰든 같은 쓰기 검사(종류별 모양, 정의 집합 전체 컴파일, 비밀로 보이는 값 거절, 연결 변경이면 `run_sources`)를 거친다. 브랜치 `items:batch`도 같다. 오류는 `invalid_input.field`에 `pointer`와 `item`을 담는다. |
+| REQ-1508 | **예정(ADR-0241)** `POST /v1/definition-items:apply`와 `:validate`는 없어진다. 검토를 줄이는 짧은 길은 서버 정책 `solo_approval`과 `auto_merge`뿐이고 사람 계정만 쓴다. |
+| REQ-1509 | **예정(ADR-0241)** 브랜치 항목 읽기에 `include=before`를 더해 바뀌기 전 값을 준다. |
+| REQ-1510 | **예정(ADR-0241)** 연결을 바꾸는 쓰기는 어느 경로로든 `run_sources`를 요구한다. |
+| REQ-1511 | **예정(ADR-0241)** 동시 수정 보호 네 가지(`If-Match`, 본문 `if_match`, `expect_version`, `content_hash`)를 `rest-api.md` 3-6의 표 하나로 설명한다. |
+| REQ-1512 | **구현(ADR-0241)** 실행의 `apply_mode`는 `auto`, `after_review`, `kind`는 `full`, `incremental`, `stream`, `trigger`는 `manual`, `schedule`, `push`, `refresh`인 열거형이고 열린 열거형(`x-open-enum`)이다. 저장된 값은 바꾸지 않고 API 경계에서 옮긴다. |

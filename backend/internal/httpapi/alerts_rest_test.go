@@ -193,7 +193,7 @@ func TestAnOperatorTakesAndSilencesAnAlert(t *testing.T) {
 	if nf := w.post("/v1/alerts/iss_0000000000000000:acknowledge", `{}`, append(keys.next(), "If-Match", `"x"`)...); nf.status != 404 {
 		t.Errorf("no such alert: %d", nf.status)
 	}
-	if noKey := w.post("/v1/alerts/"+id+":acknowledge", `{}`); noKey.status != 400 {
+	if noKey := w.post("/v1/alerts/"+id+":acknowledge", `{}`, "Idempotency-Key", ""); noKey.status != 400 {
 		t.Errorf("no Idempotency-Key: %d", noKey.status)
 	}
 

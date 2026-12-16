@@ -116,6 +116,8 @@ type GraphExport struct {
 	Generation    int
 	At            time.Time
 	Running       bool
+	// Cause is the words of the error the last try failed with, taken out of the secrets (ingest.CauseText); empty after a restart of the server or a try that went through.
+	Cause string
 	// Stale says the graph holds another set of properties than the one copied now, so a read of it is refused until it is made again (ADR-0217).
 	Stale bool
 }

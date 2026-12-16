@@ -269,7 +269,7 @@ func TestQrAChangeNeedsTheRevisionItWasReadAt(t *testing.T) {
 	if r := qrSend(e, http.MethodPost, "/v1/saved-queries", qrDef, "Idempotency-Key", "key-00000009"); r.status != http.StatusConflict || r.code(t) != "conflict.state_not_allowed" {
 		t.Errorf("an id that is used: %d %s", r.status, r.body)
 	}
-	if r := qrSend(e, http.MethodPost, "/v1/saved-queries", qrDef); r.code(t) != "invalid_input.idempotency_key_required" {
+	if r := qrSend(e, http.MethodPost, "/v1/saved-queries", qrDef, "Idempotency-Key", ""); r.code(t) != "invalid_input.idempotency_key_required" {
 		t.Errorf("a save needs the key: %d %s", r.status, r.body)
 	}
 	if r := qrSend(e, http.MethodPut, "/v1/saved-queries/servers-in-rack", qrDef); r.status != http.StatusPreconditionRequired {

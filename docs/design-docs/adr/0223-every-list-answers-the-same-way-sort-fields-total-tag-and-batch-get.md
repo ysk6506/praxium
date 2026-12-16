@@ -25,6 +25,9 @@ updates_docs:
 amends: []
 amends_tests: []
 decision_hash: aa154da9edc84735
+amended_by:
+  - adr: "0241"
+    what: 총 개수에 상한과 total_relation을 두고 API019를 바꾼다(결정 1)
 ---
 # ADR-0223 모든 목록이 같은 방식으로 답한다 - 하나의 메타, 정렬과 필드 선택, 요청할 때의 총 개수, 본문 해시 ETag, 객체 정렬과 `batch-get`, 목록 규칙을 하네스가 검사한다
 

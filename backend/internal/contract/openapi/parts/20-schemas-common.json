@@ -132,8 +132,13 @@
         "properties": {
           "total": {
             "type": "integer",
-            "description": "How many items match the filter, without those hidden from the caller.",
+            "description": "How many items match the filter, without those hidden from the caller. Counted up to the server's total_cap; total_relation says whether it is exact.",
             "minimum": 0
+          },
+          "total_relation": {
+            "type": "string",
+            "enum": ["eq", "gte"],
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits)."
           },
           "returned": {
             "type": "integer",
@@ -157,7 +162,15 @@
             "description": "Whether another page follows: true exactly when next_cursor is given."
           }
         },
-        "required": ["total", "returned", "truncated", "reason", "next_cursor", "has_more"]
+        "required": [
+          "total",
+          "total_relation",
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor",
+          "has_more"
+        ]
       },
       "AsOf": {
         "type": "object",
@@ -337,8 +350,13 @@
         "properties": {
           "total": {
             "type": ["integer", "null"],
-            "description": "How many items match the filter, without those hidden from the caller; null when the count was not asked (total=true) or cannot be made.",
+            "description": "How many items match the filter, without those hidden from the caller, counted up to the server's total_cap; null when the count was not asked (total=true) or cannot be made.",
             "minimum": 0
+          },
+          "total_relation": {
+            "type": ["string", "null"],
+            "enum": ["eq", "gte", null],
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits). null when total is null."
           },
           "returned": {
             "type": "integer",
@@ -362,7 +380,15 @@
             "description": "Whether another page follows: true exactly when next_cursor is given."
           }
         },
-        "required": ["total", "returned", "truncated", "reason", "next_cursor", "has_more"]
+        "required": [
+          "total",
+          "total_relation",
+          "returned",
+          "truncated",
+          "reason",
+          "next_cursor",
+          "has_more"
+        ]
       },
       "PagedListMeta": {
         "type": "object",

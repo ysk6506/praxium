@@ -11,12 +11,7 @@
           },
           "store": {
             "type": "string",
-            "enum": [
-              "none",
-              "memory",
-              "file",
-              "postgres"
-            ],
+            "enum": ["none", "memory", "file", "postgres"],
             "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null."
           },
           "migrations": {
@@ -31,17 +26,11 @@
                 "description": "The number in this build of the server."
               },
               "stored": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "description": "The number the database says it has; null without a database."
               }
             },
-            "required": [
-              "build",
-              "stored"
-            ]
+            "required": ["build", "stored"]
           },
           "computation_rules": {
             "type": "object",
@@ -52,9 +41,7 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": [
-              "build"
-            ]
+            "required": ["build"]
           },
           "query_schema_generator": {
             "type": "object",
@@ -86,20 +73,12 @@
                       "description": "The state of the query schema of this KG."
                     }
                   },
-                  "required": [
-                    "kg",
-                    "name",
-                    "generator",
-                    "state"
-                  ]
+                  "required": ["kg", "name", "generator", "state"]
                 },
                 "description": "The generator number of each KG the database holds."
               }
             },
-            "required": [
-              "build",
-              "kgs"
-            ]
+            "required": ["build", "kgs"]
           },
           "falkordb_schema": {
             "type": "object",
@@ -110,9 +89,7 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": [
-              "build"
-            ]
+            "required": ["build"]
           },
           "ingest_hash_key": {
             "type": "object",
@@ -123,24 +100,94 @@
                 "description": "The KGs that have rows and are not moved yet.",
                 "items": {
                   "type": "object",
+                  "properties": { "kg": { "type": "string" }, "name": { "type": "string" } },
+                  "required": ["kg", "name"]
+                }
+              }
+            },
+            "required": ["legacy_kgs"]
+          },
+          "history_retention": {
+            "type": "object",
+            "description": "How long the server keeps the old history of the KGs and what the rounds that delete it did (ADR-0240). Only a postgres server has it. The numbers and times are those of the server; nothing of the data is in it.",
+            "properties": {
+              "history_days": {
+                "type": "integer",
+                "description": "The days the old versions of objects and links and the records of change are kept (flag -history-retention-days; 0 keeps them for ever)."
+              },
+              "light_change_days": {
+                "type": "integer",
+                "description": "The days the light changes are kept (flag -light-change-retention-days; 0 keeps them for ever)."
+              },
+              "kgs": {
+                "type": "array",
+                "description": "What the rounds did to each KG.",
+                "items": {
+                  "type": "object",
                   "properties": {
                     "kg": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The id of the KG."
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "The name of the KG."
+                    },
+                    "history_floor": {
+                      "type": "integer",
+                      "description": "The oldest change number that can be read. An older one is refused with stale.history_expired."
+                    },
+                    "history_floor_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "The time of the change at the floor; null while nothing was deleted."
+                    },
+                    "light_floor": {
+                      "type": "integer",
+                      "description": "The oldest change number whose light changes are kept."
+                    },
+                    "last_run_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "When the last round on the KG ended; null if none ran."
+                    },
+                    "last_ok_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "When the last round that ended without an error ended; null if none did."
+                    },
+                    "last_error": {
+                      "type": ["string", "null"],
+                      "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data."
+                    },
+                    "removed": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "The rows the last round deleted, by table."
+                    },
+                    "removed_total": {
+                      "type": "integer",
+                      "description": "The rows all the rounds have deleted from the KG."
                     }
                   },
                   "required": [
                     "kg",
-                    "name"
+                    "name",
+                    "history_floor",
+                    "history_floor_at",
+                    "light_floor",
+                    "last_run_at",
+                    "last_ok_at",
+                    "last_error",
+                    "removed",
+                    "removed_total"
                   ]
                 }
               }
             },
-            "required": [
-              "legacy_kgs"
-            ]
+            "required": ["history_days", "light_change_days", "kgs"]
           }
         },
         "required": [
@@ -163,17 +210,11 @@
             "description": "The number in this build of the server."
           },
           "applied": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The number the database says it has applied; null without a database."
           }
         },
-        "required": [
-          "build",
-          "applied"
-        ]
+        "required": ["build", "applied"]
       },
       "ServerInfoAnswer": {
         "type": "object",
@@ -185,10 +226,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }

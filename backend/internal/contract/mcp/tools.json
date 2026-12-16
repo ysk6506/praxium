@@ -181,6 +181,10 @@
             "type": "boolean",
             "description": "Also find the objects of the subtypes. Default true."
           },
+          "counts_by_type": {
+            "type": "boolean",
+            "description": "Also give the count of the matches of each type in data.counts_by_type. Each count stops at the total cap: count_relation gte says more match. Default false."
+          },
           "trait": {
             "type": "string",
             "description": "Name of a trait the type must have."
@@ -362,8 +366,7 @@
                   "required": ["object_id", "object_type", "display_name"]
                 }
               }
-            },
-            "required": ["counts_by_type"]
+            }
           }
         },
         "required": ["meta", "next", "data"],

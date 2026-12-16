@@ -198,7 +198,7 @@ func (s *Server) featureEvents() featureView {
 // serverLimits are the limits every caller meets.
 func (s *Server) serverLimits() map[string]any {
 	l := s.calls.limits
-	return map[string]any{"requests_per_second": l.PerSecond, "request_burst": l.Burst, "concurrent_requests": l.Concurrent, "max_body_bytes": s.maxBody}
+	return map[string]any{"requests_per_second": l.PerSecond, "request_burst": l.Burst, "concurrent_requests": l.Concurrent, "max_body_bytes": s.maxBody, "total_cap": s.totalCap}
 }
 
 // capabilities serves GET /v1/capabilities.

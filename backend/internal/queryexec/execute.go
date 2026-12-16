@@ -99,7 +99,14 @@ func (a *attempt) pin(at int64, h head, res *Result) error {
 		return newError(ReasonNotReady, nil)
 	}
 	if at < h.floor {
-		return newError(ReasonGone, nil)
+		gone := newError(ReasonGone, nil)
+		gone.Floor = h.floor
+		// when the floor was applied is told with the refusal; a failure to read it is not worth another refusal
+		var floorAt sql.NullTime
+		if err := a.tx.QueryRowContext(a.ctx, `SELECT m.history_floor_at FROM kg_maintenance m JOIN kg_catalog c ON c.kg_id = m.kg_id WHERE c.kg_no = $1`, a.req.KGNo).Scan(&floorAt); err == nil {
+			gone.FloorAt = floorAt.Time
+		}
+		return gone
 	}
 	if _, err := a.tx.ExecContext(a.ctx, `SELECT set_config('`+pgschema.PinSetting+`', $1, true)`, strconv.FormatInt(at, 10)); err != nil {
 		return a.fail(err)

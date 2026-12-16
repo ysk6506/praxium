@@ -48,10 +48,10 @@
         }
       },
       "IdempotencyKey": {
-        "description": "A unique string made by the client; required on creating POSTs and actions. The same key and body replay the first answer.",
+        "description": "A unique string of 8 to 128 characters made by the client; required on every creating POST and action, and the server refuses the call without it. The same key and body replay the first answer (header Idempotent-Replayed: true).",
         "in": "header",
         "name": "Idempotency-Key",
-        "required": false,
+        "required": true,
         "schema": {
           "maxLength": 128,
           "minLength": 8,
@@ -2697,13 +2697,18 @@
               "requests_per_second": {
                 "description": "Calls per second of one caller.",
                 "type": "number"
+              },
+              "total_cap": {
+                "description": "How many matches a list counts exactly; a list with more says this number and total_relation gte.",
+                "type": "integer"
               }
             },
             "required": [
               "requests_per_second",
               "request_burst",
               "concurrent_requests",
-              "max_body_bytes"
+              "max_body_bytes",
+              "total_cap"
             ],
             "type": "object"
           },
@@ -3181,6 +3186,28 @@
             ],
             "type": "string"
           },
+          "transform": {
+            "description": "Transform is the operations (ADR-0239) the text read is passed through, one after the other: at most three of trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds and epoch_millis. Only the http and postgres adapters read it.",
+            "items": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "trim",
+                    "lower",
+                    "upper",
+                    "last_segment",
+                    "epoch_seconds",
+                    "epoch_millis"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/DefTransformStep"
+                }
+              ]
+            },
+            "type": "array"
+          },
           "value": {
             "description": "Value is a value the column has in every row, whatever the source gives: a constant that the answer does not hold (the vendor of every record of a source). A column with a value has no paths. Only the http and postgres adapters read it.",
             "type": "string"
@@ -3226,6 +3253,15 @@
             "description": "Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with no path (REQ-447). The command line's -input says the file of a dataset by a path of its own and takes the place of the name.",
             "type": "object"
           },
+          "follow_scope": {
+            "default": "base_path",
+            "description": "How far a link the source gave may be followed: base_path (the default) is the places under the path of base_url, origin is the whole server of base_url. A link to another server is never followed.",
+            "enum": [
+              "base_path",
+              "origin"
+            ],
+            "type": "string"
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -3239,6 +3275,13 @@
           },
           "lock_timeout_seconds": {
             "description": "How long, in seconds, a statement may wait for a lock.",
+            "type": "integer"
+          },
+          "max_concurrent_requests": {
+            "default": 1,
+            "description": "The most requests that are on their way to the source at once, from 1 to 8; 1 sends them one at a time.",
+            "maximum": 8,
+            "minimum": 1,
             "type": "integer"
           },
           "max_dataset_bytes": {
@@ -3353,6 +3396,10 @@
             "description": "Delimiter is the separator of the fields of a CSV file: a comma (default), a tab, a semicolon or a vertical bar, written as the character or as comma, tab, semicolon or pipe. Only the csv parser has it.",
             "type": "string"
           },
+          "expand": {
+            "description": "The array inside each record of the step whose elements are the records of the dataset.",
+            "type": "string"
+          },
           "expectations": {
             "description": "Expectations are what the receiving judges the records of a run of the dataset by (REQ-170); a violation warns or fails the run.",
             "items": {
@@ -3450,6 +3497,10 @@
             "description": "Whether the dataset is read with POST.",
             "type": "boolean"
           },
+          "read": {
+            "description": "The id of a read of the source whose records the dataset reads; the dataset has no request of its own then.",
+            "type": "string"
+          },
           "receive_mode": {
             "default": "snapshot",
             "description": "How a run reads the dataset.",
@@ -3484,6 +3535,17 @@
           "sql": {
             "description": "For a PostgreSQL source: one statement that reads the dataset; table is the other way to say it.",
             "type": "string"
+          },
+          "step": {
+            "description": "The id of the step of the read, or of its own steps, whose records the dataset reads; the last step when it is left out.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Steps are the requests of the dataset's own read, a line of them (ADR-0239); the dataset reads the records of the last, or of the one Step names. Read names a read of the source instead, Step the step of it the dataset reads, and Expand the array inside each of its records whose elements are the records of the dataset. A dataset that has Steps or Read has no request, records_path, pagination or parent of its own.",
+            "items": {
+              "$ref": "#/components/schemas/DefStep"
+            },
+            "type": "array"
           },
           "table": {
             "description": "Table and SQL say what a dataset of a PostgreSQL source reads: a table or view, or one statement; and KeyCollation is the collation the natural key is ordered by, when it is not the column's own (sources-and-adapters.md 2.3).",
@@ -3726,6 +3788,27 @@
           "attributes",
           "identity",
           "basis"
+        ],
+        "type": "object"
+      },
+      "DefFrom": {
+        "additionalProperties": false,
+        "description": "From is how a step takes values of the step before: Values says, for each name, the path of the value in a record of that step, and Batch puts several values in one request.",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/DefBatch",
+            "description": "Puts several values in one request, as the batch of a parent does."
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which values this step takes from the records of the step before it: a name for each, and the path of the value in a record. A path with [*] gives a value for each element of an array; a path that begins with ^. reads a value the step before was asked with, ^.^. the one before that.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
         ],
         "type": "object"
       },
@@ -4720,6 +4803,40 @@
         ],
         "type": "object"
       },
+      "DefRead": {
+        "additionalProperties": false,
+        "description": "Read is a line of steps that a source names, so that several datasets read their records from it with the requests made once.",
+        "properties": {
+          "id": {
+            "description": "The name of the read, which datasets of the source name in read.",
+            "type": "string"
+          },
+          "max_requests": {
+            "description": "MaxRequests and MaxSeconds are the most requests, and the longest time, one read of the steps may take, all steps together.",
+            "type": "integer"
+          },
+          "max_seconds": {
+            "description": "The longest, in seconds, one read of its steps may take, all steps together.",
+            "type": "integer"
+          },
+          "post_reads": {
+            "description": "PostReads says that a POST among the steps only reads, as the field of a dataset does.",
+            "type": "boolean"
+          },
+          "steps": {
+            "description": "The steps of the read, from the first; at most five.",
+            "items": {
+              "$ref": "#/components/schemas/DefStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "steps"
+        ],
+        "type": "object"
+      },
       "DefRefinement": {
         "additionalProperties": false,
         "description": "Refinement is a refined dataset: the rows of an input dataset (or of an earlier refinement) after the operations, in order. Rows keep their natural key.",
@@ -4753,8 +4870,21 @@
         "properties": {
           "body": {
             "additionalProperties": {},
-            "description": "The body of a POST request, a JSON object.",
+            "description": "The body of a POST request, a JSON object. For the format form it is a flat map of texts, numbers, booleans and lists of those (a list sends its name once for each value).",
             "type": "object"
+          },
+          "follow": {
+            "description": "Follow is the whole address of the request, which a value that an earlier step gave is: \"{from.href}\" and nothing else (ADR-0239). It is used in place of path, and only on a step that has values from the one before.",
+            "type": "string"
+          },
+          "format": {
+            "default": "json",
+            "description": "How the body is written on the wire: as JSON, or as a form (application/x-www-form-urlencoded) for an API that takes a form only.",
+            "enum": [
+              "json",
+              "form"
+            ],
+            "type": "string"
           },
           "method": {
             "default": "GET",
@@ -4763,6 +4893,10 @@
               "GET",
               "POST"
             ],
+            "type": "string"
+          },
+          "on_not_found": {
+            "description": "OnNotFound skip passes over a value of the step before for which this request answers 404, as the same field of a dataset does.",
             "type": "string"
           },
           "path": {
@@ -4777,9 +4911,6 @@
             "type": "object"
           }
         },
-        "required": [
-          "path"
-        ],
         "type": "object"
       },
       "DefSampleExpect": {
@@ -4943,6 +5074,48 @@
         },
         "type": "object"
       },
+      "DefStep": {
+        "additionalProperties": false,
+        "description": "Step is one request of a read and what is read of its answer.",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/DefFrom",
+            "description": "From says which values this step takes from the records of the step before it, and how they go in a request. The first step has none."
+          },
+          "id": {
+            "description": "ID names the step in the dataset or the read; a lower-case letter, then lower-case letters, digits and \"_\" (at most 32).",
+            "type": "string"
+          },
+          "items": {
+            "description": "Items is where the records are in the answer (records_path of a dataset).",
+            "type": "string"
+          },
+          "max_elements": {
+            "description": "The most elements one record of the step may have where items opens an array in each record.",
+            "type": "integer"
+          },
+          "missing_array": {
+            "description": "What a record with no array where items opens one is, as the field of a dataset says.",
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/DefPagination",
+            "description": "Pagination, ResponseFormat, MissingArray and MaxElements are the same as those of a dataset."
+          },
+          "request": {
+            "$ref": "#/components/schemas/DefRequest",
+            "description": "Request is the request of the step: a path, or a follow, with the query and the body."
+          },
+          "response_format": {
+            "description": "How the response of the step is read: json (the default) or json_lines.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "DefTokenRequest": {
         "additionalProperties": false,
         "description": "TokenRequest is the request that gives a token: a POST to a path under the base address (Path, the host of the API) or to a whole address (URL), which may be another host: the authentication server (ADR-0106). The credentials go in the body (CredentialsIn body, the default: the body is a JSON tree or, as a form, a flat map, and a value that is exactly {{credential.<field>}} is replaced by that field of the secret, as a value and never as a part of a text) or in an Authorization: Basic header (basic: the request may have no body).",
@@ -4989,6 +5162,39 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DefTransformStep": {
+        "additionalProperties": false,
+        "description": "TransformStep is one operation of a transform. A step with no argument is written as its name alone.",
+        "properties": {
+          "default": {
+            "description": "Default is what map gives a value the table does not have; without it there is no value.",
+            "type": "string"
+          },
+          "op": {
+            "description": "Op is the operation (trim, lower, upper, last_segment, prefix, suffix, match, map, epoch_seconds, epoch_millis).",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Pattern is the regular expression (RE2) of match; its first group is the value, or the whole match where it has no group.",
+            "type": "string"
+          },
+          "table": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Table is what map turns a value into: at most 64 entries.",
+            "type": "object"
+          },
+          "text": {
+            "description": "Text is what prefix and suffix put on the value.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op"
+        ],
         "type": "object"
       },
       "DefWebhook": {
@@ -11027,7 +11233,7 @@
         "description": "What find returns.",
         "properties": {
           "counts_by_type": {
-            "description": "The matches by object type.",
+            "description": "The matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
             "items": {
               "$ref": "#/components/schemas/TypeCount"
             },
@@ -11041,9 +11247,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "counts_by_type"
-        ],
         "type": "object"
       },
       "FindItem": {
@@ -11099,6 +11302,10 @@
             "description": "Read the KG as of this change number (REQ-129). Not with kg_version_id.",
             "minimum": 0,
             "type": "integer"
+          },
+          "counts_by_type": {
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "type": "boolean"
           },
           "cursor": {
             "description": "The cursor of the previous page.",
@@ -13445,6 +13652,10 @@
             "description": "When the state became what it is.",
             "format": "date-time",
             "type": "string"
+          },
+          "unknown_reason": {
+            "description": "Why nothing was measured, for a resource whose own_state is unknown; left out for any other (ADR-0238).",
+            "type": "string"
           }
         },
         "required": [
@@ -14691,6 +14902,38 @@
                   "null"
                 ]
               },
+              "cause": {
+                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail, and after a restart of the server until the next try. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
+                "properties": {
+                  "code": {
+                    "description": "The code of the failure (the same as code above).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "shown": {
+                    "description": "Whether the caller may read the words.",
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "description": "The words; null when shown is false.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "text",
+                  "shown"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "change_seq": {
                 "description": "The change number of the KG the graph holds. Only a caller that reads the whole KG is told it.",
                 "type": "integer"
@@ -14795,6 +15038,17 @@
           "head_change_seq": {
             "description": "The last applied change number. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
             "type": "integer"
+          },
+          "history_floor": {
+            "description": "The oldest change number a read of the past may ask for: the history under it is deleted (the retention of the history). 0 is from the beginning. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
+            "type": "integer"
+          },
+          "history_floor_at": {
+            "description": "When the change of history_floor was applied, UTC; null while the history is whole. A caller that does not read the whole KG is told this and not the number.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kg_id": {
             "description": "The id of the KG.",
@@ -18224,10 +18478,22 @@
             "type": "integer"
           },
           "total": {
-            "description": "How many items match the filter, without those hidden from the caller; null when the count was not asked (total=true) or cannot be made.",
+            "description": "How many items match the filter, without those hidden from the caller, counted up to the server's total_cap; null when the count was not asked (total=true) or cannot be made.",
             "minimum": 0,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "total_relation": {
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits). null when total is null.",
+            "enum": [
+              "eq",
+              "gte",
+              null
+            ],
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -18238,6 +18504,7 @@
         },
         "required": [
           "total",
+          "total_relation",
           "returned",
           "truncated",
           "reason",
@@ -18516,6 +18783,7 @@
           "server.internal",
           "server.unavailable",
           "stale.branch_behind_trunk",
+          "stale.history_expired",
           "stale.min_seq_not_reached",
           "stale.projection_not_ready",
           "stale.since_too_old",
@@ -18734,6 +19002,10 @@
           "stale.branch_behind_trunk": {
             "group": "stale",
             "status": 409
+          },
+          "stale.history_expired": {
+            "group": "stale",
+            "status": 410
           },
           "stale.min_seq_not_reached": {
             "group": "stale",
@@ -20202,9 +20474,17 @@
             "type": "integer"
           },
           "total": {
-            "description": "How many items match the filter, without those hidden from the caller.",
+            "description": "How many items match the filter, without those hidden from the caller. Counted up to the server's total_cap; total_relation says whether it is exact.",
             "minimum": 0,
             "type": "integer"
+          },
+          "total_relation": {
+            "description": "eq: total is exact. gte: more items match than total, which is then the server's total_cap (GET /v1/capabilities, limits).",
+            "enum": [
+              "eq",
+              "gte"
+            ],
+            "type": "string"
           },
           "truncated": {
             "description": "Whether the answer was cut by a limit other than the page size.",
@@ -20213,6 +20493,7 @@
         },
         "required": [
           "total",
+          "total_relation",
           "returned",
           "truncated",
           "reason",
@@ -21581,6 +21862,104 @@
             ],
             "type": "object"
           },
+          "history_retention": {
+            "description": "How long the server keeps the old history of the KGs and what the rounds that delete it did (ADR-0240). Only a postgres server has it. The numbers and times are those of the server; nothing of the data is in it.",
+            "properties": {
+              "history_days": {
+                "description": "The days the old versions of objects and links and the records of change are kept (flag -history-retention-days; 0 keeps them for ever).",
+                "type": "integer"
+              },
+              "kgs": {
+                "description": "What the rounds did to each KG.",
+                "items": {
+                  "properties": {
+                    "history_floor": {
+                      "description": "The oldest change number that can be read. An older one is refused with stale.history_expired.",
+                      "type": "integer"
+                    },
+                    "history_floor_at": {
+                      "description": "The time of the change at the floor; null while nothing was deleted.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kg": {
+                      "description": "The id of the KG.",
+                      "type": "string"
+                    },
+                    "last_error": {
+                      "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_ok_at": {
+                      "description": "When the last round that ended without an error ended; null if none did.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_run_at": {
+                      "description": "When the last round on the KG ended; null if none ran.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "light_floor": {
+                      "description": "The oldest change number whose light changes are kept.",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "The name of the KG.",
+                      "type": "string"
+                    },
+                    "removed": {
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "The rows the last round deleted, by table.",
+                      "type": "object"
+                    },
+                    "removed_total": {
+                      "description": "The rows all the rounds have deleted from the KG.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name",
+                    "history_floor",
+                    "history_floor_at",
+                    "light_floor",
+                    "last_run_at",
+                    "last_ok_at",
+                    "last_error",
+                    "removed",
+                    "removed_total"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "light_change_days": {
+                "description": "The days the light changes are kept (flag -light-change-retention-days; 0 keeps them for ever).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "history_days",
+              "light_change_days",
+              "kgs"
+            ],
+            "type": "object"
+          },
           "ingest_hash_key": {
             "description": "The KGs that are hashed with the fixed key of the first generation, which anyone who has the program can use to check a guess of a confidential value (ADR-0244). A KG that has rows keeps it until an operator moves it with `praxium ingest rekey` (stop the runs of the KG first); a KG that is new, or has been moved, is not listed. Names of KGs only, no key.",
             "properties": {
@@ -21942,6 +22321,13 @@
             "description": "Rank orders the sources of a KG where they give the same value (ADR-0148 decision 1): 0 or more, the lower first, 0 when it is left out. Sources of one rank are ordered by their ids (SourcePlaces).",
             "minimum": 0,
             "type": "integer"
+          },
+          "reads": {
+            "description": "Reads are lines of steps that datasets of the source read their records from (ADR-0239); a read is made once for all of them.",
+            "items": {
+              "$ref": "#/components/schemas/DefRead"
+            },
+            "type": "array"
           },
           "schedule": {
             "$ref": "#/components/schemas/DefSchedule",
@@ -22381,8 +22767,13 @@
             "type": "array"
           },
           "apply_mode": {
-            "description": "How the run goes on to the apply: automatic applies when the safeguards pass; after_confirmation computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard.",
-            "type": "string"
+            "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "auto",
+              "after_review"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "cancel_asked_at": {
             "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
@@ -22420,8 +22811,14 @@
             "type": "string"
           },
           "kind": {
-            "description": "What the run does; full is the whole read of a source.",
-            "type": "string"
+            "description": "What the run does; full is the whole read of a source. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "full",
+              "incremental",
+              "stream"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "report": {
             "$ref": "#/components/schemas/SyncRunReport"
@@ -22449,8 +22846,15 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run; manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
-            "type": "string"
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
+            "enum": [
+              "manual",
+              "schedule",
+              "push",
+              "refresh"
+            ],
+            "type": "string",
+            "x-open-enum": true
           },
           "updated_at": {
             "description": "When the record of the run last changed, UTC.",
@@ -22497,6 +22901,38 @@
       "SyncRunEnd": {
         "description": "How a run that is over came to its end; null while the run is not over. Words only, never a value of the source.",
         "properties": {
+          "cause": {
+            "description": "What the run failed with, from the error itself with every secret taken out and cut to 300 characters (ADR-0238). Null when the run kept none (it did not fail, or it ended before this was kept). An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it for the sources in their scope, and no one else does. The words may hold a name or a value of the source that is not a secret.",
+            "properties": {
+              "code": {
+                "description": "The code of the end (the same as code above), which a screen may translate.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shown": {
+                "description": "Whether the caller may read the words.",
+                "type": "boolean"
+              },
+              "text": {
+                "description": "The words; null when shown is false.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "text",
+              "shown"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "class": {
             "description": "Only for a run that failed: config (a definition, a secret or a setting that a person mends), transient (the trouble may pass: run again) or product (a state the product should not meet). Null for a run that did not fail.",
             "type": [
@@ -22588,6 +23024,13 @@
               "null"
             ]
           },
+          "left_out_datasets": {
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as incomplete. A dataset that was not given at all has no line in the report and is not named; left_out counts it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "limit": {
             "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
             "minimum": 0,
@@ -22608,6 +23051,13 @@
               "integer",
               "null"
             ]
+          },
+          "seen_only_datasets": {
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as read for what was seen.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "stop": {
             "description": "Whether the reason stopped the run (it ended as canceled with ingest_guard_stop). False for a reason the start accepted or the policy lets go on: a run with definitions_changed, computation_rules_changed or first_apply computed everything.",
@@ -22635,6 +23085,66 @@
           "datasets",
           "left_out",
           "seen_only"
+        ],
+        "type": "object"
+      },
+      "SyncRunLineSamples": {
+        "description": "The first lines of a dataset that could not be read, with why (ADR-0238); left out for a dataset with none. The number of such lines is the dataset's unreadable; at most 10 are kept. A line has no record, so it is no row of the record problems.",
+        "properties": {
+          "count": {
+            "description": "How many lines the run kept.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "description": "The kept lines, each with its kind, line, place and reason; empty when shown is false.",
+            "items": {
+              "properties": {
+                "code": {
+                  "description": "Why, as the code the parser gives (natural_key_empty, invalid_json, ...), which a screen may translate.",
+                  "type": "string"
+                },
+                "column": {
+                  "description": "The natural key column that gave no value, when that is why; left out otherwise.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind of problem of the line: unreadable_line.",
+                  "type": "string"
+                },
+                "line": {
+                  "description": "The line of the file or the page, from 1.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "text": {
+                  "description": "Why, in words, with every secret taken out.",
+                  "type": "string"
+                },
+                "where": {
+                  "description": "The place of a cell, for a workbook (Servers!B12); left out for a line.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "line",
+                "code",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "shown": {
+            "description": "Whether the caller may read the lines: the same rule as the cause of the end of a run. When it is false only count is given and items is empty.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shown",
+          "count",
+          "items"
         ],
         "type": "object"
       },
@@ -22876,6 +23386,9 @@
             "description": "Records that came back after being deleted.",
             "minimum": 0,
             "type": "integer"
+          },
+          "samples": {
+            "$ref": "#/components/schemas/SyncRunLineSamples"
           },
           "skipped": {
             "description": "Rows passed over without a problem.",
@@ -23830,8 +24343,16 @@
         "description": "How many matches an object type holds.",
         "properties": {
           "count": {
-            "description": "How many objects.",
+            "description": "How many objects, counted up to the server's total_cap (GET /v1/capabilities, limits).",
             "type": "integer"
+          },
+          "count_relation": {
+            "description": "eq: count is exact. gte: more objects of this type match than count, which is then the total_cap.",
+            "enum": [
+              "eq",
+              "gte"
+            ],
+            "type": "string"
           },
           "object_type": {
             "description": "The name of the object type.",
@@ -23840,7 +24361,8 @@
         },
         "required": [
           "object_type",
-          "count"
+          "count",
+          "count_relation"
         ],
         "type": "object"
       },
@@ -24781,6 +25303,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 112,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -25029,6 +25552,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -25293,6 +25817,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -26232,6 +26757,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "some_hidden": false,
@@ -27008,6 +27534,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -27168,6 +27695,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -27873,7 +28401,8 @@
                       "concurrent_requests": 32,
                       "max_body_bytes": 1048576,
                       "request_burst": 100,
-                      "requests_per_second": 50
+                      "requests_per_second": 50,
+                      "total_cap": 10000
                     },
                     "version": "0.1.0-beta.3"
                   },
@@ -27975,6 +28504,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28090,6 +28620,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28286,6 +28817,7 @@
                       "reason": null,
                       "returned": 43,
                       "total": 43,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28403,6 +28935,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28520,6 +29053,7 @@
                       "reason": null,
                       "returned": 11,
                       "total": 11,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28629,6 +29163,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -28796,6 +29331,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -29007,6 +29543,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -29439,6 +29976,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 2,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -30988,6 +31526,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -31820,6 +32359,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -32179,6 +32719,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -32702,6 +33243,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -33521,6 +34063,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 37,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -33686,13 +34229,8 @@
     },
     "/v1/ingest/envelopes": {
       "post": {
-        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Receives the records of one dataset of a source and answers at once (202) with what was received and the run that reads them. The envelope is read as the pages of its dataset and the run goes through the same runner and the same safeguards as any other run of the source, so an envelope that the safeguards stop waits for a person (awaiting_confirmation) as a run of the source does. The capture_id of the envelope is required and is the key, so the Idempotency-Key is not needed (and is not read): the same capture sent again is received once, answers duplicate true and the run it made, and one whose run came to nothing is let in again. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). The body is at most 8 MiB and 100000 records, or invalid_input.envelope_too_large. For the service accounts of the role ingester that have the right to push to the source.",
         "operationId": "pushIngestEnvelope",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -33883,7 +34421,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, history_floor, history_floor_at, kg_id, name, projection_state, readable_through, role, state.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -33904,6 +34442,8 @@
                       "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "generation": 1,
                       "head_change_seq": 1,
+                      "history_floor": 0,
+                      "history_floor_at": null,
                       "kg_id": "kg-63033b0ca389c35a",
                       "name": "main-kg",
                       "projection_state": "none",
@@ -33919,6 +34459,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -34012,6 +34553,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 1,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -34153,6 +34696,8 @@
                       "id": "falkor-main"
                     },
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -34677,6 +35222,8 @@
                       "id": "falkor-main"
                     },
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -34857,6 +35404,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -35111,6 +35659,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -35349,6 +35898,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "some_hidden": false,
@@ -35650,6 +36200,15 @@
             }
           },
           {
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "in": "query",
+            "name": "counts_by_type",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Read this sealed KG version (time travel).",
             "in": "query",
             "name": "kg_version_id",
@@ -35763,6 +36322,7 @@
                     "counts_by_type": [
                       {
                         "count": 4,
+                        "count_relation": "eq",
                         "object_type": "Rack"
                       }
                     ],
@@ -35822,6 +36382,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true
                     },
                     "served_by": {
@@ -36124,6 +36685,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -36486,6 +37048,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -36688,6 +37251,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -36922,6 +37486,7 @@
                     "counts_by_type": [
                       {
                         "count": 4,
+                        "count_relation": "eq",
                         "object_type": "Rack"
                       }
                     ],
@@ -36981,6 +37546,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true
                     },
                     "served_by": {
@@ -37189,6 +37755,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -37509,6 +38076,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -37809,6 +38377,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -38181,7 +38750,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -38834,6 +39403,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39002,6 +39572,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "served_by": {
@@ -39118,6 +39689,7 @@
                       "reason": null,
                       "returned": 10,
                       "total": 10,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39380,6 +39952,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 55,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -39652,6 +40225,7 @@
                       "reason": null,
                       "returned": 22,
                       "total": 22,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -40145,6 +40719,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -40267,6 +40842,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef",
@@ -40552,6 +41128,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 41,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -41027,6 +41604,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -41981,6 +42559,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -42365,6 +42944,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -43713,6 +44293,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -44024,6 +44605,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-000001"
@@ -44151,6 +44733,7 @@
                       "reason": null,
                       "returned": 8,
                       "total": 8,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -44359,6 +44942,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -45637,6 +46221,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -46701,7 +47286,7 @@
     },
     "/v1/server-info": {
       "get": {
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, the version of the shape of the graph copied into FalkorDB, and the KGs that are still hashed with the fixed key of the first generation. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
         "operationId": "getServerInfo",
         "parameters": [],
         "responses": {
@@ -46715,6 +47300,27 @@
                     },
                     "falkordb_schema": {
                       "build": 1
+                    },
+                    "history_retention": {
+                      "history_days": 365,
+                      "kgs": [
+                        {
+                          "history_floor": 1200,
+                          "history_floor_at": "2026-01-02T03:04:05Z",
+                          "kg": "kg-63033b0ca389c35a",
+                          "last_error": null,
+                          "last_ok_at": "2026-12-15T10:00:00Z",
+                          "last_run_at": "2026-12-15T10:00:00Z",
+                          "light_floor": 4800,
+                          "name": "main",
+                          "removed": {
+                            "change_entry": 900,
+                            "object_hist": 1500
+                          },
+                          "removed_total": 2400
+                        }
+                      ],
+                      "light_change_days": 7
                     },
                     "ingest_hash_key": {
                       "legacy_kgs": []
@@ -46890,6 +47496,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -47180,13 +47787,8 @@
         }
       ],
       "post": {
-        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. A change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
+        "description": "Takes the changes of the records of a dataset as events: a JSON array of changes, or one change on each line (application/x-ndjson), at most 1000 changes and 4 MiB. The changes are written to the database before the answer (202) and a run applies them every few seconds by the definition the source's batch reads by, so the same records give the same result as a batch. The event_id of every change is required, and a change whose event_id the server has already is kept once (duplicate counts it), so a push can be sent again whole; the Idempotency-Key header is not needed. Changes that touch only values that have no history (volatile) are written in place and make no version; changes of other values or of new objects are applied like any run, and a safeguard that stops them holds the run for a person while the changes go on being kept. Deleted records are not told: the whole read that goes with the stream finds them. When the buffer holds as many changes as it may, nothing of the push is kept and the answer is 429 rate_limited.ingest_stream_full with Retry-After. The source needs push enabled in its definition (push.enabled) or the call is refused with conflict.state_not_allowed (reason push_closed). For the service accounts of the role ingester that have the right to push to the source.",
         "operationId": "pushStreamChanges",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -48024,7 +48626,7 @@
                       "accept": [
                         "first_apply"
                       ],
-                      "apply_mode": "automatic",
+                      "apply_mode": "auto",
                       "cancel_asked_at": null,
                       "end": null,
                       "ended_at": null,
@@ -48108,6 +48710,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": null,
+                      "total_relation": null,
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -48209,7 +48812,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -48388,7 +48991,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -48590,7 +49193,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "automatic",
+                    "apply_mode": "auto",
                     "cancel_asked_at": "2030-01-02T03:04:07Z",
                     "end": null,
                     "ended_at": null,
@@ -48762,7 +49365,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "after_confirmation",
+                    "apply_mode": "after_review",
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -48934,7 +49537,7 @@
                     "accept": [
                       "first_apply"
                     ],
-                    "apply_mode": "after_confirmation",
+                    "apply_mode": "after_review",
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -49208,6 +49811,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -49580,6 +50184,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -50101,6 +50706,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 19,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -50386,6 +50992,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "set_no": 4,
@@ -51467,6 +52074,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef",
@@ -51655,6 +52263,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -52025,6 +52634,7 @@
                       "reason": null,
                       "returned": 14,
                       "total": 14,
+                      "total_relation": "eq",
                       "truncated": false
                     },
                     "trace_id": "tr-0123456789abcdef"
