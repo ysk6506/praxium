@@ -1,10 +1,46 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/contract"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
+
+// readyAsk is how long the storage is given to answer a probe, and readyKeep how long an answer is kept: the route is open to anyone and a probe is asked often, so
+// the storage is asked once for the calls of a moment (ADR-0252).
+const (
+	readyAsk  = 2 * time.Second
+	readyKeep = time.Second
+)
+
+// readyCache is the last answer of the storage to a probe.
+type readyCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	err error
+}
+
+// storeReady asks the storage of the KGs whether it answers, as the answer of a moment ago when there is one. A server without a store has nothing to ask.
+func (s *Server) storeReady(ctx context.Context) error {
+	v := s.view()
+	if v == nil || v.read == nil {
+		return nil
+	}
+	now := s.clock.Now()
+	s.ready.mu.Lock()
+	defer s.ready.mu.Unlock()
+	if !s.ready.at.IsZero() && now.Sub(s.ready.at) < readyKeep {
+		return s.ready.err
+	}
+	ctx, cancel := context.WithTimeout(ctx, readyAsk)
+	defer cancel()
+	s.ready.err, s.ready.at = v.read.StoreReady(ctx), now
+	return s.ready.err
+}
 
 // healthLive says the process runs.
 func (c *call) healthLive() {
@@ -15,6 +51,11 @@ func (c *call) healthLive() {
 func (c *call) healthReady() {
 	if c.s.draining.Load() {
 		c.fail("server.unavailable", map[string]any{"reason": "draining"})
+		return
+	}
+	if err := c.s.storeReady(c.r.Context()); err != nil {
+		c.s.log.Warn("the storage does not answer; the server is not ready", "error", kgread.PlainMessage(err), "trace_id", c.trace)
+		c.fail("server.unavailable", map[string]any{"reason": "store_unreachable", "message": "the storage the server keeps the KGs in does not answer; it is asked again at the next call"})
 		return
 	}
 	data := map[string]any{"status": "ready", "model_hash": c.v().lists.generation}

@@ -151,7 +151,7 @@ follows:
 ## 6. 프락시움 자신의 운영, 시크릿 (ADR-0017, 0018, 8-23, 8-24, 8-28)
 | 기능 | 경로 |
 |---|---|
-| 기동 여부, 요청 수신 가능 여부, 기동 완료 여부 | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
+| 기동 여부, 요청 수신 가능 여부, 기동 완료 여부(`ready`는 KG를 두는 데이터베이스가 답하지 않으면 503 `server.unavailable`, `params.reason`이 `store_unreachable`이에요. ADR-0252) | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
 | 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기)와 이력 보존(`history_retention`: 기간과 KG마다 하한과 마지막 정리. `operator`, `admin`. ADR-0214, ADR-0240) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |

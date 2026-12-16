@@ -1,7 +1,7 @@
 doc: "docs/guides/operate-the-server.md"
 target: "backend/cmd/praxium/auth.go"
-hash: "6a201a41018a2b78"
-date: "2026-11-18"
-note: "ADR-0079: auth.go의 안내 문구에서 praxium demo를 뺐다. 가이드의 demo 언급(서버 절차 예외, MCP 토큰, 서버 목록)을 같은 변경에서 local 기준으로 고쳤다"
+hash: "ce88f6644f0a4b6d"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
 text_changed: true
-doc_hash: "2c74a04bb9ccb975"
+doc_hash: "3d169b6953edaa6d"

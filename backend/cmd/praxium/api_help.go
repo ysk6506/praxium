@@ -49,16 +49,21 @@ server refuses to start on PostgreSQL older than 18, and while an environment va
 With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the
 organization properties in it when it starts and never locks, changes or makes it, so praxium ingest import, praxium
 secret put and praxium model apply write to it while the server runs (organization properties are seen at the next start,
-or when a run of a source starts).
--source-ingestion (off by default) lets the server drive the runs of the sources defined there (the REST routes that start
-them are not there yet); it needs -store postgres, -store-data-dir and -secrets-key-file (the master key, outside the folder).
+or when a run of a source starts). With a server, name it instead of the folder (-endpoint): the two commands then send the change as a
+proposal that is graded and approved (ADR-0252); writing the folder is for the first install and for a machine with no server.
+-source-ingestion (off by default) lets the server drive the runs of the sources defined there: the REST routes start, read,
+cancel, confirm and discard the runs (POST /v1/sync-runs, /v1/sync-runs/{id}:confirm, :discard), a source may run on a schedule, and
+the sources, their definitions and the secrets are written through REST as well (POST /v1/secrets, the routes of the definitions
+make proposals that are approved before they are merged). It needs -store postgres, -store-data-dir and -secrets-key-file (the
+master key, outside the folder).
 Each run makes the server follow the definitions first and reads by the set it then holds, and the secrets as they are;
 at most four runs go at once, and the others wait.
 The server holds its runs under -instance-name (default: the host name and the port; in Kubernetes give the pod's name): when it
 stops, its runs are left where they are, and a server of the same name takes them over at once when it starts, another one
 once their lease (60 seconds) has run out. No source may reach the server's own address or its own PostgreSQL; a source may be reached
 without TLS on the loopback only, unless -source-plaintext-ranges names its addresses, and -source-deny-ranges refuses
-more addresses. A file source is read with praxium ingest run, not by a server.
+more addresses. A file source is read by the server from its input folder (-source-inbox, a file name in the definition and no path);
+a server started without one reads no file source, and praxium ingest run reads it.
 
 example:
   praxium admin bootstrap -name root -store file -store-data-dir /var/lib/praxium

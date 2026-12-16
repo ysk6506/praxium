@@ -240,6 +240,7 @@ type Server struct {
 	ui        fs.FS
 	started   atomic.Bool
 	draining  atomic.Bool
+	ready     readyCache
 }
 
 // New builds a server and registers every route of the route table.

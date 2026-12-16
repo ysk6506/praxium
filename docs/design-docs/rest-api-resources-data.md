@@ -144,7 +144,7 @@ POST /v1/branches/br_12/items    Idempotency-Key: 31c9...
 | `/v1/proposals:from-items` | POST | **작은 변경을 제안 하나로**: 항목 목록을 받아 브랜치를 열고 항목을 기록하고 초안 제안을 생성해요(`request_review: true`면 검토 요청까지). 항목마다 일반 권한과 검사가 그대로 적용돼요 | `editor`(항목의 소속을 범위에 가진) | - | definitions 3-2 |
 | `/v1/proposals/{proposal_id}:request-review` | POST | `draft` → `in_review`. 개별 항목의 유효성 검사를 통과해야 해요 | `editor` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}/approvals` | GET | 필요한 승인(항목별, 소속 범위)과 받은 승인 | 읽기 | - | definitions 5 |
-| `/v1/proposals/{proposal_id}:approve`, `:reject` | POST | 승인 / 거부. 현재 `content_hash`에 묶여요. 자기가 수정한 것은 `permission.self_approval`로 거절 | `approver`(조직 표준 타입은 `model_steward`, 느슨하게 하는 제안은 `admin`) | - | definitions 5, access-control 10 |
+| `/v1/proposals/{proposal_id}:approve`, `:reject` | POST | 승인 / 거부. 현재 `content_hash`에 묶여요. 자기가 수정한 것은 `permission.self_approval`로 거절. 제안의 응답(`risk.approval_requirements`)이 요건과 모자란 승인을 말하고, 승인할 수 없는 호출자의 403은 무엇이 모자란지 말해요(ADR-0252) | `approver`(조직 표준 타입은 `model_steward`. 느슨하게 하는 제안과 R3는 그 승인 가운데 하나를 `admin`도 가진 사람이 해요. `admin`만으로는 승인하지 못해요) | - | definitions 5, access-control 10 |
 | `/v1/proposals/{proposal_id}:enqueue` | POST | 큐에 등록. 차단 사유가 있으면 `blocked.proposal` | `editor` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}:close` | POST | 닫기(`close_reason`: `abandoned`, `rejected`, `superseded`) | `editor`(수정한 사람), `admin` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}:merge` | POST | 승인된 제안의 병합(ADR-0175). 큐가 생기기 전까지 사람이 부르는 경로예요. 오래된 기준은 `stale.branch_behind_trunk`, 의미 충돌과 검사 실패는 `blocked.proposal`로 거절해요 | `editor`, `approver`, `admin` | - | definitions 4-1 |

@@ -139,7 +139,8 @@ func riskView(r proposalcheck.Risk, p definitions.Proposal) map[string]any {
 	}
 	return map[string]any{"grade": string(r.Grade), "floor": textOrNil(string(r.Floor)), "kg_effect": r.KGEffect, "types": nonNilStrings(r.Types), "reasons": reasons,
 		"approvals_needed": map[string]any{"count": max(r.Need.Count, 1), "roles": roles}, "approvals_given": given,
-		"human_confirmation": r.Grade.Rank() >= proposalcheck.R2.Rank()}
+		"approval_requirements": approvalRequirementsView(r.Need, p),
+		"human_confirmation":    r.Grade.Rank() >= proposalcheck.R2.Rank()}
 }
 
 func rationaleView(r *definitions.Rationale) any {

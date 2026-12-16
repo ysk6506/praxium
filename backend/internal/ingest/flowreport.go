@@ -63,6 +63,8 @@ type RunTotals struct {
 	Guard   []GuardReason
 	// EndCause is the cause a run that failed ended with (RunEnd.Cause).
 	EndCause string
+	// ApplyReason is why the run is applied after confirmation when it was not asked to be (RunOpen.ApplyReason); empty for any other run.
+	ApplyReason string
 	// Times is how many milliseconds each step took (by TimedSteps), as the runners of the run kept them (ADR-0180).
 	Times map[string]int64
 	// Review is where the review of a run applied after confirmation stands (ADR-0183); zero for a run that was never held for it.

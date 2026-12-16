@@ -135,3 +135,4 @@ follows:
 | REQ-1527 | **구현(ADR-0245)** 카탈로그 `definition-kinds`가 `schema_version`(가장 새 쓰기 버전)과 `readable_versions`를 준다. |
 | REQ-1528 | **구현(ADR-0241)** 계획 목록(`planned/routes.json`)에는 아직 없는 길만 둔다: 다른 모양으로 이미 구현된 길과 `/v1/jobs*`는 뺐고(오래 걸리는 일은 자기 자원 + `202` + `Location` + `x-long-running`), 잘못된 이름(`:release:discard`, `:approve:reject`, `:rewrap:retire`)은 고쳤고, 지나간 단계 이름(`alpha-1`, `alpha-2`)은 `open-beta`로 옮겼다. |
 | REQ-1529 | **구현(ADR-0241)** 기능별 경로 표(`rest-api-feature-routes.md`)는 계획 목록과 계약에 맞춘다(`API040`~`API045`). |
+| REQ-1843 | **구현(ADR-0252)** 질의 화면은 서버 카탈로그를 허용 목록으로 막는다: 접두어 `pg_`의 이름(허용한 몇 개 제외)과 `information_schema`, 서버 정보를 주는 함수와 말(`version`, `current_setting`, `current_user` 같은 것)은 서버의 DB 로그인이 슈퍼유저여도 모든 등급에서 거절되고 감사에 `rejected`로 남는다 |

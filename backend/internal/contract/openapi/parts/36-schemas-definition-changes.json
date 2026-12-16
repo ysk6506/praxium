@@ -476,6 +476,9 @@
               "human_confirmation": {
                 "type": "boolean",
                 "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+              },
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
               }
             },
             "required": [
@@ -486,7 +489,8 @@
               "reasons",
               "approvals_needed",
               "approvals_given",
-              "human_confirmation"
+              "human_confirmation",
+              "approval_requirements"
             ]
           },
           "intent_check": {
@@ -1428,6 +1432,9 @@
                   "human_confirmation": {
                     "type": "boolean",
                     "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+                  },
+                  "approval_requirements": {
+                    "$ref": "#/components/schemas/DefinitionApprovalRequirements"
                   }
                 },
                 "required": [
@@ -1438,7 +1445,8 @@
                   "reasons",
                   "approvals_needed",
                   "approvals_given",
-                  "human_confirmation"
+                  "human_confirmation",
+                  "approval_requirements"
                 ]
               },
               "intent_check": {
@@ -1982,6 +1990,9 @@
           "human_confirmation": {
             "type": "boolean",
             "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           }
         },
         "required": [
@@ -1992,7 +2003,8 @@
           "reasons",
           "approvals_needed",
           "approvals_given",
-          "human_confirmation"
+          "human_confirmation",
+          "approval_requirements"
         ]
       },
       "DefinitionIntentCheck": {
@@ -2909,6 +2921,101 @@
           }
         },
         "required": ["trace_id", "result_complete", "proposal_id", "proposal_content_hash"]
+      },
+      "DefinitionApprovalRequirements": {
+        "type": ["object", "null"],
+        "description": "What the approvals of a proposal still lack, taken apart from the risk grade: each requirement with the approvals that satisfy it so far, and what is missing with a sentence that says what to do. Null where nothing is graded or the proposal is over.",
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "True when the approvals of the content that is judged are enough to merge."
+          },
+          "required": {
+            "type": "array",
+            "description": "What the grade asks of the approvals. The approval with a role counts among the people, it is not one more.",
+            "items": {
+              "type": "object",
+              "description": "One requirement.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["approvals", "role"],
+                  "description": "approvals: how many people approve. role: one of the approvals is given with one of the roles."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many approvals it asks for.",
+                  "minimum": 1
+                },
+                "capability": {
+                  "type": ["string", "null"],
+                  "description": "The ability the approval needs (approve_proposals for the people); null for a role."
+                },
+                "any_of_roles": {
+                  "type": "array",
+                  "description": "The roles that hold the ability (for the people), or the roles of which one has to be on the approval (for a role).",
+                  "items": {
+                    "type": "string",
+                    "description": "A role."
+                  }
+                },
+                "satisfied": {
+                  "type": "boolean",
+                  "description": "True when the approvals given so far meet it."
+                },
+                "satisfied_by": {
+                  "type": "array",
+                  "description": "The approvals of the content that count towards it.",
+                  "items": {
+                    "type": "object",
+                    "description": "One approval that counts.",
+                    "properties": {
+                      "by": {
+                        "$ref": "#/components/schemas/DefinitionActor"
+                      },
+                      "roles": {
+                        "type": "array",
+                        "description": "The roles the person approved with.",
+                        "items": {
+                          "type": "string",
+                          "description": "A role."
+                        }
+                      }
+                    },
+                    "required": ["by", "roles"]
+                  }
+                }
+              },
+              "required": ["id", "count", "capability", "any_of_roles", "satisfied", "satisfied_by"]
+            }
+          },
+          "missing": {
+            "type": "array",
+            "description": "What is still lacking, empty when complete.",
+            "items": {
+              "type": "object",
+              "description": "One thing that is lacking.",
+              "properties": {
+                "requirement": {
+                  "type": "string",
+                  "enum": ["approvals", "role"],
+                  "description": "Which requirement."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many approvals are lacking.",
+                  "minimum": 1
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What a person does about it, in words."
+                }
+              },
+              "required": ["requirement", "count", "message"]
+            }
+          }
+        },
+        "required": ["complete", "required", "missing"]
       }
     }
   }

@@ -14,7 +14,9 @@ import (
 // grade, and the functions whose rights were taken back. The screen reads the text of a query the way the server does (strings, quoted
 // names, comments that nest, dollar quotes) and refuses what no honest query needs: a second statement, a word that starts or changes
 // something, a function that the database also refuses, a schema that is not the current set of the caller's grade. It is a list of
-// refusals and is not complete; the layers below it do not rely on it, and it gives a person who made a plain mistake a clear answer.
+// refusals and is not complete; the layers below it do not rely on it, and it gives a person who made a plain mistake a clear answer. What the system of the
+// database says of itself is the exception: the names of the catalogs and of the functions that tell about the server are an allow list, not a list of refusals (below,
+// ADR-0252), because the database lets every role read most of them and a list of refusals would leave the next one that a version adds.
 
 // startWords are the words a query may start with.
 var startWords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
@@ -49,10 +51,61 @@ var forbiddenPrefixes = []string{
 // forbiddenRelations are the names that are refused wherever they are written.
 var forbiddenRelations = map[string]bool{"pg_stat_activity": true, "pg_stat_ssl": true, "pg_stat_gssapi": true}
 
+// systemPrefix is the start of the names the database keeps for itself: its catalogs, views, functions and types. Such a name is refused wherever it is written unless it is a
+// function of allowedSystemFunctions, so that what lies behind them (the names of the other databases, the roles, the settings, the port) is not read by a query whatever
+// account the server logs in as. A query of a person reads the schemas of its KG and needs nothing of the system but the functions of the list.
+const systemPrefix = "pg_"
+
+// allowedSystemFunctions are the functions of the system that tell nothing of the server and that a query may use: the type of a value, the size of a value, the test of a text.
+var allowedSystemFunctions = map[string]bool{"pg_typeof": true, "pg_size_pretty": true, "pg_column_size": true, "pg_input_is_valid": true, "pg_input_error_info": true}
+
+// serverFunctions are the functions, and serverFunctionPrefixes the families, that tell something of the server or of the database without a name of the system in them: its
+// version, its settings, its address and port, the names of the database and the schemas, the rights of a role, the comments of the catalogs. They are refused when a call is
+// written.
+var serverFunctions = map[string]bool{
+	"version": true, "current_setting": true, "current_database": true, "current_schema": true, "current_schemas": true, "row_security_active": true,
+	"obj_description": true, "col_description": true, "shobj_description": true,
+}
+
+var serverFunctionPrefixes = []string{"has_", "to_reg", "inet_server_", "inet_client_"}
+
+// serverWords are the bare words and types that tell the name of the account, of the database, or the oid of a name of the system.
+var serverWords = map[string]bool{
+	"current_user": true, "session_user": true, "current_role": true, "user": true, "current_catalog": true,
+	"regclass": true, "regproc": true, "regprocedure": true, "regoper": true, "regoperator": true, "regtype": true, "regrole": true, "regnamespace": true,
+	"regconfig": true, "regdictionary": true, "regcollation": true,
+}
+
 var (
 	setSchemaForm     = regexp.MustCompile(`^q_[0-9]+_(open|restricted|confidential)(_r)?(_w)?$`)
 	storageSchemaForm = regexp.MustCompile(`^s_[0-9]+$`)
 )
+
+// systemName says why a name is refused as one of the system of the database, or an empty text when it is not one: a name that starts with pg_ and is not an allowed function,
+// the schema information_schema, a function that tells about the server (when it is called), a word that tells the account or the database.
+func systemName(t token, isCall bool) string {
+	name := t.text
+	switch {
+	case strings.HasPrefix(name, systemPrefix) && !(isCall && allowedSystemFunctions[name]):
+		return "the name " + name + " belongs to the system of the database, which a query does not read"
+	case name == "information_schema":
+		return "the schema information_schema is not readable"
+	case isCall && (serverFunctions[name] || hasAnyPrefix(name, serverFunctionPrefixes)):
+		return "the function " + name + " tells about the server and is not allowed"
+	case t.kind == tWord && serverWords[name]:
+		return "the word " + strings.ToUpper(name) + " tells about the server and is not allowed"
+	}
+	return ""
+}
+
+func hasAnyPrefix(name string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
 
 func forbiddenFunction(name string) bool {
 	if forbiddenFunctions[name] {
@@ -168,6 +221,9 @@ func (s *Screened) checkName(t token, next token) *Error {
 		return refused("the word " + strings.ToUpper(name) + " is not allowed")
 	}
 	isCall := next.kind == tPunct && next.text == "("
+	if why := systemName(t, isCall); why != "" {
+		return refused(why)
+	}
 	if (isCall && forbiddenFunction(name)) || forbiddenRelations[name] {
 		return refused("the function or view " + name + " is not allowed")
 	}

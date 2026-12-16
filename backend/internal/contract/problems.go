@@ -163,7 +163,7 @@ var problemParams = map[string][]string{
 	"auth.token_expired":                     {},
 	"auth.token_invalid":                     {},
 	"auth.webhook_invalid":                   {},
-	"permission.role_missing":                {"required", "ability", "reason", "reasons", "item", "items", "message"},
+	"permission.role_missing":                {"required", "ability", "reason", "reasons", "item", "items", "message", "held_roles"},
 	"permission.not_in_scope":                {"reason", "kg", "items", "graph_max_sensitivity"},
 	"permission.self_approval":               {"reason", "items"},
 	"permission.hidden_attribute":            {"detail"},

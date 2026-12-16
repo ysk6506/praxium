@@ -463,7 +463,7 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 	case errors.Is(err, errAnswered):
 		return
 	case errors.As(err, &rm):
-		c.fail("permission.role_missing", map[string]any{"reason": "this proposal is not yours to " + verb})
+		c.fail("permission.role_missing", c.roleMissingParams(rm, verb))
 		return
 	case err != nil:
 		c.changesFailed(err)

@@ -167,9 +167,12 @@ func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal
 		} else if found {
 			base = rev.Body
 		}
-		typeName, pairs := kgread.SamePairs(base, e.Body)
-		for _, pair := range pairs {
-			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, c.request(), typeName, pair)
+		typeName, rows := kgread.SameRows(base, e.Body)
+		for _, row := range rows {
+			// the route of an approval is a route of the proposal and has no KG in its path: the KG is the one the decision is about
+			req := c.request()
+			req.KG = c.v().read.DecisionKG(ctx, row.EvidenceRef)
+			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, req, typeName, row.Pair)
 			if prob != nil {
 				c.failProblem(prob)
 				return false

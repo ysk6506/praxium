@@ -507,6 +507,9 @@
             "items": {
               "$ref": "#/components/schemas/DefinitionItemApplied"
             }
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           }
         },
         "required": [
@@ -516,7 +519,8 @@
           "approvals_needed",
           "approvals_given",
           "set_no",
-          "item"
+          "item",
+          "approval_requirements"
         ]
       },
       "DefinitionChangeAnswer": {

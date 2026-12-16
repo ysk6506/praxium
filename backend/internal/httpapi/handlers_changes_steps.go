@@ -54,7 +54,7 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 		return nil, err
 	}
 	if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
-		return nil, &roleMissing{}
+		return nil, &roleMissing{ability: access.AbilityApprove, required: approverRoleNames()}
 	}
 	if ans, has, ok := c.dryRun(ch, before, false); !ok {
 		return nil, errAnswered
@@ -85,10 +85,33 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 // errAnswered is what a step returns after it answered the call itself.
 var errAnswered = errors.New("answered")
 
-// roleMissing is the refusal of a role that holds the route but not this proposal.
-type roleMissing struct{}
+// roleMissing is the refusal of a role that holds the route but not this proposal: what the step needs (the ability and the roles that hold it) says what is missing.
+type roleMissing struct {
+	ability  access.Ability
+	required []string
+}
 
 func (*roleMissing) Error() string { return "the role does not approve this proposal" }
+
+// roleMissingParams are the params of the refusal: what the step needs and what the caller holds, so that a caller who is refused knows what to ask for. An admin who is
+// refused an approval is told that the role admin does not approve (ADR-0252).
+func (c *call) roleMissingParams(rm *roleMissing, verb string) map[string]any {
+	held := make([]string, 0, len(c.subject.Roles))
+	for _, r := range c.subject.Roles {
+		held = append(held, string(r))
+	}
+	params := map[string]any{"reason": "this proposal is not yours to " + verb, "held_roles": held}
+	if rm.ability == "" {
+		return params
+	}
+	params["ability"], params["required"] = string(rm.ability), nonNilStrings(rm.required)
+	msg := "to " + verb + " a proposal a person needs the ability " + string(rm.ability) + ", which the roles " + strings.Join(rm.required, " and ") + " hold; this caller holds " + strings.Join(held, ", ")
+	if rm.ability == access.AbilityApprove && c.subject.Holds(access.RoleAdmin) {
+		msg += "; the role admin does not approve by itself: an admin grants the role approver to the one who approves (POST /v1/grants), and an approval that a proposal of a high risk asks of an admin is given by someone who holds both"
+	}
+	params["message"] = msg
+	return params
+}
 
 func (c *call) closeProposal() {
 	c.proposalStep("close", "definition_proposal_closed", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {

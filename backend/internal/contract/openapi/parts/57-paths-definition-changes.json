@@ -1076,6 +1076,26 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": {
+                        "complete": false,
+                        "required": [
+                          {
+                            "id": "approvals",
+                            "count": 1,
+                            "satisfied": false,
+                            "satisfied_by": [],
+                            "capability": "approve_proposals",
+                            "any_of_roles": ["approver", "model_steward"]
+                          }
+                        ],
+                        "missing": [
+                          {
+                            "requirement": "approvals",
+                            "count": 1,
+                            "message": "1 more approval(s) by a person who may approve (the role approver, or model_steward for the organization standard), other than the author and the people who approved"
+                          }
+                        ]
+                      },
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -2119,6 +2139,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -2286,6 +2307,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {

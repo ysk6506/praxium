@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelcmd.go"
-hash: "7864b97fdd263074"
-date: "2026-12-03"
-note: "modelcmd.go와 modelrun.go의 apply 도움말과 출력이 PostgreSQL 서버의 도는 중 반영과 -endpoint를 말하게 바뀐 것과 대조해 1절, 7절, 9절을 고침(ADR-0162)"
+hash: "c4574029d1f62b47"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
 text_changed: true
-doc_hash: "1d15028c604909bf"
+doc_hash: "9b267221f0a03dd7"

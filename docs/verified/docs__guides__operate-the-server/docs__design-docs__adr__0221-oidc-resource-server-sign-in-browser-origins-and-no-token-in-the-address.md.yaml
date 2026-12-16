@@ -1,0 +1,7 @@
+doc: "docs/guides/operate-the-server.md"
+target: "docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md"
+hash: "db7dc906059d8e26"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
+text_changed: true
+doc_hash: "3d169b6953edaa6d"

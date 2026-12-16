@@ -19,7 +19,7 @@ import (
 // `praxium ingest import` (ADR-0132): a source definition and its mapping definition go into the definition store of
 // the data folder, one document to one item (REQ-438), after the whole set they would make is compiled.
 
-const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false] [-endpoint URL]"
+const ingestImportUsage = "usage: praxium ingest import (-endpoint URL [-token TOKEN] | -data-dir <folder> [-endpoint URL]) -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false]"
 
 const ingestImportBody = `Stores a source definition and its mapping definition in the definition store of the data folder (the store of
 "praxium model apply"): the source as an item of the kind source named by its id, the mapping as an item of the kind
@@ -34,6 +34,11 @@ stored. A value of a secret written in a definition (password=..., token=..., ap
 password, token, api_key, secret or authorization with a text, user:password@ in an address, a private key) is refused
 without repeating it: refer to a secret ({"secret_id": "..."}) and put the value in with praxium secret put. A secret
 that is referred to but not put in yet does not stop the import.
+
+Two ways in (ADR-0252). With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, the two documents
+go to the server as one proposal: it grades the risk, the people the grade asks for approve it (POST /v1/proposals/{id}:approve)
+and it is merged after that; the output says the proposal, its grade and what is still needed. With -data-dir the folder is written
+directly with no grade and only the solo approval below (first install, or no server): the output says so, and the audit has it.
 
 Importing what is stored already writes nothing and says so. Organization properties (praxium model apply) and the
 definitions of ingestion share the store and do not touch each other.
@@ -52,6 +57,7 @@ start it again.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
+  praxium ingest import -endpoint https://praxium.example.test -token $TOKEN -source example/csv/source.json -mapping example/csv/mapping.json
   praxium ingest import -data-dir data -source example/csv/source.json -mapping example/csv/mapping.json -message "first sources"
 `
 
@@ -62,7 +68,7 @@ type importFlags struct {
 	fromRun bool
 	// review is -solo-approval=false: the proposal waits for the approval of another party (ADR-0143).
 	review bool
-	// server is the running server the import asks to follow what it merged (-endpoint, ADR-0162).
+	// server is the server the import goes to (ADR-0252) or asks to follow what it merged (ADR-0162).
 	server serverFlags
 }
 
@@ -83,7 +89,7 @@ func importHelpEntry(out map[string]helpEntry) {
 	out["ingest import"] = helpEntry{usage: ingestImportUsage, body: ingestImportBody, flags: func() *flag.FlagSet { return newIngestImportFlags(&importFlags{}) }}
 }
 
-func parseIngestImport(args []string) (importFlags, error) {
+func parseIngestImport(args []string, w wiring) (importFlags, error) {
 	var f importFlags
 	fs := newIngestImportFlags(&f)
 	if err := fs.Parse(args); err != nil {
@@ -92,15 +98,15 @@ func parseIngestImport(args []string) (importFlags, error) {
 	if fs.NArg() > 0 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "unexpected argument %q", fs.Arg(0))
 	}
-	if f.dataDir == "" || f.source == "" || f.mapping == "" {
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest import needs -data-dir, -source and -mapping")
+	if (f.dataDir == "" && !serverNamed(w, f.server)) || f.source == "" || f.mapping == "" {
+		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest import needs -data-dir (or a server: -endpoint, PRAXIUM_ENDPOINT or -config), -source and -mapping")
 	}
 	return f, nil
 }
 
 // runIngestImport is `praxium ingest import`.
 func runIngestImport(args []string, stdout, stderr io.Writer, w wiring) int {
-	f, err := parseIngestImport(args)
+	f, err := parseIngestImport(args, w)
 	if err != nil {
 		return usageFail(stderr, err, "ingest import")
 	}
@@ -120,6 +126,9 @@ type importDoc struct {
 // ingestImport checks the two files, then stores them by a one-shot proposal whose merge checks the whole set they make
 // with what is stored (the same check runs before anything is written, so a set that does not compile writes nothing).
 func ingestImport(f importFlags, out io.Writer, w wiring) error {
+	if f.dataDir == "" {
+		return importOverServer(f, out, w) // ADR-0252: a server and no folder
+	}
 	_, _, docs, err := readImportFiles(f, w)
 	if err != nil {
 		return err
@@ -139,6 +148,9 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	}
 	if err := writeImport(f, out, st, docs, w); err != nil {
 		return err
+	}
+	if !f.fromRun {
+		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, false)
 }

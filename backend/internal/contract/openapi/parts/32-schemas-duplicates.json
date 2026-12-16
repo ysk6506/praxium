@@ -609,6 +609,9 @@
                   }
                 },
                 "required": ["adds", "modifies", "removes", "kg_effect"]
+              },
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
               }
             },
             "required": [
@@ -623,7 +626,8 @@
               "pair",
               "verdict",
               "merge_preview",
-              "dry_run"
+              "dry_run",
+              "approval_requirements"
             ]
           },
           "meta": {

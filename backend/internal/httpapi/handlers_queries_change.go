@@ -84,7 +84,10 @@ func (p proposedChange) viewAs(key string, saved any) map[string]any {
 		count = 0 // nothing was proposed (the table of a server with no definition store, or a definition that is as it was)
 	}
 	out := map[string]any{"state": p.state, "proposal_id": textOrNil(p.proposal.ID), "risk_grade": textOrNil(string(p.risk.Grade)),
-		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "set_no": nil, key: saved}
+		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "approval_requirements": nil, "set_no": nil, key: saved}
+	if p.proposal.ID != "" && p.graded && p.state != changeMerged {
+		out["approval_requirements"] = approvalRequirementsView(need, p.proposal)
+	}
 	if p.state == changeMerged && p.setNo > 0 {
 		out["set_no"] = p.setNo
 	}

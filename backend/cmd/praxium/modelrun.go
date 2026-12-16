@@ -144,6 +144,9 @@ type applyReport struct {
 
 // modelApply is `praxium model apply`: the checks of "model check", then one atomic write to the definitions.
 func modelApply(f modelFlags, out io.Writer, w wiring) error {
+	if f.dataDir == "" {
+		return applyOverServer(f, out, w) // a server is named and no folder: the overlays go there as proposals (ADR-0252)
+	}
 	data, err := readModelFile(w, f.file)
 	if err != nil {
 		return err
@@ -170,6 +173,9 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	}
 	if err := writeApply(f, out, st, p, w); err != nil {
 		return err
+	}
+	if !f.asJSON {
+		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, f.asJSON)
 }

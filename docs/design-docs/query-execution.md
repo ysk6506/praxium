@@ -158,7 +158,7 @@ shortest_path(from_id, to_id, edges, direction, max_depth, max_nodes)
 - **감싸기가 정당한 질의를 깨지 않는가**: 끝의 세미콜론(깨지므로 실행기가 떼요), 줄 끝 주석, 블록 주석, `WITH`로 시작, 자체 `ORDER BY`와 `LIMIT`, 재귀 CTE, `VALUES`, `TABLE`, `UNION` 뒤 `ORDER BY`, 열 이름이 겹치는 `SELECT`, 따옴표와 달러 따옴표 안의 세미콜론, 파라미터 `$1`을 쓰는 질의(제한 인자의 번호는 사용자 인자 뒤에 이어 붙여요).
 - **새로 더하는 것**: 복제본에서 질의 스키마 전체를 실행하는 테스트, 큰 적용 중용 스키마를 고르는 테스트, 민감 등급이 숨기는 것(뷰, `provenance`, `attribute`, 과거 시점, 변경 기록) 테스트, 질의 역할로 그래프 함수를 도는 테스트.
 
-남은 것은 카탈로그로 보이는 것(역할 이름, 함수 본문, 다른 KG의 테이블 개수)이에요([질의 스키마](query-schema.md) 8절).
+카탈로그로 보이는 것(역할 이름, 함수 본문, 다른 KG의 테이블 개수, 서버 버전과 설정)은 ADR-0252부터 질의 화면(`Screen`)이 **허용 목록**으로 막아요. 접두어 `pg_`가 붙은 이름(`pg_database`, `pg_user`, `pg_settings`, `pg_class` 같은 카탈로그 뷰와 함수 모두)과 `information_schema`는 거절하고, 값의 모양을 알려 주는 몇 개(`pg_typeof`, `pg_size_pretty`, `pg_column_size`, `pg_input_is_valid`, `pg_input_error_info`)만 허용해요. 서버 정보를 주는 함수와 말(`version()`, `current_setting`, `current_database`, `current_user`, `session_user`, `has_*_privilege`, `to_reg*`, `inet_server_*`, `reg*` 타입 같은 것)도 거절해요. 거절은 사유 `rejected`로 감사에 남아요. **이것은 낱말 검사라서 마지막 방어선이 아니에요.** 마지막 방어선은 DB 역할이에요: 질의는 등급마다 `SET LOCAL ROLE`로 낮춘 역할로 읽기 전용 트랜잭션에서 돌고, 그래서 서버의 로그인이 슈퍼유저여도 같아요(`catalog_test.go`가 슈퍼유저 로그인으로 모든 등급의 카탈로그 질의가 거절됨을 확인해요). DB에서 카탈로그 권한을 회수하지 않은 이유는 ADR-0252에 있어요([질의 스키마](query-schema.md) 8절).
 
 ## 7. 약속이 바뀌는 것(REQ-250~256)
 

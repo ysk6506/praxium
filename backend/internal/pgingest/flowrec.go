@@ -192,8 +192,9 @@ func (s *Store) emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo,
 
 // runTotalsCounts is what the totals read of the counts of a run: the state every step keeps there.
 type runTotalsCounts struct {
-	EndCause string `json:"end_cause"`
-	Run      struct {
+	EndCause    string `json:"end_cause"`
+	ApplyReason string `json:"apply_reason"`
+	Run         struct {
 		At string `json:"at"`
 	} `json:"run"`
 	Receive struct {
@@ -249,7 +250,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision, EndCause: in.EndCause}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision, EndCause: in.EndCause, ApplyReason: in.ApplyReason}
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}

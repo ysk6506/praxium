@@ -118,7 +118,8 @@ covers:
 | 명령 | 하는 일 |
 |---|---|
 | `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 삭제, 호환성을 깨는 변경)를 보인다 |
-| `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 저장한다. 바뀐 것이 없으면 아무것도 쓰지 않는다 |
+| `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 폴더에 바로 저장한다(처음 설치와 서버 없는 기계). 바뀐 것이 없으면 아무것도 쓰지 않는다 |
+| `praxium model apply -file f -endpoint URL [-token T]` | 서버가 있으면 `-data-dir` 없이 이렇게 한다. 파일의 오버레이마다 서버에 제안 하나를 보내고, 서버가 위험 등급을 매겨 승인을 거친 뒤에 병합한다. 출력이 제안과 등급과 모자란 승인을 말한다. 파일에서 빠진 오버레이는 이 길로 지우지 않는다(`DELETE /v1/type-overlays/{target_id}`) |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
 | `praxium model history -data-dir d [-limit N]` | 정의 세트(`D-N`)를 새것부터 본다: 시각, 해시 앞 8자, 추가와 바뀐 속성 수, 메시지 |
