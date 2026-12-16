@@ -59,6 +59,15 @@ type servedStore struct {
 	observe *observeDesk
 }
 
+// ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
+// cannot does not start.
+func ownerAfterChecks(p serverPlan, d wiring, addr net.Addr) (string, error) {
+	if err := checkSpoolDir(""); err != nil {
+		return "", err
+	}
+	return instanceName(p.opts.sources.instance, d, addr)
+}
+
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
 // it and takes the runs over in the background. The function it gives closes the service and then the record of runs; it does nothing
 // without -source-ingestion.
@@ -67,7 +76,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if err != nil || kit == nil {
 		return func() {}, err
 	}
-	owner, err := instanceName(p.opts.sources.instance, d, addr)
+	owner, err := ownerAfterChecks(p, d, addr)
 	if err != nil {
 		return func() {}, err
 	}
@@ -85,7 +94,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)

@@ -45,7 +45,14 @@ func (m secretMasks) holds(texts ...string) bool {
 // class, the message and what is under the error stay as they were.
 func (m secretMasks) cleanErr(err error) error {
 	se, ok := ingest.SourceErrorOf(err)
-	if !ok || se.Detail == "" {
+	if !ok {
+		// an error that is not the adapter's own may carry the words of the server: the cause a run keeps loses the values of the secret (ADR-0238)
+		if _, hit := m.wide.Clean(err.Error()); hit {
+			return ingest.WithCauseMask(err, m.wide)
+		}
+		return err
+	}
+	if se.Detail == "" {
 		return err
 	}
 	detail, hit := m.wide.Clean(se.Detail)

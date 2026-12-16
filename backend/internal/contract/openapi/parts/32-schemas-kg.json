@@ -90,6 +90,25 @@
                 "type": ["string", "null"],
                 "description": "Why the last try failed: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed, falkordb_protocol_error or falkordb_model_unknown; null when it did not."
               },
+              "cause": {
+                "type": ["object", "null"],
+                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail, and after a restart of the server until the next try. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
+                "properties": {
+                  "code": {
+                    "type": ["string", "null"],
+                    "description": "The code of the failure (the same as code above)."
+                  },
+                  "text": {
+                    "type": ["string", "null"],
+                    "description": "The words; null when shown is false."
+                  },
+                  "shown": {
+                    "type": "boolean",
+                    "description": "Whether the caller may read the words."
+                  }
+                },
+                "required": ["code", "text", "shown"]
+              },
               "whole": {
                 "type": "boolean",
                 "description": "Whether the last try wrote the KG whole (true) or only what changed."

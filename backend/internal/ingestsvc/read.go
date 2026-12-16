@@ -63,6 +63,10 @@ type End struct {
 	Class  string
 	Code   string
 	Reason string
+	// Cause is the words of the error a run failed with (ingest.CauseText). Only a caller who may inspect the source is given it (ADR-0238).
+	Cause string
+	// CauseHidden says that the run has a cause the caller may not read (it is not given in Cause).
+	CauseHidden bool
 }
 
 // Filter picks the runs of a list: the KG (its id, its name or main; empty is every KG), the source (empty is every source), the stages
@@ -125,7 +129,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 // view is the run as a reader sees it, the types of its report named by the model the server serves.
 func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
-		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason},
+		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason, Cause: r.EndCause},
 		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard, Times: ingest.ReportTimes(r.Totals.Times),
 		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}}
 }
