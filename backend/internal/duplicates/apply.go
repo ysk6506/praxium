@@ -1,0 +1,280 @@
+package duplicates
+
+import (
+	"context"
+	"sort"
+	"time"
+	"unicode/utf8"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// The work that puts the KG in line with the decisions of the definitions (ADR-0242 decision 4, the job dupapply). It is a loop of desired against applied: the desired state
+// is the rows of the exceptions at the head of the definitions, the applied state is what the KG and the ledger of the merges say. A pass looks at both and does what is
+// missing, one pair at a time, so a server that died and starts again goes on from what is there and no step is done twice.
+
+// The states of the application of a decision, as a person reads them of the candidate.
+const (
+	ApplyWaiting      = "waiting_for_lease"
+	ApplyApplied      = "applied"
+	ApplyTooLarge     = "too_large"
+	ApplyBlocked      = "blocked"
+	ApplyContradicted = "decision_contradicted"
+)
+
+// The kinds of problem the apply reports of a pair.
+const (
+	ProblemMergeValueDiffers   = "merge_value_differs"
+	ProblemDecisionContradicts = "decision_contradicted"
+	ProblemMergeRefused        = "merge_refused"
+)
+
+// StateMergedWithoutDecision is the state of a candidate whose objects were merged and whose decision is no longer in the definitions (the row was taken out): the merge stays
+// (definitions 8-2) and a split needs a decision of different.
+const StateMergedWithoutDecision = "merged_without_decision"
+
+// ApplyProblem is a thing the apply found, as a place and a grade, never a value.
+type ApplyProblem struct {
+	Kind     string `json:"kind"`
+	Location string `json:"location"`
+	Grade    string `json:"grade,omitempty"`
+}
+
+// Decision is a row of the exceptions of a type at the head of the definitions.
+type Decision struct {
+	TypeID, TypeName string
+	// Proposal is the number of the proposal that put the row in the definitions (0 when it is not known); it is what the audit says of where the decision came from.
+	Proposal int
+	Row      ExceptionRow
+}
+
+// Decisions gives the rows of the exceptions at the head of the definitions of the server.
+type Decisions interface {
+	Rows(ctx context.Context) ([]Decision, error)
+}
+
+// The states of a record of a merge.
+const (
+	MergeMerged = "merged"
+	MergeSplit  = "split"
+)
+
+// MergeRecord is what the ledger keeps of a merge (dup_merge): who went into whom, at which change number, and the identifiers that moved, which a split gives back.
+type MergeRecord struct {
+	Type, Survivor, Absorbed, State string
+	MergeSeq, SplitSeq              int64
+	Identifiers                     []graph.IdentifierRecord
+}
+
+// Ledger is where the merges and the state of their application are kept. An adapter keeps them in the database; Merged and Split also move the index of the identification
+// of the KG, which the ledger and the index share a database for.
+type Ledger interface {
+	Records(ctx context.Context, kg graph.KGID) ([]MergeRecord, error)
+	// Merged writes the record of a merge that was applied to the KG and moves the lines of the identification index of the absorbed object to the survivor. It does the
+	// same again without harm.
+	Merged(ctx context.Context, kg graph.KGID, rec MergeRecord) error
+	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
+	// marks the record as split. It does the same again without harm.
+	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
+	// SetApply says how far the application of a pair is; an empty state forgets it.
+	SetApply(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, state string, problems []ApplyProblem) error
+	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.
+	MarkMergedWithoutDecision(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, on bool) error
+}
+
+// ApplyView is how far the application of a pair is, as the read of a candidate tells it.
+type ApplyView struct {
+	State    string
+	Problems []ApplyProblem
+}
+
+// Auditor gives the audit line of an applied decision, merge or split: the event and the pairs of names and values (never a value of an object).
+type Auditor func(event string, attrs ...any)
+
+// Reconciler is the job.
+type Reconciler struct {
+	Reg       func() *model.Registry
+	Reader    graph.Reader
+	Writer    *graph.Applier
+	Decisions Decisions
+	Ledger    Ledger
+	Cands     Store
+	Placer    func() Placer
+	Audit     Auditor
+	Clock     kernel.Clock
+	MaxLinks  int
+}
+
+// Summary says what a pass did.
+type Summary struct {
+	Merged, Split, Waiting, Refused, Contradicted, Mirrored int
+}
+
+func (r *Reconciler) now() time.Time {
+	if r.Clock != nil {
+		return r.Clock.Now()
+	}
+	return time.Now()
+}
+
+func (r *Reconciler) audit(event string, attrs ...any) {
+	if r.Audit != nil {
+		r.Audit(event, attrs...)
+	}
+}
+
+// Pass does one pass over a KG: the decided state of the candidates follows the definitions, then each pair whose decision is not applied is applied.
+func (r *Reconciler) Pass(ctx context.Context, kg graph.KGID) (Summary, error) {
+	var sum Summary
+	rows, err := r.Decisions.Rows(ctx)
+	if err != nil {
+		return sum, err
+	}
+	recs, err := r.Ledger.Records(ctx, kg)
+	if err != nil {
+		return sum, err
+	}
+	w := newWork(rows, recs)
+	if sum.Mirrored, err = r.mirror(ctx, kg, w); err != nil {
+		return sum, err
+	}
+	for _, d := range w.decisions() {
+		if err := r.decide(ctx, kg, w, d, &sum); err != nil {
+			return sum, err
+		}
+	}
+	return sum, r.markUndecided(ctx, kg, w)
+}
+
+// work is what a pass reads once: the rows by pair, and the merges by the object they absorbed.
+type work struct {
+	rows     []Decision
+	byPair   map[string]Decision
+	absorbed map[string]MergeRecord
+}
+
+func newWork(rows []Decision, recs []MergeRecord) *work {
+	w := &work{rows: rows, byPair: map[string]Decision{}, absorbed: map[string]MergeRecord{}}
+	for _, d := range rows {
+		w.byPair[d.Row.Key()] = d
+	}
+	for _, rec := range recs {
+		if rec.State == MergeMerged {
+			w.absorbed[rec.Absorbed] = rec
+		}
+	}
+	return w
+}
+
+// decisions are the rows in a fixed order (by the type and the pair), so a pass does the same things in the same order.
+func (w *work) decisions() []Decision {
+	out := append([]Decision(nil), w.rows...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].TypeName != out[j].TypeName {
+			return out[i].TypeName < out[j].TypeName
+		}
+		return out[i].Row.Key() < out[j].Row.Key()
+	})
+	return out
+}
+
+// canon follows the merges: an object that went into another is that other (and that one may have gone into a third).
+func (w *work) canon(id string) string {
+	for i := 0; i < 64; i++ {
+		rec, ok := w.absorbed[id]
+		if !ok {
+			return id
+		}
+		id = rec.Survivor
+	}
+	return id
+}
+
+// pairIDs parses the two ids of a row.
+func pairIDs(row ExceptionRow) (a, b graph.ObjectID, err error) {
+	if len(row.Pair) != 2 {
+		return a, b, kernel.Errorf(kernel.CodeInvalidValue, "a row has no pair")
+	}
+	if a, err = kernel.ParseID[graph.ObjectKind](row.Pair[0]); err != nil {
+		return a, b, err
+	}
+	b, err = kernel.ParseID[graph.ObjectKind](row.Pair[1])
+	return a, b, err
+}
+
+// mirror makes the decided state of the candidates what the rows say: a pair with a row is decided as the row says, and a pair that was decided by a row that is gone is
+// open again. The candidate store holds no decision of its own (ADR-0242 decision 3).
+func (r *Reconciler) mirror(ctx context.Context, kg graph.KGID, w *work) (int, error) {
+	want := map[string]bool{}
+	n := 0
+	for _, d := range w.rows {
+		a, b, err := pairIDs(d.Row)
+		if err != nil {
+			continue
+		}
+		want[CandidateID(d.TypeID, a, b)] = true
+		if old, err := r.Cands.Decision(ctx, kg, d.TypeID, a, b); err != nil {
+			return n, err
+		} else if old == d.Row.Verdict {
+			continue
+		}
+		if err := r.Cands.Decide(ctx, kg, d.TypeID, a, b, d.Row.Verdict); err != nil {
+			return n, err
+		}
+		n++
+		if _, merged := w.mergeOf(d.Row); d.Row.Verdict == VerdictDifferent && !merged {
+			r.audit("duplicate_decision_applied", "kg", kg.String(), "proposal", d.Proposal, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
+		}
+	}
+	return n, r.reopenGone(ctx, kg, want)
+}
+
+// reopenGone opens again the candidates a row decided that no row decides now. The pages go on from the place the one before ended at (the score and the id), as the list
+// asks for, because a candidate that is opened again leaves the list the pages are cut from.
+func (r *Reconciler) reopenGone(ctx context.Context, kg graph.KGID, want map[string]bool) error {
+	var last *Candidate
+	for {
+		f, after := Filter{State: StateDecided}, ""
+		if last != nil {
+			score := last.Score
+			f.AfterScore, after = &score, last.ID
+		}
+		page, err := r.Cands.List(ctx, kg, f, after, 200)
+		if err != nil {
+			return err
+		}
+		for _, c := range page {
+			if want[c.ID] {
+				continue
+			}
+			if err := r.Cands.Decide(ctx, kg, c.Type, c.A, c.B, ""); err != nil {
+				return err
+			}
+		}
+		if len(page) < 200 {
+			return nil
+		}
+		last = &page[len(page)-1]
+	}
+}
+
+// markUndecided gives the state merged_without_decision to the candidates of the merges no row is about now, and takes it from those a row is about.
+func (r *Reconciler) markUndecided(ctx context.Context, kg graph.KGID, w *work) error {
+	for _, rec := range w.absorbed {
+		s, err := kernel.ParseID[graph.ObjectKind](rec.Survivor)
+		if err != nil {
+			continue
+		}
+		a, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
+		if err != nil {
+			continue
+		}
+		_, has := w.byPair[PairKey(rec.Survivor, rec.Absorbed)]
+		if err := r.Ledger.MarkMergedWithoutDecision(ctx, kg, rec.Type, s, a, !has); err != nil {
+			return err
+		}
+	}
+	return nil
+}
