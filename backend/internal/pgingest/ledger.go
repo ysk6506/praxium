@@ -321,12 +321,12 @@ func endIn(ctx context.Context, tx *sql.Tx, l ingest.RunLease, end ingest.RunEnd
 	if end.Class != "" {
 		class = string(end.Class)
 	}
-	// the reasons of the safeguards that stopped a run are kept in its counts, under "guard" (ADR-0130)
+	// the reasons of the safeguards that stopped a run are kept in its counts, under "guard" (ADR-0130), and the cause of a failure under "end_cause" (ADR-0238)
 	res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColStage+" = $3, "+pgschema.ColEndedAt+" = now(), "+
 		pgschema.ColUpdatedAt+" = now(), "+pgschema.ColLeaseUntil+" = NULL, "+pgschema.ColEndClass+" = $4, "+pgschema.ColEndCode+" = $5, "+
-		pgschema.ColEndReason+" = $6, "+pgschema.ColCounts+" = CASE WHEN $7::jsonb IS NULL THEN "+pgschema.ColCounts+" ELSE "+pgschema.ColCounts+
-		" || jsonb_build_object('guard', $7::jsonb) END WHERE "+guard(), l.No, l.Attempt, string(end.Stage), class, nullIfEmpty(end.Code), nullIfEmpty(end.Reason),
-		nullIfEmpty(end.Verdict))
+		pgschema.ColEndReason+" = $6, "+pgschema.ColCounts+" = (CASE WHEN $7::jsonb IS NULL THEN "+pgschema.ColCounts+" ELSE "+pgschema.ColCounts+
+		" || jsonb_build_object('guard', $7::jsonb) END) || CASE WHEN $8::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('end_cause', $8::text) END WHERE "+guard(),
+		l.No, l.Attempt, string(end.Stage), class, nullIfEmpty(end.Code), nullIfEmpty(end.Reason), nullIfEmpty(end.Verdict), nullIfEmpty(ingest.CleanCause(end.Cause)))
 	if err != nil {
 		return dbErr(err, "end the run")
 	}

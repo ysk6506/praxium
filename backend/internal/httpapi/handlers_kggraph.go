@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"strings"
 	"time"
 
@@ -55,6 +56,15 @@ func (c *call) graphViews(kg graph.KG, view map[string]any, whole bool) {
 		if e.Tried {
 			out["ok"], out["at"] = e.OK, e.At.UTC().Format(time.RFC3339)
 		}
+		out["cause"] = nil
+		if !e.OK && e.Cause != "" {
+			// what FalkorDB answered may hold words of the KG: the caller who may inspect the sources reads it (ADR-0238)
+			if c.s.authz.Decide(c.subject, access.AbilityInspectSources, access.Target{Kind: "source"}).Allowed {
+				out["cause"] = map[string]any{"code": textOrNil(e.Code), "text": e.Cause, "shown": true}
+			} else {
+				out["cause"] = map[string]any{"code": textOrNil(e.Code), "text": nil, "shown": false}
+			}
+		}
 		view["graph_export"] = out
 	}
 }
@@ -72,6 +82,9 @@ func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
 		return nil, false
 	}
 	view := kgView(kg, head, whole)
+	if !c.addHistory(view, kg, whole) {
+		return nil, false
+	}
 	c.graphViews(kg, view, whole)
 	return view, true
 }

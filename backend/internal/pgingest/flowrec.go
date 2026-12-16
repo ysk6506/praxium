@@ -192,7 +192,8 @@ func emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo, runNo int6
 
 // runTotalsCounts is what the totals read of the counts of a run: the state every step keeps there.
 type runTotalsCounts struct {
-	Run struct {
+	EndCause string `json:"end_cause"`
+	Run      struct {
 		At string `json:"at"`
 	} `json:"run"`
 	Receive struct {
@@ -248,7 +249,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision, EndCause: in.EndCause}
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}
@@ -281,7 +282,7 @@ func (in *runTotalsCounts) receivedOf() []ingest.ReceivedDataset {
 			skipped += n
 		}
 		line := ingest.ReceivedDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: skipped,
-			Coverage: d.Coverage, Read: d.Read, PostRead: d.PostRead, Problems: d.Problems, Derive: d.Derive}
+			Coverage: d.Coverage, Read: d.Read, PostRead: d.PostRead, Problems: d.Problems, Derive: d.Derive, Samples: d.Samples}
 		if in.Settle != nil {
 			for _, f := range in.Settle.Counts.Fates {
 				if f.DatasetNo == d.DatasetNo {

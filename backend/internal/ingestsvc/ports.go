@@ -146,6 +146,8 @@ type Config struct {
 	// ScheduleTick is how often the service looks for the sources whose schedule says a run is due (0 starts none: the server
 	// does not run sources by itself), and ScheduleKG the KG the runs of schedules write (empty is main).
 	ScheduleTick time.Duration
+	// RetakeTick is how often the service takes the runs that were left where they are over again (0 does not: the server takes them over when it starts).
+	RetakeTick time.Duration
 	// StreamTick is how often the service looks for sources whose gathered events are due to be applied (0 applies none by itself: FlushStream
 	// does it), StreamBatch how many events one run applies at the most (0 is DefaultStreamBatch), StreamWait how long the oldest gathered event waits
 	// for more before its run is started (0 is DefaultStreamWait), and StreamBuffer how many events the service holds for all sources before it
@@ -201,6 +203,8 @@ const (
 	// to nothing (canceled or failed) pause it until a person starts a run of the source.
 	DefaultScheduleTick = time.Minute
 	SchedulePause       = 3
+	// DefaultRetakeTick is the tick a server takes left runs over again with (ADR-0238).
+	DefaultRetakeTick = 5 * time.Minute
 	// Semantic is the semantic version of the engine the service applies with.
 	Semantic = 1
 )

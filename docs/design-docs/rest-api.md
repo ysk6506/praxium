@@ -173,7 +173,7 @@ Content-Type: application/merge-patch+json
 | `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed`, `conflict.ingest_run_open`, `conflict.ingest_config_error`, `conflict.kg_schema_mismatch` |
 | `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate`, `rate_limited.ingest_stream_full` |
 | `blocked` | 409 | 차단 사유가 있어요(`blockers`에 사유 목록) | `blocked.proposal` |
-| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
+| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.history_expired`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
 | `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable`, `server.feature_disabled`, `server.ingest_service_closed` |
 
 **켜지 않은 기능.** 이 서버의 구성에 없는 기능(플래그를 주지 않았거나 저장소가 맞지 않음)은 어느 경로든 503 `server.feature_disabled`로 답해요(ADR-0214). `params.feature`가 기능, `params.flag`가 켜는 플래그, `params.store`가 필요한 저장소예요. 서버를 다시 띄워야 바뀌니 다시 시도하지 않아요.
@@ -255,6 +255,7 @@ GET  /v1/jobs/job_9a/result?cursor=...   → {"meta": {...}}\n{"object_id": ...}
 - 권한 부여의 범위에 KG를 지정하는 필드가 있어요(기본은 `main`).
 - **세대**(`generation`)는 시점 복구를 할 때마다 오르는 번호예요. `as_of`, `cursor`, 이벤트의 `event_id`, `min_seq`에 포함돼요. 세대가 다르면 `conflict.generation_changed`로 거절하고, 화면은 상태를 다시 읽어요.
 - **`min_seq`와 `wait_timeout`.** 질의하는 쪽이 `min_seq`(적어도 이 변경 번호까지 반영한 응답)와 `wait_timeout`을 줄 수 있어요. 복제본이 해당 번호에 도달하지 못했으면 주 스토리지로 질의하거나 `wait_timeout`까지 기다리고, 그래도 도달하지 못하면 `stale.min_seq_not_reached`로 거절해요. **`max_staleness`는 이것과 무관해요.** `max_staleness`는 소스에서 읽은 값이 얼마나 오래돼도 되는지만 뜻해요.
+- **지운 과거를 읽으려 할 때.** 서버는 `-history-retention-days`(기본 365)보다 오래된 이력을 지워요. 그보다 이른 `change_seq`나 그 시점 이전에 봉인한 `kg_version_id`로 읽으면 410 `stale.history_expired`예요. 다시 시도해도 소용없고 더 새로운 시점을 요청해야 해요(아직 못 읽는 `stale.min_seq_not_reached`와 달라요). `params.requested`는 요청한 번호나 버전 id, `params.oldest_readable_at`은 읽을 수 있는 가장 오래된 시점의 시각이고, KG를 통째로 읽는 호출자에게는 `params.oldest_readable_seq`(그 변경 번호)도 담아요. KG를 일부만 읽는 호출자는 번호가 숨은 변경까지 세므로 시각만 받고, 버전 목록(`graph-versions`의 `created_at`)에서 시각으로 버전을 골라 읽으면 돼요. 같은 값을 `GET /v1/kgs/{kg}`의 `history_floor`(통째로 읽는 호출자만)와 `history_floor_at`이 미리 알려 줘요(ADR-0240).
 - 큰 배치는 `change_seq` 여러 개로 나뉘어 적용되지만, 읽는 쪽은 배치가 끝날 때만 오르는 읽기 워터마크(`readable_through`)까지만 봐요. `min_seq`와 고정이 이 워터마크를 따라요.
 - "그 버전 시점"의 응답에는 `volatile` 값을 주지 않아요(현재 값을 섞지 않아요). 엔벨로프의 `volatile_as_of: omitted`가 그것을 알려요.
 **이유.** `/v1`은 같은 메이저 버전 안에서 추가만 해요. KG를 지정하는 부분을 나중에 경로에 넣으면 호환성을 깨는 변경이라 처음부터 경로에 둬요. "KG 분리"는 쓰기 한계를 해소하는 수단이 아니에요. 질의가 KG 하나 안에서만 이뤄져서, 서로 의존하지 않는 자산 그룹만 다른 KG가 돼요(ADR-0009).

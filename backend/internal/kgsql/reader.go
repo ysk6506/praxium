@@ -260,11 +260,15 @@ func refusal(err error, f *frame) error {
 	case queryexec.ReasonNotReady:
 		return kernel.Errorf(graph.CodeNotReadable, "change number %d is not readable yet", f.readAt)
 	case queryexec.ReasonGone:
-		return kernel.Errorf(query.CodeHistoryGone, "change number %d is under what the history keeps", f.readAt)
+		asked := strconv.FormatInt(f.readAt, 10)
+		if f.version != "" {
+			asked = f.version
+		}
+		return graph.NewHistoryGone(asked, xe.Floor, xe.FloorAt)
 	case queryexec.ReasonNotFound:
 		return kernel.Errorf(graph.CodeKGNotFound, "no KG %q", f.c.KG)
 	}
-	return &kgread.QueryRefused{Reason: string(xe.Reason), Message: xe.Message, SQLState: xe.SQLState, Value: xe.Value, RetryAfter: xe.RetryAfter}
+	return &kgread.QueryRefused{Reason: string(xe.Reason), Message: xe.Message, SQLState: xe.SQLState, Value: xe.Value, RetryAfter: xe.RetryAfter, Floor: xe.Floor, FloorAt: xe.FloorAt}
 }
 
 // envelope is the part of an answer every question shares. A built-in read says where it was read (the KG, its generation and the change number) and

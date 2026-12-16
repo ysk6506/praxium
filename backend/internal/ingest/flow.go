@@ -140,7 +140,9 @@ type FlowNote struct {
 // has no End and Left says why. Report is the report of the run as its record counts it (empty for a run that was left), and Guard the
 // reasons of the safeguards its record keeps, whether they stopped it or not (ADR-0154).
 type FlowResult struct {
-	End    RunEnd
+	End RunEnd
+	// Cause is the cause a run that failed ended with (RunEnd.Cause, which the record keeps and End does not repeat, ADR-0238).
+	Cause  string
 	Left   string
 	Report RunReport
 	Guard  []GuardReason
@@ -292,6 +294,7 @@ type flowRun struct {
 	held    bool
 	gen     int
 	ended   RunEnd
+	cause   string
 	applied AppliedRange
 	// noted is the stage the runner last told of (Flow.Note).
 	noted RunStage
@@ -386,7 +389,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return FlowResult{}, err
 	}
-	out := FlowResult{End: r.ended, Applied: r.applied}
+	out := FlowResult{End: r.ended, Cause: r.cause, Applied: r.applied}
 	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
 	if err != nil {
 		return out, err
