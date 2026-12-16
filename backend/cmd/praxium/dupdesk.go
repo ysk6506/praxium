@@ -42,10 +42,10 @@ type dupDesk struct {
 	// newWriter makes the writer of a KG over its key provider; keysFor is set by the service of the runs (setKeys), without which the job writes nothing.
 	newWriter func(graph.KeyProvider) (*graph.Applier, error)
 	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
-	log    *slog.Logger
-	base   context.Context
-	clock  kernel.Clock
-	every  time.Duration
+	log       *slog.Logger
+	base      context.Context
+	clock     kernel.Clock
+	every     time.Duration
 
 	mu      sync.Mutex
 	pending map[string]graph.KGID

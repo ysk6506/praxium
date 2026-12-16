@@ -8,7 +8,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
-	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
@@ -94,20 +93,16 @@ func (c *call) duplicateWrite(draft kgread.DuplicateDraft) (*duplicateWrite, boo
 		c.changesFailed(err)
 		return nil, false
 	}
-	doc := duplicates.ExceptionsDoc{Type: draft.TypeName}
+	var body []byte
 	if exists {
-		if doc, _ = duplicates.ParseExceptions(cur.Body); doc.Type == "" {
-			doc.Type = draft.TypeName
-		}
+		body = cur.Body
 	}
-	held, had := doc.Row(draft.Row.Pair[0], draft.Row.Pair[1])
-	next := doc.With(draft.Row)
-	raw, err := next.Marshal()
+	edit, err := kgread.EditExceptions(body, exists, draft)
 	if err != nil {
 		c.changesFailed(err)
 		return nil, false
 	}
-	plan, err := dk.Plan(c.r.Context(), definitions.KindIdentityExceptions, draft.TypeName, json.RawMessage(raw), false)
+	plan, err := dk.Plan(c.r.Context(), definitions.KindIdentityExceptions, draft.TypeName, json.RawMessage(edit.Body), false)
 	if err != nil {
 		c.planFailed(err, definitions.KindIdentityExceptions, draft.TypeName)
 		return nil, false
@@ -116,8 +111,7 @@ func (c *call) duplicateWrite(draft kgread.DuplicateDraft) (*duplicateWrite, boo
 		c.failProblem(&kgread.Problem{Code: "invalid_input.field", Fields: problemFields(plan.Problems)})
 		return nil, false
 	}
-	same := had && held.Verdict == draft.Row.Verdict && held.Survivor == draft.Row.Survivor
-	return &duplicateWrite{ch: ch, plan: plan, same: same}, true
+	return &duplicateWrite{ch: ch, plan: plan, same: edit.Unchanged}, true
 }
 
 // answerDuplicateDecision answers where the proposal stands, with what the check of the proposal found (the dry run) and what the merge would do.
@@ -173,15 +167,15 @@ func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal
 		} else if found {
 			base = rev.Body
 		}
-		doc, _ := duplicates.ParseExceptions(e.Body)
-		for _, row := range duplicates.ChangedSameRows(base, e.Body) {
-			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, c.request(), doc.Type, row.Pair)
+		typeName, pairs := kgread.SamePairs(base, e.Body)
+		for _, pair := range pairs {
+			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, c.request(), typeName, pair)
 			if prob != nil {
 				c.failProblem(prob)
 				return false
 			}
 			if blocker != "" {
-				c.fail("blocked.proposal", map[string]any{"blockers": []string{blocker}, "object_type": doc.Type})
+				c.fail("blocked.proposal", map[string]any{"blockers": []string{blocker}, "object_type": typeName})
 				return false
 			}
 		}

@@ -64,18 +64,7 @@ func ErrorCodes() []ErrorCode {
 	add("alert_rule", "alert_rule.match.resource_id.unknown", "No source and mapping of the set makes the resource the rule names.", "kind", "id")
 	add("alert_rule", "alert_rule.match.objective.unknown", "The set has no objective of the id the rule names.", "id")
 	add("alert_rule", alert.CodeNameMismatch, "The id of the document is not the name of the item.", "name", "id")
-	body("identity_exceptions", "identity_exceptions")
-	add("identity_exceptions", duplicates.CodeType, "The document does not say the object type its decisions are about.")
-	add("identity_exceptions", duplicates.CodeTypeName, "The type of the document is not the name of the item.", "name", "type")
-	add("identity_exceptions", duplicates.CodePair, "The pair of a row is not the ids of two different objects, the smaller first.")
-	add("identity_exceptions", duplicates.CodeVerdict, "The verdict is not same or different.", "allowed")
-	add("identity_exceptions", duplicates.CodeSurvivor, "The survivor is not one of the two objects of a pair decided to be the same.")
-	add("identity_exceptions", duplicates.CodeReason, "The reason is missing or too long.", "max")
-	add("identity_exceptions", duplicates.CodeEvidenceRef, "The evidence is not the id of a candidate.")
-	add("identity_exceptions", duplicates.CodeRowKey, "A key of a row is not of one of its two objects, has no scheme or value, or there are too many.", "max")
-	add("identity_exceptions", duplicates.CodeDuplicate, "Two rows decide the same pair.")
-	add("identity_exceptions", duplicates.CodeTooMany, "The item holds more rows than an item may.", "max")
-	add("identity_exceptions", duplicates.CodeTypeUnknown, "The type is not an object type of the model of the set.", "type")
+	exceptionCodes(add, body)
 	body("edge_definition", "edge_definition")
 	add("edge_definition", CodeEdgeName, "The id of the document is not the name of the item.", "name", "id")
 	add("edge_definition", savedquery.CodeEdgeName, "The id cannot be the name of a view.")
@@ -104,4 +93,20 @@ func ErrorCodes() []ErrorCode {
 	add("type_overlay", "type_overlay.overlay_duplicate", "A target or a property id is given twice.")
 	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
 	return out
+}
+
+// exceptionCodes are the codes of the problems of a document of the exceptions of identity.
+func exceptionCodes(add func(kind, code, meaning string, params ...string), body func(kind, family string)) {
+	body("identity_exceptions", "identity_exceptions")
+	add("identity_exceptions", duplicates.CodeType, "The document does not say the object type its decisions are about.")
+	add("identity_exceptions", duplicates.CodeTypeName, "The type of the document is not the name of the item.", "name", "type")
+	add("identity_exceptions", duplicates.CodePair, "The pair of a row is not the ids of two different objects, the smaller first.")
+	add("identity_exceptions", duplicates.CodeVerdict, "The verdict is not same or different.", "allowed")
+	add("identity_exceptions", duplicates.CodeSurvivor, "The survivor is not one of the two objects of a pair decided to be the same.")
+	add("identity_exceptions", duplicates.CodeReason, "The reason is missing or too long.", "max")
+	add("identity_exceptions", duplicates.CodeEvidenceRef, "The evidence is not the id of a candidate.")
+	add("identity_exceptions", duplicates.CodeRowKey, "A key of a row is not of one of its two objects, has no scheme or value, or there are too many.", "max")
+	add("identity_exceptions", duplicates.CodeDuplicate, "Two rows decide the same pair.")
+	add("identity_exceptions", duplicates.CodeTooMany, "The item holds more rows than an item may.", "max")
+	add("identity_exceptions", duplicates.CodeTypeUnknown, "The type is not an object type of the model of the set.", "type")
 }

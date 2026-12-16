@@ -115,6 +115,7 @@ follows:
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
 | 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/proposals:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
 | 정의 일곱 종류의 쓰기(ADR-0245. 종류마다 같은 경로 모양, 여러 항목은 한 제안으로) | `GET, POST /v1/source-definitions`, `GET, PUT, DELETE /v1/source-definitions/{source_id}`, `POST /v1/source-definitions:validate`, `GET, POST /v1/mapping-definitions`, `GET, PUT, DELETE /v1/mapping-definitions/{mapping_id}`, `POST /v1/mapping-definitions:validate`, `POST /v1/proposals` |
+| 사람의 같다/다르다 결정(ADR-0242. 정의의 여덟 번째 종류 `identity_exceptions`는 같은 경로 모양이지만 사람이 항목을 직접 쓰지 않고 후보에서 제안한다) | `GET, POST /v1/identity-exceptions`, `GET, PUT, DELETE /v1/identity-exceptions/{type_name}`, `POST /v1/identity-exceptions:validate`, `POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
 | 서킷 브레이커(자동 병합 중지) | 해당 없음(서버의 동작). 알림과 `merge-policies`에 표시돼요 |

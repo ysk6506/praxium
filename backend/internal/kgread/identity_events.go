@@ -143,7 +143,8 @@ func filterEvents(all []numbered, in IdentityEventListInput) []numbered {
 	return out
 }
 
-// readEvents reads the objects of the events as the caller does and keeps the events it reads both of.
+// readEvents reads the objects of the events as the caller does and keeps the events it reads both of. The absorbed object of a merge is read as it stood before the merge, since
+// it is not live now.
 func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numbered) ([]IdentityEventItem, map[string]any, *Problem) {
 	cands := make([]duplicates.Candidate, 0, len(chunk))
 	for _, n := range chunk {
@@ -160,6 +161,9 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 	var out []IdentityEventItem
 	for _, n := range chunk {
 		a, b := views[n.ev.Retired.String()], views[n.ev.Into.String()]
+		if n.ev.Kind == graph.EventMerge && a == nil {
+			a = s.readBefore(ctx, req, n.ev)
+		}
 		if !whole && (a == nil || b == nil) {
 			continue
 		}
@@ -172,6 +176,19 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 		out = append(out, it)
 	}
 	return out, meta, nil
+}
+
+// readBefore reads the absorbed object of a merge as the caller reads it at the change before the merge; nil when the caller does not read it or that change is not readable.
+func (s *Service) readBefore(ctx context.Context, req Request, ev graph.IdentityEvent) *query.GetData {
+	if ev.Seq < 2 {
+		return nil
+	}
+	before := ev.Seq - 1
+	res, p := s.BatchGet(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG, ChangeSeq: &before}, ObjectIDs: []string{ev.Retired.String()}, Include: []string{query.IncludeLinkCounts}})
+	if p != nil || len(res.Data.Items) != 1 {
+		return nil
+	}
+	return &res.Data.Items[0]
 }
 
 // revertedBy says a split of the absorbed object came after the merge.
@@ -243,7 +260,7 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "identity_event", "id": id, "reason": "not_a_merge_to_revert"}}
 	}
 	t, ok := s.Registry.ObjectTypeByName(it.TypeName)
-	if !ok || it.Objects[0] == nil || it.Objects[1] == nil {
+	if !ok || it.Objects[1] == nil {
 		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "identity_event", "id": id, "reason": "object_gone"}}
 	}
 	a, b := duplicates.Pair(it.Event.Retired, it.Event.Into)
@@ -253,5 +270,5 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		cand.Objects = it.Objects
 	}
 	row := Result[DuplicateItem]{Data: cand, Meta: got.Meta, Reads: got.Reads, Count: 1}
-	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)})
+	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)}, false)
 }

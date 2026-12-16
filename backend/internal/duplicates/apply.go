@@ -68,6 +68,12 @@ type MergeRecord struct {
 	Identifiers                     []graph.IdentifierRecord
 }
 
+// ApplyKey is what a pair is kept by in the ledger of the application: the type of its decision and its two objects.
+type ApplyKey struct {
+	TypeID string
+	A, B   graph.ObjectID
+}
+
 // Ledger is where the merges and the state of their application are kept. An adapter keeps them in the database; Merged and Split also move the index of the identification
 // of the KG, which the ledger and the index share a database for.
 type Ledger interface {
@@ -79,7 +85,7 @@ type Ledger interface {
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
-	SetApply(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, state string, problems []ApplyProblem) error
+	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.
 	MarkMergedWithoutDecision(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, on bool) error
 }
@@ -116,7 +122,7 @@ func (r *Reconciler) now() time.Time {
 	if r.Clock != nil {
 		return r.Clock.Now()
 	}
-	return time.Now()
+	return kernel.SystemClock{}.Now()
 }
 
 func (r *Reconciler) audit(event string, attrs ...any) {

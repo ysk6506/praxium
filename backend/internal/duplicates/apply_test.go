@@ -127,3 +127,32 @@ func TestADecisionOfDifferentSplitsAMergedPairAndARowThatIsGoneLeavesTheMerge(t 
 		t.Fatalf("a row that is gone opens the pair again: %+v", c)
 	}
 }
+
+// [REQ-1705]
+// A pair that was decided to be different and gains a strong key in common is not raised again as a candidate: the job tells it as decision_contradicted with the name of the
+// key and no value, and the pair stays decided.
+func TestAPairDecidedDifferentThatGainsAStrongKeyIsToldAsContradicted(t *testing.T) {
+	j, a, b := newJobRig(t)
+	j.decide(a, b, duplicates.VerdictDifferent)
+	if sum, err := j.rec.Pass(j.ctx, j.kg.ID); err != nil || sum.Contradicted != 0 {
+		t.Fatalf("before the keys meet: %+v %v", sum, err)
+	}
+	other := j.byName("srv-1.example.test", "192.0.2.11")
+	other.Attrs[j.attrNo("pr.serialized.manufacturer")] = j.str("ACME")
+	other.Attrs[j.attrNo("pr.serialized.serial_number")] = j.str("SN-1")
+	j.apply(other)
+	sum, err := j.rec.Pass(j.ctx, j.kg.ID)
+	if err != nil || sum.Contradicted != 1 {
+		t.Fatalf("after the keys meet: %+v %v", sum, err)
+	}
+	got := j.ledger.Apply(a, b)
+	if got.State != duplicates.ApplyContradicted || len(got.Problems) != 1 || got.Problems[0].Kind != duplicates.ProblemDecisionContradicts {
+		t.Fatalf("the pair: %+v", got)
+	}
+	if loc := got.Problems[0].Location; loc != "pr.serialized.manufacturer+pr.serialized.serial_number" {
+		t.Fatalf("the problem names the key, not a value: %q", loc)
+	}
+	if c, ok, _ := j.cands.Get(j.ctx, j.kg.ID, duplicates.CandidateID(j.typeID, a, b)); !ok || c.State != duplicates.StateDecided {
+		t.Fatalf("the pair stays decided: %+v", c)
+	}
+}

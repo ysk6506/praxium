@@ -206,3 +206,28 @@ func TestGetEnvelopeGolden(t *testing.T) {
 		t.Fatalf("envelope\n got %s\nwant %s", got, want)
 	}
 }
+
+// [REQ-1704]
+// The id of an object that was merged into another answers with the other, which says it was asked by the old id; a split gives the id its own object back.
+func TestGetByTheOldIDOfAMergedObjectAnswersWithTheSurvivor(t *testing.T) {
+	r := newRig(t, false)
+	r.world()
+	gone, kept := r.fx.ServerID("SN-DUP-1"), r.fx.ServerID("SN-DUP-2")
+	r.apply(graph.Batch{Objects: []graph.ObjectUpsert{r.fx.Server("SN-DUP-1", "M1"), r.fx.Server("SN-DUP-2", "M1")}})
+	r.apply(graph.Batch{RetireObjects: []graph.ObjectID{gone}, Events: []graph.IdentityEvent{{Kind: graph.EventMerge, Retired: gone, Into: kept}}})
+	a, err := r.get(GetInput{ObjectID: gone.String()}, AllowAll())
+	if err != nil {
+		t.Fatalf("the old id: %v", err)
+	}
+	if a.Data.Object.ObjectID != kept.String() || a.Data.ResolvedFrom != gone.String() {
+		t.Fatalf("the old id answers %+v", a.Data)
+	}
+	own, err := r.get(GetInput{ObjectID: kept.String()}, AllowAll())
+	if err != nil || own.Data.ResolvedFrom != "" {
+		t.Fatalf("the survivor by its own id: %+v %v", own.Data, err)
+	}
+	// a caller who reads the survivor and not what the old id was asked of learns nothing: an id the history does not know is not found
+	if _, err := r.get(GetInput{ObjectID: r.fx.ServerID("SN-000199").String()}, AllowAll()); err == nil {
+		t.Fatal("an id the history does not know")
+	}
+}

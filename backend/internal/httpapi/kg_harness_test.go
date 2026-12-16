@@ -74,6 +74,10 @@ type kgOptions struct {
 	duplicates func(kg graph.KG) kgread.DuplicateBook
 	// trials is the service of the trial ingests the server has (ADR-0245); nil gives the server none.
 	trials httpapi.TrialIngests
+	// changes and kinds are the definitions the routes that write them use (a decision about a candidate is a proposal of the kind identity_exceptions); nil gives the server none.
+	changes httpapi.DefinitionChangesSource
+	kinds   httpapi.DefinitionKinds
+	solo    bool
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -189,7 +193,7 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	}
 	srv, err := httpapi.New(httpapi.Config{
 		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs, Duplicates: dups, TrialIngests: opts.trials,
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs, Duplicates: dups, TrialIngests: opts.trials, Changes: opts.changes, DefinitionKinds: opts.kinds, SoloApproval: opts.solo,
 	})
 	if err != nil {
 		t.Fatal(err)

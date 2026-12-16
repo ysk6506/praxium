@@ -76,7 +76,7 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 	case err != nil:
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	case plan.Done:
-		return r.recoverMerge(ctx, kg, d, snap, si, ri, sum)
+		return r.recoverMerge(ctx, kg, d, snap, [2]graph.ObjectID{si, ri}, sum)
 	case plan.TooLarge:
 		sum.Refused++
 		return r.setApply(ctx, kg, d, ApplyTooLarge, nil)
@@ -89,7 +89,7 @@ func (r *Reconciler) setApply(ctx context.Context, kg graph.KGID, d Decision, st
 	if err != nil {
 		return nil
 	}
-	return r.Ledger.SetApply(ctx, kg, d.TypeID, a, b, state, problems)
+	return r.Ledger.SetApply(ctx, kg, ApplyKey{TypeID: d.TypeID, A: a, B: b}, state, problems)
 }
 
 // refuse says the apply of a pair is blocked and why, as a code (never a value), and goes on with the next pair.
@@ -143,7 +143,8 @@ func differingProblems(list []Differing) []ApplyProblem {
 
 // recoverMerge finishes a merge whose batch was applied and whose record was not written (the server died between): the identity history says the object went into the
 // survivor, so the record is written from it.
-func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, s, rr graph.ObjectID, sum *Summary) error {
+func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, pair [2]graph.ObjectID, sum *Summary) error {
+	s, rr := pair[0], pair[1]
 	events, err := snap.IdentityEvents(ctx)
 	if err != nil {
 		return err

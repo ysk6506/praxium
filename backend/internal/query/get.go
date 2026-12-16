@@ -109,6 +109,8 @@ type GetData struct {
 	Evidence       *ObjectEvidence  `json:"evidence,omitempty"`
 	Valid          Valid            `json:"valid"`
 	ProvenanceRefs []string         `json:"provenance_refs,omitempty"`
+	// ResolvedFrom is the id that was asked when it is the old id of an object that was merged into this one (the identity history): the answer is the survivor's.
+	ResolvedFrom string `json:"resolved_from,omitempty"`
 }
 
 // Get answers get: one object, with what the include list asks for.
@@ -126,7 +128,7 @@ func (e *Engine) Get(ctx context.Context, in GetInput, f ReadFilter) (Answer[Get
 	if err != nil {
 		return zero, err
 	}
-	v, err := e.object(ctx, r, id)
+	v, asked, err := e.objectOrSurvivor(ctx, r, id)
 	if err != nil {
 		return zero, err
 	}
@@ -137,11 +139,25 @@ func (e *Engine) Get(ctx context.Context, in GetInput, f ReadFilter) (Answer[Get
 	if err != nil {
 		return zero, err
 	}
+	data.ResolvedFrom = asked
 	env, err := e.envelope(ctx, r, ResultComplete{Total: 1, Returned: 1})
 	if err != nil {
 		return zero, err
 	}
 	return Answer[GetData]{Meta: env, Data: data}, nil
+}
+
+// objectOrSurvivor reads the object, or, when the id is the old id of an object that was merged into another, the other (kg-model 10.4): asked is that old id then.
+func (e *Engine) objectOrSurvivor(ctx context.Context, r *read, id graph.ObjectID) (v visible, asked string, err error) {
+	if v, err = e.object(ctx, r, id); err != nil || v.ok {
+		return v, "", err
+	}
+	into, found, err := e.mergedInto(ctx, r, id)
+	if err != nil || !found {
+		return v, "", err
+	}
+	v, err = e.object(ctx, r, into)
+	return v, id.String(), err
 }
 
 // objectData is the body of the answer of get for an object the caller may read: the head and the parts the include list names.
@@ -418,4 +434,33 @@ func (e *Engine) linkCounts(ctx context.Context, r *read, id graph.ObjectID) (*L
 		return lc.Groups[i].Direction < lc.Groups[j].Direction
 	})
 	return lc, nil
+}
+
+// mergedHops is how many merges an old id is followed through: an object that was merged into one that was merged into another.
+const mergedHops = 16
+
+// mergedInto is the object an id that is not live stands for now, by the merges of the identity history, and false when the history has no merge of it.
+func (e *Engine) mergedInto(ctx context.Context, r *read, id graph.ObjectID) (graph.ObjectID, bool, error) {
+	events, err := r.snap.IdentityEvents(ctx)
+	if err != nil {
+		return graph.ObjectID{}, false, err
+	}
+	into := map[graph.ObjectID]graph.ObjectID{}
+	for _, ev := range events {
+		switch ev.Kind {
+		case graph.EventMerge:
+			into[ev.Retired] = ev.Into
+		case graph.EventSplit, graph.EventRevive:
+			delete(into, ev.Retired)
+		}
+	}
+	cur, found := id, false
+	for i := 0; i < mergedHops; i++ {
+		next, ok := into[cur]
+		if !ok {
+			break
+		}
+		cur, found = next, true
+	}
+	return cur, found, nil
 }

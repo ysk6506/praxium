@@ -162,3 +162,39 @@ func TestTheObjectsOfAnOverlapAreReadAsTheCallerReadsThem(t *testing.T) {
 		t.Fatalf("a caller who reads the servers only: %v %+v", some, p)
 	}
 }
+
+// [REQ-1707]
+// A merge is approved by one who reads both objects of the pair: one who reads the servers alone is refused for the pair with a rack, and the refusal never says which of the two
+// it could not read; the type whose rows are cut by scope keys is refused for the scope that would widen.
+func TestAnApproverOfAMergeReadsBothObjectsOfThePair(t *testing.T) {
+	w, _, two, mixed := duplicateWorld(t)
+	ctx := context.Background()
+	pairOf := func(id string) []string {
+		got, p := w.svc.DuplicateGet(ctx, w.req("main"), id)
+		if p != nil {
+			t.Fatalf("%s: %+v", id, p)
+		}
+		return []string{got.Data.Candidate.A.String(), got.Data.Candidate.B.String()}
+	}
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{}, access.GradeOpen)}})
+	servers, rackPair := pairOf(two), pairOf(mixed)
+	if why, p := w.svc.DuplicateApprovalGate(ctx, w.req("main"), "PhysicalServer", servers); p != nil || why != "" {
+		t.Fatalf("an approver of the whole KG: %q %+v", why, p)
+	}
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "PhysicalServer"}}}, access.GradeOpen)}})
+	if why, p := w.svc.DuplicateApprovalGate(ctx, w.req("main"), "PhysicalServer", servers); p != nil || why != "" {
+		t.Fatalf("an approver who reads both servers: %q %+v", why, p)
+	}
+	why, p := w.svc.DuplicateApprovalGate(ctx, w.req("main"), "PhysicalServer", rackPair)
+	if p != nil || why != kgread.BlockerCannotReadBoth {
+		t.Fatalf("an approver who reads one object of the pair: %q %+v", why, p)
+	}
+	if why, _ := w.svc.DuplicateApprovalGate(ctx, w.req("main"), "PhysicalServer", servers[:1]); why != kgread.BlockerCannotReadBoth {
+		t.Fatalf("a pair that is not two objects: %q", why)
+	}
+	// a type whose rows are cut by a scope key: what an approver who reads one side of the pair cannot read is the scope that would widen
+	w.svc.Registry = scopedRegistry(t, w)
+	if why, _ := w.svc.DuplicateApprovalGate(ctx, w.req("main"), "Rack", rackPair); why != kgread.BlockerScopeWidens {
+		t.Fatalf("a type with a scope key: %q", why)
+	}
+}

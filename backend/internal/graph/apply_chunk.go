@@ -106,15 +106,8 @@ func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error
 		return err
 	}
 	if !po.upsert.Existing.IsZero() {
-		live := found && old.SeqTo == 0
-		if po.upsert.Revive == live || (found && old.TypeNo != po.typ.TypeNo) {
-			return kernel.Errorf(CodeBatchInvalid, "the object %s is not %s object of type %s", po.id, map[bool]string{true: "a retired", false: "a live"}[po.upsert.Revive], po.typ.Name)
-		}
-		if po.upsert.Revive {
-			found = false
-		}
-		if po.upsert.MinGrade != "" {
-			row.MinGrade = po.upsert.MinGrade
+		if found, err = existingObject(po, old, found, &row); err != nil {
+			return err
 		}
 	}
 	content, err := c.hs.objectContent(row)
@@ -129,7 +122,7 @@ func (c *chunkBuilder) upsertObject(ctx context.Context, po plannedObject) error
 		change.Key = cloneKey(po.upsert.Key)
 	}
 	if found {
-		if old.ContentHash == content && (po.upsert.Existing.IsZero() || (slices.Equal(old.SourceRefs, row.SourceRefs) && old.MinGrade == row.MinGrade)) {
+		if objectUnchanged(po, old, row) {
 			return nil
 		}
 		entry.Change, entry.OldHash = ChangeChanged, old.ContentHash
@@ -339,4 +332,22 @@ func (c *chunkBuilder) prefetch(ctx context.Context, p *plan, items []item, obje
 		return err
 	}
 	return prefetchLinks(ctx, c.snap, linkIDs)
+}
+
+// existingObject checks an update of an object that exists (an upsert that names it: a merge or a split, ADR-0242) and puts its minimum grade into the row. It says whether the
+// object counts as found: a revived object does not, so that it is written as a new version.
+func existingObject(po plannedObject, old ObjectRow, found bool, row *ObjectRow) (bool, error) {
+	live := found && old.SeqTo == 0
+	if po.upsert.Revive == live || (found && old.TypeNo != po.typ.TypeNo) {
+		return false, kernel.Errorf(CodeBatchInvalid, "the object %s is not %s object of type %s", po.id, map[bool]string{true: "a retired", false: "a live"}[po.upsert.Revive], po.typ.Name)
+	}
+	if po.upsert.MinGrade != "" {
+		row.MinGrade = po.upsert.MinGrade
+	}
+	return found && !po.upsert.Revive, nil
+}
+
+// objectUnchanged says an upsert leaves the object as it is: the same content and, when it names the object (a merge or a split), the same source records and grade too.
+func objectUnchanged(po plannedObject, old, row ObjectRow) bool {
+	return old.ContentHash == row.ContentHash && (po.upsert.Existing.IsZero() || (slices.Equal(old.SourceRefs, row.SourceRefs) && old.MinGrade == row.MinGrade))
 }

@@ -4,8 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-
-	"github.com/lib/pq"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -177,8 +176,9 @@ func returnKeys(ctx context.Context, tx *sql.Tx, schema string, keys []keyLine, 
 }
 
 // SetApply implements duplicates.Ledger.
-func (s *Store) SetApply(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, state string, problems []duplicates.ApplyProblem) error {
-	a, b = duplicates.Pair(a, b)
+func (s *Store) SetApply(ctx context.Context, kg graph.KGID, k duplicates.ApplyKey, state string, problems []duplicates.ApplyProblem) error {
+	typeID := k.TypeID
+	a, b := duplicates.Pair(k.A, k.B)
 	if problems == nil {
 		problems = []duplicates.ApplyProblem{}
 	}
@@ -203,7 +203,7 @@ func (s *Store) ApplyOf(ctx context.Context, kg graph.KGID, ids ...string) (map[
 	}
 	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
 		rows, e := tx.QueryContext(ctx, `SELECT c.candidate_id, a.state, a.problems FROM dup_apply a JOIN dup_candidate c ON c.kg_id = a.kg_id AND c.obj_a = a.obj_a AND c.obj_b = a.obj_b
-			WHERE a.kg_id = $1 AND c.candidate_id = ANY($2)`, kg.String(), pq.Array(ids))
+			WHERE a.kg_id = $1 AND c.candidate_id = ANY($2::text[])`, kg.String(), textArray(ids))
 		if e != nil {
 			return e
 		}
@@ -242,4 +242,13 @@ func (s *Store) MarkMergedWithoutDecision(ctx context.Context, kg graph.KGID, ty
 		return e
 	})
 	return pgconn.DBErr(err, "mark a merge no decision asks for")
+}
+
+// textArray is the text of an array of strings as a statement takes it with a cast (::text[]), each element quoted.
+func textArray(ids []string) string {
+	q := make([]string, len(ids))
+	for i, id := range ids {
+		q[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(id) + `"`
+	}
+	return "{" + strings.Join(q, ",") + "}"
 }

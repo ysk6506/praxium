@@ -181,8 +181,13 @@ func (r ExceptionRow) check(i int) []Problem {
 	if r.EvidenceRef != "" && !strings.HasPrefix(r.EvidenceRef, "dc-") {
 		out = append(out, problem(at("evidence_ref"), CodeEvidenceRef, nil, "the evidence is the id of a candidate (dc-...)"))
 	}
+	return append(out, r.checkKeys(i)...)
+}
+
+func (r ExceptionRow) checkKeys(i int) []Problem {
+	var out []Problem
 	if len(r.Keys) > MaxKeysPerRow {
-		out = append(out, problem(at("keys"), CodeRowKey, map[string]any{"max": MaxKeysPerRow}, fmt.Sprintf("a row keeps at most %d keys", MaxKeysPerRow)))
+		out = append(out, problem(fmt.Sprintf("/rows/%d/keys", i), CodeRowKey, map[string]any{"max": MaxKeysPerRow}, fmt.Sprintf("a row keeps at most %d keys", MaxKeysPerRow)))
 	}
 	for j, k := range r.Keys {
 		if !slices.Contains(r.Pair, k.Object) || k.Scheme == "" || k.Value == "" {

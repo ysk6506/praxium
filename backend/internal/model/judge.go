@@ -42,7 +42,10 @@ type IdentityFacts struct {
 }
 
 // JoinKeyValue joins the values of the parts of a composite key.
-func JoinKeyValue(parts ...string) string { return strings.Join(parts, "\x1f") }
+func JoinKeyValue(parts ...string) string { return strings.Join(parts, KeyValueSeparator) }
+
+// KeyValueSeparator is what JoinKeyValue puts between the values of the parts.
+const KeyValueSeparator = "\x1f"
 
 // IdentityVerdict is the result of the judgement of two objects.
 type IdentityVerdict struct {

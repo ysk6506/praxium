@@ -45,14 +45,14 @@ func (s *Service) DuplicateDraft(ctx context.Context, req Request, id string, d 
 	if p != nil {
 		return Result[DuplicateDraft]{}, p
 	}
-	return s.draftOf(ctx, req, got, d)
+	return s.draftOf(ctx, req, got, d, true)
 }
 
-// draftOf makes the row of a decision about the pair of a candidate read as the caller reads it.
-func (s *Service) draftOf(ctx context.Context, req Request, got Result[DuplicateItem], d DuplicateDecision) (Result[DuplicateDraft], *Problem) {
+// draftOf makes the row of a decision about the pair of a candidate read as the caller reads it. A revert does not need both objects read: the absorbed one is not live (needBoth false).
+func (s *Service) draftOf(ctx context.Context, req Request, got Result[DuplicateItem], d DuplicateDecision, needBoth bool) (Result[DuplicateDraft], *Problem) {
 	var zero Result[DuplicateDraft]
 	it := got.Data
-	if it.Objects[0] == nil || it.Objects[1] == nil {
+	if needBoth && (it.Objects[0] == nil || it.Objects[1] == nil) {
 		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone"}}
 	}
 	if p := checkDecision(it.Candidate, d); p != nil {
@@ -114,18 +114,7 @@ func checkDecision(c duplicates.Candidate, d DuplicateDecision) *Problem {
 // have a property that differs (the place and never the value), and the scope keys that differ (the merged object has one value of each, so who reads by them sees it change).
 func (s *Service) MergePreview(it DuplicateItem) map[string]any {
 	out := map[string]any{"links_if_absorbed": []map[string]any{}, "differing_properties": []string{}, "scope_changes": []map[string]any{}}
-	var links []map[string]any
-	for i, o := range it.Objects {
-		if o == nil || o.LinkCounts == nil {
-			continue
-		}
-		id := it.Candidate.A.String()
-		if i == 1 {
-			id = it.Candidate.B.String()
-		}
-		links = append(links, map[string]any{"object_id": id, "links": o.LinkCounts.Out + o.LinkCounts.In})
-	}
-	if links != nil {
+	if links := linksOf(it); links != nil {
 		out["links_if_absorbed"] = links
 	}
 	if it.Objects[0] == nil || it.Objects[1] == nil {
@@ -151,6 +140,22 @@ func (s *Service) MergePreview(it DuplicateItem) map[string]any {
 		out["scope_changes"] = changes
 	}
 	return out
+}
+
+// linksOf are the links each object of the candidate that the caller reads would bring.
+func linksOf(it DuplicateItem) []map[string]any {
+	var links []map[string]any
+	for i, o := range it.Objects {
+		if o == nil || o.LinkCounts == nil {
+			continue
+		}
+		id := it.Candidate.A.String()
+		if i == 1 {
+			id = it.Candidate.B.String()
+		}
+		links = append(links, map[string]any{"object_id": id, "links": o.LinkCounts.Out + o.LinkCounts.In})
+	}
+	return links
 }
 
 func attributeNamed(list []query.AttributeValue, name string) (query.AttributeValue, bool) {

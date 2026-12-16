@@ -96,3 +96,19 @@ func DecisionRow(c Candidate, verdict, survivor, reason string, keys []Exception
 	}
 	return row, nil
 }
+
+// KeepKeys are the keys a row keeps when a decision replaces it: the keys the new decision read of an object, and for an object it read none of (the absorbed object of a merge
+// has none left to read) the keys the row had.
+func KeepKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
+	have := map[string]bool{}
+	for _, k := range fresh {
+		have[k.Object] = true
+	}
+	out := slices.Clone(fresh)
+	for _, k := range held {
+		if !have[k.Object] && slices.Contains(pair, k.Object) {
+			out = append(out, k)
+		}
+	}
+	return out
+}

@@ -59,10 +59,10 @@ func (m *MemLedger) Split(_ context.Context, _ graph.KGID, absorbed string, seq 
 }
 
 // SetApply implements Ledger.
-func (m *MemLedger) SetApply(_ context.Context, _ graph.KGID, _ string, a, b graph.ObjectID, state string, problems []ApplyProblem) error {
+func (m *MemLedger) SetApply(_ context.Context, _ graph.KGID, k ApplyKey, state string, problems []ApplyProblem) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	key := PairKey(a.String(), b.String())
+	key := PairKey(k.A.String(), k.B.String())
 	if state == "" {
 		delete(m.applies, key)
 		return nil

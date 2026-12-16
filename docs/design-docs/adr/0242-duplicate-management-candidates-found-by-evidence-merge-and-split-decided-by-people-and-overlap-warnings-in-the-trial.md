@@ -12,15 +12,24 @@ enforced_by:
   - backend/internal/httpapi/trial_overlaps_test.go
   - backend/cmd/praxium/dupdesk_test.go
   - backend/cmd/praxium/trial_overlap_pg_test.go
+  - backend/internal/duplicates/apply_test.go
+  - backend/internal/duplicates/mergeplan_test.go
+  - backend/internal/duplicates/exceptions_test.go
+  - backend/internal/duplicates/hashkey_test.go
+  - backend/internal/pgduplicates/merge_test.go
+  - backend/internal/pgingest/idn_exceptions_test.go
+  - backend/internal/httpapi/duplicates_propose_test.go
+  - backend/internal/definitions/rebase_test.go
 touches_protected:
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-ingestion.md
   - docs/design-docs/adr/0245-one-write-path-for-seven-definition-kinds-and-the-trial-ingest-in-its-own-schema.md
   - harness/config/architecture.yaml
+  - harness/config/api-contract.yaml
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
-decision_hash: 51050a670c01606d
+decision_hash: 1a1974e1d3fc2b1c
 ---
 # ADR-0242 중복 관리
 
@@ -158,4 +167,23 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
   | 합계 | 약 977 | 약 916 |
 
   색인 문장이 8개(1.0%) 늘었다. 시간의 차이는 재는 사이의 흔들림 안이라 비용이 늘었다고 볼 수 없다. 뷰, 함수, 권한은 검색 색인 집합과 관계가 없어 같다. 3천만 객체의 값 찾기는 크기를 키워서 재지 않았고, 시험(`TestTheLookupByAddressUsesTheIndexOfTheSearchSet`)이 값 찾기가 표 전체를 읽지 않고 색인을 쓴다는 것만 확인한다.
-- 남은 것(순서대로): 정의 종류 `identity_exceptions`와 결정 제안(`:propose`), 합치기와 분리를 적용하는 작업(`dup_merge` 표는 0033에 이미 있다), 식별 단계의 예외 간선, 식별 이력의 읽기 길(`identity-events`)과 되돌리기, 후보 한 건의 합치기 미리 보기(옮겨질 링크 수 등). 모두 이 ADR의 결정대로 한다. 후보의 `decided` 상태와 결정 기억은 지금은 후보 저장소가 들고 있고, 위 정의 종류를 만드는 변경이 정의에서 채운다.
+- 구현함 (3차, REQ-1703~1707): 결정 3, 4, 5의 나머지.
+  - 정의 종류 `identity_exceptions`(종류 7에서 8, 항목 id 접두사 `ix.`, 타입마다 항목 하나, 행의 키는 정렬한 `pair`). 검사, 행 단위 세 방향 병합(`definitions.Config.Rebase`로 낡은 항목을 행 키마다 합친다), 타입 범위 권한(`edit_definitions`를 타입 범위로 판정), 위험 등급을 갖고 소스 집합 해시에는 들지 않는다(ADR-0235). 사람은 항목을 직접 쓰지 않고 `POST /v1/kgs/{kg}/duplicate-candidates/{id}:propose`가 ADR-0245의 한 흐름으로 제안을 만든다. 응답은 제안과 드라이 런 요약, 합치기 미리 보기(`merge_preview`: 옮겨질 링크 수, 값이 다른 속성 위치, `scope_changes`)이다. 감사 줄 `duplicate_decision_proposed`는 이유의 길이만 담는다.
+  - 적용 작업 `dupapply`(`duplicates.Reconciler`): 정의 머리의 행과 `dup_merge` 기록을 KG마다 맞춘다(바라는 것과 적용한 것을 견주므로 다시 시작해도 안전하다). 합치기는 결정 4의 1~7을 지킨다(R 은퇴와 식별 이력 `merge`, `object_key` 이동, 식별자 닫고 열기, 링크 재연결과 `link_id_map`, 속성 승자, `merge_value_differs`, `min_grade`, `scope_widens`, `merge_max_links` 5만 초과 `too_large`, 조각 나눠 적용하고 식별 이벤트는 마지막 조각). KG 쓰기 임차권은 한 쌍씩 잡고 못 잡으면 `waiting_for_lease`로 보인다. 마이그레이션 0034(`dup_apply`와 후보 상태 `merged_without_decision`).
+  - 분리: `POST /v1/kgs/{kg}/identity-events/{id}:revert`가 그 쌍의 행을 `different`로 바꾸는 제안을 만든다. 승인되면 작업이 R를 되살리고(식별 이력 `split`) `dup_merge`의 색인과 식별자를 R로 돌려주고 R의 원본 레코드를 영향 집합의 출발 레코드로 표시한다. `same` 행만 지우면 분리하지 않고 후보가 `merged_without_decision`으로 보인다. 합치기의 승인은 두 객체를 모두 읽는 승인자만 하고(`approver_cannot_read_both`), 행 범위 키가 있는 타입은 `scope_widens`로 막는다.
+  - 식별 단계: 정의 머리의 행을 `ingest.IdentifyStart.Exceptions`로 받아 `same` 행은 두 키를 한 행의 두 키처럼 잇는 간선(별칭 슬롯)이고, `different` 행은 한 레코드가 두 키를 함께 가지면 뒤 키를 떼고 `identity_conflict`를 보고한다(값은 말하지 않는다). 남은 객체의 id가 다시 만들어도 같도록 살아남는 쪽의 키가 먼저 쓰인다. KG를 처음부터 다시 만든 결과가 결정의 합치기와 같은 내용임을 시험한다(`TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision`).
+  - 읽기: `GET /v1/kgs/{kg}/identity-events`와 한 건. 합쳐진 옛 id로 객체를 읽으면 살아남은 객체가 답하고 `resolved_from`이 옛 id를 말한다. MCP는 읽기만이고 결정 도구는 없다.
+  - 감사: `duplicate_decision_proposed`, `duplicate_decision_applied`, `identity_merge_applied`, `identity_split_applied`. 쌍 참조, 평결, 이유의 길이만 남기고 값과 이유 글은 남기지 않는다.
+  - 후보 근거의 값 해시는 설치마다 다른 해시 키(ADR-0244, TD-0019)로 만든다(`duplicates.KeyedValueHash`). 키가 없는 시험은 키 없는 해시를 쓴다.
+- ADR이 흐릿하거나 코드와 어긋나 이렇게 골랐다.
+  - `merge_value_differs`와 `decision_contradicted`는 소스별 레코드 문제 목록이 아니라 `dup_apply.problems`에 두고 후보 읽기의 `problems`와 `apply_state`로 보인다. 위치와 등급만 담는다.
+  - 후보의 `decided` 상태는 작업이 정의의 행을 비추어 쓴 사본이다(`Store.Decide`). 정의가 원본이다.
+  - `dup_merge.merge_seq`는 합치기 적용의 첫 변경 번호이고, 합치기 전 상태는 `merge_seq - 1`에서 읽는다. 살아남는 쪽을 정하지 않은 행은 먼저 만들어진 쪽(라이브 행의 `SeqFrom`)이 남는다.
+  - 승인 관문은 주 KG를 읽는 권한으로 판정하고 `approveStep`에서 승인자의 범위 검사보다 앞서 돈다. 개수 규칙을 어기는 합치기(카디널리티)는 거절하고 `blocked`로 보인다.
+  - 합친 결과의 `min_grade`는 두 객체 가운데 높은 쪽이다(적용기에 덮어쓰기 `ObjectUpsert.MinGrade`를 더했다).
+  - 식별 단계는 식별자 계열 키와 속성 키(속성들을 `+`로 이은 키)를 행의 `keys`로 찾는다. 한 레코드가 두 키를 함께 가질 때만 `different` 행으로 끊고, 다른 키를 거쳐 이어지는 사슬은 끊지 않는다.
+  - 분리가 합친 뒤 S가 받은 값 가운데 R의 레코드에서 온 것을 돌려주는 일은 R의 원본 레코드를 다시 계산하는 데 맡긴다(분리 직후가 아니라 다음 계산에서 돌아온다).
+  - 해시 키 병합(#235)은 main에 들어와 이 브랜치가 main을 합쳤다. 이 ADR의 마이그레이션 번호는 0033, 0034로 빈틈이 없다.
+  - 합쳐진 옛 id 읽기는 `GET /v1/kgs/{kg}/objects/{id}`(질의 `get`)에만 더했다. 일괄 읽기는 옛 id를 찾지 못한 것으로 답한다.
+  - 합치기 승인 뒤 되돌리기 초안은 합쳐진 쪽 객체가 지금 없으므로 합치기 전 변경 번호에서 읽고, 그 번호를 읽을 수 없으면 KG 전체를 읽는 호출자만 되돌릴 수 있다. 이때 행의 키는 지금 읽을 수 있는 객체의 것에 옛 행의 것을 더해 지킨다.
+- 알려진 한계: 식별 단계의 예외는 실행 상태에 실려 한 번에 수천 행까지를 생각했다(행마다 키 두 개의 해시). 더 크면 별도 표로 옮겨야 한다.

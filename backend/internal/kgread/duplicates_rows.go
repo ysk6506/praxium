@@ -1,0 +1,46 @@
+package kgread
+
+import (
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
+)
+
+// The document of the exceptions of a type as a decision edits it (ADR-0242 decisions 3 and 5). The routes of the decisions work on bytes and pairs and never on the document, so that
+// what the document holds stays with the kind.
+
+// DecisionEdit is the document a decision makes of the item of its type.
+type DecisionEdit struct {
+	// Body is the document with the row of the decision put in it.
+	Body []byte
+	// Unchanged says the item has the row as it is, with the same verdict and survivor, so there is nothing to propose.
+	Unchanged bool
+}
+
+// EditExceptions puts the row of a decision into the item of its type: cur is the body of the item at the head (exists says there is one). A row that replaces another keeps the
+// keys the other had of an object the decision could read none of.
+func EditExceptions(cur []byte, exists bool, draft DuplicateDraft) (DecisionEdit, error) {
+	doc := duplicates.ExceptionsDoc{Type: draft.TypeName}
+	if exists {
+		if doc, _ = duplicates.ParseExceptions(cur); doc.Type == "" {
+			doc.Type = draft.TypeName
+		}
+	}
+	row := draft.Row
+	held, had := doc.Row(row.Pair[0], row.Pair[1])
+	if had {
+		row.Keys = duplicates.KeepKeys(row.Keys, held.Keys, row.Pair)
+	}
+	raw, err := doc.With(row).Marshal()
+	if err != nil {
+		return DecisionEdit{}, err
+	}
+	return DecisionEdit{Body: raw, Unchanged: had && held.Verdict == row.Verdict && held.Survivor == row.Survivor}, nil
+}
+
+// SamePairs are the pairs of the rows decided to be the same that a document adds or changes against its base (nil for an item that is new), with the name of its type.
+func SamePairs(base, body []byte) (typeName string, pairs [][]string) {
+	doc, _ := duplicates.ParseExceptions(body)
+	for _, row := range duplicates.ChangedSameRows(base, body) {
+		pairs = append(pairs, row.Pair)
+	}
+	return doc.Type, pairs
+}

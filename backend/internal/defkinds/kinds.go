@@ -177,12 +177,7 @@ func check(kind string, body []byte) ([]Problem, bool) {
 		}
 		return out, true
 	case definitions.KindIdentityExceptions:
-		_, ps := duplicates.ParseExceptions(body)
-		out := make([]Problem, len(ps))
-		for i, p := range ps {
-			out[i] = Problem{Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: p.Message}
-		}
-		return out, true
+		return exceptionsProblems(body), true
 	case definitions.KindEdgeDefinition:
 		var doc savedquery.EdgeDoc
 		if p := strictDecode("edge_definition", body, &doc); p != nil {
@@ -224,6 +219,16 @@ func CheckItem(kind, name string, body []byte) ([]Problem, bool) {
 	}
 	return []Problem{{Pointer: "/id", Code: code, Params: map[string]any{"name": name, "id": head.ID},
 		Message: fmt.Sprintf("the %s is named %s and its document says %s", strings.ReplaceAll(kind, "_", " "), name, head.ID)}}, true
+}
+
+// exceptionsProblems are the problems of a document of the exceptions of identity.
+func exceptionsProblems(body []byte) []Problem {
+	_, ps := duplicates.ParseExceptions(body)
+	out := make([]Problem, len(ps))
+	for i, p := range ps {
+		out[i] = Problem{Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: p.Message}
+	}
+	return out
 }
 
 // exceptionsNameProblems says that the type of the document of the exceptions of identity is the name of its item.
