@@ -32,7 +32,7 @@ func TestStandardCounts(t *testing.T) {
 		}
 	}
 	wantCore := map[model.Layer]int{"facility": 28, "hardware": 12, "network": 22, "storage": 9, "virtualization": 11, "container": 12, "platform": 11, "service": 8, "cross_cutting": 9}
-	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 7, "cross_cutting": 1, "accelerator": 4, "scheduling": 9}
+	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 7, "cross_cutting": 1, "accelerator": 4, "scheduling": 9, "software": 8, "ai": 8}
 	if !reflect.DeepEqual(core, wantCore) {
 		t.Errorf("core types per layer = %v, want %v", core, wantCore)
 	}
@@ -53,7 +53,7 @@ func TestStandardCounts(t *testing.T) {
 		"object types": len(r.ObjectTypes()), "link types": len(r.LinkTypes()), "bindings": bindings,
 		"action types": len(r.ActionTypes()), "traits": len(r.Traits()), "properties": props, "named value types": len(r.ValueTypes()) - len(model.BaseKinds()),
 	}
-	want := map[string]int{"object types": 192, "link types": 58, "bindings": 604, "action types": 112, "traits": 21, "properties": 789, "named value types": 4}
+	want := map[string]int{"object types": 208, "link types": 67, "bindings": 646, "action types": 112, "traits": 22, "properties": 856, "named value types": 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
@@ -200,7 +200,7 @@ func TestReadDefinitionsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(good.ObjectTypes) != 192 {
+	if len(good.ObjectTypes) != 208 {
 		t.Fatalf("StandardDefinitions has %d object types", len(good.ObjectTypes))
 	}
 	meta := `{"model_version":1,"reserved":{}}`
@@ -341,8 +341,8 @@ func TestStandardIdentityKeysResolve(t *testing.T) {
 			}
 		}
 	}
-	if keys != 274 || contexts != 127 || sets != 5 {
-		t.Errorf("%d keys, %d context components of which %d sets, want 274, 127 and 5", keys, contexts, sets)
+	if keys != 300 || contexts != 137 || sets != 5 {
+		t.Errorf("%d keys, %d context components of which %d sets, want 300, 137 and 5", keys, contexts, sets)
 	}
 }
 

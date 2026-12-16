@@ -483,5 +483,11 @@
         "description": "지금 할당된 GPU 수"
       }
     ]
+  },
+  {
+    "id": "tr.versioned_artifact",
+    "name": "VersionedArtifact",
+    "description": "내용 해시로 가리키는 산출물(컨테이너 이미지, 빌드 산출물, 모델 가중치)의 공통 표지",
+    "properties": []
   }
 ]

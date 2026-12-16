@@ -455,7 +455,7 @@
       "type_no": 123,
       "name": "ContainerImage",
       "tier": "extension",
-      "traits": ["tr.common"],
+      "traits": ["tr.common", "tr.versioned_artifact"],
       "description": "이미지",
       "properties": [
         {
@@ -496,6 +496,10 @@
             }
           ],
           "strength": "strong"
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.content_digest"
         }
       ]
     },

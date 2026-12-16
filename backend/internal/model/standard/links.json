@@ -944,6 +944,138 @@
           "ref": "ot.control_plane"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.software_deployment.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.software_deployment.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.software_deployment.physical_server",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.physical_server"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.software_deployment.cluster_node",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.cluster_node"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.software_deployment.environment",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.environment"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.runs_on.model_endpoint.job",
+        "from": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.runs_on.model_endpoint.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.runs_on.model_endpoint.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.runs_on.agent.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.runs_on.agent.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.runs_on.agent.software_instance",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.software_instance"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -3651,6 +3783,102 @@
           "ref": "ot.scheduler"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.source_revision.source_repository",
+        "from": {
+          "kind": "type",
+          "ref": "ot.source_revision"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.source_repository"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.code_module.source_repository",
+        "from": {
+          "kind": "type",
+          "ref": "ot.code_module"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.source_repository"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.package_version.package",
+        "from": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.ai_model_version.ai_model",
+        "from": {
+          "kind": "type",
+          "ref": "ot.ai_model_version"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.mcp_tool.mcp_server",
+        "from": {
+          "kind": "type",
+          "ref": "ot.mcp_tool"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.mcp_server"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.agent_scope.agent",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent_scope"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.model_endpoint.application_service",
+        "from": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.job.training_run",
+        "from": {
+          "kind": "type",
+          "ref": "ot.job"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.training_run"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -5583,6 +5811,18 @@
           "ref": "ot.software_instance"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.realized_by.application_service.software_deployment",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -6961,6 +7201,18 @@
           "ref": "ot.rack_product"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.instance_of.software_instance.package_version",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_instance"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -7468,6 +7720,42 @@
           "ref": "ot.redundancy_group"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.depends_on.trait_versioned_artifact.package_version",
+        "from": {
+          "kind": "trait",
+          "ref": "tr.versioned_artifact"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.depends_on.code_module.package_version",
+        "from": {
+          "kind": "type",
+          "ref": "ot.code_module"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.depends_on.package_version.package_version",
+        "from": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package_version"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -7829,6 +8117,30 @@
         "param_constraints": {
           "strength": ["soft"]
         }
+      },
+      {
+        "id": "bd.calls.agent.agent",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.calls.agent.endpoint",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.endpoint"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -8020,6 +8332,17 @@
           "ref": "ot.capacity_pool"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.applies_to.agent_scope.any",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent_scope"
+        },
+        "to": {
+          "kind": "any"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -8168,6 +8491,267 @@
           "ref": "ot.project"
         },
         "cardinality": "N:1"
+      }
+    ]
+  },
+  {
+    "id": "lt.built_from",
+    "link_type_no": 59,
+    "name": "BUILT_FROM",
+    "meaning": "record_only",
+    "description": "무엇의 어느 판에서 빌드했나",
+    "bindings": [
+      {
+        "id": "bd.built_from.build_run.source_revision",
+        "from": {
+          "kind": "type",
+          "ref": "ot.build_run"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.source_revision"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.produced_by",
+    "link_type_no": 60,
+    "name": "PRODUCED_BY",
+    "meaning": "record_only",
+    "description": "어느 실행이 낸 것인가",
+    "bindings": [
+      {
+        "id": "bd.produced_by.trait_versioned_artifact.build_run",
+        "from": {
+          "kind": "trait",
+          "ref": "tr.versioned_artifact"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.build_run"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.produced_by.ai_model_version.training_run",
+        "from": {
+          "kind": "type",
+          "ref": "ot.ai_model_version"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.training_run"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.defined_in",
+    "link_type_no": 61,
+    "name": "DEFINED_IN",
+    "meaning": "record_only",
+    "description": "어느 코드에 정의되어 있나",
+    "bindings": [
+      {
+        "id": "bd.defined_in.application.code_module",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.code_module"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.published_as",
+    "link_type_no": 62,
+    "name": "PUBLISHED_AS",
+    "meaning": "record_only",
+    "description": "어느 패키지로 내놓는가",
+    "bindings": [
+      {
+        "id": "bd.published_as.code_module.package",
+        "from": {
+          "kind": "type",
+          "ref": "ot.code_module"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.package"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.deploys",
+    "link_type_no": 63,
+    "name": "DEPLOYS",
+    "meaning": "requires",
+    "description": "어느 산출물을 배포하는가",
+    "bindings": [
+      {
+        "id": "bd.deploys.software_deployment.trait_versioned_artifact",
+        "from": {
+          "kind": "type",
+          "ref": "ot.software_deployment"
+        },
+        "to": {
+          "kind": "trait",
+          "ref": "tr.versioned_artifact"
+        },
+        "cardinality": "N:1"
+      }
+    ]
+  },
+  {
+    "id": "lt.derived_from",
+    "link_type_no": 64,
+    "name": "DERIVED_FROM",
+    "meaning": "record_only",
+    "description": "어느 모델 판에서 만들었나",
+    "bindings": [
+      {
+        "id": "bd.derived_from.ai_model_version.ai_model_version",
+        "from": {
+          "kind": "type",
+          "ref": "ot.ai_model_version"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model_version"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.serves",
+    "link_type_no": 65,
+    "name": "SERVES",
+    "meaning": "requires",
+    "description": "어느 모델 판을 내주는가",
+    "bindings": [
+      {
+        "id": "bd.serves.model_endpoint.ai_model_version",
+        "from": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model_version"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.uses_model",
+    "link_type_no": 66,
+    "name": "USES_MODEL",
+    "meaning": "requires",
+    "description": "어느 모델을 쓰는가",
+    "bindings": [
+      {
+        "id": "bd.uses_model.application_service.model_endpoint",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uses_model.application_service.ai_model",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application_service"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uses_model.application.model_endpoint",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uses_model.application.ai_model",
+        "from": {
+          "kind": "type",
+          "ref": "ot.application"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uses_model.agent.model_endpoint",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.model_endpoint"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uses_model.agent.ai_model",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ai_model"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.uses_tool",
+    "link_type_no": 67,
+    "name": "USES_TOOL",
+    "meaning": "requires",
+    "description": "어느 도구를 쓰는가",
+    "bindings": [
+      {
+        "id": "bd.uses_tool.agent.mcp_tool",
+        "from": {
+          "kind": "type",
+          "ref": "ot.agent"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.mcp_tool"
+        },
+        "cardinality": "N:M"
       }
     ]
   }

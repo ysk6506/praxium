@@ -1,0 +1,116 @@
+package model_test
+
+import (
+	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+)
+
+// The questions of ADR-0243 C4 to C6, read by walking the links on a small synthetic world (all names are made up): the GPU from the
+// server to the model version, the software chain from the service to the source, and what an agent may do where.
+
+func TestV2GpuEndToEndFromTheGpuToTheModelVersion(t *testing.T) {
+	s := newSynth(t)
+	srv := s.obj("PhysicalServer", "e2e-srv-01", nil, nil)
+	gpu := s.obj("Accelerator", "e2e-srv-01-g0", nil, map[string]any{"accelerator_kind": "gpu", "gpu_uuid": "GPU-00000000-0000-4000-8000-0000000000c0"})
+	node := s.obj("ClusterNode", "e2e-n01", nil, nil)
+	sched := s.obj("Scheduler", "e2e-sched", nil, map[string]any{"scheduler_family": "kubernetes", "scheduler_kind": "kueue"})
+	job := s.obj("Job", "serve-job", map[string]graph.ObjectID{"lt.managed_by": sched}, map[string]any{"job_kind": "service", "workload_purpose": "inference"})
+	alloc := s.obj("Allocation", "serve-job-a0", map[string]graph.ObjectID{"lt.part_of": job}, map[string]any{"resource_kind": "gpu", "amount": int64(1)})
+	who := s.obj("Team", "team-a", nil, nil)
+	proj := s.obj("Project", "proj-e2e", nil, nil)
+	svc := s.obj("ApplicationService", "chat-svc", nil, nil)
+	model := s.obj("AiModel", "ref-model", nil, nil)
+	ver := s.obj("AiModelVersion", "ref-model-1", map[string]graph.ObjectID{"lt.part_of": model}, map[string]any{"version": "1"})
+	ep := s.obj("ModelEndpoint", "chat-ep", map[string]graph.ObjectID{"lt.part_of": svc}, map[string]any{"hosting": "internal"})
+	run := s.obj("TrainingRun", "run-1", nil, map[string]any{"run_kind": "fine_tune"})
+	tjob := s.obj("Job", "train-job", map[string]graph.ObjectID{"lt.managed_by": sched}, map[string]any{"job_kind": "batch", "workload_purpose": "fine_tuning"})
+	s.link("PART_OF", gpu, srv)
+	s.link("REALIZED_BY", node, srv)
+	s.link("PART_OF", alloc, job)
+	s.link("ALLOCATES", alloc, gpu)
+	s.link("OWNED_BY", job, who)
+	s.link("FOR_PROJECT", job, proj)
+	s.link("FOR_SERVICE", job, svc)
+	s.link("RUNS_ON", ep, job)
+	s.link("SERVES", ep, ver)
+	s.link("PART_OF", ver, model)
+	s.link("USES_MODEL", svc, ep)
+	s.link("PRODUCED_BY", ver, run)
+	s.link("PART_OF", tjob, run)
+	s.apply()
+
+	s.want("the model version served on a GPU", s.walk(gpu, "<ALLOCATES", "PART_OF", "<RUNS_ON", "SERVES"), "ref-model-1")
+	s.want("the model of a GPU", s.walk(gpu, "<ALLOCATES", "PART_OF", "<RUNS_ON", "SERVES", "PART_OF"), "ref-model")
+	s.want("the GPUs behind a model version", s.walk(ver, "<SERVES", "RUNS_ON", "<PART_OF", "ALLOCATES"), "e2e-srv-01-g0")
+	s.want("the server behind a model version", s.walk(ver, "<SERVES", "RUNS_ON", "<PART_OF", "ALLOCATES", "PART_OF"), "e2e-srv-01")
+	s.want("the services that use the endpoint of a GPU", s.walk(gpu, "<ALLOCATES", "PART_OF", "<RUNS_ON", "<USES_MODEL"), "chat-svc")
+	s.want("the team of a GPU", s.walk(gpu, "<ALLOCATES", "PART_OF", "OWNED_BY"), "team-a")
+	s.want("the project of a GPU", s.walk(gpu, "<ALLOCATES", "PART_OF", "FOR_PROJECT"), "proj-e2e")
+	s.want("the training job of a model version", s.walk(ver, "PRODUCED_BY", "<PART_OF"), "train-job")
+	if got := s.attr(job, "workload_purpose"); got != "inference" {
+		t.Errorf("the purpose of the job is %v, want inference", got)
+	}
+}
+
+func TestV2SoftwareChainFromTheServiceToTheSource(t *testing.T) {
+	s := newSynth(t)
+	svc := s.obj("ApplicationService", "pay-svc", nil, nil)
+	env := s.obj("Environment", "prod", nil, nil)
+	wl := s.obj("Workload", "pay-wl", nil, nil)
+	img := s.obj("ContainerImage", "pay-image", nil, map[string]any{"digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001"})
+	dep2 := s.obj("SoftwareDeployment", "pay-image-rollout", map[string]graph.ObjectID{"lt.deploys": img, "lt.runs_on": wl}, map[string]any{"deployment_kind": "kubernetes"})
+	art := s.obj("BuildArtifact", "pay-artifact", nil, map[string]any{"artifact_kind": "container_image"})
+	run := s.obj("BuildRun", "build-77", nil, map[string]any{"builder_id": "builder-1", "invocation_id": "77"})
+	repo := s.obj("SourceRepository", "pay-repo", nil, map[string]any{"forge_kind": "gitea"})
+	rev := s.obj("SourceRevision", "pay-rev", map[string]graph.ObjectID{"lt.part_of": repo}, map[string]any{"revision_kind": "commit", "commit_id": "0123456789abcdef"})
+	pkg := s.obj("Package", "lib-x", nil, map[string]any{"ecosystem": "go", "package_name": "lib-x"})
+	pv := s.obj("PackageVersion", "lib-x-1.0", nil, map[string]any{"version": "1.0"})
+	dep := s.obj("SoftwareDeployment", "pay-rollout", map[string]graph.ObjectID{"lt.deploys": art, "lt.runs_on": wl}, map[string]any{"deployment_kind": "kubernetes"})
+	s.link("REALIZED_BY", svc, dep)
+	s.link("DEPLOYS", dep, art)
+	s.link("RUNS_ON", dep, wl)
+	s.link("PRODUCED_BY", art, run)
+	s.link("BUILT_FROM", run, rev)
+	s.link("PART_OF", rev, repo)
+	s.link("DEPENDS_ON", art, pv)
+	s.link("PART_OF", pv, pkg)
+	s.link("MEMBER_OF", wl, env)
+	s.link("DEPLOYS", dep2, img)
+	s.link("RUNS_ON", dep2, wl)
+	s.link("REALIZED_BY", svc, dep2)
+	s.apply()
+
+	s.want("the repository of a service", s.walk(svc, "REALIZED_BY", "DEPLOYS", "PRODUCED_BY", "BUILT_FROM", "PART_OF"), "pay-repo")
+	s.want("the revision of a service", s.walk(svc, "REALIZED_BY", "DEPLOYS", "PRODUCED_BY", "BUILT_FROM"), "pay-rev")
+	s.want("the packages of a service", s.walk(svc, "REALIZED_BY", "DEPLOYS", "DEPENDS_ON", "PART_OF"), "lib-x")
+	s.want("the place of a service", s.walk(svc, "REALIZED_BY", "RUNS_ON"), "pay-wl", "pay-wl")
+	s.want("the services that use a package version", s.walk(pv, "<DEPENDS_ON", "<DEPLOYS", "<REALIZED_BY"), "pay-svc")
+	s.want("the services that run an image", s.walk(img, "<DEPLOYS", "<REALIZED_BY"), "pay-svc")
+}
+
+func TestV2AgentScopesTellWhatAnAgentMayDoWhere(t *testing.T) {
+	s := newSynth(t)
+	srv := s.obj("PhysicalServer", "agent-srv-01", nil, nil)
+	ag := s.obj("Agent", "ops-agent", nil, map[string]any{"agent_kind": "assistant"})
+	peer := s.obj("Agent", "peer-agent", nil, nil)
+	scope := s.obj("AgentScope", "scope-1", map[string]graph.ObjectID{"lt.part_of": ag, "lt.applies_to": srv}, map[string]any{"task_kind": "diagnose", "permission_level": "read", "scope_detail": "read only"})
+	mcp := s.obj("McpServer", "mcp-1", nil, map[string]any{"transport": "streamable_http"})
+	tool := s.obj("McpTool", "restart-tool", map[string]graph.ObjectID{"lt.part_of": mcp}, map[string]any{"tool_name": "restart", "mutates": true, "reversibility": "reversible"})
+	team := s.obj("Team", "ops-team", nil, nil)
+	s.link("PART_OF", scope, ag)
+	s.link("APPLIES_TO", scope, srv)
+	s.link("PART_OF", tool, mcp)
+	s.link("USES_TOOL", ag, tool)
+	s.link("CALLS", ag, peer)
+	s.link("OWNED_BY", ag, team)
+	s.apply()
+
+	s.want("where the agent may act", s.walk(ag, "<PART_OF", "APPLIES_TO"), "agent-srv-01")
+	s.want("who may act on the server", s.walk(srv, "<APPLIES_TO", "PART_OF"), "ops-agent")
+	s.want("the MCP server of an agent", s.walk(ag, "USES_TOOL", "PART_OF"), "mcp-1")
+	s.want("the agents that call a peer", s.walk(peer, "<CALLS"), "ops-agent")
+	if got := s.attr(scope, "permission_level"); got != "read" {
+		t.Errorf("the permission level is %v, want read", got)
+	}
+}
