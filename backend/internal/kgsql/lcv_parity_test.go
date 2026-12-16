@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -43,6 +44,7 @@ func (r *rig) lcvPageBoth(what string, in query.FindInput, limit int) (pages, it
 
 // [REQ-1304] [REQ-1305] [REQ-1306]
 func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapshots(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	common := query.Common{KG: "main", Shape: query.ShapeItems}

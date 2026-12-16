@@ -5,12 +5,18 @@ status: active
 enforced_by:
   - backend/internal/definitions/audit_test.go
   - backend/internal/httpapi/audit_definitions_test.go
+  - backend/cmd/praxium/dbsock_test.go
+  - backend/cmd/praxium/dbtimeouts_test.go
   - backend/cmd/praxium/defaudit_test.go
 touches_protected: []
 updates_docs:
   - docs/design-docs/access-control.md
   - docs/design-docs/source-editing.md
   - docs/product-specs/requirements-access.md
+  - docs/product-specs/requirements-operations.md
+  - docs/design-docs/postgres-ha.md
+  - docs/guides/operate-the-server.md
+decision_hash: 1f15bf60f2be1fdd
 ---
 # ADR-0247 정의의 수정과 내보내기를 정의 저장소의 한 곳에서 감사에 남기고, 끊긴 DB 연결을 빨리 알아채고, CI의 Go 시험 비용을 줄인다
 
@@ -40,10 +46,38 @@ updates_docs:
 9. **값은 설정이다.** `-store-tcp-keepalive-idle`, `-store-tcp-keepalive-interval`, `-store-tcp-keepalive-count`, `-store-tcp-user-timeout`. 0은 기본값이고 음수는 그 설정을 끈다. 연결 문자열에는 적지 않는다(그런 키는 시작 파라미터로 나가므로 이미 거절한다). `TCP_USER_TIMEOUT`은 Linux에만 있어서 `dbsock_linux.go`가 걸고 다른 운영체제는 keepalive만 쓴다(`dbsock_other.go`). 서버와 같은 규칙을 쓰는 명령(`ingest run` 따위)도 같은 기본값을 가진다.
 10. **시한 없는 DB 호출이 없음을 시험이 확인한다.** `cmd/praxium/dbtimeouts_test.go`가 제품 코드를 훑는다. (가) `sql.Open`과 `sql.OpenDB`는 연결 계층(`pgconn`)과 원본 DB를 읽는 `pgsource`에서만 부른다. (나) 문맥을 받지 않는 호출(`Query`, `QueryRow`, `Exec`, `Prepare`, `Begin`, `Ping`)이 없다. (다) `BeginTx`는 역할의 한도를 거는 `pgconn`과, 한도를 스스로 거는 `queryexec`와 `pgsource`에서만 부른다. 나머지 모든 코드는 `Pool.Tx`를 거치고, 이것이 문장, 잠금 대기, 트랜잭션 시간의 한도를 건다(REQ-571). 목록 밖의 파일이 새로 호출하면 시험이 실패한다.
 
+### CI의 Go 시험 시간
+
+11. **먼저 잰다.** 이 저장소의 CI와 같은 방식(`go test -count=1 -json -timeout=840s -coverprofile`, PostgreSQL은 `scripts/with-postgres.sh`)으로 전체를 돌려 패키지별, 시험별 시간을 모았다. 측정한 기계는 CPU 2개를 다른 작업과 나눠 썼고 CI보다 가볍다(CI의 `pgingest`는 830초 가까이, 여기서는 600초 안팎). 그래서 절대 시간보다 패키지 사이의 비율과 시험별 순위를 믿는다.
+12. **시간이 어디에 드는지.** 시험 한 건이 쓰는 시간의 대부분은 Go 코드가 아니라 PostgreSQL이 문장을 실행하는 시간이다(CPU 표본에서 Go 쪽은 3분의 1 남짓). 시험마다 드는 준비(데이터베이스 견본 복사)는 이미 견본 복제(`NewTestDatabaseFrom`, `NewTestDatabaseWithKG`)로 줄어 있다. 가장 큰 덩어리는 `pgingest`의 계획 측정 시험 하나(단독으로 134초)다. 이 시험은 원본이 커져도 문장이 읽는 행 수가 늘지 않음을 확인하려고 7,000건과 21,000건으로 재므로, 크기를 줄이면 확인하는 내용이 달라진다(반으로 줄여 돌렸더니 단위 경계 때문에 이 시험이 실패했고, 그래서 되돌렸다).
+13. **한 일: 서로 독립인 시험을 함께 돌린다.** 시험의 내용과 결과는 그대로다. (가) `kgsql`의 읽기 시험 열 건 남짓이 `pgconn.TestInParallel`로 자기 데이터베이스에서 병렬로 돌고(시간을 재는 대기 시험은 그대로 혼자 돈다), 걸음 수만큼 되풀이하는 `walk_prop`의 씨앗 시험도 병렬이다. (나) `pgingest`의 중간에 끊는 위치별 시험(`idn_resume`)은 위치마다 병렬 하위 시험이다. (다) `ingestsvc`의 부피 시험 두 모드도 병렬이다.
+14. **하지 않은 일.** 한도(900초, 840초)를 올리지 않았다. 패키지를 쪼개지 않았다(`pgingest`의 커버리지가 90%에서 24%로 떨어진 적이 있다). 시험을 없애거나 건너뛰게 하거나 단언을 느슨하게 하지 않았다. 시험 크기는 줄이지 않았다.
+
+### 측정 결과(CI와 같은 방식, CPU 2개, 다른 작업과 나눠 씀)
+
+| 패키지 | 바꾸기 전(전체 실행) | 바꾼 뒤(8개 패키지 함께) | 바꾼 뒤(3개 패키지 함께) |
+| --- | --- | --- | --- |
+| `pgingest` | 602초 | 609초 | 636초 |
+| `pgstore` | 494초 | 358초 | |
+| `cmd/praxium` | 302초 | 365초 | |
+| `kgsql` | 199초 | 173초 | 211초 |
+| `ingestsvc` | 129초 | 116초 | 129초 |
+| `httpapi` | 57초 | 104초 | |
+| 전체 벽시계 | 1125초 | 993초(8개 패키지만) | 639초(3개 패키지만) |
+
+가장 오래 걸린 시험(바꾸기 전, 초): `pgingest` 계획 측정 134, `pgstore` 확장이 어느 단계에서 멈춰도 같은 모양(`Pxt`) 103, `ingestsvc` 부피(`Wdv`) 63, `pgstore` KG 만들기와 지우기 51, `kgsql` 번호로 걷기 44, 원본 점검(Kafka TLS) 30, `cmd` 버전(`E2eVersions`) 28, `pgstore` 서버 둘(`PxtTwoServers`) 24, `cmd` 정의(`E2eDefinitions`) 24, `kgsql` 신선도 20, 배포 만들기 20, `kgsql` 범위 19, `pgstore` 19, 18, 18, `ipc` 18, `httpsource` 18, `pgstore` 손상된 스키마 18, `pgingest` 멈추는 실행 17, 점검 17.
+
+읽는 법과 한계:
+
+- 같은 기계에서 다른 작업이 함께 돌아 같은 코드의 시간이 10~30% 흔들린다(위 표의 `cmd`와 `httpapi`는 바꾼 것이 없는데도 두 배 가까이 달라졌다). 그래서 이 표로는 줄었다고도 안 줄었다고도 말하지 못한다. `pgingest`는 이 기계에서 목표(600초 이하)에 이르렀음을 보이지 못했다.
+- 병렬로 돌린 시험은 CPU가 더 많은 기계(CI의 실행기)에서 효과가 크다. 이 기계는 CPU 2개를 PostgreSQL이 이미 다 써서 병렬 이득이 거의 없다.
+- 바꾸기 전 실행에서 `kgsql`의 `TestLcvTheSortAndTheFields…`가 실패했고 바꾼 뒤에도 가끔 실패한다. 이 시험은 속성 이름을 맵의 순서대로 고르는 자리가 있어 결과가 돌 때마다 달라질 수 있다. 이 작업의 변경과 무관한, 이미 있던 결함이다.
+
 ## 이유
 
 - 길마다 줄을 남기는 방식은 길이 늘 때마다 누락의 위험이 있다. 저장소 쓰기가 모이는 한 곳은 하나뿐이다.
 - 핵심 단위가 감사 기록을 가져오면 의존 방향이 어긋난다. 포트를 핵심에 두고 어댑터가 꽂는 방식은 기존 `Observe`(사건 알림)와 같다.
+- 시험 시간은 시험의 크기를 줄여 얻으면 확인하는 내용이 달라진다. 독립인 시험을 함께 돌리는 것은 내용을 바꾸지 않고 비용만 옮긴다. 한도를 올리거나 패키지를 쪼개는 것은 문제를 가린다.
 - 값을 적지 않아도 어느 필드가 바뀌었는지는 조사에 충분하다. 값이 필요하면 세트의 개정을 읽는다.
 
 ## 대안과 기각 사유
@@ -51,3 +85,6 @@ updates_docs:
 - 라우트마다 `c.audit(...)`를 더한다: 길이 바뀌면 빠진다. 명령줄은 라우트가 아니라서 아예 못 잡는다.
 - `Store.Commit`(저장소 포트의 구현)에서 알린다: 구현이 둘(메모리, 파일)이라 둘 다 고쳐야 하고, 저장소는 앞 개정의 문서를 읽는 일을 하지 않는다.
 - 줄에 앞뒤 값을 넣는다: 비밀이 섞일 수 있다.
+- 계획 측정 시험의 크기를 반으로 줄인다: 확인하는 내용(원본이 커져도 읽는 행 수가 늘지 않음)이 달라지고 실제로 실패했다.
+- `pgingest`를 패키지 둘로 쪼갠다: 커버리지가 떨어진다.
+- 한도를 올린다: 느려지는 것을 가릴 뿐이다.

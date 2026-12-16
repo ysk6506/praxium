@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -75,6 +76,7 @@ func (r *rig) same(what string, old, got func() (string, error)) bool {
 // gave, over a generated world, at the head and at older change numbers: what find, get and neighbors hold, and which links a walk goes along. (The parity
 // test of ADR-0198: the engine of the snapshots is deleted once this passes.)
 func TestTheBuiltInReadsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapshots(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	if r.head < 3 {

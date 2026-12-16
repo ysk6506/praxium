@@ -9,6 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -16,6 +17,7 @@ import (
 // What a read touched (ADR-0201) is the same whichever way the read was made: find, get and neighbors through the use case over the executor name the
 // same types and attributes as the engine of the snapshots does, for the same questions at the same point.
 func TestWhatARunOfTheExecutorTouchedIsWhatTheSnapshotsSay(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	viaSQL := &kgread.Service{Registry: r.reg, Reads: r.rd, KGs: r.store}

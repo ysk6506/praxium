@@ -110,8 +110,17 @@ func (s *Service) auditChange(ctx context.Context, head *Set, p planned, in Appl
 	if a == nil {
 		return
 	}
-	cur := entryMap(head)
-	var items []ItemChange
+	items := s.itemChanges(ctx, head, p, changes)
+	r := ChangeRecord{At: p.set.CreatedAt, Actor: in.Actor, SetNo: p.set.No, ParentSetNo: p.set.ParentNo, Origin: p.set.Origin, ProposalID: proposalID, Items: items}
+	if len(items) > MaxAuditItems {
+		r.Items, r.Omitted = items[:MaxAuditItems], len(items)-MaxAuditItems
+	}
+	(*a).Changed(ctx, r)
+}
+
+// itemChanges lists what the set did to each item, by id: the items it added, the ones it changed (with the fields that differ from the revision
+// the head had) and the ones it removed.
+func (s *Service) itemChanges(ctx context.Context, head *Set, p planned, changes []Change) []ItemChange {
 	added := map[string]bool{}
 	for _, it := range p.write.Items {
 		added[it.ID] = true
@@ -120,24 +129,14 @@ func (s *Service) auditChange(ctx context.Context, head *Set, p planned, in Appl
 	for _, rev := range p.write.Revisions {
 		ids = append(ids, rev.ItemID)
 	}
-	var olds []RevRef
-	for _, rev := range p.write.Revisions {
-		if e, ok := cur[rev.ItemID]; ok {
-			olds = append(olds, RevRef{ItemID: rev.ItemID, RevNo: e.RevNo})
-		}
-	}
 	for _, c := range changes {
 		if c.Remove {
 			ids = append(ids, c.ItemID)
 		}
 	}
 	known, _ := s.store.Items(ctx, ids)
-	oldBodies := map[string]json.RawMessage{}
-	if got, err := s.store.Revisions(ctx, olds); err == nil {
-		for _, r := range got {
-			oldBodies[r.ItemID] = r.Body
-		}
-	}
+	oldBodies := s.oldBodies(ctx, head, p)
+	var items []ItemChange
 	for _, rev := range p.write.Revisions {
 		it := known[rev.ItemID]
 		ic := ItemChange{ItemID: rev.ItemID, Kind: it.Kind, Name: it.Name, Op: OpChanged, Revision: rev.RevNo}
@@ -149,18 +148,31 @@ func (s *Service) auditChange(ctx context.Context, head *Set, p planned, in Appl
 		items = append(items, ic)
 	}
 	for _, c := range changes {
-		if !c.Remove {
-			continue
+		if c.Remove {
+			it := known[c.ItemID]
+			items = append(items, ItemChange{ItemID: c.ItemID, Kind: it.Kind, Name: it.Name, Op: OpRemoved})
 		}
-		it := known[c.ItemID]
-		items = append(items, ItemChange{ItemID: c.ItemID, Kind: it.Kind, Name: it.Name, Op: OpRemoved})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].ItemID < items[j].ItemID })
-	r := ChangeRecord{At: p.set.CreatedAt, Actor: in.Actor, SetNo: p.set.No, ParentSetNo: p.set.ParentNo, Origin: p.set.Origin, ProposalID: proposalID, Items: items}
-	if len(items) > MaxAuditItems {
-		r.Items, r.Omitted = items[:MaxAuditItems], len(items)-MaxAuditItems
+	return items
+}
+
+// oldBodies reads the documents of the revisions the head had of the items the set wrote; what it cannot read it leaves out.
+func (s *Service) oldBodies(ctx context.Context, head *Set, p planned) map[string]json.RawMessage {
+	cur := entryMap(head)
+	var olds []RevRef
+	for _, rev := range p.write.Revisions {
+		if e, ok := cur[rev.ItemID]; ok {
+			olds = append(olds, RevRef{ItemID: rev.ItemID, RevNo: e.RevNo})
+		}
 	}
-	(*a).Changed(ctx, r)
+	out := map[string]json.RawMessage{}
+	if got, err := s.store.Revisions(ctx, olds); err == nil {
+		for _, r := range got {
+			out[r.ItemID] = r.Body
+		}
+	}
+	return out
 }
 
 // changedKeys names the fields in which two documents differ, sorted, as paths ("connection.host"); it never holds a value. A document that is not a
