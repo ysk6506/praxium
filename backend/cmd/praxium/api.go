@@ -81,7 +81,8 @@ type wiring struct {
 // systemWiring is the wiring of the real process.
 func systemWiring() wiring {
 	return wiring{
-		deps:   deps{clock: kernel.SystemClock{}, ids: kernel.NewRandomIDs(kernel.NewSystemRng())},
+		deps: deps{clock: kernel.SystemClock{}, ids: kernel.NewRandomIDs(kernel.NewSystemRng()),
+			audit: httpapi.LogDefinitionsAuditor{Logger: slog.New(slog.NewJSONHandler(os.Stderr, nil))}},
 		env:    cli.Env{Lookup: kernel.LookupEnv, ReadFile: os.ReadFile},
 		open:   systemOpen,
 		stdin:  os.Stdin,
@@ -414,6 +415,9 @@ func modelFolder(o serveOptions) string {
 // say by their own problem code.
 func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingestsvc.Service, sources *sourceKit) (*httpapi.Server, error) {
 	store, reg, log := on.store, on.reg, on.log
+	if kit.audit != nil { // every change and export of the definitions of this server goes into its audit record (ADR-0247)
+		d.deps.audit = httpapi.DefinitionsAuditor{Log: kit.audit, Logger: log}
+	}
 	queries, err := query.New(store, reg, d.clock)
 	if err != nil {
 		return nil, err

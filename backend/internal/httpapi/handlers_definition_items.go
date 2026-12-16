@@ -144,6 +144,7 @@ func (c *call) getDefinitionItem() {
 		history = append(history, map[string]any{"revision": r.Revision, "etag": ItemETag(r.Revision), "content_hash": r.ContentHash, "created_by": r.CreatedBy,
 			"message": textOrNil(r.Message), "created_at": timeText(r.CreatedAt), "current": r.Current})
 	}
+	c.auditItemExport(it)
 	data := itemView(it.ItemInfo)
 	data["set_no"], data["body"], data["history"] = it.SetNo, json.RawMessage(it.Body), history
 	c.w.Header().Set("ETag", it.ETag())
@@ -471,4 +472,23 @@ func (c *call) itemsError(err error) {
 		c.s.log.Error("a request about the definition items failed", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.internal", nil)
 	}
+}
+
+// auditItemExport puts the hand-out of the document of an item into the audit record (REQ-164, ADR-0247): who, which item and revision. The document is not in it.
+func (c *call) auditItemExport(it ItemDetail) {
+	if c.s.audits == nil {
+		return
+	}
+	actor := definitions.Actor{ID: c.subject.ID, Kind: definitions.ActorPerson}
+	if c.subject.Kind == access.SubjectSystemAccount {
+		actor.Kind = definitions.ActorAgent
+	}
+	var rev int64
+	for _, r := range it.History {
+		if r.Current {
+			rev = r.Revision
+		}
+	}
+	DefinitionsAuditor{Log: c.s.audits, Logger: c.s.log}.Exported(c.r.Context(), definitions.ExportRecord{At: c.s.clock.Now(), Actor: actor, SetNo: it.SetNo,
+		Items: []definitions.ExportedItem{{ItemID: it.ItemID, Kind: it.Kind, Name: it.Name, Revision: rev}}})
 }
