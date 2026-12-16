@@ -360,7 +360,7 @@ func queryRefusal(err error) error {
 	case errors.As(err, &version):
 		return &httpapi.QueryVersionMissing{ID: version.ID}
 	case errors.As(err, &qe):
-		return &httpapi.QueryRefused{Reason: string(qe.Reason), Message: qe.Message, SQLState: qe.SQLState, Value: qe.Value, RetryAfter: qe.RetryAfter}
+		return &httpapi.QueryRefused{Reason: string(qe.Reason), Message: qe.Message, SQLState: qe.SQLState, Value: qe.Value, RetryAfter: qe.RetryAfter, Floor: qe.Floor, FloorAt: qe.FloorAt}
 	}
 	return err
 }

@@ -13484,6 +13484,10 @@
             "description": "When the state became what it is.",
             "format": "date-time",
             "type": "string"
+          },
+          "unknown_reason": {
+            "description": "Why nothing was measured, for a resource whose own_state is unknown; left out for any other (ADR-0238).",
+            "type": "string"
           }
         },
         "required": [
@@ -14730,6 +14734,38 @@
                   "null"
                 ]
               },
+              "cause": {
+                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail, and after a restart of the server until the next try. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
+                "properties": {
+                  "code": {
+                    "description": "The code of the failure (the same as code above).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "shown": {
+                    "description": "Whether the caller may read the words.",
+                    "type": "boolean"
+                  },
+                  "text": {
+                    "description": "The words; null when shown is false.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "text",
+                  "shown"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
               "change_seq": {
                 "description": "The change number of the KG the graph holds. Only a caller that reads the whole KG is told it.",
                 "type": "integer"
@@ -14834,6 +14870,17 @@
           "head_change_seq": {
             "description": "The last applied change number. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
             "type": "integer"
+          },
+          "history_floor": {
+            "description": "The oldest change number a read of the past may ask for: the history under it is deleted (the retention of the history). 0 is from the beginning. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
+            "type": "integer"
+          },
+          "history_floor_at": {
+            "description": "When the change of history_floor was applied, UTC; null while the history is whole. A caller that does not read the whole KG is told this and not the number.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kg_id": {
             "description": "The id of the KG.",
@@ -18731,6 +18778,7 @@
           "server.internal",
           "server.unavailable",
           "stale.branch_behind_trunk",
+          "stale.history_expired",
           "stale.min_seq_not_reached",
           "stale.projection_not_ready",
           "stale.since_too_old",
@@ -18949,6 +18997,10 @@
           "stale.branch_behind_trunk": {
             "group": "stale",
             "status": 409
+          },
+          "stale.history_expired": {
+            "group": "stale",
+            "status": 410
           },
           "stale.min_seq_not_reached": {
             "group": "stale",
@@ -21833,6 +21885,104 @@
             ],
             "type": "object"
           },
+          "history_retention": {
+            "description": "How long the server keeps the old history of the KGs and what the rounds that delete it did (ADR-0240). Only a postgres server has it. The numbers and times are those of the server; nothing of the data is in it.",
+            "properties": {
+              "history_days": {
+                "description": "The days the old versions of objects and links and the records of change are kept (flag -history-retention-days; 0 keeps them for ever).",
+                "type": "integer"
+              },
+              "kgs": {
+                "description": "What the rounds did to each KG.",
+                "items": {
+                  "properties": {
+                    "history_floor": {
+                      "description": "The oldest change number that can be read. An older one is refused with stale.history_expired.",
+                      "type": "integer"
+                    },
+                    "history_floor_at": {
+                      "description": "The time of the change at the floor; null while nothing was deleted.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kg": {
+                      "description": "The id of the KG.",
+                      "type": "string"
+                    },
+                    "last_error": {
+                      "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_ok_at": {
+                      "description": "When the last round that ended without an error ended; null if none did.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_run_at": {
+                      "description": "When the last round on the KG ended; null if none ran.",
+                      "format": "date-time",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "light_floor": {
+                      "description": "The oldest change number whose light changes are kept.",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "The name of the KG.",
+                      "type": "string"
+                    },
+                    "removed": {
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "The rows the last round deleted, by table.",
+                      "type": "object"
+                    },
+                    "removed_total": {
+                      "description": "The rows all the rounds have deleted from the KG.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name",
+                    "history_floor",
+                    "history_floor_at",
+                    "light_floor",
+                    "last_run_at",
+                    "last_ok_at",
+                    "last_error",
+                    "removed",
+                    "removed_total"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "light_change_days": {
+                "description": "The days the light changes are kept (flag -light-change-retention-days; 0 keeps them for ever).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "history_days",
+              "light_change_days",
+              "kgs"
+            ],
+            "type": "object"
+          },
           "migrations": {
             "$ref": "#/components/schemas/ServerNumberPair"
           },
@@ -22875,6 +23025,38 @@
       "SyncRunEnd": {
         "description": "How a run that is over came to its end; null while the run is not over. Words only, never a value of the source.",
         "properties": {
+          "cause": {
+            "description": "What the run failed with, from the error itself with every secret taken out and cut to 300 characters (ADR-0238). Null when the run kept none (it did not fail, or it ended before this was kept). An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it for the sources in their scope, and no one else does. The words may hold a name or a value of the source that is not a secret.",
+            "properties": {
+              "code": {
+                "description": "The code of the end (the same as code above), which a screen may translate.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shown": {
+                "description": "Whether the caller may read the words.",
+                "type": "boolean"
+              },
+              "text": {
+                "description": "The words; null when shown is false.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "text",
+              "shown"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "class": {
             "description": "Only for a run that failed: config (a definition, a secret or a setting that a person mends), transient (the trouble may pass: run again) or product (a state the product should not meet). Null for a run that did not fail.",
             "type": [
@@ -22966,6 +23148,13 @@
               "null"
             ]
           },
+          "left_out_datasets": {
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as incomplete. A dataset that was not given at all has no line in the report and is not named; left_out counts it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "limit": {
             "description": "stage_limit only (absent for the other reasons): limits.max_stage_bytes of the source, the most bytes a run may stage.",
             "minimum": 0,
@@ -22986,6 +23175,13 @@
               "integer",
               "null"
             ]
+          },
+          "seen_only_datasets": {
+            "description": "incomplete only, and only when there are some: the ids of the datasets the report of the run shows as read for what was seen.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "stop": {
             "description": "Whether the reason stopped the run (it ended as canceled with ingest_guard_stop). False for a reason the start accepted or the policy lets go on: a run with definitions_changed, computation_rules_changed or first_apply computed everything.",
@@ -23013,6 +23209,66 @@
           "datasets",
           "left_out",
           "seen_only"
+        ],
+        "type": "object"
+      },
+      "SyncRunLineSamples": {
+        "description": "The first lines of a dataset that could not be read, with why (ADR-0238); left out for a dataset with none. The number of such lines is the dataset's unreadable; at most 10 are kept. A line has no record, so it is no row of the record problems.",
+        "properties": {
+          "count": {
+            "description": "How many lines the run kept.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "items": {
+            "description": "The kept lines, each with its kind, line, place and reason; empty when shown is false.",
+            "items": {
+              "properties": {
+                "code": {
+                  "description": "Why, as the code the parser gives (natural_key_empty, invalid_json, ...), which a screen may translate.",
+                  "type": "string"
+                },
+                "column": {
+                  "description": "The natural key column that gave no value, when that is why; left out otherwise.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind of problem of the line: unreadable_line.",
+                  "type": "string"
+                },
+                "line": {
+                  "description": "The line of the file or the page, from 1.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "text": {
+                  "description": "Why, in words, with every secret taken out.",
+                  "type": "string"
+                },
+                "where": {
+                  "description": "The place of a cell, for a workbook (Servers!B12); left out for a line.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "line",
+                "code",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "shown": {
+            "description": "Whether the caller may read the lines: the same rule as the cause of the end of a run. When it is false only count is given and items is empty.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "shown",
+          "count",
+          "items"
         ],
         "type": "object"
       },
@@ -23254,6 +23510,9 @@
             "description": "Records that came back after being deleted.",
             "minimum": 0,
             "type": "integer"
+          },
+          "samples": {
+            "$ref": "#/components/schemas/SyncRunLineSamples"
           },
           "skipped": {
             "description": "Rows passed over without a problem.",
@@ -34735,7 +34994,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, history_floor, history_floor_at, kg_id, name, projection_state, readable_through, role, state.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -34756,6 +35015,8 @@
                       "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "generation": 1,
                       "head_change_seq": 1,
+                      "history_floor": 0,
+                      "history_floor_at": null,
                       "kg_id": "kg-63033b0ca389c35a",
                       "name": "main-kg",
                       "projection_state": "none",
@@ -34865,6 +35126,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 1,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -35006,6 +35269,8 @@
                       "id": "falkor-main"
                     },
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -35533,6 +35798,8 @@
                       "id": "falkor-main"
                     },
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -49078,6 +49345,27 @@
                     },
                     "falkordb_schema": {
                       "build": 1
+                    },
+                    "history_retention": {
+                      "history_days": 365,
+                      "kgs": [
+                        {
+                          "history_floor": 1200,
+                          "history_floor_at": "2026-01-02T03:04:05Z",
+                          "kg": "kg-63033b0ca389c35a",
+                          "last_error": null,
+                          "last_ok_at": "2026-12-15T10:00:00Z",
+                          "last_run_at": "2026-12-15T10:00:00Z",
+                          "light_floor": 4800,
+                          "name": "main",
+                          "removed": {
+                            "change_entry": 900,
+                            "object_hist": 1500
+                          },
+                          "removed_total": 2400
+                        }
+                      ],
+                      "light_change_days": 7
                     },
                     "migrations": {
                       "applied": 22,

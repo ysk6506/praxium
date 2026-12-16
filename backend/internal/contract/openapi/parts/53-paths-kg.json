@@ -73,7 +73,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, kg_id, name, projection_state, readable_through, role, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: alias, created_at, definition_set, generation, head_change_seq, history_floor, history_floor_at, kg_id, name, projection_state, readable_through, role, state.",
             "schema": {
               "type": "string"
             }
@@ -103,6 +103,8 @@
                       "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "generation": 1,
                       "head_change_seq": 1,
+                      "history_floor": 0,
+                      "history_floor_at": null,
                       "kg_id": "kg-63033b0ca389c35a",
                       "name": "main-kg",
                       "projection_state": "none",
@@ -208,6 +210,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 1,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",
@@ -322,6 +326,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",

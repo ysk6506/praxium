@@ -1,7 +1,7 @@
 -- praxium:lock_timeout=3s
 -- praxium:statement_timeout=60s
 --
--- 0030: the trial ingests (ADR-0245, ADR-0241 decision 3).
+-- 0031: the trial ingests (ADR-0245, ADR-0241 decision 3).
 --
 -- A trial ingest reads a source with a definition that is not stored and shows what a run would make of it. It writes nothing to a KG and nothing to
 -- the state of a source. trial_ingest keeps the state and the result of each trial, so that a server that did not start it can read it and a server that

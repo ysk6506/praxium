@@ -90,6 +90,88 @@
               }
             },
             "required": ["build"]
+          },
+          "history_retention": {
+            "type": "object",
+            "description": "How long the server keeps the old history of the KGs and what the rounds that delete it did (ADR-0240). Only a postgres server has it. The numbers and times are those of the server; nothing of the data is in it.",
+            "properties": {
+              "history_days": {
+                "type": "integer",
+                "description": "The days the old versions of objects and links and the records of change are kept (flag -history-retention-days; 0 keeps them for ever)."
+              },
+              "light_change_days": {
+                "type": "integer",
+                "description": "The days the light changes are kept (flag -light-change-retention-days; 0 keeps them for ever)."
+              },
+              "kgs": {
+                "type": "array",
+                "description": "What the rounds did to each KG.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kg": {
+                      "type": "string",
+                      "description": "The id of the KG."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The name of the KG."
+                    },
+                    "history_floor": {
+                      "type": "integer",
+                      "description": "The oldest change number that can be read. An older one is refused with stale.history_expired."
+                    },
+                    "history_floor_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "The time of the change at the floor; null while nothing was deleted."
+                    },
+                    "light_floor": {
+                      "type": "integer",
+                      "description": "The oldest change number whose light changes are kept."
+                    },
+                    "last_run_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "When the last round on the KG ended; null if none ran."
+                    },
+                    "last_ok_at": {
+                      "type": ["string", "null"],
+                      "format": "date-time",
+                      "description": "When the last round that ended without an error ended; null if none did."
+                    },
+                    "last_error": {
+                      "type": ["string", "null"],
+                      "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data."
+                    },
+                    "removed": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      },
+                      "description": "The rows the last round deleted, by table."
+                    },
+                    "removed_total": {
+                      "type": "integer",
+                      "description": "The rows all the rounds have deleted from the KG."
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name",
+                    "history_floor",
+                    "history_floor_at",
+                    "light_floor",
+                    "last_run_at",
+                    "last_ok_at",
+                    "last_error",
+                    "removed",
+                    "removed_total"
+                  ]
+                }
+              }
+            },
+            "required": ["history_days", "light_change_days", "kgs"]
           }
         },
         "required": [

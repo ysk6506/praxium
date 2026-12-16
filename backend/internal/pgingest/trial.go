@@ -13,7 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// The record of the trial ingests (ADR-0245, migration 0030) and the schema each trial works in. A trial reads a source with a definition that is not
+// The record of the trial ingests (ADR-0245, migration 0031) and the schema each trial works in. A trial reads a source with a definition that is not
 // stored and shows what a run would make of what it read. Its rows are kept in a schema of its own, trial_<number>, which no run and no KG shares: the
 // tables of a KG (stage_*, calc_*, the raw records, the state of the source) are neither read nor written, so that nothing a trial does can reach a real
 // run. The schema is made in the transaction that opens the trial and is dropped in the one that ends it; a schema that is still there after a trial

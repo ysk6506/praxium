@@ -51,6 +51,27 @@
                     },
                     "falkordb_schema": {
                       "build": 1
+                    },
+                    "history_retention": {
+                      "history_days": 365,
+                      "light_change_days": 7,
+                      "kgs": [
+                        {
+                          "kg": "kg-63033b0ca389c35a",
+                          "name": "main",
+                          "history_floor": 1200,
+                          "history_floor_at": "2026-01-02T03:04:05Z",
+                          "light_floor": 4800,
+                          "last_run_at": "2026-12-15T10:00:00Z",
+                          "last_ok_at": "2026-12-15T10:00:00Z",
+                          "last_error": null,
+                          "removed": {
+                            "object_hist": 1500,
+                            "change_entry": 900
+                          },
+                          "removed_total": 2400
+                        }
+                      ]
                     }
                   },
                   "meta": {

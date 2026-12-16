@@ -223,6 +223,8 @@ type serveOptions struct {
 	queries queriesOptions
 	// audit are the flags of the audit record and of the age of secrets (auditwire.go, ADR-0194).
 	audit auditOptions
+	// history are the flags of the retention of the old history of the KGs (historykeep.go, ADR-0240).
+	history historyOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -281,6 +283,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkAuditFlags(o); err != nil {
+		return err
+	}
+	if err := checkHistoryFlags(o.history); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -375,6 +380,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer startAuditJobs(stopCtx, served.jobs)()
+	defer startHistoryKeep(stopCtx, historyFor(store, p.opts.history, kit.audit, d.clock, log), p.opts.history, log)()
 	if tlsCfg != nil {
 		lease.ln = tls.NewListener(lease.ln, tlsCfg)
 	}
@@ -453,7 +459,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		}
 	}
 	cfg.DefinitionKinds = kinds
-	cfg.Info = serverInfoFor(p.opts.store, store)
+	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so

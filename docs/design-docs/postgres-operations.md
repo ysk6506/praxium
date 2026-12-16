@@ -30,12 +30,11 @@ follows:
 
 | 테이블 | 쓰기 부하 | 보관 | 파티셔닝 | 인덱스·갱신 규칙 |
 |---|---|---|---|---|
-| `raw_record` | 배치는 높다. 스트림은 `raw_log`로 분리한다 | 닫힌 구간만 | `source_id` | 열린 구간 인덱스만 |
-| `raw_log` | 높다(추가 전용) | 짧게 | `ingest_seq` 구간 | 기본 키만 |
+| `raw_record` | 배치는 높다. 스트림은 이벤트 버퍼(`stream_event`)를 거친다 | 소스의 현재 상태만(사라진 레코드는 실행이 끝날 때 지운다. 기간으로 지우지 않는다) | 정하지 않음 | 키 하나에 행 하나 |
 | `object_live`, `link_live` | 중간 | 현재 버전 | `kg_id`와 해시 | 인덱스 예산을 둔다. 채움 비율은 측정해서 |
-| `object_hist`, `link_hist`, `change_entry` | 중간(추가 전용) | 1년(가정) | `seq_to`나 `change_seq` 구간 | 기본 키만 |
+| `object_hist`, `link_hist`, `change_entry`, `change_batch`, `identity_event` | 중간(추가 전용) | 365일(`-history-retention-days`). 이력 하한 이하를 작은 묶음으로 지운다(ADR-0240) | 나누지 않음. 기본 키가 `seq_to`나 `change_seq`로 시작해 범위로 지운다 | 기본 키만 |
 | `attr_volatile` | 높다(제자리 갱신) | 현재 값 | 정하지 않음 | 보조 인덱스 없음. 채움 비율을 낮춘다 |
-| `light_change` | 높다(추가 전용) | 짧게 | `change_seq` 구간 | 기본 키만 |
+| `light_change` | 높다(추가 전용) | 7일(`-light-change-retention-days`). 가벼운 변경 하한 이하를 작은 묶음으로 지운다(ADR-0240) | 나누지 않음 | 기본 키만 |
 | `kg_head` | 적용마다 한 행 | 한 행 | 없음 | 적용기만 수정한다 |
 | `stage_*`, `plan_change` | 적용 중에만 | 적용마다 비움 | 없음 | 준비 데이터는 KG마다 그 저장 스키마 안의 로그 있는 테이블에 두고 적용이 끝나면 지운다. 장애 조치 뒤에도 남은 조각부터 이어서 한다(예정, ADR-0081) |
 9. **질의 스키마의 역할과 설치 계정의 권한**(ADR-0113). KG를 만들면 서버가 (KG, 민감 등급)마다 `NOLOGIN` 역할을 클러스터에 만들어요. 역할은 DB가 아니라 클러스터에 속하므로 이름에 DB마다의 설치 토큰이 들어가요(`pq_<토큰>_<kg_no>_<등급>`). 설치(마이그레이션과 스키마 관리)를 하는 계정에는 슈퍼유저는 필요 없고 **DB의 소유와 `CREATEROLE`**이 필요해요. PostgreSQL 18은 그 계정이 만든 역할로 `SET ROLE` 하는 것도 따로 허락해야 해서 서버가 역할마다 `GRANT … TO CURRENT_USER WITH SET TRUE, INHERIT FALSE`를 해요. `CREATEROLE`이 없으면 KG를 만들 때 이유를 알리고 실패해요. KG를 지우면 그 역할도 지워요. 위험한 내장 함수의 실행 권한을 회수하는 일은 비슈퍼유저의 `REVOKE`에 효과가 없어서 이 단계의 몫이 아니에요(질의 실행기의 변경이 정해요).

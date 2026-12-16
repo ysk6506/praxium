@@ -196,6 +196,8 @@ type datasetCount struct {
 	CursorOut string `json:"cursor_out,omitempty"`
 	// Derive is what the making of a derived dataset did with its inputs (ingest.DeriveCount), for the run report (ADR-0196).
 	Derive *ingest.DeriveCount `json:"derive,omitempty"`
+	// Samples are the first lines that could not be read, with why (ingest.LineSample, ADR-0238).
+	Samples []ingest.LineSample `json:"samples,omitempty"`
 	// DeclHash is the fingerprint of the declaration of the dataset (hex) that the cleaning keeps when the run succeeds and the dataset has none (ADR-0237).
 	DeclHash string `json:"decl_hash,omitempty"`
 }
@@ -207,7 +209,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
 			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
-			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive, DeclHash: sink.declHash[d.Dataset]})
+			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive, Samples: d.Samples, DeclHash: sink.declHash[d.Dataset]})
 		complete = complete && d.Complete
 	}
 	text, err := json.Marshal(map[string]any{"receive": map[string]any{"datasets": lines, "complete": complete, "source_revision": rep.SourceRevision}})
