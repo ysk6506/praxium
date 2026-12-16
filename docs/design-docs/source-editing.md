@@ -23,7 +23,7 @@ follows:
 [정의 설계](definitions.md)는 피드와 링크 정의를 종류별 항목으로 두는 모양이에요. 이 설계는 **문서 하나가 항목 하나**로 시작해요. 문서 안의 모든 것에 겹치지 않는 id가 있어서 나중에 기계적으로 나눌 수 있어요. 나눠도 읽기 계약은 그대로예요(2절).
 
 ### 1.2 직접 적용
-쓰기는 소스 전용 경로가 아니라 **정의 항목의 일반 경로**(`POST /v1/definition-items:apply`) 하나예요. 브랜치가 생기면 같은 본문이 브랜치의 항목 쓰기가 되고, `:apply`는 직접 적용이 허용된 배포에서 "브랜치를 열고 셀프 승인하고 병합"을 한 번에 하는 단축 경로로 남아요. [ADR-0014](adr/0014-definitions-branches-revert.md)의 브랜치, 제안, 병합을 거치지 않으므로 직접 적용은 `local`과 개발 모드, 그리고 기능을 켠 운영 모드의 서버에서만 돼요(5절).
+쓰기는 소스 전용 경로가 아니라 **모든 정의 종류의 같은 경로**예요(ADR-0245). 소스는 `POST|PUT|DELETE /v1/source-definitions`, 매핑은 `/v1/mapping-definitions`, 여러 항목은 `POST /v1/proposals`이고, 검사는 경로 끝에 `:validate`예요. 호출은 [ADR-0014](adr/0014-definitions-branches-revert.md)의 브랜치, 제안, 병합을 거치고, 검토를 줄이는 길은 서버 정책 `solo_approval`(승인 능력이 있는 사람이 쓰면 본인이 승인하고 병합해요)뿐이에요. 호출하는 쪽이 짧은 길을 고르는 경로는 없어요.
 
 **본문**은 계획된 일괄 쓰기(브랜치의 `items:batch`)와 같은 용어로 정하고, 같은 스키마를 브랜치의 일괄 쓰기가 쓰게 해요.
 
@@ -112,8 +112,9 @@ follows:
 | `GET /v1/adapters` | 어댑터와 설정의 필드, 인증과 페이지네이션의 종류, 낼 수 있는 지원 기능 | 읽기 |
 | `GET /v1/sources`, `GET /v1/sources/{source_id}` | 정의, 리비전, 데이터셋별 `capabilities`, `last_sync_run` | 읽기 |
 | `GET /v1/definition-items`, `GET /v1/definition-items/{item_id}` | 종류로 거른 목록(`?filter[kind][equals]=mapping`), 정의 항목 하나와 리비전 이력 | 읽기 |
-| `POST /v1/definition-items:validate` | 저장하지 않고 합친 결과를 검사 | 읽기 |
-| `POST /v1/definition-items:apply` | 여러 항목을 한 세트로 직접 적용(1.2) | `edit_definitions`(내용에 따라 `run_sources`) |
+| `POST /v1/proposals:validate` | 저장하지 않고 합친 결과를 검사 | 읽기 |
+| `POST /v1/proposals` | 여러 항목을 한 제안으로 쓴다(1.2) | `edit_definitions`(내용에 따라 `run_sources`) |
+| `POST|PUT|DELETE /v1/source-definitions`, `/v1/mapping-definitions` | 항목 하나의 쓰기(검사는 `:validate`) | `edit_definitions`(소스의 접속 변경은 `run_sources`도) |
 | `POST /v1/definition-items:preview` | 서버가 가진 레코드로 계산만 하는 미리 보기(8절) | 읽기 |
 | `POST /v1/sources/{source_id}:check`, `:introspect` | 저장된 소스의 점검과 소스 탐색 | `inspect_sources` |
 | `POST /v1/sources:check`, `POST /v1/sources:introspect` | 저장하지 않은 정의, 또는 주소나 참조가 최신 정의 세트와 다른 정의로 | `edit_definitions`와 `run_sources` 둘 다 |

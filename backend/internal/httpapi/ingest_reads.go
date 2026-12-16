@@ -302,5 +302,9 @@ func (c *call) getSource() {
 		c.notFound("source", id)
 		return
 	}
-	c.ok(sourceView(source), map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}})
+	view := sourceView(source)
+	if c.notModified(tagOf(view)) {
+		return
+	}
+	c.ok(view, map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}})
 }

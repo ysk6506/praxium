@@ -228,12 +228,47 @@ func (c *call) getBranch() {
 		c.changesFailed(err)
 		return
 	}
+	include, ok := c.getQuery([]string{"before"})
+	if !ok {
+		return
+	}
+	view := branchView(b, true)
+	if slices.Contains(include, "before") && !c.addBefore(ch, b, view) {
+		return
+	}
+	if c.notModified(tagOf(view)) {
+		return
+	}
 	c.w.Header().Set("Cache-Control", "no-store")
 	meta := actionsMeta()
 	if p, err := ch.Svc.Proposal(c.r.Context(), b.ProposalID); err == nil {
 		meta = c.proposalActions(ch, p, c.conflictsOf(ch, p))
 	}
-	c.ok(branchView(b, true), meta)
+	c.ok(view, meta)
+}
+
+// addBefore puts what each item of a branch held where the branch began (the definition set it is based on) beside what the branch makes of it: before is the
+// document there, null for an item the branch adds.
+func (c *call) addBefore(ch *DefinitionChanges, b definitions.Branch, view map[string]any) bool {
+	items, err := ch.Svc.SetItems(c.r.Context(), b.BaseSetNo)
+	if err != nil && b.BaseSetNo != 0 {
+		c.changesFailed(err)
+		return false
+	}
+	was := map[string]json.RawMessage{}
+	for _, it := range items {
+		was[it.ItemID] = it.Body
+	}
+	entries, _ := view["items"].([]map[string]any)
+	for _, e := range entries {
+		id, _ := e["item_id"].(string)
+		if body, ok := was[id]; ok {
+			e["before"] = body
+		} else {
+			e["before"] = nil
+		}
+	}
+	return true
 }
 
 func (c *call) branchConflicts() {
@@ -344,6 +379,9 @@ func (c *call) getProposal() {
 		view["conflicts"] = conflictViews(rep.Conflicts)
 		found = &rep
 	}
+	if c.notModified(tagOf(view)) {
+		return
+	}
 	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(view, c.proposalActions(ch, p, found))
 }
@@ -401,6 +439,10 @@ func (c *call) editBranch() {
 		c.notFound("route", c.r.URL.Path)
 		return
 	}
+	include, ok := c.getQuery([]string{"before"})
+	if !ok {
+		return
+	}
 	ch, ok := c.changes()
 	if !ok {
 		return
@@ -427,13 +469,20 @@ func (c *call) editBranch() {
 	for i, ct := range body.Changes {
 		changes[i] = definitions.Change{ItemID: ct.ItemID, Kind: ct.Kind, Name: ct.Name, SchemaVersion: ct.SchemaVersion, Body: []byte(ct.Body), Remove: ct.Remove}
 	}
+	if !c.checkBranchChanges(changes) {
+		return
+	}
 	b, p, err := ch.Svc.EditBranch(c.r.Context(), definitions.EditBranchInput{BranchID: id, ExpectVersion: body.ExpectVersion, Changes: changes, Actor: actor})
 	if err != nil {
 		c.changesFailed(err)
 		return
 	}
 	c.audit("definition_branch_edited", "branch_id", b.ID, "proposal_id", p.ID, "changes", len(changes), "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
-	c.ok(map[string]any{"branch": branchView(b, true), "proposal": proposalView(p)}, c.proposalActions(ch, p, c.conflictsOf(ch, p)))
+	view := branchView(b, true)
+	if slices.Contains(include, "before") && !c.addBefore(ch, b, view) {
+		return
+	}
+	c.ok(map[string]any{"branch": view, "proposal": proposalView(p)}, c.proposalActions(ch, p, c.conflictsOf(ch, p)))
 }
 
 func (c *call) requestReview() {

@@ -194,7 +194,7 @@ func queryRoutes() []routeSpec {
 	return []routeSpec{
 		get("/v1/saved-queries", reader, (*call).listSavedQueries),
 		post("/v1/saved-queries", editors, (*call).createSavedQuery),
-		post("/v1/saved-queries:check", editors, (*call).checkSavedQuery),
+		post("/v1/saved-queries:validate", editors, (*call).validateSavedQuery),
 		post("/v1/saved-queries:recheck", queryOperators, (*call).recheckSavedQueries),
 		get("/v1/saved-queries/{query_id}", reader, (*call).getSavedQuery),
 		get("/v1/edge-definitions", reader, (*call).listEdgeDefinitions),
@@ -396,8 +396,8 @@ func (c *call) deleteSavedQuery() {
 	c.ok(proposedChange{state: changeMerged}.view(nil), nil)
 }
 
-// checkSavedQuery serves POST /v1/saved-queries:check: the check of a definition, whose problems are the answer and not a failure of the call.
-func (c *call) checkSavedQuery() {
+// validateSavedQuery serves POST /v1/saved-queries:validate: the check of a definition, whose problems are the answer and not a failure of the call.
+func (c *call) validateSavedQuery() {
 	svc, ok := c.queryService()
 	if !ok {
 		return

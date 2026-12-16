@@ -444,13 +444,15 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants), p.opts.autoMerge
-	cfg.DefinitionKinds = kindsFor(p.opts, d)
+	kinds := kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
 			wireItems(&cfg, dir, d, on.follow, sources)
+			kinds.items = cfg.DefinitionItems
 		}
 	}
+	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)

@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/proposalcheck"
 )
 
 // The tests of the routes of the definition items over a fake service that holds the definition store (REQ-496). The documents, the
@@ -24,12 +26,12 @@ type diFake struct {
 	list    httpapi.ItemList
 	detail  httpapi.ItemDetail
 	verdict httpapi.ItemsVerdict
-	applied httpapi.ItemsApplied
+	planned httpapi.ItemsPlanned
 	preview httpapi.PreviewResult
 	graph   *lineage.Graph
 	err     error
 
-	gotApply   httpapi.ItemsInput
+	gotPlan    httpapi.ItemsInput
 	gotWho     httpapi.ItemsWho
 	gotPreview httpapi.PreviewInput
 }
@@ -47,9 +49,9 @@ func (f *diFake) Item(_ context.Context, id string) (httpapi.ItemDetail, error) 
 func (f *diFake) Check(context.Context, httpapi.ItemsInput) (httpapi.ItemsVerdict, error) {
 	return f.verdict, f.err
 }
-func (f *diFake) Apply(_ context.Context, in httpapi.ItemsInput, who httpapi.ItemsWho) (httpapi.ItemsApplied, error) {
-	f.gotApply, f.gotWho = in, who
-	return f.applied, f.err
+func (f *diFake) Plan(_ context.Context, in httpapi.ItemsInput, who httpapi.ItemsWho) (httpapi.ItemsPlanned, error) {
+	f.gotPlan, f.gotWho = in, who
+	return f.planned, f.err
 }
 func (f *diFake) Lineage(context.Context) (*lineage.Graph, error) {
 	if f.graph == nil {
@@ -73,20 +75,34 @@ func diNewFake() *diFake {
 		detail: httpapi.ItemDetail{ItemInfo: src, SetNo: 13, Body: json.RawMessage(`{"id":"src_inventory","adapter":"http"}`),
 			History: []httpapi.ItemRevision{{Revision: 3, ContentHash: "aa", CreatedBy: "ada", Message: "add a dataset", CreatedAt: irStart, Current: true},
 				{Revision: 2, ContentHash: "a0", CreatedBy: "ada", CreatedAt: irStart}}},
-		applied: httpapi.ItemsApplied{Changed: true, SetNo: 14, SetHash: diSet, Items: []httpapi.ItemVerdict{{Item: 0, ItemID: "item-0000000000000001", Kind: "source",
-			Name: "src_inventory", Status: "changed", Change: "mapping", Revision: 4}}},
+		planned: httpapi.ItemsPlanned{Changes: []definitions.Change{{Kind: "source", Name: "src_inventory", SchemaVersion: 1, Body: json.RawMessage(`{"id":"src_inventory"}`)}},
+			Items: []httpapi.ItemVerdict{{Item: 0, Kind: "source", Name: "src_inventory", Status: "new", Change: "mapping"}}},
 	}
 }
 
 func diServer(t *testing.T, svc httpapi.DefinitionItems, roles ...access.Role) *irEnv {
+	t.Helper()
+	return diServerWith(t, svc, false, roles...)
+}
+
+// diServerWith is diServer with the policy solo_approval and an in-memory store of the definitions, where the changes go in proposals.
+func diServerWith(t *testing.T, svc httpapi.DefinitionItems, solo bool, roles ...access.Role) *irEnv {
 	t.Helper()
 	reg, err := model.LoadStandard()
 	if err != nil {
 		t.Fatal(err)
 	}
 	logs := &bytes.Buffer{}
-	cfg := httpapi.Config{Registry: reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles},
-		Clock: kernel.NewManualClock(irStart), IDs: kernel.NewSequentialIDs(), Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test"}
+	clock := kernel.NewManualClock(irStart)
+	defs, err := definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: clock, IDs: kernel.NewSequentialIDs()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := &httpapi.DefinitionChanges{Svc: defs, Assess: func(_ context.Context, entries []definitions.BranchEntry) (proposalcheck.Risk, error) {
+		return proposalcheck.Risk{Grade: proposalcheck.R1, Need: proposalcheck.NeedOf(proposalcheck.R1)}, nil
+	}}
+	cfg := httpapi.Config{Registry: reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Changes: httpapi.StaticChanges(changes), SoloApproval: solo,
+		Clock: clock, IDs: kernel.NewSequentialIDs(), Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test"}
 	if svc != nil {
 		cfg.DefinitionItems = svc
 	}
@@ -103,14 +119,14 @@ func (e *irEnv) diAudits() []map[string]any {
 	var out []map[string]any
 	for _, line := range strings.Split(strings.TrimSpace(e.logs.String()), "\n") {
 		var m map[string]any
-		if json.Unmarshal([]byte(line), &m) == nil && m["audit"] == true && m["event"] == "definition_items_applied" {
+		if json.Unmarshal([]byte(line), &m) == nil && m["audit"] == true && m["event"] == "definitions_proposed" {
 			out = append(out, m)
 		}
 	}
 	return out
 }
 
-const diChange = `{"message":"add a dataset","items":[{"item_id":"item-0000000000000001","if_match":"\"r3\"","body":{"id":"src_inventory"}}]}`
+const diChange = `{"title":"add a dataset","items":[{"kind":"source","name":"src_inventory","body":{"id":"src_inventory"}}]}`
 
 // [REQ-485] [REQ-438]
 // The list gives the sources and the mappings by kind, name and the tag of the revision, filtered by kind in the grammar of the lists; one
@@ -176,41 +192,39 @@ func TestDefinitionItemsAServerWithoutTheFeatureSaysSo(t *testing.T) {
 			t.Errorf("%s: %d %s", target, r.status, r.body)
 		}
 	}
-	if r := e.irPost("/v1/definition-items:apply", diChange, "key-00000001"); r.status != 503 {
-		t.Errorf("an apply: %d %s", r.status, r.body)
+	if r := e.irPost("/v1/proposals", diChange, "key-00000001"); r.status != 503 {
+		t.Errorf("a proposal of sources: %d %s", r.status, r.body)
 	}
 	if r := e.get("/v1/adapters"); r.status != 200 {
 		t.Errorf("the adapters: %d", r.status)
 	}
 }
 
-// [REQ-496] [REQ-445]
-// An apply asks the service with the body, the caller and what the role table lets the caller do, answers the set and the revision each item
-// has, and writes one audit line that names ids, kinds and names and the class of the change and no document. Without a key it is refused.
-func TestDefinitionItemsAnApplyIsStoredAndAudited(t *testing.T) {
+// [REQ-1506] [REQ-445]
+// A proposal of items asks the service with the body and what the role table lets the caller do, puts the changes in a proposal that waits in review (202,
+// Location is the proposal) and writes one audit line that names kinds and names and the class of the change and no document. Without a key it is refused.
+func TestDefinitionItemsAProposalWaitsInReviewAndIsAudited(t *testing.T) {
 	fake := diNewFake()
 	e := diServer(t, fake, access.RoleEditor)
 
-	if r := e.irPost("/v1/definition-items:apply", diChange, ""); r.status != 400 || r.json(t)["code"] != "invalid_input.idempotency_key_required" {
-		t.Errorf("an apply without a key: %d %s", r.status, r.body)
+	if r := e.irPost("/v1/proposals", diChange, ""); r.status != 400 || r.json(t)["code"] != "invalid_input.idempotency_key_required" {
+		t.Errorf("a proposal without a key: %d %s", r.status, r.body)
 	}
-	r := e.irPost("/v1/definition-items:apply", diChange, "key-00000001")
-	e.irFits("POST", "/v1/definition-items:apply", r)
+	r := e.irPost("/v1/proposals", diChange, "key-00000001")
+	e.irFits("POST", "/v1/proposals", r)
 	data := irData(t, r)
 	item := data["items"].([]any)[0].(map[string]any)
-	if r.status != 200 || data["changed"] != true || data["definition_set"].(map[string]any)["set_no"] != 14.0 || item["etag"] != `"r4"` || item["status"] != "changed" {
-		t.Fatalf("an apply: %d %s", r.status, r.body)
+	if r.status != 202 || data["state"] != "in_review" || item["status"] != "new" || !strings.HasPrefix(r.header.Get("Location"), "/v1/proposals/") || data["proposal_id"] == nil {
+		t.Fatalf("a proposal: %d %s %v", r.status, r.body, r.header)
 	}
-	if fake.gotApply.Message != "add a dataset" || len(fake.gotApply.Items) != 1 || fake.gotApply.Items[0].IfMatch != `"r3"` ||
-		fake.gotApply.Items[0].ItemID != "item-0000000000000001" || !strings.Contains(string(fake.gotApply.Items[0].Body), "src_inventory") {
-		t.Errorf("the service got %+v", fake.gotApply)
+	if fake.gotPlan.Message != "add a dataset" || len(fake.gotPlan.Items) != 1 || fake.gotPlan.Items[0].Kind != "source" || !strings.Contains(string(fake.gotPlan.Items[0].Body), "src_inventory") {
+		t.Errorf("the service got %+v", fake.gotPlan)
 	}
 	if fake.gotWho.ID != "test-user" || fake.gotWho.AllowConnection {
 		t.Errorf("an editor alone is no one who may change a connection: %+v", fake.gotWho)
 	}
 	lines := e.diAudits()
-	if len(lines) != 1 || lines[0]["actor"] != "test-user" || lines[0]["set_no"] != 14.0 || lines[0]["connection_change"] != false || lines[0]["new_source"] != false ||
-		lines[0]["trace_id"] != r.header.Get("X-Trace-Id") {
+	if len(lines) != 1 || lines[0]["actor"] != "test-user" || lines[0]["state"] != "in_review" || lines[0]["connection_change"] != false || lines[0]["trace_id"] != r.header.Get("X-Trace-Id") {
 		t.Fatalf("the audit lines: %v", lines)
 	}
 	if strings.Contains(e.logs.String(), "src_inventory\"}") || strings.Contains(e.logs.String(), `"adapter"`) {
@@ -218,41 +232,62 @@ func TestDefinitionItemsAnApplyIsStoredAndAudited(t *testing.T) {
 	}
 
 	// the same key and body give the first answer again and the service is asked once
-	again := e.irPost("/v1/definition-items:apply", diChange, "key-00000001")
-	if again.status != 200 || again.header.Get("Idempotent-Replayed") != "true" || len(e.diAudits()) != 1 {
+	again := e.irPost("/v1/proposals", diChange, "key-00000001")
+	if again.status != 202 || again.header.Get("Idempotent-Replayed") != "true" || len(e.diAudits()) != 1 {
 		t.Errorf("a replay: %d %v", again.status, again.header)
 	}
 }
 
+// [REQ-1508] [REQ-236]
+// Where the server lets a person approve their own change (solo_approval) the proposal is approved and merged in the same call (201); an editor who does not hold
+// the approval ability is left waiting. There is no other way to a change that skips the review.
+func TestDefinitionItemsOnlyTheServerPolicyShortensTheWay(t *testing.T) {
+	both := diServerWith(t, diNewFake(), true, access.RoleEditor, access.RoleApprover)
+	r := both.irPost("/v1/proposals", diChange, "key-00000011")
+	both.irFits("POST", "/v1/proposals", r)
+	if data := irData(t, r); r.status != 201 || data["state"] != "merged" || data["set_no"] == nil {
+		t.Errorf("solo approval: %d %s", r.status, r.body)
+	}
+	editor := diServerWith(t, diNewFake(), true, access.RoleEditor)
+	if r := editor.irPost("/v1/proposals", diChange, "key-00000012"); r.status != 202 || irData(t, r)["state"] != "in_review" {
+		t.Errorf("an editor without the approval ability: %d %s", r.status, r.body)
+	}
+	for _, path := range []string{"/v1/definition-items:apply", "/v1/definition-items:validate"} {
+		if r := both.irPost(path, diChange, "key-00000013"); r.status != 404 && r.status != 405 {
+			t.Errorf("%s still answers: %d", path, r.status)
+		}
+	}
+}
+
 // [REQ-439] [REQ-445]
-// A caller who holds edit_definitions and run_sources is allowed to change a connection, which the service is told; the audit line marks a
-// change of the connection and a new source. A viewer may not apply at all.
+// A caller who holds edit_definitions and run_sources is allowed to change a connection, which the service is told; the audit line marks a change of the
+// connection. A viewer may not propose at all.
 func TestDefinitionItemsTheConnectionNeedsBothAbilities(t *testing.T) {
 	fake := diNewFake()
-	fake.applied.Items = []httpapi.ItemVerdict{{Item: 0, ItemID: "item-0000000000000009", Kind: "source", Name: "src_new", Status: "new", Change: "connection", Reasons: []string{"new_source"}, Revision: 1}}
+	fake.planned.Items = []httpapi.ItemVerdict{{Item: 0, Kind: "source", Name: "src_new", Status: "new", Change: "connection", Reasons: []string{"new_source"}}}
 	both := diServer(t, fake, access.RoleEditor, access.RoleOperator)
-	r := both.irPost("/v1/definition-items:apply", `{"items":[{"kind":"source","name":"src_new","body":{"id":"src_new"}}]}`, "key-00000002")
-	both.irFits("POST", "/v1/definition-items:apply", r)
-	if r.status != 200 || !fake.gotWho.AllowConnection {
+	r := both.irPost("/v1/proposals", `{"items":[{"kind":"source","name":"src_new","body":{"id":"src_new"}}]}`, "key-00000002")
+	both.irFits("POST", "/v1/proposals", r)
+	if r.status != 202 || !fake.gotWho.AllowConnection {
 		t.Fatalf("both abilities: %d %+v", r.status, fake.gotWho)
 	}
-	if lines := both.diAudits(); len(lines) != 1 || lines[0]["connection_change"] != true || lines[0]["new_source"] != true {
+	if lines := both.diAudits(); len(lines) != 1 || lines[0]["connection_change"] != true {
 		t.Errorf("the audit line of a new source: %v", lines)
 	}
-	if got := irData(t, r)["items"].([]any)[0].(map[string]any); got["change"] != "connection" || got["reasons"].([]any)[0] != "new_source" || got["item_id"] != "item-0000000000000009" {
+	if got := irData(t, r)["items"].([]any)[0].(map[string]any); got["change"] != "connection" || got["reasons"].([]any)[0] != "new_source" {
 		t.Errorf("the item: %v", got)
 	}
 
 	viewer := diServer(t, diNewFake(), access.RoleViewer)
-	if r := viewer.irPost("/v1/definition-items:apply", diChange, "key-00000003"); r.status != 403 {
-		t.Errorf("a viewer applies: %d", r.status)
+	if r := viewer.irPost("/v1/proposals", diChange, "key-00000003"); r.status != 403 {
+		t.Errorf("a viewer proposes: %d", r.status)
 	}
 }
 
-// [REQ-496] [REQ-440]
-// What the service refuses is answered with the code of the contract and the item it is about: the problems of a document with their place
-// in the body, the code and the params; a change of the connection by a caller without run_sources (403); an item that has a newer
-// revision (412 with the tag it has); a name that is taken (409); an item that is none (404); a store another praxium holds (503).
+// [REQ-1506] [REQ-440]
+// What the service refuses is answered with the code of the contract and the item it is about: the problems of a document with their place in the body, the
+// code and the params; a change of the connection by a caller without run_sources (403); an item that has a newer revision (412 with the tag it has); a name
+// that is taken (409); an item that is none (404); a store another praxium holds (503).
 func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	fake := diNewFake()
 	e := diServer(t, fake, access.RoleEditor)
@@ -274,8 +309,8 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	}
 	for i, c := range cases {
 		fake.err = c.err
-		r := e.irPost("/v1/definition-items:apply", diChange, "key-0000000"+string(rune('a'+i)))
-		e.irFits("POST", "/v1/definition-items:apply", r)
+		r := e.irPost("/v1/proposals", diChange, "key-0000000"+string(rune('a'+i)))
+		e.irFits("POST", "/v1/proposals", r)
 		body := r.json(t)
 		if r.status != c.status || body["code"] != c.code {
 			t.Errorf("%s: %d %s", c.name, r.status, r.body)
@@ -284,7 +319,7 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 
 	fake.err = &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: 1, Document: "source", Pointer: "/items/1/body/connection/headers/Authorization",
 		Code: "definition.secret.field_value", Params: map[string]any{"name": "authorization"}, Message: "a value is written in the definition"}}}
-	r := e.irPost("/v1/definition-items:apply", diChange, "key-00000099")
+	r := e.irPost("/v1/proposals", diChange, "key-00000099")
 	errs := r.json(t)["errors"].([]any)
 	first := errs[0].(map[string]any)
 	params := first["params"].(map[string]any)
@@ -293,23 +328,23 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 		t.Errorf("the problem of a document: %v", first)
 	}
 	fake.err = &httpapi.ItemsStale{Item: 0, ItemID: "item-0000000000000001", Current: `"r5"`}
-	r = e.irPost("/v1/definition-items:apply", diChange, "key-00000098")
+	r = e.irPost("/v1/proposals", diChange, "key-00000098")
 	if r.header.Get("ETag") != `"r5"` || r.json(t)["params"].(map[string]any)["current_etag"] != `"r5"` || r.json(t)["params"].(map[string]any)["item"] != 0.0 {
 		t.Errorf("the tag of a stale item: %v %s", r.header, r.body)
 	}
 	fake.err = &httpapi.ItemsNeedConnection{Item: 2, Reasons: []string{"auth"}}
-	r = e.irPost("/v1/definition-items:apply", diChange, "key-00000097")
+	r = e.irPost("/v1/proposals", diChange, "key-00000097")
 	if p := r.json(t)["params"].(map[string]any); p["ability"] != "run_sources" || p["item"] != 2.0 || p["required"].([]any)[0] != "operator" {
 		t.Errorf("the refusal of a connection change: %s", r.body)
 	}
 	if len(e.diAudits()) != 0 {
-		t.Errorf("a save that was refused is audited as a save: %v", e.diAudits())
+		t.Errorf("a proposal that was refused is audited as one: %v", e.diAudits())
 	}
 }
 
-// [REQ-496] [REQ-446]
-// A check changes nothing and is for the role that reads: a change that is wrong is a 200 that lists its problems, each item says whether it
-// changes the connection and whether this caller may store it. An empty change and a body with a field of no use are refused.
+// [REQ-1506] [REQ-446]
+// A check changes nothing and is for the role that reads: a change that is wrong is a 200 that lists its problems, each item says whether it changes the
+// connection and whether this caller may propose it. An empty change and a body with a field of no use are refused.
 func TestDefinitionItemsACheckListsTheProblemsAndWhatTheCallerMay(t *testing.T) {
 	fake := diNewFake()
 	fake.verdict = httpapi.ItemsVerdict{
@@ -322,8 +357,8 @@ func TestDefinitionItemsACheckListsTheProblemsAndWhatTheCallerMay(t *testing.T) 
 		allowed bool
 	}{{[]access.Role{access.RoleViewer}, false}, {[]access.Role{access.RoleEditor}, false}, {[]access.Role{access.RoleEditor, access.RoleOperator}, true}} {
 		e := diServer(t, fake, c.roles...)
-		r := e.send(sample{method: http.MethodPost, target: "/v1/definition-items:validate", body: diChange}, true)
-		e.irFits("POST", "/v1/definition-items:validate", r)
+		r := e.send(sample{method: http.MethodPost, target: "/v1/proposals:validate", body: diChange}, true)
+		e.irFits("POST", "/v1/proposals:validate", r)
 		data := irData(t, r)
 		item := data["items"].([]any)[0].(map[string]any)
 		prob := data["problems"].([]any)[0].(map[string]any)
@@ -333,14 +368,14 @@ func TestDefinitionItemsACheckListsTheProblemsAndWhatTheCallerMay(t *testing.T) 
 		}
 	}
 	e := diServer(t, fake, access.RoleViewer)
-	if r := e.send(sample{method: http.MethodPost, target: "/v1/definition-items:validate", body: `{"items":[]}`}, true); r.status != 422 {
+	if r := e.send(sample{method: http.MethodPost, target: "/v1/proposals:validate", body: `{"items":[]}`}, true); r.status != 422 {
 		t.Errorf("a change without items: %d %s", r.status, r.body)
 	}
-	if r := e.send(sample{method: http.MethodPost, target: "/v1/definition-items:validate", body: `{"items":[{"body":{},"extra":1}]}`}, true); r.status != 422 {
+	if r := e.send(sample{method: http.MethodPost, target: "/v1/proposals:validate", body: `{"items":[{"body":{},"extra":1}]}`}, true); r.status != 422 {
 		t.Errorf("an item with a field of no use: %d %s", r.status, r.body)
 	}
-	if len(fake.gotApply.Items) != 0 {
-		t.Errorf("a check stored: %+v", fake.gotApply)
+	if len(fake.gotPlan.Items) != 0 {
+		t.Errorf("a check proposed: %+v", fake.gotPlan)
 	}
 }
 
