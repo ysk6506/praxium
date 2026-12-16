@@ -3905,6 +3905,31 @@
             "$ref": "#/components/schemas/DefBatch",
             "description": "Puts several values in one request, as the batch of a parent does."
           },
+          "transform": {
+            "additionalProperties": {
+              "items": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "trim",
+                      "lower",
+                      "upper",
+                      "last_segment",
+                      "epoch_seconds",
+                      "epoch_millis"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DefTransformStep"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "description": "For a name of values, the operations (at most three, as the transform of a column) the value is passed through before a request uses it: last_segment takes the id out of a link, for example. The result is a text.",
+            "type": "object"
+          },
           "values": {
             "additionalProperties": {
               "type": "string"
@@ -4875,6 +4900,31 @@
           "max_seconds": {
             "description": "The longest, in seconds, the reading of the dataset may take.",
             "type": "integer"
+          },
+          "transform": {
+            "additionalProperties": {
+              "items": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "trim",
+                      "lower",
+                      "upper",
+                      "last_segment",
+                      "epoch_seconds",
+                      "epoch_millis"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DefTransformStep"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "description": "For a name of values, the operations (at most three, as the transform of a column) the value is passed through before the request uses it: last_segment takes the id out of a link, for example. The result is a text.",
+            "type": "object"
           },
           "values": {
             "additionalProperties": {
