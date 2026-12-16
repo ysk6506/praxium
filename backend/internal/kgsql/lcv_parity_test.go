@@ -3,10 +3,12 @@ package kgsql
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
@@ -60,7 +62,6 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 	}
 	compared := 0
 	var someone query.FindItem
-	firstOf := map[string]string{}
 	for _, c := range first.Data.CountsByType[:3] {
 		for _, keys := range sorts {
 			in := query.FindInput{Common: common, ObjectType: c.ObjectType, Sort: keys}
@@ -76,9 +77,6 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 		}
 		if someone.ObjectID == "" && len(ans.Data.Items) > 0 {
 			someone = ans.Data.Items[0]
-		}
-		if len(ans.Data.Items) > 0 {
-			firstOf[c.ObjectType] = ans.Data.Items[0].ObjectID
 		}
 	}
 	// over every type at once
@@ -104,28 +102,36 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 		r.lcvPageBoth(fmt.Sprintf("find sorted by %s %v with the field", attr, desc), in, 9)
 		compared++
 	}
-	// an attribute that some type of the three lacks cannot be sorted over all the types
+	// an attribute that some type of the model lacks cannot be sorted over all the types: the first name (in the order of the names) that the type of
+	// the objects has in the model and another type has not. The model gives it, so it does not depend on what the first objects hold.
 	lone := ""
-	held := map[string]map[string]bool{}
-	for typ, id := range firstOf {
-		g, err := r.old.Get(ctx, query.GetInput{Common: common, ObjectID: id, Include: []string{query.IncludeAttributes}}, query.AllowAll())
-		if err != nil {
-			t.Fatal(err)
-		}
-		held[typ] = map[string]bool{}
-		for _, at := range g.Data.Attributes {
-			held[typ][at.Name] = true
+	declared := map[model.ObjectTypeID]map[string]bool{}
+	for _, ot := range r.reg.ObjectTypes() {
+		declared[ot.ID] = map[string]bool{}
+		for _, name := range r.reg.PropertyNames(ot.ID) {
+			declared[ot.ID][name] = true
 		}
 	}
-	for name := range held[someone.ObjectType] {
-		for _, names := range held {
-			if !names[name] {
+	var names []string
+	for _, ot := range r.reg.ObjectTypes() {
+		if ot.Name == someone.ObjectType {
+			names = r.reg.PropertyNames(ot.ID)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		for _, has := range declared {
+			if !has[name] {
 				lone = name
+				break
 			}
+		}
+		if lone != "" {
+			break
 		}
 	}
 	if lone == "" {
-		t.Fatal("the three types hold the same attributes, so none of them is the attribute of one type")
+		t.Fatal("the types of the model have the same attributes, so none of them is the attribute of one type")
 	}
 	// the same refusals
 	for what, in := range map[string]query.FindInput{
