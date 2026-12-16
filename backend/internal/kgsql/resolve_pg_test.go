@@ -13,18 +13,33 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
-// histories gives the identity history of the KG of the store, as the server's store of the candidates for duplicates does (kgread.IdentityEventBook).
+// histories is the ledger of the merges of the tests: it reads the identity history of the KG in the store (the server keeps the ledger of its own, which the test of
+// adapter.pgduplicates reads by a point lookup).
 type histories struct {
 	kgread.DuplicateBook
 	r *rig
 }
 
-func (h histories) IdentityEvents(ctx context.Context, kg graph.KGID) ([]graph.IdentityEvent, error) {
+func (h histories) SurvivorsOf(ctx context.Context, kg graph.KGID, ids []string, at int64) (map[string]string, error) {
 	snap, err := h.r.store.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadLatest})
 	if err != nil {
 		return nil, err
 	}
-	return snap.IdentityEvents(ctx)
+	events, err := snap.IdentityEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, text := range ids {
+		id, err := kernel.ParseID[graph.ObjectKind](text)
+		if err != nil {
+			continue
+		}
+		if into, found := query.MergedInto(events, id); found {
+			out[text] = into.String()
+		}
+	}
+	return out, nil
 }
 
 // merge retires the first object into the second, with the event of the merge, as the application of a decision of same does.

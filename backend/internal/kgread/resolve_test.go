@@ -60,14 +60,31 @@ func (r *idBatchReader) BatchGet(ctx context.Context, who kgread.Who, in query.B
 	return out, nil
 }
 
-// historyBook is the candidates store of the tests with the identity history of the KG.
+// historyBook is the candidates store of the tests with the ledger of the merges of the KG, made from an identity history: what a merge of the ledger is to the server
+// (a merge counts from its change number and stops counting at the split of it).
 type historyBook struct {
 	*duplicates.MemStore
 	events []graph.IdentityEvent
 }
 
-func (b historyBook) IdentityEvents(context.Context, graph.KGID) ([]graph.IdentityEvent, error) {
-	return b.events, nil
+func (b historyBook) SurvivorsOf(_ context.Context, _ graph.KGID, ids []string, at int64) (map[string]string, error) {
+	var seen []graph.IdentityEvent
+	for _, ev := range b.events {
+		if at <= 0 || ev.Seq <= at {
+			seen = append(seen, ev)
+		}
+	}
+	out := map[string]string{}
+	for _, text := range ids {
+		id, err := kernel.ParseID[graph.ObjectKind](text)
+		if err != nil {
+			continue
+		}
+		if into, found := query.MergedInto(seen, id); found {
+			out[text] = into.String()
+		}
+	}
+	return out, nil
 }
 
 func objID(c string) graph.ObjectID {

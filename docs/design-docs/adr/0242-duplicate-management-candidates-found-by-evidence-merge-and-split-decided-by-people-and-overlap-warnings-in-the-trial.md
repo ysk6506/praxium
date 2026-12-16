@@ -23,6 +23,8 @@ enforced_by:
   - backend/internal/query/resolve_test.go
   - backend/internal/kgread/resolve_test.go
   - backend/internal/kgsql/resolve_pg_test.go
+  - backend/internal/duplicates/survivor_test.go
+  - backend/internal/pgduplicates/survivor_test.go
 touches_protected:
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-ingestion.md
@@ -31,7 +33,7 @@ touches_protected:
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
-decision_hash: 54d03129064902fa
+decision_hash: 5bdeea1615b32c84
 ---
 # ADR-0242 중복 관리
 
@@ -178,7 +180,7 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
   - 감사: `duplicate_decision_proposed`, `duplicate_decision_applied`, `identity_merge_applied`, `identity_split_applied`. 쌍 참조, 평결, 이유의 길이만 남기고 값과 이유 글은 남기지 않는다.
   - 후보 근거의 값 해시는 설치마다 다른 해시 키(ADR-0244, TD-0019)로 만든다(`duplicates.KeyedValueHash`). 키가 없는 시험은 키 없는 해시를 쓴다.
 - 구현함 (4차, REQ-1704, REQ-1705): 결정 4의 1(옛 ID로 읽으면 S를 가리킨다)을 객체 ID를 받는 모든 읽기로 넓혔다. 처음의 구현은 스냅숏을 읽는 엔진의 `get`에만 있었고, PostgreSQL 서버가 쓰는 질의 스키마의 읽기(`kgsql`)는 폐기된 객체가 어느 뷰에도 없어서 옛 ID를 찾지 못했다.
-  - 읽기(`get`, `batch-get`, `neighbors`, 도달 집합)를 묻는 유스케이스(`kgread.Service`)가 먼저 묻고, 그 ID의 객체가 없다는 답이 오면 식별 이력에서 그 ID가 합쳐진 곳을 찾아(`query.MergedInto`, 규칙은 하나) 같은 읽기 도구로 같은 호출자로서 살아남은 객체를 다시 읽는다. 호출자가 살아남은 객체를 읽을 수 없으면 처음의 "없음"이 그대로 답이므로 살아남은 객체가 있다는 사실도 드러나지 않는다. 읽는 시점이 변경 번호로 고정돼 있으면 그 번호까지의 이력만 보고, 봉인한 버전으로 읽을 때와 이력을 갖지 않는 서버에서는 풀지 않는다. `expect`는 스냅숏 엔진이 읽으므로 엔진이 푼다.
+  - 읽기(`get`, `batch-get`, `neighbors`, 도달 집합)를 묻는 유스케이스(`kgread.Service`)가 먼저 묻고, 그 ID의 객체가 없다는 답이 오면 합치기 기록(`dup_merge`)에서 그 ID를 흡수된 객체의 키(기본 키 `kg_id, absorbed`)로 한 건씩 찾아(`pgduplicates.Store.SurvivorsOf`) 살아남은 객체를 같은 읽기 도구로 같은 호출자로서 다시 읽는다. 식별 이력 전체를 읽지 않으므로 없는 ID를 물어도 비용이 이력의 크기에 달리지 않는다(에이전트는 틀린 ID를 자주 묻는다). 합쳐진 사슬은 최대 8번(`duplicates.MaxMergeHops`)까지 따라가고, 사슬이 그보다 길거나 고리를 이루면 찾지 못한 것으로 한다. 분리된 쌍(`state = 'split'`)은 풀리지 않는다. 호출자가 살아남은 객체를 읽을 수 없으면 처음의 "없음"이 그대로 답이므로 살아남은 객체가 있다는 사실도 드러나지 않는다. 읽는 시점이 변경 번호로 고정돼 있으면 그 번호에 적용된 합치기만 보고(`merge_seq`와 `split_seq`), 봉인한 버전으로 읽을 때와 합치기 기록을 갖지 않는 서버에서는 풀지 않는다. 계획은 시험이 확인한다(`TestTheLookupOfOldIDsUsesTheKeyOfTheLedgerAndNeverScansIt`: 2만 건의 기록에서 기본 키의 인덱스 스캔이고 전체 읽기가 아니다). `expect`는 스냅숏 엔진이 읽으므로 엔진이 식별 이력으로 푼다. 새 마이그레이션은 필요 없었다.
   - 답에는 `resolved_from`이 있다(`get`, `neighbors`, 도달 집합, `expect`, `batch-get`의 각 항목). `batch-get`은 물은 ID마다 항목 하나를 물은 순서대로 주고(옛 ID와 살아남은 객체의 ID를 함께 물으면 같은 객체가 두 번 나온다), 풀린 ID의 항목은 첫 읽기와 같은 변경 번호로 읽는다. 후보 읽기, 겹침 이름 읽기, 합치기 전 객체 읽기는 있는 객체만 읽으므로 풀지 않는 읽기(`BatchGetExact`)를 쓴다.
   - MCP의 읽기 도구는 같은 유스케이스를 쓰므로 따로 한 일이 없다.
 - ADR이 흐릿하거나 코드와 어긋나 이렇게 골랐다.

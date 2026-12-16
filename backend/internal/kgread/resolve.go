@@ -14,45 +14,51 @@ import (
 // up in the identity history, and the survivor is then read through the same reader as the same caller, so what the caller may not read stays not found and
 // nothing of the survivor is said. The answer says the id that was asked (resolved_from).
 
-// survivorsOf gives, for each of the ids asked, the id of the object it stands for now by the merges of the history, for those the history has a merge of.
-// A read of a sealed version has no change number to cut the history at, and a server that keeps no history resolves none: the ids stay not found.
+// SurvivorBook gives the object each old id stands for by the merges that were applied to the KG: a point lookup of the ledger of the merges by the id of the absorbed
+// object, never a read of the identity history (which grows with every merge, and an agent asks for ids that were never there). The chain of merges is followed a few
+// hops, and an id with no merge, one whose merge was split and one whose chain is a cycle are not in the answer. at is the change number the read is pinned to, or 0.
+type SurvivorBook interface {
+	SurvivorsOf(ctx context.Context, kg graph.KGID, ids []string, at int64) (map[string]string, error)
+}
+
+// survivorsOf gives, for each of the ids asked, the id of the object it stands for now by the merges, for those that were merged. A read of a sealed version has no
+// change number to cut the merges at, and a server that keeps no ledger of them resolves none: the ids stay not found.
 func (s *Service) survivorsOf(ctx context.Context, req Request, c query.Common, asked []string) map[string]string {
-	book, ok := s.Duplicates.(IdentityEventBook)
-	if !ok || s.KGs == nil || len(asked) == 0 || c.KGVersionID != "" {
+	book, ok := s.Duplicates.(SurvivorBook)
+	if !ok || s.KGs == nil || c.KGVersionID != "" {
+		return nil
+	}
+	ids, at, ok := idsAt(c, asked)
+	if !ok {
 		return nil
 	}
 	kg, p := s.duplicateKG(ctx, req)
 	if p != nil {
 		return nil
 	}
-	events, err := book.IdentityEvents(ctx, kg)
+	out, err := book.SurvivorsOf(ctx, kg, ids, at)
 	if err != nil {
 		return nil
-	}
-	if c.ChangeSeq != nil { // an id is read as it was known at the change number asked
-		events = eventsThrough(events, *c.ChangeSeq)
-	}
-	out := map[string]string{}
-	for _, text := range asked {
-		id, err := kernel.ParseID[graph.ObjectKind](text)
-		if err != nil {
-			continue
-		}
-		if into, found := query.MergedInto(events, id); found {
-			out[text] = into.String()
-		}
 	}
 	return out
 }
 
-func eventsThrough(events []graph.IdentityEvent, seq int64) []graph.IdentityEvent {
-	var out []graph.IdentityEvent
-	for _, ev := range events {
-		if ev.Seq <= seq {
-			out = append(out, ev)
+// idsAt is the ids that are object ids and the change number the lookup is made at: 0 for the head, the number the read is pinned to otherwise. It says false when there is
+// nothing to look up (no id, or a read pinned before the first change).
+func idsAt(c query.Common, asked []string) ([]string, int64, bool) {
+	var ids []string
+	for _, text := range asked {
+		if id, err := kernel.ParseID[graph.ObjectKind](text); err == nil && id.String() == text {
+			ids = append(ids, text)
 		}
 	}
-	return out
+	var at int64
+	if c.ChangeSeq != nil {
+		if at = *c.ChangeSeq; at <= 0 {
+			return nil, 0, false
+		}
+	}
+	return ids, at, len(ids) > 0
 }
 
 // askedID is the object id of a read that found no object: the request, the common part of the question and the id.

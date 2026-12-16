@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
@@ -251,4 +252,37 @@ func textArray(ids []string) string {
 		q[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(id) + `"`
 	}
 	return "{" + strings.Join(q, ",") + "}"
+}
+
+// SurvivorHopSQL is the point lookup that says, for old ids, the object each was merged into by one merge, as the KG was at a change number: a merge counts from the change number it was
+// applied at and stops counting at the change number of its split. It reads the ledger of the merges by its key (the KG and the id of the absorbed object), never the identity history.
+// It is exported so that the test of its plan asks the database about the same text.
+const SurvivorHopSQL = `SELECT absorbed, survivor FROM dup_merge WHERE kg_id = $1 AND absorbed = ANY($2::text[]) AND merge_seq <= $3 AND (state = 'merged' OR split_seq > $3)`
+
+// SurvivorsOf implements kgread.SurvivorBook: the object each old id stands for by the merges of the ledger, followed through the chain of merges (duplicates.FollowMerges), for the ids that
+// were merged. at is the change number of the read, or 0 for the head. A merge that was split is not followed.
+func (s *Store) SurvivorsOf(ctx context.Context, kg graph.KGID, ids []string, at int64) (map[string]string, error) {
+	if at <= 0 {
+		at = math.MaxInt64
+	}
+	step := func(ctx context.Context, heads []string) (map[string]string, error) {
+		out := map[string]string{}
+		err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+			rows, e := tx.QueryContext(ctx, SurvivorHopSQL, kg.String(), textArray(heads), at)
+			if e != nil {
+				return e
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var from, to string
+				if e := rows.Scan(&from, &to); e != nil {
+					return e
+				}
+				out[from] = to
+			}
+			return rows.Err()
+		})
+		return out, pgconn.DBErr(err, "look up the survivors of old ids")
+	}
+	return duplicates.FollowMerges(ctx, ids, step)
 }
