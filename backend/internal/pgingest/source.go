@@ -68,9 +68,10 @@ func attachTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, source string, dat
 }
 
 // attachDatasets gives the datasets that the source does not have yet a row each (the numbers come from the sequence, once
-// for the whole database) and reads the number of every dataset the source has.
+// for the whole database) and reads the number of every dataset the source has. A new dataset has an empty fingerprint of its declaration
+// (not none): it has no record, so there is no record of another declaration to look for (declare.go).
 func attachDatasets(ctx context.Context, tx *sql.Tx, ref *SourceRef, datasets []string) error {
-	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceDataset+" ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+") SELECT $1, d FROM unnest($2::text[]) AS d"+
+	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceDataset+" ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+", "+pgschema.ColDeclHash+") SELECT $1, d, ''::bytea FROM unnest($2::text[]) AS d"+
 		" ON CONFLICT ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+") DO NOTHING", ref.SrcNo, textArray(datasets)); err != nil {
 		return dbErr(err, "add the datasets of the source")
 	}
