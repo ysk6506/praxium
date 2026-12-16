@@ -115,6 +115,27 @@ func (r *diffRun) exec(ctx context.Context, tx *sql.Tx, what, query string, args
 	return int(n), nil
 }
 
+// rangeEnd runs a statement that finds the end of the range of a unit: the rows after a place, in the order of an index, skipping the rows
+// of the unit and giving the next one (ORDER BY key OFFSET LIMIT), or counting them. It asks the plan to read the index from the place and
+// stop after the unit, so the sort is turned off for the statement. Left to the planner, it sometimes chooses a bitmap scan of every row
+// after the place and a sort of them (when its statistics of a table that the run is filling are old), and then each unit reads all the
+// rows that are left of its kind and type, not the rows of its range. found is false when there is no such row.
+func (r *diffRun) rangeEnd(ctx context.Context, tx *sql.Tx, what, query string, dest []any, args ...any) (found bool, err error) {
+	if _, err := tx.ExecContext(ctx, "SET LOCAL enable_sort = off"); err != nil {
+		return false, dbErr(err, what)
+	}
+	q := r.q(query)
+	r.saw(tx, what, q, args...)
+	err = tx.QueryRowContext(ctx, q, args...).Scan(dest...)
+	if err != nil && !isNoRows(err) {
+		return false, dbErr(err, what)
+	}
+	if _, serr := tx.ExecContext(ctx, "SET LOCAL enable_sort = on"); serr != nil {
+		return false, dbErr(serr, what)
+	}
+	return err == nil, nil
+}
+
 // query runs one statement that gives rows, and gives them to scan.
 func (r *diffRun) query(ctx context.Context, tx *sql.Tx, what, query string, scan func(*sql.Rows) error, args ...any) error {
 	q := r.q(query)

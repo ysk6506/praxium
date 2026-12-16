@@ -97,12 +97,29 @@ func (r *diffRun) planUnit(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	if len(plan) > 0 {
+		if err := r.analyzeOrder(ctx, tx); err != nil {
+			return err
+		}
+	}
 	r.st.Phase, r.st.Kind, r.st.Type, r.st.Chain = ingest.DiffPhaseOrder, -1, -1, hex.EncodeToString(make([]byte, sha256.Size))
 	if len(plan) == 0 {
 		r.st.Phase, r.st.Finished = ingest.DiffPhaseDone, true
 		return nil
 	}
 	return r.nextPlanned(ctx, tx)
+}
+
+// analyzeOrder gives the planner the sizes of the two tables the order reads, which the run has just filled: a table that is only
+// inserted into is looked at by the server late (or in the middle of the filling), and the statistics it has then are of a table that is
+// not the one the order reads (the same reason as identRun.analyze).
+func (r *diffRun) analyzeOrder(ctx context.Context, tx *sql.Tx) error {
+	for _, table := range []string{pgschema.TableCalcDiffRow, pgschema.TableCalcDiffPlan} {
+		if _, err := tx.ExecContext(ctx, "ANALYZE "+pgschema.TableRef(r.kgNo, table)); err != nil {
+			return dbErr(err, "measure the tables of the order")
+		}
+	}
+	return nil
 }
 
 // nextPlanned moves the order to the next kind and type of the plan, or to the print when there is none.
@@ -139,13 +156,11 @@ func (r *diffRun) orderUnit(ctx context.Context, tx *sql.Tx) error {
 	}
 	var endRef string
 	var endTie []byte
-	q = r.q(diffEndSQL)
-	r.saw(tx, "find the end of the range of the order", q, st.Kind, st.Type, st.Ref, tie, st.Size-1)
-	err = tx.QueryRowContext(ctx, q, st.Kind, st.Type, st.Ref, tie, st.Size-1).Scan(&endRef, &endTie)
-	last := isNoRows(err)
-	if err != nil && !last {
-		return dbErr(err, "find the end of the range of the order")
+	found, err := r.rangeEnd(ctx, tx, "find the end of the range of the order", diffEndSQL, []any{&endRef, &endTie}, st.Kind, st.Type, st.Ref, tie, st.Size-1)
+	if err != nil {
+		return err
 	}
+	last := !found
 	args := []any{st.Kind, st.Type, st.Ref, tie, st.Did, st.Chunk}
 	if !last {
 		args = append(args, endRef, endTie)
