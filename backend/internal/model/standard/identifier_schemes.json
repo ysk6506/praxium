@@ -490,5 +490,13 @@
     "description": "계획 기록(신청, 투자 건, 구매 건)을 관리하는 시스템의 번호",
     "scope": "source",
     "reuse": "unique"
+  },
+  {
+    "id": "is.security_object_id",
+    "name": "security_object_id",
+    "normalizer": "vt.string",
+    "description": "보안 정책, 규칙, 주소와 서비스 객체에 소스가 준 번호(장비 안의 번호나 클라우드의 자원 번호). 소스 안에서만 유일해요",
+    "scope": "source",
+    "reuse": "unique"
   }
 ]

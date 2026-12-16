@@ -3891,6 +3891,78 @@
           "ref": "ot.planning_cycle"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.security_zone.network_device",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.network_device"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.security_policy.network_device",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.network_device"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.security_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.nat_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.address_object.network_device",
+        "from": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.network_device"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.service_object.network_device",
+        "from": {
+          "kind": "type",
+          "ref": "ot.service_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.network_device"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -4473,6 +4545,78 @@
         "to": {
           "kind": "type",
           "ref": "ot.capacity_pool"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.address_object.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.address_group.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.service_object.service_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.service_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.service_group.service_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.service_group"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.interface.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.interface"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.member_of.vlan.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.vlan"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
         },
         "cardinality": "N:M"
       }
@@ -7368,6 +7512,30 @@
           "ref": "ot.dns_record"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.resolves_to.address_object.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.resolves_to.address_object.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -8391,6 +8559,90 @@
           "ref": "ot.project"
         },
         "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.network_device",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.network_device"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.virtual_nic",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_nic"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.interface",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.interface"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.namespace",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.namespace"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.applies_to.security_policy.pod",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.pod"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -8930,6 +9182,624 @@
         "to": {
           "kind": "type",
           "ref": "ot.capacity_allotment"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.matches_source",
+    "link_type_no": 72,
+    "name": "MATCHES_SOURCE",
+    "meaning": "record_only",
+    "description": "규칙이 출발지로 보는 대상",
+    "bindings": [
+      {
+        "id": "bd.matches_source.security_rule.address_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.address_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.namespace",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.namespace"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.pod",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.pod"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.security_rule.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.namespace",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.namespace"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.pod",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.pod"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_source.nat_rule.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.matches_destination",
+    "link_type_no": 73,
+    "name": "MATCHES_DESTINATION",
+    "meaning": "record_only",
+    "description": "규칙이 목적지로 보는 대상",
+    "bindings": [
+      {
+        "id": "bd.matches_destination.security_rule.address_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.address_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.namespace",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.namespace"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.pod",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.pod"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.security_rule.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.address_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.security_policy",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_policy"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.namespace",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.namespace"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.workload",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.workload"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.pod",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.pod"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_destination.nat_rule.virtual_machine",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.virtual_machine"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.matches_service",
+    "link_type_no": 74,
+    "name": "MATCHES_SERVICE",
+    "meaning": "record_only",
+    "description": "규칙이 맞추는 서비스(프로토콜과 포트)",
+    "bindings": [
+      {
+        "id": "bd.matches_service.security_rule.service_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_service.nat_rule.service_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_service.security_rule.service_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_group"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.matches_service.nat_rule.service_group",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.service_group"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.from_zone",
+    "link_type_no": 75,
+    "name": "FROM_ZONE",
+    "meaning": "record_only",
+    "description": "규칙의 출발 구역",
+    "bindings": [
+      {
+        "id": "bd.from_zone.security_rule.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.from_zone.nat_rule.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.to_zone",
+    "link_type_no": 76,
+    "name": "TO_ZONE",
+    "meaning": "record_only",
+    "description": "규칙의 도착 구역",
+    "bindings": [
+      {
+        "id": "bd.to_zone.security_rule.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.security_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.to_zone.nat_rule.security_zone",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.security_zone"
+        },
+        "cardinality": "N:M"
+      }
+    ]
+  },
+  {
+    "id": "lt.translates_to",
+    "link_type_no": 77,
+    "name": "TRANSLATES_TO",
+    "meaning": "record_only",
+    "description": "변환 뒤의 주소",
+    "bindings": [
+      {
+        "id": "bd.translates_to.nat_rule.address_object",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.address_object"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.translates_to.nat_rule.ip_address",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.ip_address"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.translates_to.nat_rule.prefix",
+        "from": {
+          "kind": "type",
+          "ref": "ot.nat_rule"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.prefix"
         },
         "cardinality": "N:M"
       }

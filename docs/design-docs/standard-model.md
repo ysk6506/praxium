@@ -9,7 +9,7 @@ follows:
 
 **이 문서는 요약이에요.** 표준 모델의 실체(단일 진실 공급원)는 `backend/internal/model/standard/`의 JSON 데이터 파일이에요(ADR-0020). 여기서는 층별 요약과 대표 타입, 규칙만 적고, 둘이 다르면 데이터 파일이 맞아요. 모델의 필드와 규칙은 [KG의 모델](kg-model.md), 결정은 [ADR-0007](adr/0007-kg-model.md)이에요.
 
-- **수는 데이터 파일이 확정한 수예요.** 객체 타입 213개(핵심 122, 확장 91), 링크 타입 이름 71개와 바인딩 658개(출발과 도착의 한 쌍이 하나), 액션 타입 112개, 특성 23개예요. 2판(ADR-0243)이 새 층 5개와 객체 타입 45개, 링크 이름 16개를 더했어요(17절). 조사 담당의 초안은 이름 58개와 바인딩 표의 행 157개였어요. 이름이 3개 줄어든 이유는 `INSTALLED_IN`과 `REQUIRES_PART`가 `PART_OF`(`whole_needs_part`)로 합쳐지고, `SUPPLIED_BY`(`fuel`)는 정해진 채널 목록 밖이라 빠진 것이에요. 바인딩은 표의 행 157개를 쌍마다 하나로 펼치면 528개였고 ADR-0022가 23개를 추가해 551개예요(키의 부모 바인딩, 이중화 그룹의 구성원과 소비자, `DEPENDS_ON`). 식별 키는 306개이고 모든 타입이 자기 키를 보유해요(ADR-0022, 스키마 59개). 번호와 ID는 그대로예요. 수는 테스트가 잠가요.
+- **수는 데이터 파일이 확정한 수예요.** 객체 타입 221개(핵심 122, 확장 99), 링크 타입 이름 77개와 바인딩 726개(출발과 도착의 한 쌍이 하나), 액션 타입 112개, 특성 23개예요. 2판(ADR-0243)이 새 층 5개와 객체 타입 53개, 링크 이름 22개를 더했어요(17절). 조사 담당의 초안은 이름 58개와 바인딩 표의 행 157개였어요. 이름이 3개 줄어든 이유는 `INSTALLED_IN`과 `REQUIRES_PART`가 `PART_OF`(`whole_needs_part`)로 합쳐지고, `SUPPLIED_BY`(`fuel`)는 정해진 채널 목록 밖이라 빠진 것이에요. 바인딩은 표의 행 157개를 쌍마다 하나로 펼치면 528개였고 ADR-0022가 23개를 추가해 551개예요(키의 부모 바인딩, 이중화 그룹의 구성원과 소비자, `DEPENDS_ON`). 식별 키는 321개이고 모든 타입이 자기 키를 보유해요(ADR-0022, 스키마 60개). 번호와 ID는 그대로예요. 수는 테스트가 잠가요.
 - **핵심**은 서비스 의존의 표현에 필요한 타입이고 **확장**은 소스가 흔히 제공하거나 운영에 흔히 필요한 타입이에요. 표의 타입은 모두 핵심이고, 확장 타입은 표 아래에 이름만 적어요.
 - **참조 표준**에는 조사로 확인한 것만 표준 이름을 적어요. 확인하지 못한 것은 "프락시움이 정함"이에요. 표준에서는 이름, 구조, 식별자, 열거형 값만 가져오고 링크 의미, 전파, 근거, 시간은 프락시움이 정해요. 223P(건물 설비의 개념 모델)는 승인되지 않은 초안이라 개념만 참고해요.
 - 모든 항목의 네임스페이스는 `std`예요. 표준 속성의 이름에는 점이 없고 `attr_no`는 99999 이하예요(테스트가 잠가요). 조직이 추가하는 속성은 이름이 `org.`로 시작하고 번호가 100000 이상이라 표준이 올라가도 겹치지 않아요([ADR-0050](adr/0050-org-properties-as-overlays-in-the-model.md)). 링크 의미는 [KG의 모델](kg-model.md) 5절의 11가지, 액션의 축은 `mutates`·`reversibility`·`disruption`·`physical` 순이에요(kg-model의 12절).
@@ -405,10 +405,11 @@ OS, 미들웨어, 데이터베이스, 접속 종단, 부하 분산 설정, 이�
 | `software` | `SourceRepository`, `SourceRevision`, `CodeModule`, `Package`, `PackageVersion`, `BuildArtifact`, `BuildRun`, `SoftwareDeployment` | 소스에서 배포까지의 공급망. 내용 해시로 가리키는 산출물은 특성 `tr.versioned_artifact` |
 | `ai` | `AiModel`, `AiModelVersion`, `ModelEndpoint`, `TrainingRun`, `Agent`, `AgentScope`, `McpServer`, `McpTool` | 모델, 에이전트, 도구. 에이전트가 어디서 무슨 일을 해도 되는지는 `AgentScope`가 나타내요 |
 | `planning` | `PlanningCycle`, `DemandRequest`, `InvestmentCase`, `CapacityAllotment`, `PurchaseOrder` | 수요 조사에서 자원 할당까지의 용량 계획. 배분(`CapacityAllotment`)과 할당(`Allocation`)은 다른 것이에요 |
+| `network` | `SecurityZone`, `SecurityPolicy`, `SecurityRule`, `NatRule`, `AddressObject`, `AddressGroup`, `ServiceObject`, `ServiceGroup` | 장비 방화벽, 클라우드 보안 그룹, 쿠버네티스 네트워크 정책을 한 벌로 담아요. 규칙의 내용은 기본 `confidential`이에요. 통과 여부 계산은 하지 않아요 |
 | `service`, `facility`, `hardware` | `Project`, 랙 부품 5종(`RackBusbar` 등), `HardwareProduct`와 하위 4종 | 과제, 랙 규격의 부품, 제품 카탈로그 |
 
 - **랙의 규격**은 `Rack`의 속성(`rack_standard`, `unit_kind`, `power_delivery` 등)이에요. 19인치와 ORv3가 한 KG에 섞여요.
-- **식별 키.** 스키마마다 `scope`(어디서 유일한가)와 `reuse`(다시 쓰이는가)를 적고, 같은 대상을 가리키는 키의 묶음은 `identity_equivalence.json`에 있어요. ADR-0242의 중복 제거가 이 표를 읽어요.
+- **식별 키.** 스키마마다 `scope`(어디서 유일한가)와 `reuse`(다시 쓰이는가)를 적고, 같은 대상을 가리키는 키의 묶음은 `identity_equivalence.json`에 있어요. ADR-0242(만드는 중)의 중복 제거가 이 표를 읽어요.
 - **대응표.** 종류와 링크에 `crosswalk`(표준 이름, 항목, 관계 `same`/`narrower`/`broader`/`related`)를 적어요. 사용권이 허락하는 A2A와 MCP는 이름과 열거 값을 가져오고, 나머지는 이름만 맞춰요. `crosswalk`는 모델 해시에 넣지 않아요.
 - **개인 정보.** 사람이 연결되는 속성은 `restricted`, 금액과 에이전트 권한의 상세는 `confidential`이에요. `Job`, `Allocation`, `UsageSummary`, `DemandRequest`는 과제, 서비스, 소유 팀을 행 범위 키(`scope_key`)로 가져요.
 - **읽기 뷰 `allotment_status`.** 배분마다 주문, 입고, 설치된 GPU, 한도, 쓴 시간을 견줘요. 저장하지 않고 질의 때 계산해요.

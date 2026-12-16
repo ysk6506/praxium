@@ -83,9 +83,11 @@ follows:
 | REQ-1552 | **구현(ADR-0243)** 작업 스케줄러: HPC 계열과 쿠버네티스 계열을 같은 종류(`Scheduler`, `Queue`, `CapacityPool`, `SchedulerNode`, `Job`, `Allocation`, `Reservation`, `UsageLimit`, `UsageSummary`)로 담고, `retention_class`(durable, ephemeral)로 수명이 짧은 작업을 다룬다. 어느 작업이 어느 GPU를 쓰는지 질의로 이을 수 있다. |
 | REQ-1553 | **구현(ADR-0243)** 랙의 규격은 종류가 아니라 `Rack`의 속성(규격, 단위, 단위 높이, 레일 폭, 전원 공급, 냉각)이고, 새 규격의 부품(`RackBusbar`, `BatteryShelf`, `CoolantManifold`, `QuickConnector`, `EquipmentTray`)은 종류다. 서로 다른 규격의 랙이 한 KG에 섞여도 같은 질의로 읽힌다. |
 | REQ-1554 | **구현(ADR-0243)** 소프트웨어 공급망: 소스 저장소, 판, 코드 모듈, 패키지와 그 판, 빌드 결과물, 빌드 실행, 배포를 담고 서비스와 잇는다. "어느 서비스가 어느 저장소의 어느 판에서 빌드됐고, 어떤 패키지를 쓰며, 어디에 배포됐나"를 질의로 물을 수 있다. |
-| REQ-1555 | **구현(ADR-0243)** AI 모델과 에이전트: AI 모델, 모델 판(빌드 결과물의 하위), 모델 엔드포인트(`Endpoint`의 하위), 학습 실행, 에이전트, 에이전트의 권한 범위, MCP 서버와 도구를 담는다. "어느 에이전트가 어느 시스템에서 무슨 일을 하나"를 질의로 물을 수 있다. |
+| REQ-1555 | **구현(ADR-0243)** AI 모델과 에이전트: AI 모델, 모델 판(내용 해시로 가리키는 산출물 특성 `tr.versioned_artifact`), 모델 엔드포인트(`Endpoint`의 하위), 학습 실행, 에이전트, 에이전트의 권한 범위, MCP 서버와 도구를 담는다. "어느 에이전트가 어느 시스템에서 무슨 일을 하나"를 질의로 물을 수 있다. |
 | REQ-1556 | **구현(ADR-0243)** 용량 계획: 수요 조사 회차, 수요 신청, 과제, 투자 건, 배분, 구매 건을 계획 쪽으로, 실제 장비와 작업과 사용 요약을 관측 쪽으로 두고 잇는다. 읽기 뷰 `allotment_status`가 배분 대비 사용량과 입고나 설치가 안 된 신청을 계산한다(저장하지 않는다). |
 | REQ-1557 | **구현(ADR-0243)** 하드웨어 제품 카탈로그(`HardwareProduct`와 하위 종류)를 두고 개별 장비(`INSTANCE_OF`)와 신청과 구매 건(`FOR_PRODUCT`)이 같은 제품을 가리킨다. |
 | REQ-1558 | **구현(ADR-0243)** 종류마다 강한 식별 키를 여럿 두고, 키 정의가 범위(`scope`), 재사용 여부(`reuse`), 빈칸 값(`placeholder_values`)을 갖고, 같은 대상으로 볼 수 있는 키의 묶음표(`identity_equivalence`)가 모델 파일에 있다. (중복 관리가 쓴다.) |
 | REQ-1559 | **구현(ADR-0243)** 타입과 링크는 외부 표준과의 대응표(`crosswalk`: 표준, 판, 항목, 관계, 라이선스 메모)를 모델 파일에 둔다. 대응표는 모델 해시에 들지 않는다. |
 | REQ-1560 | **구현(ADR-0243)** 사람이 연결되는 새 속성의 기본 민감 등급은 `restricted`, 금액과 에이전트 권한 상세는 `confidential`이고, 새 종류의 `name`은 중립 값(`open`)이며, 행 범위 권한의 `scope_key`가 선언된다. |
+| REQ-1561 | **구현(ADR-0243)** 방화벽과 보안 정책: 장비 방화벽의 규칙 묶음, 클라우드 보안 그룹, 쿠버네티스 네트워크 정책을 한 벌의 공통 종류(`SecurityZone`, `SecurityPolicy`, `SecurityRule`, `NatRule`, `AddressObject`, `AddressGroup`, `ServiceObject`, `ServiceGroup`)로 담고, 규칙의 주소를 기존 `IpAddress`, `Prefix`, `VirtualMachine`, `Workload`에 잇는다. "서비스 A에서 B로 가는 통신을 허용하는 규칙"과 "서버를 없앴을 때 대상이 사라지는 규칙"을 질의로 찾을 수 있다. 통과 여부 계산은 범위 밖이다. |
+| REQ-1562 | **구현(ADR-0243)** 규칙과 주소와 서비스 객체의 내용 속성은 기본 `confidential`이고, 이름과 규칙 번호는 `open`인 중립 값이며, 행 범위 키(`owner_team`, `service_name`)가 선언된다. 적중 횟수는 `dynamic`이라 현재 값만 둔다. |

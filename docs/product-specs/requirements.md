@@ -57,7 +57,7 @@ REQ-002와 REQ-003은 화면의 요구이고 화면은 이 리포지토리의 `a
 
 | 문서 | 내용 |
 |---|---|
-| [requirements-model-storage.md](requirements-model-storage.md) | 모델과 저장: 모델(100번대), 저장(130번대)과 스토리지 운영, KG의 세대와 시점 복구, 변경 시퀀스와 적용기, 새 저장의 모양과 적용(552, 560~571, 622, 623, 625, 627, 1550~1560, 예정) |
+| [requirements-model-storage.md](requirements-model-storage.md) | 모델과 저장: 모델(100번대), 저장(130번대)과 스토리지 운영, KG의 세대와 시점 복구, 변경 시퀀스와 적용기, 새 저장의 모양과 적용(552, 560~571, 622, 623, 625, 627, 1550~1562, 예정) |
 | [requirements-query-api.md](requirements-query-api.md) | 질의와 API: 질의와 REST API(140번대), KG의 읽기 전용 MCP 인터페이스(500~519, 예정), 이벤트 스트림(535~537, 예정), 사전 정의 질의, 오류 응답, 응답 헤더, 비동기 작업과 드라이 런, 질의 스키마와 질의 실행기와 내장 읽기와 MCP 툴(572, 574~590, 595~599, 624, 626, 예정) |
 | [requirements-ingestion.md](requirements-ingestion.md) | 수집: 파일 소스 수집(110~129, 170번대와 이어서 정한 것), 동기화 실행의 이벤트(538, 예정), 운영 데이터의 PostgreSQL 저장(551, 예정), 엑셀, 식별과 갱신의 의미 |
 | [requirements-ingestion-usability.md](requirements-ingestion-usability.md) | 수집의 사용성과 메시지: 처음 쓰는 사람을 위한 수집 명령, 옵션, 메시지, 정의 형식 안내서 |

@@ -6,6 +6,10 @@ enforced_by:
   - backend/internal/model/v2_additive_test.go
   - backend/internal/model/v2_domains_test.go
   - backend/internal/pgstore/v2_follow_test.go
+  - backend/internal/model/v2_scheduler_test.go
+  - backend/internal/model/v2_chain_test.go
+  - backend/internal/model/v2_security_test.go
+  - backend/internal/pgstore/plan_allotment_test.go
 touches_protected:
   - docs/design-docs/adr/0007-kg-model.md
   - docs/product-specs/requirements-model-storage.md
@@ -19,7 +23,7 @@ updates_docs:
 amends:
   - adr: "0007"
     what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
-decision_hash: 701977a2f71112d7
+decision_hash: 4991eb09871ef32f
 ---
 # ADR-0243 표준 모델 2판
 
@@ -212,6 +216,55 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 
 개별 장비는 `INSTANCE_OF`(바인딩 더하기, 특성 `tr.serialized`에 건다)로 제품을 가리킨다. 장비의 `manufacturer`와 `model` 값은 그대로 관측값으로 남고 제품 링크와 어긋나면 의도와 관측의 불일치로 문제 목록에 오른다. 신청과 구매 건은 `FOR_PRODUCT`로 같은 객체를 가리킨다. 서버, 네트워크 장비, 랙에도 같은 방식이다.
 
+#### C9. 방화벽과 보안 정책 (`network` 층)
+
+지금 모델에는 `Firewall` 장비(`ha_mode`, `inspection`, `policy_engine_version`)만 있다. 장비 방화벽, 클라우드 보안 그룹, 쿠버네티스 네트워크 정책을 한 벌의 공통 개념으로 담는다.
+
+| 종류 | 부모 | 핵심 속성 | 식별 키 |
+|---|---|---|---|
+| SecurityZone | `LogicalGroup` | `zone_kind`(trust, untrust, dmz, internal, external, management, other) | 장비+이름(강) |
+| SecurityPolicy (정책 묶음) | | `policy_kind`(device_rulebase, nat_rulebase, cloud_security_group, cloud_network_acl, kubernetes_network_policy, other), `evaluation_mode`(ordered_first_match, priority_first_match, additive_allow, other), `default_action`, `stateful`, `rule_count` | 소스의 객체 번호(강), 장비+이름(약) |
+| SecurityRule | | `rule_id`, `position`(정책 묶음 안의 평가 순서), `priority_raw`, `enabled`, `action`(accept, drop, reject), `direction`(ingress, egress, both), `protocol`, `ip_family`, `source_ports`, `destination_ports`, `logging`, `hit_count`(`dynamic`) | 정책 묶음+규칙 번호(강), 소스의 객체 번호(강) |
+| NatRule | | `rule_id`, `position`, `enabled`, `nat_kind`(source_nat, destination_nat, static_nat, other), `translated_address`, `translated_ports`, `hit_count` | 정책 묶음+규칙 번호(강) |
+| AddressObject | | `address_kind`(host, prefix, range, fqdn, service_tag, any, other), `value`, `ip_family` | 소스의 객체 번호(강), 장비+이름(약) |
+| AddressGroup | `LogicalGroup` | 묶음 종류 | 소스의 객체 번호(강) |
+| ServiceObject | | `protocol`, `source_ports`, `destination_ports`, `service_origin` | 소스의 객체 번호(강), 장비+이름(약) |
+| ServiceGroup | `LogicalGroup` | | 소스의 객체 번호(강) |
+
+새 식별자 방식은 `security_object_id`(소스 범위) 하나이다.
+
+**조사의 판정**(공식 문서 한두 곳만 읽었다).
+
+| 대상 | 판정 | 이유와 가져온 것 |
+|---|---|---|
+| IETF ACL YANG(RFC 8519) | 가져옴 | 사용권이 간소화 BSD(IETF 신뢰 법률 조항)이다. `action`의 값 `accept`, `drop`, `reject`(forwarding 값), 방향 `ingress`, `egress`, 규칙이 순서 있는 목록이라는 점, 일치 조건(3층 주소, 4층 포트)의 이름을 쓴다 |
+| OpenConfig ACL | 참고 | 쪽 문서에 사용권 문구가 없어 확인하지 못했다. 구조(`acl-set`, `sequence-id`가 작은 것부터)는 RFC 8519와 같은 방향이라 이름만 맞춘다 |
+| IETF I2NSF NSF 쪽 인터페이스 | 참고 | 아직 인터넷 초안이다(RFC 번호 없음). 규칙의 `enable`, 우선순위(1~255, 큰 것이 먼저), 해결 전략(처음 맞는 규칙 등)의 개념만 참고하고 이름은 맞추지 않는다 |
+| 쿠버네티스 NetworkPolicy | 맞춤 | 3, 4계층을 다루고 네트워크 플러그인이 있어야 적용된다는 것을 확인했다. 허용만 있고(거부 규칙 없음) 규칙이 더해진다. `SecurityPolicy`의 `additive_allow` |
+| 클라우드 보안 그룹과 방화벽 규칙 | 맞춤 | AWS 보안 그룹은 허용만 있고 규칙이 하나로 합쳐지며 출처가 대역, 접두어 목록, 다른 보안 그룹이다. Azure 네트워크 보안 그룹은 우선순위 100~4096에서 작은 것이 먼저이고 처음 맞는 규칙에서 멈추며 허용과 거부가 있다. Google의 VPC 방화벽 규칙은 우선순위 0~65535(기본 1000)이고 켜짐과 꺼짐이 있으며 대상을 태그나 서비스 계정으로 고른다 |
+
+대응표(공통 이름이 어디에 닿는가).
+
+| 공통 | 장비 방화벽 | RFC 8519 | OpenConfig | I2NSF | 쿠버네티스 | AWS | Azure | Google |
+|---|---|---|---|---|---|---|---|---|
+| SecurityZone | 구역 | (없음) | (없음) | (없음) | (없음) | (없음) | (없음) | (없음) |
+| SecurityPolicy | 규칙 묶음 | ACL | acl-set | policy | NetworkPolicy | 보안 그룹, 네트워크 ACL | 네트워크 보안 그룹 | 방화벽 규칙의 묶음, 방화벽 정책 |
+| SecurityRule | 규칙 | ACE | acl-entry | rule | ingress, egress 한 줄 | 규칙 | 보안 규칙 | 규칙 |
+| `action` | 허용, 차단, 거절 | accept, drop, reject | ACCEPT, DROP, REJECT | pass, drop, reject | (허용만) | (허용만) | Allow는 accept, Deny는 drop | allow는 accept, deny는 drop |
+| `position`, `priority_raw` | 순서 | ACE의 순서 | sequence-id | priority | (없음) | (없음) | priority | priority |
+| `enabled` | 켜짐 | (없음) | (없음) | enable | (없음) | (없음) | (없음) | 켜짐과 꺼짐 |
+| AddressObject | 주소 객체 | prefix 일치 | 주소 | 3층 조건 | ipBlock | 대역, 접두어 목록 | 주소, 서비스 태그 | 대역 |
+| AddressGroup | 주소 그룹 | (없음) | (없음) | (없음) | (없음) | 접두어 목록, 다른 보안 그룹 | 애플리케이션 보안 그룹 | (없음) |
+| ServiceObject | 서비스 | 4층 포트 | transport | 4층 조건 | ports | 프로토콜과 포트 범위 | 프로토콜과 대상 포트 | 프로토콜과 포트 |
+
+**기존 모델과 잇기.** 규칙의 주소는 `MATCHES_SOURCE`, `MATCHES_DESTINATION`(새, `record_only`)로 `AddressObject`, `AddressGroup`, 기존 `IpAddress`와 `Prefix`에 잇고, 쿠버네티스는 `Namespace`와 `Workload`와 `Pod`, 클라우드 보안 그룹은 다른 `SecurityPolicy`와 `VirtualMachine`에 잇는다. 서비스는 `MATCHES_SERVICE`, 구역은 `FROM_ZONE`, `TO_ZONE`, 변환 뒤의 주소는 `TRANSLATES_TO`(모두 새, `record_only`)이다. `AddressObject`는 기존 `RESOLVES_TO`로 `IpAddress`와 `Prefix`에 닿는다. 구역은 `Interface`와 `Vlan`이 `MEMBER_OF`로 속한다. 정책 묶음은 `APPLIES_TO`로 장비, `VirtualMachine`, `VirtualNic`, `Interface`(클라우드 보안 그룹), `Namespace`, `Workload`, `Pod`(쿠버네티스 정책)에 걸린다. 규칙은 `PART_OF`로 정책 묶음에 속한다.
+
+**규모와 변동성.** 장비 하나에 규칙이 수만 개일 수 있다. 규칙 순서는 `position`(정책 묶음 안의 위치)이고, 적중 횟수 `hit_count`는 `dynamic`(`volatile`)이라 현재 값만 둔다. 규칙 수집은 소스 정의로 켜고 끈다.
+
+**보안.** 규칙, 주소와 서비스 객체의 내용 속성(`action`, `protocol`, 포트, `value`, 변환 주소, `hit_count`)은 기본 `confidential`이다. `name`과 `rule_id`는 `open`이라 사람이 쓴 설명이 아니라 중립 값이다. 행 범위 권한의 `scope_key`는 `owner_team`, `service_name`이다(정책 묶음, 규칙, NAT 규칙, 주소와 서비스 객체와 그룹).
+
+**이번 범위 밖.** 통과 여부 계산, 즉 여러 방화벽을 지나는 경로 판정은 하지 않는다. 나중에 할 길은 이렇다. 장비마다 규칙을 평가하는 순수 함수(`evaluation_mode`와 `position`으로 처음 맞는 규칙을 고른다)를 두고, 경로(`CABLED_TO`와 `NEXT_HOP_VIA`의 끝)에 있는 방화벽의 판정을 차례로 이어 붙인다. 이때 `SecurityZone`과 `Interface`의 소속이 입구와 출구 구역을 준다. 이 일은 별도의 결정으로 한다.
+
 ### D. 식별 키
 
 1. 종류마다 강한 키를 여럿 둔다. 위 표의 "식별 키" 열이 초안이다. 모델 파일의 키 정의에 다음을 더한다: `scope`(global, source, parent, host), `reuse`(unique, reusable), `placeholder_values`(제조사가 빈칸으로 두는 값. 예: 모두 0인 UUID, "To Be Filled By O.E.M." 같은 문자열).
@@ -251,6 +304,7 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 6. 소프트웨어 공급망과 AI 모델(같은 `BuildArtifact`를 쓰는 부분을 함께), 에이전트.
 7. 용량 계획 종류와 `allotment_status` 뷰. GPU를 끝에서 끝까지 잇는 질의를 역량 질문(competency)에 올린다.
 8. 설계 문서와 합성 세계(worldgen)에 새 영역을 더한다.
+9. 방화벽과 보안 정책(C9): 구역, 정책 묶음, 규칙, NAT 규칙, 주소와 서비스 객체와 그룹, 링크 6개. 시험은 "서비스 A에서 B로 가는 통신을 허용하는 규칙 찾기"와 "서버 하나를 없앴을 때 대상이 사라지는 규칙 찾기"이다.
 
 ## 이유
 
@@ -273,7 +327,7 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 
 ## 결과
 
-- 종류는 대략 168에서 213 안팎, 링크 이름은 55에서 71로 는다. 정확한 수는 구현 때 데이터 파일이 확정한다(문서의 수는 `fact` 표시로 집계).
+- 종류는 168에서 221, 링크 이름은 55에서 77로 늘었다(구현 뒤 데이터 파일이 확정한 수).
 - 기존 KG, 정의, 식별 키, ID와 번호는 그대로이다. 바뀌는 종류(`Rack`, `Accelerator`, `ContainerImage`, `Fabric`, `NetworkInstance`)는 더하기만 한다.
 - ADR-0242(중복 관리)가 D의 키와 같은 줄 표를 바로 쓸 수 있다.
 - 구현은 순서대로 하고 단계마다 합성 예시와 이음 시험을 둔다.
@@ -287,6 +341,18 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 5. A2A(저장소 Apache-2.0)와 MCP(규격과 코드 Apache-2.0, 문서 CC-BY-4.0)는 확인했다. 열거 값과 필드 이름을 "가져옴"으로 올린다.
 6. Open19는 공식 규격으로 확인하지 못해 열거에 넣지 않고 `other`로 받는다. ETSI는 폭 600mm, 깊이 300 또는 600mm, 높이 2200mm, 장착 간격 25mm, 장착 폭 535mm를 확인했다(EN 300 119-3).
 
+## 구현에서 달라진 것
+
+구현하면서 봉인한 본문과 달라진 곳을 적는다. 모두 더하기만 하는 쪽으로 정했다.
+
+1. `ContainerImage`의 부모를 `BuildArtifact`로 바꾸지 않는다. 부모를 바꾸면 기존 종류가 바뀌는 것이라, 표지 특성 `tr.versioned_artifact`를 `BuildArtifact`, `AiModelVersion`, `ContainerImage`에 붙이고 링크는 이 특성에 건다. `AiModelVersion`도 `BuildArtifact`의 하위가 아니라 같은 특성을 가진 별도 종류이다.
+2. `tr.deliverable`은 만들지 않았다. 필요가 없어졌다.
+3. `Project`(과제)는 링크 `FOR_PROJECT`가 5단계에서 필요해 그때 더했다.
+4. `ephemeral_ttl`은 만들지 않았다. 끝난 객체의 이력은 ADR-0240의 보존 기간이 지운다.
+5. 행 범위 키(`scope_key`)를 표준 모델이 선언하므로 모든 KG가 행 범위용 질의 스키마를 갖는다. 질의 스키마의 수가 6에서 12가 되고, 이를 가정한 시험(`pgschema`)은 "범위 키가 없는 모델"을 범위 키를 떼어 만들도록 고쳤다.
+6. 합성 세계의 골든 해시를 한 번 바꿨다(기존 종류에 속성과 키가 더해져 생성기가 채우는 값이 달라졌다). 객체와 링크의 수는 그대로이고, 새 영역은 인자 `gpu_servers`(기본 0)로만 만든다.
+7. 9단계(방화벽과 보안 정책)를 제품 책임자가 더했다(C9).
+
 ## 요구사항
 
-REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값). 요구사항 문서(requirements-model-storage.md)에 올렸다. REQ-999(모델 고정)는 풀렸다.
+REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값), REQ-1561(방화벽과 보안 정책), REQ-1562(규칙과 객체의 민감 등급과 행 범위). 요구사항 문서(requirements-model-storage.md)에 올렸다. REQ-999(모델 고정)는 풀렸다.

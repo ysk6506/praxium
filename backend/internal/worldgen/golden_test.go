@@ -13,7 +13,7 @@ const (
 	goldenObjects      = 1394
 	goldenLinks        = 2509
 	goldenHash         = "baf24e8dc83aa8e557deef1e9bc563f2bf9777d8330505b49443a3c5762c17af"
-	goldenManifestHash = "9ae98d1b559c3e615a1b5f24113350ec6e391989124d18ecb4b6cb56fdd80764"
+	goldenManifestHash = "07e8f13411b7b467e6eda128606ce7ca0ca6cc072193527c930afee7993c60f1"
 )
 
 // [REQ-001]
