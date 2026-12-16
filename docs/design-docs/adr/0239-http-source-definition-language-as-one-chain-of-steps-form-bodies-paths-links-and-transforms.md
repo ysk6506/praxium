@@ -41,6 +41,9 @@ updates_docs:
   - docs/product-specs/requirements-ingestion.md
   - docs/guides/ingest-definitions.md
 decision_hash: 50a26dfc08a346c9
+amended_by:
+  - adr: "0251"
+    what: 단계 안의 POST와 앞 단계 값의 변환 `from.transform`을 더한다(결정 1, 2)
 ---
 # ADR-0239 HTTP 소스의 정의 언어를 하나로
 
