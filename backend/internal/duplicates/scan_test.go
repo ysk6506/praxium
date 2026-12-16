@@ -150,7 +150,7 @@ func TestAValueThatManyObjectsShareMakesNoCandidate(t *testing.T) {
 	}
 }
 
-// [REQ-1704]
+// [REQ-1701]
 // A pair a person decided is not a candidate again, whatever the scan finds.
 func TestADecidedPairIsNotShownAgain(t *testing.T) {
 	w := newWorld(t)

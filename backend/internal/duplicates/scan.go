@@ -82,9 +82,9 @@ func (s *Scanner) Pass(ctx context.Context, kg graph.KGID) (PassResult, error) {
 	if err != nil {
 		return res, err
 	}
-	facts := NewFacts(s.Reg, snap)
+	pc := &pass{kg: kg, snap: snap, facts: NewFacts(s.Reg, snap), seq: mark, opts: opts, res: &res}
 	for _, id := range ids {
-		if err := s.judgeObject(ctx, kg, snap, facts, id, mark, opts, &res); err != nil {
+		if err := s.judgeObject(ctx, pc, id); err != nil {
 			return res, err
 		}
 		res.Seen++
@@ -132,10 +132,20 @@ func (s *Scanner) changed(ctx context.Context, kg graph.KGID, after, through int
 	return ids, mark, false, nil
 }
 
+// pass is what the judgement of the objects of one pass shares.
+type pass struct {
+	kg    graph.KGID
+	snap  graph.Snapshot
+	facts *Facts
+	seq   int64
+	opts  Options
+	res   *PassResult
+}
+
 // judgeObject judges one changed object against the objects that share a fact with it.
-func (s *Scanner) judgeObject(ctx context.Context, kg graph.KGID, snap graph.Snapshot, facts *Facts, id graph.ObjectID, seq int64, opts Options, res *PassResult) error {
-	row, ok, err := snap.Object(ctx, id)
-	if err != nil || !ok || row.SeqTo != 0 {
+func (s *Scanner) judgeObject(ctx context.Context, pc *pass, id graph.ObjectID) error {
+	row, ok, err := pc.live(ctx, id)
+	if err != nil || !ok {
 		return err
 	}
 	ot, ok := s.Reg.ObjectTypeByNo(row.TypeNo)
@@ -146,60 +156,77 @@ func (s *Scanner) judgeObject(ctx context.Context, kg graph.KGID, snap graph.Sna
 	if !ok {
 		return nil
 	}
-	mine, err := facts.Of(ctx, j, row)
+	mine, err := pc.facts.Of(ctx, j, row)
 	if err != nil {
 		return err
 	}
-	others, shared, err := s.sharing(ctx, j, mine, id, opts)
+	others, err := s.sharing(ctx, pc, j, mine, id)
 	if err != nil {
 		return err
 	}
-	res.Shared += shared
 	for _, other := range others {
-		orow, ok, err := snap.Object(ctx, other)
-		if err != nil || !ok || orow.SeqTo != 0 {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		theirs, err := facts.Of(ctx, j, orow)
-		if err != nil {
-			return err
-		}
-		if err := s.record(ctx, kg, ot.ID, id, other, j.Judge(mine, theirs), seq, res); err != nil {
+		if err := s.judgePair(ctx, pc, j, mine, id, other); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// sharing finds the objects that have a value in common with the facts, and counts the values that too many objects share.
-func (s *Scanner) sharing(ctx context.Context, j model.IdentityJudge, mine model.IdentityFacts, self graph.ObjectID, opts Options) ([]graph.ObjectID, int, error) {
-	found := map[string]graph.ObjectID{}
-	shared := 0
-	ask := func(fact, value string) error {
-		ids, err := s.Index.Find(ctx, j.Type, fact, value, opts.MaxBlock+1)
-		if err != nil {
-			return err
-		}
-		if len(ids) > opts.MaxBlock {
-			shared++
-			return nil
-		}
-		for _, id := range ids {
-			if id != self {
-				found[id.String()] = id
-			}
-		}
+// judgePair judges a changed object against another one that shares a value with it.
+func (s *Scanner) judgePair(ctx context.Context, pc *pass, j model.IdentityJudge, mine model.IdentityFacts, id, other graph.ObjectID) error {
+	orow, ok, err := pc.live(ctx, other)
+	if err != nil || !ok {
+		return err
+	}
+	theirs, err := pc.facts.Of(ctx, j, orow)
+	if err != nil {
+		return err
+	}
+	return s.record(ctx, pc, j.Type, id, other, j.Judge(mine, theirs))
+}
+
+// live reads an object that is in the KG at the read point of the pass.
+func (pc *pass) live(ctx context.Context, id graph.ObjectID) (graph.ObjectRow, bool, error) {
+	row, ok, err := pc.snap.Object(ctx, id)
+	return row, ok && row.SeqTo == 0, err
+}
+
+// blocks collects the objects that share a value with an object, and leaves out a value that too many objects share.
+type blocks struct {
+	s      *Scanner
+	typeID model.ObjectTypeID
+	self   graph.ObjectID
+	limit  int
+	found  map[string]graph.ObjectID
+	shared int
+}
+
+func (b *blocks) ask(ctx context.Context, fact, value string) error {
+	ids, err := b.s.Index.Find(ctx, b.typeID, fact, value, b.limit+1)
+	if err != nil {
+		return err
+	}
+	if len(ids) > b.limit {
+		b.shared++
 		return nil
 	}
+	for _, id := range ids {
+		if id != b.self {
+			b.found[id.String()] = id
+		}
+	}
+	return nil
+}
+
+// sharing finds the objects that have a value in common with the facts, and counts the values that too many objects share.
+func (s *Scanner) sharing(ctx context.Context, pc *pass, j model.IdentityJudge, mine model.IdentityFacts, self graph.ObjectID) ([]graph.ObjectID, error) {
+	b := &blocks{s: s, typeID: j.Type, self: self, limit: pc.opts.MaxBlock, found: map[string]graph.ObjectID{}}
 	for _, line := range j.Groups {
 		for _, ka := range line {
 			for _, v := range mine.Keys[ka] {
 				for _, kb := range line {
-					if err := ask(KeyFact(kb), v); err != nil {
-						return nil, 0, err
+					if err := b.ask(ctx, KeyFact(kb), v); err != nil {
+						return nil, err
 					}
 				}
 			}
@@ -207,27 +234,28 @@ func (s *Scanner) sharing(ctx context.Context, j model.IdentityJudge, mine model
 	}
 	for _, ev := range j.Evidence {
 		for _, v := range mine.Evidence[ev.ID] {
-			if err := ask(SignFact(ev.ID), v); err != nil {
-				return nil, 0, err
+			if err := b.ask(ctx, SignFact(ev.ID), v); err != nil {
+				return nil, err
 			}
 		}
 	}
-	keys := make([]string, 0, len(found))
-	for k := range found {
+	pc.res.Shared += b.shared
+	keys := make([]string, 0, len(b.found))
+	for k := range b.found {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	out := make([]graph.ObjectID, len(keys))
 	for i, k := range keys {
-		out[i] = found[k]
+		out[i] = b.found[k]
 	}
-	return out, shared, nil
+	return out, nil
 }
 
-func (s *Scanner) record(ctx context.Context, kg graph.KGID, t model.ObjectTypeID, x, y graph.ObjectID, v model.IdentityVerdict, seq int64, res *PassResult) error {
+func (s *Scanner) record(ctx context.Context, pc *pass, t model.ObjectTypeID, x, y graph.ObjectID, v model.IdentityVerdict) error {
 	switch v.Kind {
 	case model.VerdictConflict:
-		res.Conflicts++
+		pc.res.Conflicts++
 		return nil
 	case model.VerdictSame, model.VerdictPossiblySame:
 	default:
@@ -235,15 +263,17 @@ func (s *Scanner) record(ctx context.Context, kg graph.KGID, t model.ObjectTypeI
 	}
 	a, b := Pair(x, y)
 	c := Candidate{ID: CandidateID(t.String(), a, b), Type: t.String(), A: a, B: b, Verdict: v.Kind, Score: v.Score, Evidence: v.Matched,
-		FirstSeq: seq, LastSeq: seq, State: StateOpen}
-	if d, err := s.Store.Decision(ctx, kg, c.Type, a, b); err != nil {
+		FirstSeq: pc.seq, LastSeq: pc.seq, State: StateOpen}
+	d, err := s.Store.Decision(ctx, pc.kg, c.Type, a, b)
+	if err != nil {
 		return err
-	} else if d != "" {
+	}
+	if d != "" {
 		c.State, c.Decision = StateDecided, d
 	}
-	if err := s.Store.Upsert(ctx, kg, c); err != nil {
+	if err := s.Store.Upsert(ctx, pc.kg, c); err != nil {
 		return fmt.Errorf("keep the candidate: %w", err)
 	}
-	res.Candidates++
+	pc.res.Candidates++
 	return nil
 }

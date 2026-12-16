@@ -102,59 +102,27 @@ func (r *Registry) IdentityJudgeOf(id ObjectTypeID) (IdentityJudge, bool) {
 
 // Judge judges two objects. The order of the two does not matter. A key of the Never list never counts. A strong key of a line that has a
 // value in common with a strong key of the same line of the other object says it is the same thing (same); a weak key of the line that matches
-// is a sign of weight WeakKeyWeight. Two strong keys that both objects
-// have, in one line, with no value in common say they are two things (conflict, which wins over every sign). Otherwise the signs that match are
-// added as 1 - the product of (1 - weight): a score from MinScore up is possibly_same.
+// is a sign of weight WeakKeyWeight. Two strong keys that both objects have, in one line, with no value in common say they are two things
+// (conflict, which wins over every sign). Otherwise the signs that match are added as 1 - the product of (1 - weight): a score from MinScore
+// up is possibly_same.
 func (j IdentityJudge) Judge(a, b IdentityFacts) IdentityVerdict {
-	var matched, weakMatched, differing []string
-	for _, line := range j.Groups {
-		for _, ka := range line {
-			if j.Never[ka] {
-				continue
-			}
-			for _, kb := range line {
-				if j.Never[kb] {
-					continue
-				}
-				if !intersects(a.Keys[ka], b.Keys[kb]) {
-					continue
-				}
-				into := &weakMatched
-				if j.Strong[ka] && j.Strong[kb] {
-					into = &matched
-				}
-				*into = append(*into, ka)
-				if ka != kb {
-					*into = append(*into, kb)
-				}
-			}
-		}
-		for _, k := range line {
-			if j.Strong[k] && !j.Never[k] && len(a.Keys[k]) > 0 && len(b.Keys[k]) > 0 && !intersects(a.Keys[k], b.Keys[k]) {
-				differing = append(differing, k)
-			}
-		}
-	}
-	matched, weakMatched, differing = uniqueSorted(matched), uniqueSorted(weakMatched), uniqueSorted(differing)
-	// a line that matched on one key and differs on another is the case the product owner asked to keep out of the merge
+	matched, weak, differing := j.lines(a, b)
 	if len(differing) > 0 {
-		return IdentityVerdict{Kind: VerdictConflict, Matched: append(matched, weakMatched...), Differing: differing}
+		return IdentityVerdict{Kind: VerdictConflict, Matched: append(matched, weak...), Differing: differing}
 	}
 	if len(matched) > 0 {
 		return IdentityVerdict{Kind: VerdictSame, Score: 1, Matched: matched}
 	}
-	rest, signs := 1.0, []string(nil)
-	if len(weakMatched) > 0 {
+	rest, signs := 1.0, append([]string(nil), weak...)
+	if len(weak) > 0 {
 		// a weak key of the line (a MAC of the management controller) that matches is a strong sign, but it is no proof
 		rest *= 1 - WeakKeyWeight
-		signs = append(signs, weakMatched...)
 	}
 	for _, ev := range j.Evidence {
-		if ev.Weight <= 0 || !intersects(a.Evidence[ev.ID], b.Evidence[ev.ID]) {
-			continue
+		if ev.Weight > 0 && intersects(a.Evidence[ev.ID], b.Evidence[ev.ID]) {
+			rest *= 1 - math.Min(ev.Weight, 1)
+			signs = append(signs, ev.ID)
 		}
-		rest *= 1 - math.Min(ev.Weight, 1)
-		signs = append(signs, ev.ID)
 	}
 	score := math.Round((1-rest)*1e6) / 1e6
 	min := j.MinScore
@@ -165,6 +133,42 @@ func (j IdentityJudge) Judge(a, b IdentityFacts) IdentityVerdict {
 		return IdentityVerdict{Kind: VerdictPossiblySame, Score: score, Matched: uniqueSorted(signs)}
 	}
 	return IdentityVerdict{Kind: VerdictNone, Score: score}
+}
+
+// lines compares the keys of the lines: the keys that matched on strong keys, those that matched with a weak key, and the strong keys that differ.
+func (j IdentityJudge) lines(a, b IdentityFacts) (matched, weak, differing []string) {
+	for _, line := range j.Groups {
+		m, w := j.lineMatches(line, a, b)
+		matched, weak = append(matched, m...), append(weak, w...)
+		differing = append(differing, j.lineDiffers(line, a, b)...)
+	}
+	return uniqueSorted(matched), uniqueSorted(weak), uniqueSorted(differing)
+}
+
+func (j IdentityJudge) lineMatches(line []string, a, b IdentityFacts) (strong, weak []string) {
+	for _, ka := range line {
+		for _, kb := range line {
+			if j.Never[ka] || j.Never[kb] || !intersects(a.Keys[ka], b.Keys[kb]) {
+				continue
+			}
+			if j.Strong[ka] && j.Strong[kb] {
+				strong = append(strong, ka, kb)
+			} else {
+				weak = append(weak, ka, kb)
+			}
+		}
+	}
+	return strong, weak
+}
+
+func (j IdentityJudge) lineDiffers(line []string, a, b IdentityFacts) []string {
+	var out []string
+	for _, k := range line {
+		if j.Strong[k] && !j.Never[k] && len(a.Keys[k]) > 0 && len(b.Keys[k]) > 0 && !intersects(a.Keys[k], b.Keys[k]) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 func intersects(a, b []string) bool {
