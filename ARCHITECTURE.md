@@ -15,7 +15,7 @@ covers:
 
 | 단위 | 언어 | 경로 | 하는 일 | import해도 되는 것 |
 |---|---|---|---|---|
-| `core.kernel` | TypeScript | `packages/core/src/kernel` | ID, 오류, 시계·난수·ID 발급의 포트, 외부(벽시계, 난수)를 읽는 유일한 진입점, 안정된 해시, 숫자 유틸리티(clamp, 반올림, approach), 한국어 조사와 시간 표기 | 없음 |
+| `core.kernel` | TypeScript | `packages/core/src/kernel` | ID, 오류, 시계·난수·ID 발급의 포트, 외부(벽시계, 난수)를 읽는 유일한 진입점, 프로세스 안의 씨앗용 해시, 정규 인코딩과 SHA-256(`contentHash`, 백엔드 커널과 같은 값을 낸다), 숫자 유틸리티(clamp, 반올림, approach) | 없음 |
 | `harness` | TypeScript | `harness/src` | 구조 검사. Go 코드도 읽는다(ADR-0019) | 없음 |
 | `core.kernel` | Go | `backend/internal/kernel` | 타입이 있는 ID, 안정된 코드를 가진 오류, 시계·난수(난수 바이트 포트 `ByteSource` 포함)·ID 발급의 포트와 구현, 정규 인코딩 기반 SHA-256. 시계와 난수를 읽는 곳은 `entropy.go` 한 파일뿐이다 | 없음 |
 | `core.model` | Go | `backend/internal/model` | 타입 등록부(객체·링크·액션 타입, 속성, 특성, 값 타입)의 도메인 타입과 검증, 표준 모델의 JSON 데이터 파일(`go:embed`), 번호를 부여하고 내용 해시를 산출하는 불변 등록부. 오류 코드는 `model_`로 시작하는 자기 목록을 가진다 | `core.kernel` |
@@ -85,7 +85,7 @@ covers:
 
 TypeScript의 `core.kernel`과 Go의 `core.kernel`은 이름만 같고 다른 단위다. 구조 계약에서 Go 단위는 `go:` 절에 따로 적는다.
 
-`core.kernel`은 **화면 쪽의 TypeScript 공통 기반 코드**(한국어 조사, 시간 표기)이므로 화면(`apps/web`)으로 옮긴다(부채 TD-0006, ADR-0069). 그때까지 여기에 남고 새 코드는 이것에 의존하지 않는다. 백엔드는 자기 공통 기반 코드를 Go로 따로 가진다(ADR-0006).
+TypeScript `core.kernel`은 화면 쪽의 공통 기반 코드다. 한국어 조사와 시간 표기는 화면(`apps/web/src/data/korean.ts`)으로 옮겼다(ADR-0069). 새 코드는 이것에 의존하지 않는다. 백엔드는 자기 공통 기반 코드를 Go로 따로 가진다(ADR-0006).
 
 ## 규칙
 

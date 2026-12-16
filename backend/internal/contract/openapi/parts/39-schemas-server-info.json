@@ -91,6 +91,26 @@
             },
             "required": ["build"]
           },
+          "ingest_hash_key": {
+            "type": "object",
+            "description": "The KGs that are hashed with the fixed key of the first generation, which anyone who has the program can use to check a guess of a confidential value (ADR-0244). A KG that has rows keeps it until an operator moves it with `praxium ingest rekey` (stop the runs of the KG first); a KG that is new, or has been moved, is not listed. Names of KGs only, no key.",
+            "properties": {
+              "legacy_kgs": {
+                "type": "array",
+                "description": "The KGs that have rows and are not moved yet.",
+                "items": {
+                  "type": "object",
+                  "description": "One KG that is not moved yet.",
+                  "properties": {
+                    "kg": { "type": "string", "description": "The identifier of the KG." },
+                    "name": { "type": "string", "description": "The name of the KG." }
+                  },
+                  "required": ["kg", "name"]
+                }
+              }
+            },
+            "required": ["legacy_kgs"]
+          },
           "history_retention": {
             "type": "object",
             "description": "How long the server keeps the old history of the KGs and what the rounds that delete it did (ADR-0240). Only a postgres server has it. The numbers and times are those of the server; nothing of the data is in it.",
@@ -181,7 +201,8 @@
           "storage_format",
           "computation_rules",
           "query_schema_generator",
-          "falkordb_schema"
+          "falkordb_schema",
+          "ingest_hash_key"
         ]
       },
       "ServerNumberPair": {

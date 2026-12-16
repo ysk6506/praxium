@@ -23,6 +23,8 @@ type KGGenerator struct {
 	Name      string
 	Generator int
 	State     string
+	// LegacyHashKey says that the KG has rows and is hashed with the fixed key of the first generation (ADR-0244): it stays so until an operator moves it.
+	LegacyHashKey bool
 }
 
 // Numbers reads the numbers of the database. A KG that has no record of its storage schema is left out.
@@ -50,7 +52,24 @@ func (s *Store) Numbers(ctx context.Context) (Numbers, error) {
 		if err != nil {
 			return Numbers{}, err
 		}
-		out.KGs = append(out.KGs, KGGenerator{KG: kg.ID, Name: kg.Name, Generator: rec.GeneratorVersion, State: rec.State})
+		legacy, err := s.legacyHashKey(ctx, sh, kg.ID)
+		if err != nil {
+			return Numbers{}, err
+		}
+		out.KGs = append(out.KGs, KGGenerator{KG: kg.ID, Name: kg.Name, Generator: rec.GeneratorVersion, State: rec.State, LegacyHashKey: legacy})
 	}
 	return out, nil
+}
+
+// legacyHashKey says whether the KG has a change applied and no record that it was moved to the hash key of the installation (kg_hash_key).
+func (s *Store) legacyHashKey(ctx context.Context, sh *shard, kg graph.KGID) (bool, error) {
+	head, err := s.Head(ctx, kg)
+	if err != nil || head.AppliedSeq == 0 {
+		return false, err
+	}
+	var moved bool
+	err = sh.tx(ctx, migrationRole, true, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM kg_hash_key WHERE kg_id = $1 AND gen > 1)`, kg.String()).Scan(&moved)
+	})
+	return !moved, err
 }

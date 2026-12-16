@@ -1,5 +1,7 @@
 package pgingest
 
+import "github.com/ysk6506/praxium/backend/internal/pgschema"
+
 // The statements of the fifth step (ADR-0123). Every statement reads a range of the staged rows (the identifiers by the index of their
 // bytes, the links by their number or their id) and, for each, what it needs by an index, one row at a time: the objects by their number,
 // the identifiers the KG has by the value, the links of the KG at an end by the end and the type. A lookup is a scalar subquery or a
@@ -167,17 +169,28 @@ func isoStandingSources(l string) string {
 }
 
 // isoKGLinkStays is the condition that a link l of the KG that the run did not stage stays as it is: the step did not take it out, no end of
-// it retires, and a record the run does not read stands under it (a resolved reference of its From end), or no record of an ingestion does (a
-// link that was put by another way). A link whose records are all read by the run and that the run did not make again does not stay. It is the
+// it retires, and a record the run does not read stands under it (a resolved reference of its From end), or no record of an ingestion does
+// (a link that was put by another way). A link whose records are all read by the run and that the run did not make again does not stay.
+// One more link does not stay: when the run computes everything of its source ({FULLSRC} is the source, and 0 for a run that does not), a
+// link that only that source made (every reference of its sources is of it) and that no reference of a record stands under any more, which is
+// what a KG that was restored to an earlier state has of the links its records forgot (TD-0020): the run reads every record of the source,
+// so no record is left that could stand under it. A link of another source, or of none, stays as before. It is the
 // one place this is said: the check of the cardinality counts the places such links hold (isoFixedSQL), and the difference closes every link
 // of the KG that the run did not stage and that does not stay (ADR-0127), so the two cannot disagree on a link. It names {iso}, {rref},
-// {rec}, {stobj}, {objrun} and the codes the statements of the step replace.
+// {rec}, {stobj}, {objrun}, {FULLSRC} and the codes the statements of the step replace.
 func isoKGLinkStays(l string) string {
+	noRecord := "NOT " + isoHas("{rref}", "x.role = {FROM} AND x.target_no = "+l+".link_no AND x.state = {FOUND}")
 	return "(NOT " + isoHas("{iso}", "x.kind = {KLINK} AND x.entity_no = "+l+".link_no") +
 		" AND NOT " + isoRetiring(l+".src") + " AND NOT " + isoRetiring(l+".dst") + " AND (" +
 		"((SELECT count(*) FROM {rref} f WHERE f.role = {FROM} AND f.target_no = " + l + ".link_no AND f.state = {FOUND} AND (SELECT count(*) FROM {rec} c " +
-		"WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) = 0) > 0) OR NOT " +
-		isoHas("{rref}", "x.role = {FROM} AND x.target_no = "+l+".link_no AND x.state = {FOUND}") + "))"
+		"WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) = 0) > 0) OR (" + noRecord + " AND NOT " + isoOnlyOfFullSource(l) + ")))"
+}
+
+// isoOnlyOfFullSource is the condition that the run computes everything of its source and that every reference of the link l (the id of the
+// source, then the dataset and the key of the record that made it) is of that source, and the link has one.
+func isoOnlyOfFullSource(l string) string {
+	return "((SELECT count(*) FROM " + pgschema.TableSourceState + " s WHERE s." + pgschema.ColSrcNo + " = {FULLSRC} AND jsonb_array_length(" + l + ".source_refs) > 0 AND NOT EXISTS (" +
+		"SELECT 1 FROM jsonb_array_elements_text(" + l + ".source_refs) e WHERE left(e, length(s." + pgschema.ColSourceID + ") + 1) <> s." + pgschema.ColSourceID + " || '/')) > 0)"
 }
 
 // isoTakenSQL is the places the links of earlier pages took at the starts ($1) and the ends ($2) of the links of a page, each with the link
