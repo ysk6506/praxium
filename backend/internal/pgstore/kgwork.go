@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -252,6 +253,10 @@ func beginRestore(ctx context.Context, tx *sql.Tx, a *kgAccess, toSeq int64, hea
 	}
 	if toSeq < 0 || toSeq > cur.head.ReadableThrough {
 		return kernel.Errorf(graph.CodeNotReadable, "cannot restore to %d", toSeq)
+	}
+	// a restore takes the changes after the number back out, so it needs the history of them: the retention has deleted what is under the floor (ADR-0240)
+	if err := kgFloor(ctx, tx, a, cur, toSeq, strconv.FormatInt(toSeq, 10)); err != nil {
+		return err
 	}
 	gen := cur.generation + 1
 	if _, err := tx.ExecContext(ctx, a.sub(`UPDATE @ SET generation = $1 WHERE id = 1`, pgschema.TableHead), gen); err != nil {

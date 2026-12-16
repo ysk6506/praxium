@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -34,10 +36,15 @@ func (c reviewCounts) state() ingest.ReviewState {
 
 // reviewDigestSQL reads the difference of the run as a count and a sum of the hashes of its rows. A row is its kind, type, ref, change, the
 // hashes of its old and new content and the signature of a key: what it is and not the numbers a sequence gave it, so that the same
-// difference computed twice has the same digest, and a sum does not depend on the order. The hash is 64 bits of PostgreSQL's own, which
-// is for finding that a difference has changed since a person saw it and not for keeping anything secret.
-const reviewDigestSQL = "SELECT count(*), COALESCE(sum(hashtextextended(concat_ws('|', kind, type_no, ref, change_kind, " +
-	"encode(old_hash, 'hex'), encode(new_hash, 'hex'), encode(sig_hash, 'hex')), 0)::numeric), 0)::text FROM %s"
+// difference computed twice has the same digest, and a sum does not depend on the order. The new hash of a row of the kind key has the number of
+// the parent in it (KeyRowHash, ctx_no), and the number of a parent that the run made is one its sequence gave: a run that is confirmed computes
+// again, so the number is another one and the digest changes with each confirm (ADR-0237). A key row is read by the id of its parent instead, and
+// the hash kept in ingest_diff is left as it is. The hash is 64 bits of PostgreSQL's own, which is for finding that a difference has changed since
+// a person saw it and not for keeping anything secret.
+const reviewDigestSQL = "SELECT count(*), COALESCE(sum(hashtextextended(concat_ws('|', d.kind, d.type_no, d.ref, d.change_kind, " +
+	"encode(d.old_hash, 'hex'), CASE WHEN d.kind = {KK} THEN encode(sha256(int2send(d.type_no) || convert_to(COALESCE(" +
+	"(SELECT so.ref FROM {stobj} so WHERE so.obj_no = d.ctx_no), (SELECT o.ref FROM {obj} o WHERE o.obj_no = d.ctx_no), ''), 'UTF8') || d.sig_hash), 'hex') " +
+	"ELSE encode(d.new_hash, 'hex') END, encode(d.sig_hash, 'hex')), 0)::numeric), 0)::text FROM {diff} d"
 
 // ReviewDigest gives the digest of the difference of a run whose difference is done (and whose the tables of the computation are):
 // see ingest.ReviewKeeper.
@@ -49,18 +56,20 @@ func (s *Store) ReviewDigest(ctx context.Context, no int64) (string, error) {
 		if err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColKGID+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).Scan(&kgID); err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, kgID)
+		sp, err := s.spaceOfRun(ctx, tx, kgID)
 		if err != nil {
 			return err
 		}
 		var owns bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owns); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", no).Scan(&owns); err != nil {
 			return err
 		}
 		if !owns {
 			return kernel.Errorf(ingest.CodeRunStage, "the tables of the computation are not the run %d's: its difference is not there to read", no)
 		}
-		return tx.QueryRowContext(ctx, fmt.Sprintf(reviewDigestSQL, pgschema.TableRef(kgNo, pgschema.TableIngestDiff))).Scan(&rows, &sum)
+		q := strings.NewReplacer("{KK}", strconv.Itoa(int(pgschema.DiffKindKey)), "{diff}", sp.Ref(pgschema.TableIngestDiff),
+			"{stobj}", sp.Ref(pgschema.TableStageObject), "{obj}", sp.Ref(pgschema.TableObject)).Replace(reviewDigestSQL)
+		return tx.QueryRowContext(ctx, q).Scan(&rows, &sum)
 	})
 	if isNoRows(err) {
 		return "", kernel.Errorf(kernel.CodeNotFound, "no run %d", no)

@@ -124,6 +124,23 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 - 사설망이나 터널 같은 다른 수단으로 접속을 보호한다면 `-allow-unverified-db-tls`로 시작할 수 있어요. 시작 로그에 경고가 남아요.
 - 개발 모드와 `-store file`에는 영향이 없어요.
 
+### 오래된 이력 지우기 (ADR-0240)
+
+PostgreSQL 서버는 KG마다 쌓이는 이력과 변경 기록을 기간으로 지워요. 지우지 않으면 데이터베이스가 끝없이 커져요. 무엇을 얼마나 지우는지는 시작 옵션으로 정해요.
+
+| 옵션 | 기본값 | 지우는 것 |
+|---|---|---|
+| `-history-retention-days` | 365 | 이 기간보다 오래된 객체와 링크의 옛 버전(`object_hist`, `link_hist`)과 변경 기록(`change_entry`, `change_batch`, `identity_event`, 닫힌 식별자) |
+| `-light-change-retention-days` | 7 | 값만 바뀐 것의 짧은 기록(`light_change`)과 그 변경 묶음 |
+
+- **업그레이드한 직후부터 지우기 시작해요.** 이 기능이 없던 버전에서 올리면 기본값(365일과 7일)보다 오래된 이력이 첫 순회에서 바로 지워지고 되돌릴 수 없어요. 더 오래 두려면 업그레이드 전에 옵션을 크게 주거나 `0`(지우지 않음)으로 주세요. 지운 뒤에는 백업에서만 되살려요. 음수는 시작할 때 거절해요.
+- 서버는 시작하고 10분 뒤에 처음, 그 뒤 한 시간마다 모든 KG를 돌아요. 한 번에 10분까지만 일하고 못 끝낸 것은 다음 순회가 이어서 해요. 수집 실행의 적용과 서로 기다리지 않아요. 열린 큰 적용이나 복원이 있거나 적용기가 일하고 있으면 그 순회에서는 기준을 올리지 않고 다음으로 미뤄요.
+- **지운 것보다 오래된 시점은 읽을 수 없어요.** 그런 `change_seq`나 `kg_version_id`로 읽으면 410 `stale.history_expired`예요. 응답의 `params.oldest_readable_at`(그리고 KG를 통째로 읽는 호출자에게는 `oldest_readable_seq`)가 읽을 수 있는 가장 오래된 시점이에요. `GET /v1/kgs/{kg}`의 `history_floor_at`(`history_floor`)가 미리 알려 줘요. 복원(`kg restore`)도 그 번호보다 앞으로는 못 해요.
+- **FalkorDB 복사**는 마지막으로 복사한 번호 뒤의 변경 기록이 지워졌으면 이어 붙이지 않고 KG 전체를 다시 적재해요. 며칠 동안 복사를 멈췄다 켜면 한 번 전체 적재가 일어나요.
+- **무엇을 했는지 보는 곳.** 서버 시작 로그에 `praxium keeps the history`(두 기간), 순회마다 KG별 `history_pruned` 로그 한 줄과 감사 기록 한 줄(`history_pruned`, 지운 표별 행 수), `GET /v1/server-info`(운영자, 관리자)의 `history_retention`(기간, KG마다 기준 번호와 마지막 실행, 마지막 실패 이유, 지운 행 수)이 있어요.
+- **디스크 공간.** 지운 자리는 같은 표가 다시 써서 표 크기는 보존 기간 분량에서 멈춰요. 하지만 파일 크기를 운영체제에 돌려주지는 않아요. 오래 쌓인 설치는 첫 순회가 몇 시간 걸리고, 그동안 디스크 사용량이 줄지 않아요. 한 표에서 10만 행 이상 지우면 그 표를 `VACUUM (ANALYZE)`로 정리해요. 파일 자체를 줄이려면 점검 시간에 운영자가 `VACUUM FULL`이나 재구성을 해요.
+- 지우지 않는 것: 봉인한 버전과 그 부분합, 순서 이벤트, 객체와 링크의 등록부, 원본 레코드(소스의 현재 상태만 담아요), 감사 기록(`-audit-retention-days`가 따로 정해요).
+
 ## 6. 에이전트용 MCP 인터페이스(읽기 전용)
 
 `POST /mcp`는 KG를 읽는 MCP 인터페이스예요(ADR-0062, ADR-0068). 운영 모드에서는 기본으로 꺼져 있어서 `-mcp`를 줘야 켜져요. 켜면 서버가 같은 주소와 포트에서 `/mcp`를 제공해요.
@@ -496,6 +513,21 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
 ```
 
+### 트라이얼 수집과 정의 쓰기의 짧은 길 (ADR-0245)
+
+**직접 적용이 없어졌어요.** 이전 버전의 `POST /v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `POST|PUT|DELETE /v1/source-definitions`, `/v1/mapping-definitions`이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요.
+
+**트라이얼 수집**(`POST /v1/trial-ingests`)은 `-source-ingestion`으로 띄운 PostgreSQL 서버에서 돼요. 저장하지 않은 정의 초안으로 실제 원본을 읽고, 실제 실행과 같은 흐름을 검토를 기다리는 자리까지 돌려서 그 실행이 만들 차이(더하고 바꾸고 닫는 것)와 안전장치의 판정을 보여 줘요. 결과의 `report`와 `guard`는 실행의 보고, 안전장치 이유와 같은 말이에요. KG, 원본 레코드, 소스의 상태에는 아무것도 쓰지 않아요. 시험마다 `trial_<번호>`라는 임시 스키마를 만들고, KG의 표는 쓰기를 거절하는 읽기 전용 보기로만 보여요. 시험은 끝나면 스키마를 지워요(성공, 실패, 중단 모두). 같은 서버나 다른 서버의 실제 실행은 시험의 기록을 보지 못하고 이어받지도 못해요. 데이터베이스 계정에 스키마를 만들 권한이 없으면 `server.unavailable`(`reason: trial_workspace`)로 거절해요. 서버가 멈추면 시작할 때 자기 이름으로 열려 있던 시험을 `failed`로 끝내고, 그 뒤에는 1분마다 주인 없는 스키마와 만료된 행(시작 24시간 뒤)을 지워요. 소스에 끝나지 않은 실제 실행이 있으면 시험은 거절되고, 시험 중에 실제 실행이 시작되면 시험이 `canceled`(`ingest_trial_preempted`)로 물러나요.
+
+| 플래그 | 기본 | 뜻 |
+|---|---|---|
+| `-trial-max-requests`, `-trial-max-requests-cap` | 300, 2000 | 요청(페이지) 수. 요청이 이름 붙이지 않았을 때와 넘을 수 없는 상한 |
+| `-trial-max-records`, `-trial-max-records-cap` | 1000, 20000 | 데이터셋마다 읽는 레코드 수와 시험 전체 상한 |
+| `-trial-max-seconds`, `-trial-max-seconds-cap` | 120, 600 | 읽는 시간(초) |
+| `-trial-max-concurrent` | 2 | 서버 전체에서 동시에 도는 시험. 한 소스는 하나씩만 |
+
+값은 `GET /v1/capabilities`의 `trial_ingests`에 한도로 올라와요.
+
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
 `-source-ingestion`으로 뜬 서버의 웹 화면에는 왼쪽 메뉴에 "수집 실행"이 있어요(주소는 `#/runs`). 위의 REST 경로를 화면으로 부르는 것이라서 규칙은 같아요. 이 화면은 기능을 확인하는 수준의 임시 화면이에요. 켜지 않은 서버에서는 화면이 "이 서버는 `-source-ingestion` 없이 시작되어 수집을 하지 않습니다"라고 말해요.
@@ -583,7 +615,7 @@ praxium ingest run ... -store-dsn-file db.dsn \
 
 ### 증분 적재와 다시 적재
 
-적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 복사하는 속성의 집합이 바뀌었을 때(속성의 민감 등급이나 저장소의 상한을 바꿨거나 속성을 더하거나 뺐을 때)도 그래프를 처음부터 다시 만들어요. 서버가 쥔 정의가 바뀌면 다음 실행을 기다리지 않고 바로 만들어요. 그래프를 손으로 고쳤을 때는 직접 시켜요.
+적재가 끝나면 그 KG의 세대와 변경 번호를 PostgreSQL(`kg_export_cursor`)에 남겨요. 다음 실행은 그 뒤에 바뀐 객체와 링크만 보내요(바뀐 게 없으면 쿼리를 보내지 않아요). 기록이 없거나 KG를 복원해서 세대가 바뀌었으면 그래프를 지우고 전부 다시 넣어요. 복사하는 속성의 집합이 바뀌었을 때(속성의 민감 등급이나 저장소의 상한을 바꿨거나 속성을 더하거나 뺐을 때)도 그래프를 처음부터 다시 만들어요. 마지막으로 복사한 번호 뒤의 변경 기록을 서버의 이력 정리가 이미 지웠을 때도 같아요("오래된 이력 지우기", ADR-0240). 서버가 쥔 정의가 바뀌면 다음 실행을 기다리지 않고 바로 만들어요. 그래프를 손으로 고쳤을 때는 직접 시켜요.
 
 ```
 praxium kg export falkordb -store-dsn-file db.dsn -kg main -falkordb-addr falkordb.example.test:6379 -falkordb-password-file falkordb.pw

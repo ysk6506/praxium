@@ -95,6 +95,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
@@ -179,6 +180,9 @@
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -559,6 +563,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -652,6 +659,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -666,6 +676,8 @@
                     "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "generation": 1,
                     "head_change_seq": 41,
+                    "history_floor": 0,
+                    "history_floor_at": null,
                     "kg_id": "kg-63033b0ca389c35a",
                     "name": "main-kg",
                     "projection_state": "none",

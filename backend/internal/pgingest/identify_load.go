@@ -315,11 +315,11 @@ var (
 )
 
 // identSend copies the rows kept into a table, if there are any.
-func identSend(ctx context.Context, tx *sql.Tx, kgNo int64, table string, cols []string, rows [][]any) error {
+func identSend(ctx context.Context, tx *sql.Tx, sp pgschema.Space, table string, cols []string, rows [][]any) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	cp, err := openCopyTable(ctx, tx, kgNo, table, cols)
+	cp, err := openCopyTable(ctx, tx, sp, table, cols)
 	if err != nil {
 		return err
 	}
@@ -332,14 +332,14 @@ func identSend(ctx context.Context, tx *sql.Tx, kgNo int64, table string, cols [
 }
 
 // flush sends the keys, then the ends, then the claims.
-func (c *identCopies) flush(ctx context.Context, tx *sql.Tx, kgNo int64) error {
-	if err := identSend(ctx, tx, kgNo, pgschema.TableCalcKey, identKeyCols, c.keys); err != nil {
+func (c *identCopies) flush(ctx context.Context, tx *sql.Tx, sp pgschema.Space) error {
+	if err := identSend(ctx, tx, sp, pgschema.TableCalcKey, identKeyCols, c.keys); err != nil {
 		return err
 	}
-	if err := identSend(ctx, tx, kgNo, pgschema.TableCalcEnd, identEndCols, c.ends); err != nil {
+	if err := identSend(ctx, tx, sp, pgschema.TableCalcEnd, identEndCols, c.ends); err != nil {
 		return err
 	}
-	return identSend(ctx, tx, kgNo, pgschema.TableCalcClaim, identClaimCols, c.claims)
+	return identSend(ctx, tx, sp, pgschema.TableCalcClaim, identClaimCols, c.claims)
 }
 
 // addKey sends a key with the types and signatures of its parents.
@@ -390,7 +390,7 @@ func (r *identRun) putKeys(ctx context.Context, tx *sql.Tx, rows []ingest.Rebuil
 			return err
 		}
 	}
-	return c.flush(ctx, tx, r.kgNo)
+	return c.flush(ctx, tx, r.sp)
 }
 
 func (c *identCopies) addRow(row ingest.RebuiltRow, parents map[[2]int][]ingest.StageParent) error {

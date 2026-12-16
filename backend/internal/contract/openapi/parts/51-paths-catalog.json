@@ -65,6 +65,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -178,6 +179,7 @@
                       "reason": null,
                       "returned": 11,
                       "total": 11,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -283,6 +285,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -472,6 +475,7 @@
                       "reason": null,
                       "returned": 43,
                       "total": 43,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -576,6 +580,7 @@
                       "reason": null,
                       "returned": 6,
                       "total": 6,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -683,6 +688,7 @@
                       "reason": null,
                       "returned": 8,
                       "total": 8,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -797,6 +803,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },

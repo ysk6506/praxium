@@ -43,6 +43,28 @@
         "schema": {
           "type": "string"
         }
+      },
+      "IdempotentReplayed": {
+        "description": "true when the answer is the first answer to the same Idempotency-Key and body, given again; the call was not made a second time.",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": ["true"]
+        }
+      },
+      "RetryAfter": {
+        "description": "How many seconds to wait before the call is sent again.",
+        "required": false,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit": {
+        "description": "What is left of the limit of the caller: limit, remaining and reset (seconds), as `limit=..., remaining=..., reset=...`.",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "parameters": {
@@ -88,8 +110,8 @@
       "IdempotencyKey": {
         "name": "Idempotency-Key",
         "in": "header",
-        "required": false,
-        "description": "A unique string made by the client; required on creating POSTs and actions. The same key and body replay the first answer.",
+        "required": true,
+        "description": "A unique string of 8 to 128 characters made by the client; required on every creating POST and action, and the server refuses the call without it. The same key and body replay the first answer (header Idempotent-Replayed: true).",
         "schema": {
           "type": "string",
           "minLength": 8,
@@ -349,6 +371,12 @@
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
           }
         },
         "content": {
@@ -399,6 +427,12 @@
         "headers": {
           "X-Trace-Id": {
             "$ref": "#/components/headers/TraceId"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          },
+          "RateLimit": {
+            "$ref": "#/components/headers/RateLimit"
           }
         },
         "content": {

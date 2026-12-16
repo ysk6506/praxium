@@ -7,12 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 )
 
 // The definition items of the kinds source and mapping (REQ-438, REQ-485, REQ-496, source-editing.md 1.2 and 4): a document is an
 // item, the routes list them, read one with its history, check a change without storing it, preview what a mapping makes of a sample
-// and apply a change to the head of the definitions. They are the transport of the service that holds the definition store
+// and plan a change of the head of the definitions that goes in a proposal. They are the transport of the service that holds the definition store
 // (cmd/praxium): they judge the role, read the request, ask the service and say its answer or its refusal in the words of the contract.
 // A document never holds a value of a secret (it refers to one), and what the answers say of a sample is cut to counts for a caller
 // who may not inspect sources.
@@ -25,9 +26,10 @@ type DefinitionItems interface {
 	Item(ctx context.Context, id string) (ItemDetail, error)
 	// Check judges a change as Apply does, and stores nothing: every problem is told, none is an error of the call.
 	Check(ctx context.Context, in ItemsInput) (ItemsVerdict, error)
-	// Apply stores a change as one new set of the definitions, or tells why it did not (the errors of this file). A change that holds a
-	// change of the connection of a source is refused unless who.AllowConnection.
-	Apply(ctx context.Context, in ItemsInput, who ItemsWho) (ItemsApplied, error)
+	// Plan judges a change as a proposal of the definitions needs it and gives the changes it makes, or tells why it cannot be made (the errors of
+	// this file). Nothing is stored: the changes go in a proposal like any other. A change that holds a change of the connection of a source is
+	// refused unless who.AllowConnection.
+	Plan(ctx context.Context, in ItemsInput, who ItemsWho) (ItemsPlanned, error)
 	// Preview computes what the rows of a sample make of a mapping, with no secret and no request to a source.
 	Preview(ctx context.Context, in PreviewInput) (PreviewResult, error)
 	// Lineage is the lineage of the sources and mappings of the head of the definitions, with the definition set it is of (REQ-172).
@@ -39,12 +41,23 @@ type DefinitionItems interface {
 type ItemsInput struct {
 	Message string
 	Items   []ItemInput
+	// ByName says an item that exists is named by its kind and name and needs no tag: the caller holds it to the tag in another way (the
+	// If-Match of a route that writes one item).
+	ByName bool
+	// DocumentsOnly asks for the judgement of each document by itself, with no look at the set it makes (a batch of a branch is one part of a change that
+	// the check of the proposal judges whole).
+	DocumentsOnly bool
 }
 
 // ItemInput is one item of a change. Body is the whole document; a partial write is not taken.
 type ItemInput struct {
 	ItemID, IfMatch, Kind, Name string
 	Body                        json.RawMessage
+	// Remove takes the item out of the definitions; Body is then empty.
+	Remove bool
+	// Elsewhere says the item is of a kind another service plans: it is left out here and keeps its place in the list, so that the pointers of the answer
+	// are those of the request.
+	Elsewhere bool
 }
 
 // ItemsWho is who applies a change and what the role table lets them do.
@@ -126,12 +139,10 @@ type ItemsVerdict struct {
 	Items   []ItemVerdict
 }
 
-// ItemsApplied is the answer of an apply: whether a new set was made (a change that changes nothing makes none) and the set the head
-// is then.
-type ItemsApplied struct {
-	Changed bool
-	SetNo   int64
-	SetHash string
+// ItemsPlanned is what a change of the items makes of the definitions: the changes of the items, in the order of the request, and what
+// each item is.
+type ItemsPlanned struct {
+	Changes []definitions.Change
 	Items   []ItemVerdict
 }
 

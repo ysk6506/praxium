@@ -68,9 +68,10 @@ func attachTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, source string, dat
 }
 
 // attachDatasets gives the datasets that the source does not have yet a row each (the numbers come from the sequence, once
-// for the whole database) and reads the number of every dataset the source has.
+// for the whole database) and reads the number of every dataset the source has. A new dataset has an empty fingerprint of its declaration
+// (not none): it has no record, so there is no record of another declaration to look for (declare.go).
 func attachDatasets(ctx context.Context, tx *sql.Tx, ref *SourceRef, datasets []string) error {
-	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceDataset+" ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+") SELECT $1, d FROM unnest($2::text[]) AS d"+
+	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceDataset+" ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+", "+pgschema.ColDeclHash+") SELECT $1, d, ''::bytea FROM unnest($2::text[]) AS d"+
 		" ON CONFLICT ("+pgschema.ColSrcNo+", "+pgschema.ColDatasetID+") DO NOTHING", ref.SrcNo, textArray(datasets)); err != nil {
 		return dbErr(err, "add the datasets of the source")
 	}
@@ -170,16 +171,16 @@ func (s *Store) DetachSource(ctx context.Context, kg graph.KGID, source string) 
 		return err
 	}
 	for _, table := range []string{pgschema.TableRecordRef, pgschema.TableRecordWait, pgschema.TableRecordProblem} {
-		if err := s.deleteInChunks(ctx, kgNo, srcNo, table); err != nil {
+		if err := s.deleteInChunks(ctx, s.space(kgNo), srcNo, table); err != nil {
 			return err
 		}
 	}
-	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error { return dropTx(ctx, tx, kgNo, srcNo) })
+	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error { return dropTx(ctx, tx, s.space(kgNo), srcNo) })
 }
 
 // deleteInChunks deletes the rows of a source in a table of the KG, chunkRows to a transaction.
-func (s *Store) deleteInChunks(ctx context.Context, kgNo, srcNo int64, table string) error {
-	t := pgschema.TableRef(kgNo, table)
+func (s *Store) deleteInChunks(ctx context.Context, sp pgschema.Space, srcNo int64, table string) error {
+	t := sp.Ref(table)
 	stmt := "DELETE FROM " + t + " WHERE ctid = ANY (ARRAY(SELECT ctid FROM " + t + " WHERE " + pgschema.ColSrcNo + " = $1 LIMIT $2))"
 	for {
 		var n int64
@@ -199,11 +200,11 @@ func (s *Store) deleteInChunks(ctx context.Context, kgNo, srcNo int64, table str
 
 // dropTx drops the partitions of a source and its state, in a transaction of the caller. A source with a run that is not over
 // is refused.
-func dropTx(ctx context.Context, tx *sql.Tx, kgNo, srcNo int64) error {
+func dropTx(ctx context.Context, tx *sql.Tx, sp pgschema.Space, srcNo int64) error {
 	if err := noOpenRun(ctx, tx, srcNo); err != nil {
 		return err
 	}
-	steps, err := pgschema.DropSourcePartitionSteps(kgNo, srcNo)
+	steps, err := sp.DropSourcePartitionSteps(srcNo)
 	if err != nil {
 		return err
 	}

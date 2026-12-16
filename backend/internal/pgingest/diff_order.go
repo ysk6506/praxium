@@ -174,7 +174,7 @@ func (r *diffRun) printUnit(ctx context.Context, tx *sql.Tx) error {
 	}
 	var chunk [sha256.Size]byte
 	var d []byte
-	q := pgschema.ChunkDigestSQL(r.kgNo)
+	q := r.sp.ChunkDigestSQL()
 	r.saw(tx, "make the digest of a chunk", q, r.st.Next)
 	if err := tx.QueryRowContext(ctx, q, r.st.Next).Scan(&d); err != nil {
 		return dbErr(err, "make the digest of a chunk")

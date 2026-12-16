@@ -18,6 +18,8 @@ type sight struct {
 	c       *call
 	kgs     map[string]kgSight
 	sources map[string]bool
+	// inspected is the sources whose runs the caller reads the cause of.
+	inspected map[string]bool
 }
 
 // kgSight is the grants of the caller in one KG: whether a grant of it holds there (the runs of its sources are of the KG), and the read filter of what it
@@ -28,7 +30,7 @@ type kgSight struct {
 }
 
 func (c *call) newSight() *sight {
-	return &sight{c: c, kgs: map[string]kgSight{}, sources: map[string]bool{}}
+	return &sight{c: c, kgs: map[string]kgSight{}, sources: map[string]bool{}, inspected: map[string]bool{}}
 }
 
 // kg is the sight of the caller in the KG named (the id or the name).
@@ -76,9 +78,26 @@ func tallyShown(reg *model.Registry, filter query.ReadFilter, kind, typ string) 
 	return ok && filter.Decide(query.Target{Type: ot}).Visible
 }
 
+// inspect says whether the caller may read the words of what went wrong in the runs of a source: the ability inspect_sources for the source, the rule the
+// preview of a definition keeps for the values it shows (values_shown). The role is the editor's, the operator's and the admin's, and the source scope of a grant
+// holds, so an operator who has the source alone reads the cause of its runs (ADR-0238).
+func (s *sight) inspect(source string) bool {
+	if ok, done := s.inspected[source]; done {
+		return ok
+	}
+	ok := s.c.s.authz.Decide(s.c.subject, access.AbilityInspectSources, access.Target{Kind: "source", ID: source}).Allowed
+	s.inspected[source] = ok
+	return ok
+}
+
 // shown is the run as the caller may read it: the rows by type of its report are those of the types it reads, and a safeguard that names a type it does
-// not read leaves the type and its numbers out (the code and whether it stopped the run stay). The run given is not changed.
+// not read leaves the type and its numbers out (the code and whether it stopped the run stay). The cause of its end and the lines of its datasets that could
+// not be read are left out for a caller who may not inspect its source, with a mark that there are some. The run given is not changed.
 func (s *sight) shown(r ingestsvc.Run) ingestsvc.Run {
+	if !s.inspect(r.Source) {
+		r.End.CauseHidden, r.End.Cause = r.End.Cause != "", ""
+		r.Report = r.Report.WithoutSamples()
+	}
 	if r.KG == "" {
 		return r
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -33,7 +34,7 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "7", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
+	"source_id": "src_inventory", "run_id": "7", "trial_id": "3", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
 	"from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
@@ -109,12 +110,17 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/sources/{source_id}": {Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions": {Query: "object_type=PhysicalServer", Status: http.StatusServiceUnavailable},
 	"GET /v1/sources/{source_id}/dataset-candidates":                {Query: "object_type=PhysicalServer&attribute=serial_number", Status: http.StatusServiceUnavailable},
-	"GET /v1/sync-runs":                                                {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs":                                               {Status: http.StatusForbidden},
-	"GET /v1/sync-runs/{run_id}":                                       {Status: http.StatusServiceUnavailable},
-	"POST /v1/sync-runs/{run_id}:cancel":                               {Status: http.StatusForbidden},
-	"POST /v1/sync-runs/{run_id}:confirm":                              {Status: http.StatusForbidden},
-	"POST /v1/sync-runs/{run_id}:discard":                              {Status: http.StatusForbidden},
+	"GET /v1/sync-runs":                   {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs":                  {Status: http.StatusForbidden},
+	"GET /v1/sync-runs/{run_id}":          {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs/{run_id}:cancel":  {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:confirm": {Status: http.StatusForbidden},
+	"POST /v1/sync-runs/{run_id}:discard": {Status: http.StatusForbidden},
+	// The trial ingests (REQ-1513) are for editors; their answers with a service are in trial_ingest_test.go.
+	"POST /v1/trial-ingests":                                           {Status: http.StatusForbidden},
+	"GET /v1/trial-ingests":                                            {Status: http.StatusForbidden},
+	"GET /v1/trial-ingests/{trial_id}":                                 {Status: http.StatusForbidden},
+	"POST /v1/trial-ingests/{trial_id}:cancel":                         {Status: http.StatusForbidden},
 	"POST /v1/ingest/envelopes":                                        {Status: http.StatusForbidden},
 	"POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events": {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/refreshes":                                      {Status: http.StatusForbidden},
@@ -192,7 +198,7 @@ var requestSamples = map[string]sampleSpec{
 	// Their answers with a service are in queries_rest_test.go.
 	"GET /v1/saved-queries":                     {Status: http.StatusServiceUnavailable},
 	"POST /v1/saved-queries":                    {Status: http.StatusForbidden},
-	"POST /v1/saved-queries:check":              {Status: http.StatusForbidden},
+	"POST /v1/saved-queries:validate":           {Status: http.StatusForbidden},
 	"POST /v1/saved-queries:recheck":            {Status: http.StatusForbidden},
 	"GET /v1/saved-queries/{query_id}":          {Status: http.StatusServiceUnavailable},
 	"PUT /v1/saved-queries/{query_id}":          {Status: http.StatusForbidden},
@@ -201,23 +207,38 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/saved-queries/{query_id}:explain": {Status: http.StatusServiceUnavailable},
 	"GET /v1/edge-definitions":                  {Status: http.StatusServiceUnavailable},
 	// the definitions of the other kinds (ADR-0222): the sample server has no kinds and no store of the definitions
-	"POST /v1/objectives":                                     {Status: http.StatusForbidden},
-	"POST /v1/objectives:validate":                            {Status: http.StatusServiceUnavailable},
-	"PUT /v1/objectives/{objective_id}":                       {Status: http.StatusForbidden},
-	"DELETE /v1/objectives/{objective_id}":                    {Status: http.StatusForbidden},
-	"POST /v1/alert-rules":                                    {Status: http.StatusForbidden},
-	"POST /v1/alert-rules:validate":                           {Status: http.StatusServiceUnavailable},
-	"PUT /v1/alert-rules/{rule_id}":                           {Status: http.StatusForbidden},
-	"DELETE /v1/alert-rules/{rule_id}":                        {Status: http.StatusForbidden},
-	"POST /v1/edge-definitions":                               {Status: http.StatusForbidden},
-	"POST /v1/edge-definitions:validate":                      {Status: http.StatusServiceUnavailable},
-	"PUT /v1/edge-definitions/{edge_id}":                      {Status: http.StatusForbidden},
-	"DELETE /v1/edge-definitions/{edge_id}":                   {Status: http.StatusForbidden},
-	"POST /v1/type-overlays":                                  {Status: http.StatusForbidden},
-	"POST /v1/type-overlays:validate":                         {Status: http.StatusServiceUnavailable},
-	"PUT /v1/type-overlays/{target_id}":                       {Status: http.StatusForbidden},
-	"DELETE /v1/type-overlays/{target_id}":                    {Status: http.StatusForbidden},
-	"GET /v1/objectives/{objective_id}":                       {Status: http.StatusServiceUnavailable},
+	"POST /v1/objectives":                   {Status: http.StatusForbidden},
+	"POST /v1/objectives:validate":          {Status: http.StatusServiceUnavailable},
+	"PUT /v1/objectives/{objective_id}":     {Status: http.StatusForbidden},
+	"DELETE /v1/objectives/{objective_id}":  {Status: http.StatusForbidden},
+	"POST /v1/alert-rules":                  {Status: http.StatusForbidden},
+	"POST /v1/alert-rules:validate":         {Status: http.StatusServiceUnavailable},
+	"PUT /v1/alert-rules/{rule_id}":         {Status: http.StatusForbidden},
+	"DELETE /v1/alert-rules/{rule_id}":      {Status: http.StatusForbidden},
+	"POST /v1/edge-definitions":             {Status: http.StatusForbidden},
+	"POST /v1/edge-definitions:validate":    {Status: http.StatusServiceUnavailable},
+	"PUT /v1/edge-definitions/{edge_id}":    {Status: http.StatusForbidden},
+	"DELETE /v1/edge-definitions/{edge_id}": {Status: http.StatusForbidden},
+	"POST /v1/type-overlays":                {Status: http.StatusForbidden},
+	"POST /v1/type-overlays:validate":       {Status: http.StatusServiceUnavailable},
+	"PUT /v1/type-overlays/{target_id}":     {Status: http.StatusForbidden},
+	"DELETE /v1/type-overlays/{target_id}":  {Status: http.StatusForbidden},
+	"GET /v1/objectives/{objective_id}":     {Status: http.StatusServiceUnavailable},
+	// the sources and the mappings are written like the other kinds (ADR-0245): the sample server holds neither the definitions nor the sources
+	"POST /v1/source-definitions":                             {Status: http.StatusForbidden},
+	"POST /v1/source-definitions:validate":                    {Status: http.StatusServiceUnavailable},
+	"PUT /v1/source-definitions/{source_id}":                  {Status: http.StatusForbidden},
+	"DELETE /v1/source-definitions/{source_id}":               {Status: http.StatusForbidden},
+	"GET /v1/source-definitions":                              {Status: http.StatusServiceUnavailable},
+	"GET /v1/source-definitions/{source_id}":                  {Status: http.StatusServiceUnavailable},
+	"POST /v1/mapping-definitions":                            {Status: http.StatusForbidden},
+	"POST /v1/mapping-definitions:validate":                   {Status: http.StatusServiceUnavailable},
+	"PUT /v1/mapping-definitions/{mapping_id}":                {Status: http.StatusForbidden},
+	"DELETE /v1/mapping-definitions/{mapping_id}":             {Status: http.StatusForbidden},
+	"GET /v1/mapping-definitions":                             {Status: http.StatusServiceUnavailable},
+	"GET /v1/mapping-definitions/{mapping_id}":                {Status: http.StatusServiceUnavailable},
+	"POST /v1/proposals":                                      {Status: http.StatusForbidden},
+	"POST /v1/proposals:validate":                             {Status: http.StatusServiceUnavailable},
 	"GET /v1/alert-rules/{rule_id}":                           {Status: http.StatusServiceUnavailable},
 	"GET /v1/type-overlays":                                   {Status: http.StatusServiceUnavailable},
 	"GET /v1/type-overlays/{target_id}":                       {Status: http.StatusServiceUnavailable},
@@ -333,6 +354,9 @@ func requestExample(op contract.Operation) (string, bool) {
 	return string(raw), err == nil
 }
 
+// sampleKeys numbers the Idempotency-Keys the samples of the tests send.
+var sampleKeys atomic.Int64
+
 // send sends a sample; withToken adds the fake token.
 func (h *harness) send(smp sample, withToken bool, headers ...string) reply {
 	h.t.Helper()
@@ -345,6 +369,10 @@ func (h *harness) send(smp sample, withToken bool, headers ...string) reply {
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
+	}
+	// A POST has an Idempotency-Key (ADR-0241): a call of a test that does not name one gets a new one; a test that wants no key names it with an empty value.
+	if smp.method == http.MethodPost && len(req.Header.Values("Idempotency-Key")) == 0 {
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("sample-key-%08d", sampleKeys.Add(1)))
 	}
 	rec := httptest.NewRecorder()
 	h.handler.ServeHTTP(rec, req)

@@ -223,6 +223,8 @@ type serveOptions struct {
 	queries queriesOptions
 	// audit are the flags of the audit record and of the age of secrets (auditwire.go, ADR-0194).
 	audit auditOptions
+	// history are the flags of the retention of the old history of the KGs (historykeep.go, ADR-0240).
+	history historyOptions
 	// devFlag is the first development-only flag that was given (without its dash), "" when none was.
 	devFlag string
 	// modeSet is whether -mode was on the command line: a start with no -mode at all is told how to get going.
@@ -233,6 +235,7 @@ type serveOptions struct {
 	// reload is asked.
 	definitionsPoll time.Duration
 	soloApproval    bool // -solo-approval (REQ-236)
+	totalCap        int  // -total-cap (ADR-0241); zero is the default
 	autoMerge       bool // -auto-merge (REQ-221)
 }
 
@@ -280,6 +283,9 @@ func serveAPI(args []string, stderr io.Writer, d wiring) error {
 		return err
 	}
 	if err := checkAuditFlags(o); err != nil {
+		return err
+	}
+	if err := checkHistoryFlags(o.history); err != nil {
 		return err
 	}
 	plan := serverPlan{opts: o}
@@ -361,7 +367,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}, trials: &trialHolder{}}
 	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
@@ -374,6 +380,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer startAuditJobs(stopCtx, served.jobs)()
+	defer startHistoryKeep(stopCtx, historyFor(store, p.opts.history, kit.audit, d.clock, log), p.opts.history, log)()
 	if tlsCfg != nil {
 		lease.ln = tls.NewListener(lease.ln, tlsCfg)
 	}
@@ -428,7 +435,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg := httpapi.Config{
-		Mounts: mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
+		TotalCap: p.opts.totalCap,
+		Mounts:   mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(), Alerts: on.observe.alertDesk().service(),
 	}
 	if on.held != nil {
@@ -442,14 +450,16 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants), p.opts.autoMerge
-	cfg.DefinitionKinds = kindsFor(p.opts, d)
+	kinds := kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources)
+			wireItems(&cfg, dir, d, on.follow, sources, on)
+			kinds.items = cfg.DefinitionItems
 		}
 	}
-	cfg.Info = serverInfoFor(p.opts.store, store)
+	cfg.DefinitionKinds = kinds
+	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
 	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so

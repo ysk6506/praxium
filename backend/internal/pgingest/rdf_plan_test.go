@@ -50,13 +50,13 @@ func rdfScanned(t *testing.T, n, size int) (map[string]float64, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := bucketRun{kgNo: s.ref.KGNo, srcNo: s.ref.SrcNo, runNo: l.No, state: state}
+	b := bucketRun{sp: pgschema.SpaceOf(s.ref.KGNo), srcNo: s.ref.SrcNo, runNo: l.No, state: state}
 	tx, err := s.e.admin.BeginTx(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if b.end, err = bucketEnd(s.e.ctx, tx, b.kgNo, b.srcNo, state); err != nil || b.end == nil {
+	if b.end, err = bucketEnd(s.e.ctx, tx, b.sp, b.srcNo, state); err != nil || b.end == nil {
 		t.Fatalf("%+v %v", b.end, err)
 	}
 	args, err := bucketArgs(b)
@@ -66,7 +66,7 @@ func rdfScanned(t *testing.T, n, size int) (map[string]float64, string) {
 	if _, err := tx.ExecContext(s.e.ctx, bucketSettingSQL); err != nil {
 		t.Fatal(err)
 	}
-	return rdfPlanRows(t, tx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT JSON) "+rawDiffSQL(b.kgNo, b.srcNo), args)
+	return rdfPlanRows(t, tx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT JSON) "+rawDiffSQL(b.sp, b.srcNo), args)
 }
 
 // rdfJoinWork is the key of the rows that the joins of the plan compared and threw away (a join that compares each row of one side with

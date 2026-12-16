@@ -267,11 +267,15 @@ func (o *sourceOps) structure(ctx context.Context, st ingest.Structurer, source 
 
 // wireItems gives the server the routes that read and change the definitions of the sources (REQ-496) and, when the sources are read, the
 // ones that reach them for a person: the check, the introspection and the secrets (REQ-491, REQ-475).
-func wireItems(cfg *httpapi.Config, dir string, d wiring, f *following, sources *sourceKit) {
+func wireItems(cfg *httpapi.Config, dir string, d wiring, f *following, sources *sourceKit, on servedStore) {
 	desk := newItemsDesk(dir, d, f)
 	cfg.DefinitionItems = desk
 	if sources != nil {
-		cfg.SourceOps = newSourceOps(sources, desk)
+		ops := newSourceOps(sources, desk)
+		cfg.SourceOps = ops
 		cfg.Secrets = newSecretDesk(d, sources.loc, desk)
+		if td := newTrialDesk(on.trials, trialParts{items: desk, ops: ops, kgs: on.store, events: on.events, clock: d.clock, log: on.log, hold: on.holdFunc()}); td != nil {
+			cfg.TrialIngests = td
+		}
 	}
 }

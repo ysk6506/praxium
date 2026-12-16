@@ -71,7 +71,7 @@ type expState struct {
 }
 
 type expRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	runNo int64
 	st    *expState
 	hook  *expHook
@@ -80,7 +80,7 @@ type expRun struct {
 	unsettled int
 }
 
-func (e *expRun) t(table string) string { return pgschema.TableRef(e.kgNo, table) }
+func (e *expRun) t(table string) string { return e.sp.Ref(table) }
 
 // feeds is the feeds of the sources the run was given, as the CTE feeds, and sources the sources they are of, as an array.
 func (e *expRun) feeds() (cte, sources string) {
@@ -163,11 +163,11 @@ func (s *Store) BeginExpand(ctx context.Context, lease ingest.RunLease, start in
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		if run.job == pgschema.CalcJobExpand {
@@ -184,7 +184,7 @@ func (s *Store) BeginExpand(ctx context.Context, lease ingest.RunLease, start in
 			return kernel.Errorf(ingest.CodeRunStage, "the identification of the run %d is at %s, so its records cannot be expanded", lease.No, id.Phase)
 		}
 		st := expState{Full: start.Full, Size: orInt(start.Rows, ingest.DefaultExpandRows), Cards: start.Cards, Feeds: start.Feeds}
-		e := &expRun{kgNo: kgNo, runNo: lease.No, st: &st, hook: s.expTest, unsettled: id.Counts.Unsettled}
+		e := &expRun{sp: sp, runNo: lease.No, st: &st, hook: s.expTest, unsettled: id.Counts.Unsettled}
 		if err := e.enter(ctx, tx, ""); err != nil {
 			return err
 		}
@@ -218,11 +218,11 @@ func (s *Store) loadExpand(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 	if err != nil {
 		return nil, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
 	if run.job != pgschema.CalcJobExpand {
@@ -240,7 +240,7 @@ func (s *Store) loadExpand(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 	if err != nil {
 		return nil, err
 	}
-	return &expRun{kgNo: kgNo, runNo: lease.No, st: &in.Expand, hook: s.expTest, unsettled: id.Counts.Unsettled}, nil
+	return &expRun{sp: sp, runNo: lease.No, st: &in.Expand, hook: s.expTest, unsettled: id.Counts.Unsettled}, nil
 }
 
 // ExpandPlace says where the expansion stands: see ingest.Expander.

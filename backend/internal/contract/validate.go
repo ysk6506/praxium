@@ -20,11 +20,13 @@ import (
 // validator understands. The structure check rejects any other keyword in the
 // contract, and NewValidator rejects it too, so the two cannot drift apart
 // without a test failing. Keys starting with x- are extensions and are ignored.
+// oneOf is the one keyword of the composing family that is in (ADR-0241): the
+// value fits exactly one of the listed schemas. allOf and anyOf stay out.
 func SchemaKeywords() []string {
 	return []string{
 		"$ref", "type", "properties", "required", "additionalProperties", "items", "enum", "const",
 		"pattern", "minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems",
-		"format", "description", "title", "example", "default", "deprecated",
+		"format", "description", "title", "example", "default", "deprecated", "oneOf",
 	}
 }
 
@@ -85,17 +87,37 @@ func (v *Validator) compileChild(key string, value any, at string, depth int) er
 			return kernel.Errorf(kernel.CodeInvalidValue, "%s: %v", at, err)
 		}
 	case "properties":
-		props, _ := value.(map[string]any)
-		for name, p := range props {
-			if err := v.compile(p, at+"/properties/"+name, depth+1); err != nil {
-				return err
-			}
-		}
+		return v.compileProperties(value, at, depth)
+	case "oneOf":
+		return v.compileOneOf(value, at, depth)
 	case "items":
 		return v.compile(value, at+"/items", depth+1)
 	case "additionalProperties":
 		if _, isSchema := value.(map[string]any); isSchema {
 			return v.compile(value, at+"/additionalProperties", depth+1)
+		}
+	}
+	return nil
+}
+
+func (v *Validator) compileProperties(value any, at string, depth int) error {
+	props, _ := value.(map[string]any)
+	for name, p := range props {
+		if err := v.compile(p, at+"/properties/"+name, depth+1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *Validator) compileOneOf(value any, at string, depth int) error {
+	branches, ok := value.([]any)
+	if !ok || len(branches) < 2 {
+		return kernel.Errorf(kernel.CodeInvalidValue, "%s: oneOf needs a list of at least two schemas", at)
+	}
+	for i, b := range branches {
+		if err := v.compile(b, at+"/oneOf/"+strconv.Itoa(i), depth+1); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -146,6 +168,11 @@ func (v *Validator) check(schema any, value any, ptr string, errs *[]string, dep
 		v.check(target, value, ptr, errs, depth+1)
 		return
 	}
+	if branches, ok := obj["oneOf"].([]any); ok {
+		if !v.checkOneOf(branches, value, ptr, errs, depth) {
+			return
+		}
+	}
 	if !v.checkType(obj, value, ptr, errs) {
 		return
 	}
@@ -160,6 +187,34 @@ func (v *Validator) check(schema any, value any, ptr string, errs *[]string, dep
 	case json.Number:
 		checkNumber(obj, x, ptr, errs)
 	}
+}
+
+// checkOneOf says whether the value fits exactly one branch. When it fits none, the problems of the branch
+// that came closest (the fewest problems) are reported with the count, so the caller sees what to fix.
+func (v *Validator) checkOneOf(branches []any, value any, ptr string, errs *[]string, depth int) bool {
+	fits := 0
+	var closest []string
+	for _, b := range branches {
+		var branchErrs []string
+		v.check(b, value, ptr, &branchErrs, depth+1)
+		if len(branchErrs) == 0 {
+			fits++
+			continue
+		}
+		if closest == nil || len(branchErrs) < len(closest) {
+			closest = branchErrs
+		}
+	}
+	switch {
+	case fits == 1:
+		return true
+	case fits > 1:
+		*errs = append(*errs, at(ptr)+": the value fits more than one of the oneOf schemas, it must fit exactly one")
+	default:
+		*errs = append(*errs, at(ptr)+": the value fits none of the oneOf schemas; the closest one says:")
+		*errs = append(*errs, closest...)
+	}
+	return false
 }
 
 func typeOf(value any) []string {

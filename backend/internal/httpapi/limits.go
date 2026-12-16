@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
 // The limits of the calls of one account (rest-api.md 3-11, REQ-243): a bucket of requests that fills at a rate and holds a burst, and a
@@ -131,4 +133,17 @@ func (c *call) limitCalls(spec routeSpec) (func(), bool) {
 	c.w.Header().Set("Retry-After", strconv.Itoa(a.Wait))
 	c.fail(a.Code, map[string]any{"retry_after_seconds": a.Wait, "limit": a.Limit})
 	return release, false
+}
+
+// defaults gives the limits that a configuration left out their usual values.
+func (s *Server) defaults() {
+	if s.totalCap <= 0 {
+		s.totalCap = query.DefaultTotalCap
+	}
+	if s.maxBody <= 0 {
+		s.maxBody = DefaultMaxBodyBytes
+	}
+	if s.grace <= 0 {
+		s.grace = DefaultGrace
+	}
 }

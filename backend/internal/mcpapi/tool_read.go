@@ -47,6 +47,7 @@ const identifierSchema = `{"type":"object","properties":{"scheme":{"type":"strin
 const findInput = `{"type":"object","properties":{` + kgProps + `,` + pinProps +
 	`"object_type":{"type":"string","description":"Name of an object type."},` +
 	`"include_subtypes":{"type":"boolean","description":"Also find the objects of the subtypes. Default true."},` +
+	`"counts_by_type":{"type":"boolean","description":"Also give the count of the matches of each type in data.counts_by_type. Each count stops at the total cap: count_relation gte says more match. Default false."},` +
 	`"trait":{"type":"string","description":"Name of a trait the type must have."},` +
 	`"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"op":{"type":"string"},"values":{"type":"array","items":{"type":"string"}}},"required":["name","op","values"],"additionalProperties":false}},` +
 	`"identifier":` + identifierSchema + `,` +
@@ -76,7 +77,7 @@ const objectRefSchema = `{"type":"object","properties":{"object_id":{"type":"str
 const findDataSchema = `{"type":"object","properties":{` +
 	`"counts_by_type":{"type":"array","items":{"type":"object"}},` +
 	`"items":{"type":"array","items":{"type":"object","properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"},"matched_on":{"type":"array","items":{"type":"string"}}},"required":["object_id","object_type","display_name"]}}` +
-	`},"required":["counts_by_type"]}`
+	`}}`
 
 const getDataSchema = `{"type":"object","properties":{"object":` + objectRefSchema + `,` +
 	`"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"value":{},"grade":{"type":"string"},"basis":{"type":"string"},"stale":{"type":"boolean"},"masked":{"type":"boolean"}},"required":["name","value","grade","basis","stale"]}},` +
@@ -163,7 +164,7 @@ func stringArg(obj map[string]json.RawMessage, key string) string {
 }
 
 func runFind(ctx context.Context, deps ToolDeps, c Call) Result {
-	obj, p := argsOf(c.Args, withPin("object_type", "include_subtypes", "trait", "attributes", "identifier", "text", "scope_id", "limit", "cursor")...)
+	obj, p := argsOf(c.Args, withPin("object_type", "include_subtypes", "counts_by_type", "trait", "attributes", "identifier", "text", "scope_id", "limit", "cursor")...)
 	if p != nil {
 		return Result{Problem: p}
 	}

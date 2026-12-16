@@ -60,6 +60,11 @@
           },
           "body": {
             "description": "The content of the item, a JSON value. Only in the answer of one branch."
+          },
+          "before": {
+            "description": "The document the item held where the branch began, with include=before; null for an item the branch adds. Not there without include=before.",
+            "type": ["object", "null"],
+            "additionalProperties": true
           }
         },
         "required": [

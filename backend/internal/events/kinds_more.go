@@ -19,6 +19,7 @@ var (
 	sealKinds      = []string{"sync", "merge", "periodic"}
 	healthStates   = []string{"healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"}
 	progressUnits  = []string{"rows"}
+	trialEnds      = []string{"succeeded", "failed", "canceled"}
 	defaultKGField = Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}
 )
 
@@ -51,6 +52,16 @@ var moreKinds = []Kind{
 			Field{Name: "unit", Type: FieldEnum, Values: progressUnits, Meaning: "What done and total count."},
 			Field{Name: "done", Type: FieldInt, Meaning: "How many the run has done so far."},
 			Field{Name: "total", Type: FieldInt, Optional: true, Meaning: "How many the last successful run of the source did; left out when there was none. It is a guide: done may pass it."})},
+	{Code: KindTrialEnded, Group: "trial_ingest", Severity: "info", Resource: "trial-ingests", Ability: "inspect_sources",
+		Meaning: "A trial ingest is over: it read a source with a definition that is not stored and kept nothing in the KG. It is told only to the person who started it.",
+		Check:   "Read the trial (GET /v1/trial-ingests/{trial_id}) for what it found.",
+		Fields: []Field{
+			{Name: "trial_id", Type: FieldInt, Meaning: "The id of the trial, as GET /v1/trial-ingests/{trial_id} reads it."},
+			{Name: "source_id", Type: FieldID, Meaning: "The source the trial read."},
+			defaultKGField,
+			{Name: "stage", Type: FieldEnum, Values: trialEnds, Meaning: "How it ended."},
+			{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code it ended with; left out when it succeeded."},
+			{Name: "created_by", Type: FieldID, Meaning: "Who started it; the event goes to that person only."}}},
 	{Code: KindVersionSealed, Group: "kg", Severity: "info", Resource: "kgs", Ability: "read",
 		Meaning: "A KG sealed a new version. It is sent to a caller that reads the whole KG, as a version describes the KG as a whole (ADR-0217).",
 		Check:   "Read the versions of the KG (GET /v1/kgs/{kg}/graph-versions) again.",

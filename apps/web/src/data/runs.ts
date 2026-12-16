@@ -77,8 +77,8 @@ const TRIGGER_NAMES: Readonly<Record<string, string>> = {
 };
 
 const APPLY_MODE_NAMES: Readonly<Record<string, string>> = {
-  automatic: "자동 적용",
-  after_confirmation: "확인 뒤 적용",
+  auto: "자동 적용",
+  after_review: "확인 뒤 적용",
 };
 
 const END_CLASS_NAMES: Readonly<Record<string, string>> = {

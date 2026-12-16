@@ -32,6 +32,10 @@ type Route struct {
 	Method string   `json:"method"`
 	Path   string   `json:"path"`
 	Roles  []string `json:"roles"`
+	// Safe says the route changes nothing, so it asks for no Idempotency-Key (ADR-0241).
+	Safe bool `json:"safe"`
+	// OwnID says the route asks for no Idempotency-Key because the body carries the id it is kept once by (ADR-0241).
+	OwnID bool `json:"own_id"`
 }
 
 // Routes returns the routes a server registers, sorted by path and method.
@@ -41,7 +45,7 @@ func Routes() []Route {
 	specs := s.routeSpecs()
 	out := make([]Route, 0, len(specs))
 	for _, spec := range specs {
-		out = append(out, Route{Method: spec.method, Path: spec.path, Roles: spec.roles})
+		out = append(out, Route{Method: spec.method, Path: spec.path, Roles: spec.roles, Safe: spec.isSafe(), OwnID: spec.keptOnceByOwnID()})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
@@ -95,8 +99,10 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, definitionsRoutes()...)
 	specs = append(specs, serverInfoRoutes()...)
 	specs = append(specs, definitionItemRoutes()...)
+	specs = append(specs, proposalWriteRoutes()...)
 	specs = append(specs, definitionKindRoutes()...)
 	specs = append(specs, sourceOpRoutes()...)
+	specs = append(specs, trialRoutes()...)
 	specs = append(specs, secretRoutes()...)
 	specs = append(specs, secretHoldRoutes()...)
 	specs = append(specs, lineageRoutes()...)

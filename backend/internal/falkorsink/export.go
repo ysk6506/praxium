@@ -160,7 +160,24 @@ func (x *pass) loadsWhole(ctx context.Context, prev graph.ExportState, info grap
 	if full || !prev.Loaded || prev.Generation != info.Generation || prev.Seq <= 0 || prev.Seq > info.Seq {
 		return true, nil
 	}
+	if gone, err := x.changesDeleted(ctx, prev.Seq); gone || err != nil {
+		return gone, err
+	}
 	return x.copiedSetChanged(ctx)
+}
+
+// changesDeleted says that the retention (ADR-0240) has deleted records of change after the change number the graph is at: the catch-up cannot read what it
+// has to copy, so the graph is made again from the KG. A store that deletes none has no bounds to ask.
+func (x *pass) changesDeleted(ctx context.Context, at int64) (bool, error) {
+	b, ok := x.e.Source.(graph.Bounds)
+	if !ok {
+		return false, nil
+	}
+	bounds, err := b.HistoryBounds(ctx, x.kg.ID)
+	if err != nil {
+		return false, err
+	}
+	return at < bounds.FeedFloor, nil
 }
 
 // copiedSetChanged says whether the set of properties the graph was loaded with is not the set the model and the level of the store give now (see

@@ -4,17 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
+	"fmt"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 )
 
-// The routes of the definition items (source-editing.md 4). A screen that edits a source or a mapping reads the list and one item,
-// checks what it wrote with :validate, looks at what a sample makes of it with :preview and stores it with :apply. The editing role is
-// editor (edit_definitions); a change of the connection of a source needs run_sources too (REQ-439), which the answers say beforehand
-// (allowed_actions of an item, change and allowed of a check) so that a screen does not offer what the server will refuse.
+// The routes of the definition items (source-editing.md 4). A screen that edits a source or a mapping reads the list and one item and looks at what a
+// sample makes of it with :preview; it writes through the routes every kind of definition has (source-definitions, mapping-definitions and the others, or
+// POST /v1/proposals), which put the change in a proposal (ADR-0245). The editing role is editor (edit_definitions); a change of the connection of a source
+// needs run_sources too (REQ-439), which the answers say beforehand (allowed_actions of an item, change and allowed of a check) so that a screen does not
+// offer what the server will refuse.
 
 // editors are the roles that may store a change of the definitions: the roles of the ability edit_definitions.
 var editors = []string{string(access.RoleEditor)}
@@ -30,9 +31,7 @@ func definitionItemRoutes() []routeSpec {
 		get("/v1/adapters", reader, (*call).listAdapters),
 		get("/v1/definition-items", reader, (*call).listDefinitionItems),
 		get("/v1/definition-items/{item_id}", reader, (*call).getDefinitionItem),
-		post("/v1/definition-items:validate", reader, (*call).validateDefinitionItems),
 		post("/v1/definition-items:preview", reader, (*call).previewDefinitionItems),
-		post("/v1/definition-items:apply", editors, (*call).applyDefinitionItems),
 	}
 }
 
@@ -175,12 +174,6 @@ func decisionAction(action string, d access.Decision) allowedAction {
 	return hint(action, refusal, true)
 }
 
-// itemsBody is the body of :validate and :apply.
-type itemsBody struct {
-	Message string     `json:"message"`
-	Items   []itemBody `json:"items"`
-}
-
 // itemBody is one item of a body. The document is kept as it came: the service reads it.
 type itemBody struct {
 	ItemID  string          `json:"item_id"`
@@ -188,57 +181,18 @@ type itemBody struct {
 	Kind    string          `json:"kind"`
 	Name    string          `json:"name"`
 	Body    json.RawMessage `json:"body"`
-}
-
-func (b itemsBody) input() ItemsInput {
-	return ItemsInput{Message: b.Message, Items: itemInputs(b.Items)}
+	Remove  bool            `json:"remove"`
 }
 
 func itemInputs(in []itemBody) []ItemInput {
 	out := make([]ItemInput, 0, len(in))
 	for _, it := range in {
-		out = append(out, ItemInput{ItemID: it.ItemID, IfMatch: it.IfMatch, Kind: it.Kind, Name: it.Name, Body: it.Body})
+		out = append(out, ItemInput{ItemID: it.ItemID, IfMatch: it.IfMatch, Kind: it.Kind, Name: it.Name, Body: it.Body, Remove: it.Remove})
 	}
 	return out
 }
 
-// emptyItems answers a change that changes no item: there is nothing to check or store.
-func (c *call) emptyItems(n int) bool {
-	if n == 0 {
-		c.fail("invalid_input.field_required", map[string]any{"field": "items"}, field("/items", "invalid_input.field_required", map[string]any{}))
-		return true
-	}
-	return false
-}
-
-// validateDefinitionItems serves POST /v1/definition-items:validate: the same judgement as an apply, nothing stored and no request to
-// any source, so the role that reads is enough. A change that is wrong is a 200 that lists the problems, not an error of the call.
-func (c *call) validateDefinitionItems() {
-	svc, ok := c.itemsService()
-	if !ok {
-		return
-	}
-	var body itemsBody
-	if !c.readBody(&body) || c.emptyItems(len(body.Items)) {
-		return
-	}
-	v, err := svc.Check(c.r.Context(), body.input())
-	if err != nil {
-		c.itemsError(err)
-		return
-	}
-	run := c.s.authz.Decide(c.subject, access.AbilityRunSources, access.Target{Kind: "definition-item"})
-	edit := c.s.authz.Decide(c.subject, access.AbilityEditDefinitions, access.Target{Kind: "definition-item"})
-	items := make([]map[string]any, 0, len(v.Items))
-	for _, it := range v.Items {
-		view := verdictView(it)
-		view["allowed"] = edit.Allowed && (it.Change != "connection" || run.Allowed)
-		items = append(items, view)
-	}
-	c.ok(map[string]any{"valid": len(v.Problems) == 0, "problems": problemViews(v.Problems), "omitted": v.Omitted, "items": items}, nil)
-}
-
-// verdictView is what a check or an apply says of one item.
+// verdictView is what a check or a plan says of one item.
 func verdictView(it ItemVerdict) map[string]any {
 	var revision any
 	if it.Revision > 0 {
@@ -273,53 +227,6 @@ func problemParams(p ItemProblem) map[string]any {
 		out["document"] = p.Document
 	}
 	return out
-}
-
-// applyDefinitionItems serves POST /v1/definition-items:apply: the items are stored as one new set of the definitions, all or none.
-// The Idempotency-Key is needed: the same key and body give the first answer again. A change of the connection of a source is refused
-// to a caller who has no run_sources (REQ-439), and the save is one line of the audit log that never holds a value (REQ-445).
-func (c *call) applyDefinitionItems() {
-	svc, ok := c.itemsService()
-	if !ok {
-		return
-	}
-	var body itemsBody
-	if !c.readIdempotent(&body) || c.emptyItems(len(body.Items)) {
-		return
-	}
-	run := c.s.authz.Decide(c.subject, access.AbilityRunSources, access.Target{Kind: "definition-item"})
-	res, err := svc.Apply(c.r.Context(), body.input(), ItemsWho{ID: c.subject.ID, AllowConnection: run.Allowed})
-	if err != nil {
-		c.itemsError(err)
-		return
-	}
-	c.auditItems(res)
-	if res.Changed && res.SetNo > 0 {
-		c.s.tellDefinitionSet(res.SetNo, string(definitions.OriginChange), "")
-	}
-	items := make([]map[string]any, 0, len(res.Items))
-	for _, it := range res.Items {
-		items = append(items, verdictView(it))
-	}
-	c.ok(map[string]any{"changed": res.Changed, "definition_set": setView(DefinitionSetRef{No: res.SetNo, Hash: res.SetHash}), "items": items}, nil)
-}
-
-// auditItems writes the one line of the audit log of a save: who, which items and what kind of change, and whether it made a source
-// or changed how one is reached (REQ-445). It names no value.
-func (c *call) auditItems(res ItemsApplied) {
-	var ids, kinds, names, reasons []string
-	connection, newSource := false, false
-	for _, it := range res.Items {
-		ids, kinds, names = append(ids, it.ItemID), append(kinds, it.Kind), append(names, it.Name)
-		if it.Change == "connection" {
-			connection = true
-			reasons = append(reasons, it.Reasons...)
-		}
-		newSource = newSource || (it.Kind == "source" && it.Status == "new")
-	}
-	slices.Sort(reasons)
-	c.audit("definition_items_applied", "changed", res.Changed, "set_no", res.SetNo, "item_ids", ids, "kinds", kinds, "names", names,
-		"connection_change", connection, "new_source", newSource, "reasons", slices.Compact(reasons))
 }
 
 // previewBody is the body of :preview.
@@ -471,4 +378,34 @@ func (c *call) itemsError(err error) {
 		c.s.log.Error("a request about the definition items failed", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.internal", nil)
 	}
+}
+
+// isItemsError says whether the error is one of the refusals of the service of the items (the types of definition_items.go).
+func isItemsError(err error) bool {
+	var invalid *ItemsInvalid
+	var need *ItemsNeedConnection
+	var stale *ItemsStale
+	var taken *ItemsNameTaken
+	var missing *ItemsMissing
+	var busy *ItemsBusy
+	return errors.As(err, &invalid) || errors.As(err, &need) || errors.As(err, &stale) || errors.As(err, &taken) || errors.As(err, &missing) || errors.As(err, &busy)
+}
+
+// itemsErrorAt answers a refusal of the service of the items for a batch of a branch: the places it names are those of the documents it was given, and the caller
+// reads them at the changes of the request they came from (at is the place of each).
+func (c *call) itemsErrorAt(err error, at []int) {
+	var invalid *ItemsInvalid
+	if !errors.As(err, &invalid) {
+		c.itemsError(err)
+		return
+	}
+	fixed := &ItemsInvalid{Omitted: invalid.Omitted}
+	for _, p := range invalid.Problems {
+		if p.Item >= 0 && p.Item < len(at) {
+			p.Pointer = fmt.Sprintf("/changes/%d/body", at[p.Item]) + strings.TrimPrefix(p.Pointer, fmt.Sprintf("/items/%d/body", p.Item))
+			p.Item = at[p.Item]
+		}
+		fixed.Problems = append(fixed.Problems, p)
+	}
+	c.itemsError(fixed)
 }

@@ -19,8 +19,8 @@ import (
 
 // copyStatement is the text of the statement that copies the columns of a table of a source's partition. The partition is named
 // itself so that the rows go straight in and no other partition is locked.
-func copyStatement(kgNo, srcNo int64, table string, cols []string) string {
-	return copyInto(pgschema.TableRef(kgNo, pgschema.SourcePartition(table, srcNo)), cols)
+func copyStatement(sp pgschema.Space, srcNo int64, table string, cols []string) string {
+	return copyInto(sp.Ref(pgschema.SourcePartition(table, srcNo)), cols)
 }
 
 // copyInto is the text of the statement that copies the columns into a table that is named whole.
@@ -40,13 +40,13 @@ type copier struct {
 }
 
 // openCopy starts a COPY of the columns into the partition of the source.
-func openCopy(ctx context.Context, tx *sql.Tx, kgNo, srcNo int64, table string, cols []string) (*copier, error) {
-	return openCopyOf(ctx, tx, copyStatement(kgNo, srcNo, table, cols), table)
+func openCopy(ctx context.Context, tx *sql.Tx, sp pgschema.Space, srcNo int64, table string, cols []string) (*copier, error) {
+	return openCopyOf(ctx, tx, copyStatement(sp, srcNo, table, cols), table)
 }
 
 // openCopyTable starts a COPY of the columns into a table of the KG (a table of the computation, which has no partitions).
-func openCopyTable(ctx context.Context, tx *sql.Tx, kgNo int64, table string, cols []string) (*copier, error) {
-	return openCopyOf(ctx, tx, copyInto(pgschema.TableRef(kgNo, table), cols), table)
+func openCopyTable(ctx context.Context, tx *sql.Tx, sp pgschema.Space, table string, cols []string) (*copier, error) {
+	return openCopyOf(ctx, tx, copyInto(sp.Ref(table), cols), table)
 }
 
 func openCopyOf(ctx context.Context, tx *sql.Tx, statement, table string) (*copier, error) {

@@ -10,6 +10,7 @@ import {
   type OperationRef,
 } from "./api-json";
 import { add, type LintContext } from "./api-lint-context";
+import { lintPostKey, lintSafePost } from "./api-lint-writes";
 
 export function lintOperations(ctx: LintContext, operations: readonly OperationRef[]): void {
   const seen = new Map<string, string>();
@@ -123,6 +124,7 @@ function lintExtensions(ctx: LintContext, op: OperationRef, where: string): void
       "Set x-long-running true for calls that answer 202 and a job.",
     );
   const readOnly = op.method === "GET" || op.method === "HEAD";
+  if (op.method === "POST" && typeof safe === "boolean") lintSafePost(ctx, op, where, safe);
   if (
     (readOnly && safe !== true) ||
     (["PUT", "PATCH", "DELETE"].includes(op.method) && safe === true)
@@ -174,22 +176,7 @@ function parameterNames(ctx: LintContext, op: OperationRef): string[] {
 function lintWrites(ctx: LintContext, op: OperationRef, where: string): void {
   const names = parameterNames(ctx, op).map((n) => n.toLowerCase());
   const safe = op.operation["x-safe"] === true;
-  if (op.method === "POST" && !safe && !names.includes("idempotency-key"))
-    add(
-      ctx,
-      "API013",
-      where,
-      "a creating or acting POST needs the Idempotency-Key header",
-      "Add the IdempotencyKey parameter (rest-api.md 3-6).",
-    );
-  if (op.method === "POST" && safe && names.includes("idempotency-key"))
-    add(
-      ctx,
-      "API013",
-      where,
-      "a safe POST must not take Idempotency-Key",
-      "Remove the header: a closed question can be sent again.",
-    );
+  if (op.method === "POST") lintPostKey(ctx, op, where, names, safe);
   if (["PATCH", "PUT", "DELETE"].includes(op.method) && !names.includes("if-match"))
     add(
       ctx,
@@ -342,10 +329,20 @@ function resultCompleteOf(ctx: LintContext, op: OperationRef): JsonObject {
 function lintListConventions(ctx: LintContext, op: OperationRef, where: string): void {
   if (!isListOperation(ctx, op)) return;
   const names = parameterNames(ctx, op);
+  // total is declared as a pair (ADR-0241): the count and how exact it is, because a count that may be a cap says so or says nothing true.
+  const completeProps = asObject(resultCompleteOf(ctx, op).properties);
   const declared = (aspect: ListAspect): boolean =>
     aspect === "total"
-      ? "total" in asObject(resultCompleteOf(ctx, op).properties)
+      ? "total" in completeProps && "total_relation" in completeProps
       : names.includes(aspect);
+  if ("total" in completeProps !== "total_relation" in completeProps)
+    add(
+      ctx,
+      "API019",
+      where,
+      "result_complete declares one of total and total_relation but not both",
+      "Declare total and total_relation together: the count and whether it is exact (eq) or a lower bound (gte).",
+    );
   const exempt = asObject(op.operation["x-list-exempt"]);
   for (const key of Object.keys(exempt))
     if (!LIST_ASPECTS.includes(key as ListAspect))

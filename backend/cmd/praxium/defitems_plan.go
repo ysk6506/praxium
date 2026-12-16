@@ -73,7 +73,7 @@ func (s *itemsDesk) plan(ctx context.Context, st *modelState, in httpapi.ItemsIn
 	for i, item := range in.Items {
 		p.readItem(i, item, byID, byName, seen, withTags)
 	}
-	if len(p.shape) > 0 || p.missing != nil {
+	if len(p.shape) > 0 || p.missing != nil || in.DocumentsOnly {
 		return p, nil
 	}
 	return p, s.compileSet(ctx, p)
@@ -92,7 +92,7 @@ type resolved struct {
 // item that exists by its kind and name, as there is no tag to hold it to. It gives false for an id that is of no item.
 func (p *itemPlan) resolveItem(i int, in httpapi.ItemInput, byID, byName map[string]definitions.ResolvedItem, withTags bool) (resolved, bool) {
 	r := resolved{id: in.ItemID, kind: in.Kind, name: in.Name}
-	if !withTags && r.id == "" {
+	if (!withTags || in.IfMatch != "") && r.id == "" { // an item that exists may be named by its kind and name; a tag says the caller means to change it
 		if other, ok := byName[r.kind+"/"+r.name]; ok {
 			r.id = other.ItemID
 		}
@@ -159,6 +159,9 @@ func (p *itemPlan) checkTag(i int, ifMatch string, have definitions.ResolvedItem
 
 // readItem reads one item of the change into the plan.
 func (p *itemPlan) readItem(i int, in httpapi.ItemInput, byID, byName map[string]definitions.ResolvedItem, seen map[string]bool, withTags bool) {
+	if in.Elsewhere {
+		return
+	}
 	r, ok := p.resolveItem(i, in, byID, byName, withTags)
 	if !ok || !p.firstUse(i, r, seen) {
 		return
@@ -172,12 +175,36 @@ func (p *itemPlan) readItem(i int, in httpapi.ItemInput, byID, byName map[string
 	} else if other, taken := byName[r.kind+"/"+r.name]; taken && r.name != "" && p.taken == nil {
 		p.taken = &httpapi.ItemsNameTaken{Item: i, Kind: r.kind, Name: r.name, ItemID: other.ItemID}
 	}
-	if isItemKind(r.kind) && r.name != "" {
+	p.readWhole(i, in, &v, r)
+	p.verdicts = append(p.verdicts, v)
+}
+
+// readWhole reads what the item is to become: its removal, or its document.
+func (p *itemPlan) readWhole(i int, in httpapi.ItemInput, v *httpapi.ItemVerdict, r resolved) {
+	switch {
+	case in.Remove:
+		p.removeItem(i, v, r)
+	case isItemKind(r.kind) && r.name != "":
 		if body, ok := p.readDocument(i, r.kind, r.name, in.Body); ok {
-			p.keep(&v, r, body)
+			p.keep(v, r, body)
 		}
 	}
-	p.verdicts = append(p.verdicts, v)
+}
+
+// removeItem plans the removal of an item that exists; taking a source out of the definitions is a change of the connection (the source is no
+// longer reached), a mapping only a change of the mapping.
+func (p *itemPlan) removeItem(i int, v *httpapi.ItemVerdict, r resolved) {
+	if !r.exists {
+		if p.missing == nil {
+			p.missing = &httpapi.ItemsMissing{Item: i, ItemID: r.kind + "/" + r.name}
+		}
+		return
+	}
+	v.Status = "removed"
+	if r.kind == ingest.ItemKindSource {
+		v.Change, v.Reasons = "connection", []string{"removed"}
+	}
+	p.changes = append(p.changes, definitions.Change{ItemID: r.id, Kind: r.kind, Name: r.name, Remove: true})
 }
 
 // keep puts a document that was read well in the verdict of its item and in the changes of the plan.

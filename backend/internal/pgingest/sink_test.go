@@ -139,7 +139,7 @@ func TestPgiAWriteOfAnOldAttemptAfterAnotherServerTookTheRunOverWritesNothing(t 
 		t.Errorf("%v", err)
 	}
 	late := ingest.RunLease{No: again.No, Attempt: again.Attempt, Owner: again.Owner, Term: again.Term}
-	sink2 := &Sink{st: e.st, lease: late, kgNo: ref.KGNo, srcNo: ref.SrcNo, datasets: ref.Datasets, skipped: map[string]map[string]int{}}
+	sink2 := &Sink{st: e.st, lease: late, sp: pgschema.SpaceOf(ref.KGNo), srcNo: ref.SrcNo, datasets: ref.Datasets, skipped: map[string]map[string]int{}}
 	if err := sink2.Stage(e.ctx, pgiPage("ds_places", 2, "c")); !pgiCodeIs(err, ingest.CodeRunStage) {
 		t.Errorf("a page for a run that is not receiving any more: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestPgiTheColumnsOfEachCopyAreTheColumnsOfItsTable(t *testing.T) {
 			t.Errorf("%s: the table has %s, the COPY gives %s", table, got, strings.Join(cols, ","))
 		}
 	}
-	if got := copyStatement(7, 12, pgschema.TableStageEnd, endCols); got != `COPY "s_7"."stage_end_p12" ("src_no", "dataset_no", "page", "row_no", "def_no", "side", "lookup_hash", "held") FROM STDIN` {
+	if got := copyStatement(pgschema.SpaceOf(7), 12, pgschema.TableStageEnd, endCols); got != `COPY "s_7"."stage_end_p12" ("src_no", "dataset_no", "page", "row_no", "def_no", "side", "lookup_hash", "held") FROM STDIN` {
 		t.Errorf("%s", got)
 	}
 }

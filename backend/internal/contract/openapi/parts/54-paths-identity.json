@@ -225,6 +225,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     }
@@ -294,6 +295,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -388,6 +392,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -588,6 +595,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     }
@@ -657,6 +665,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -751,6 +762,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -940,6 +954,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     }
@@ -1010,6 +1025,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1108,6 +1126,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {

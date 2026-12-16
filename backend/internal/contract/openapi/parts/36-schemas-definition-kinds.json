@@ -44,7 +44,7 @@
           },
           "attributes": {
             "type": "object",
-            "description": "What only this catalog says of a value (definition-kinds: title, schema, read_schema, item_id_prefix and collection; definition-error-codes: params; alert-rule-kinds: available).",
+            "description": "What only this catalog says of a value (definition-kinds: title, schema, read_schema, item_id_prefix, collection, schema_version (the version of the form a write uses) and readable_versions (the versions the server reads); definition-error-codes: params; alert-rule-kinds: available).",
             "additionalProperties": true
           }
         },
@@ -139,9 +139,16 @@
             "items": {
               "$ref": "#/components/schemas/DocumentProblem"
             }
+          },
+          "notices": {
+            "type": "array",
+            "description": "What the document holds that still works and is going away (a deprecated field); they never make the document wrong.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentProblem"
+            }
           }
         },
-        "required": ["valid", "kind", "name", "item_id", "problems"]
+        "required": ["valid", "kind", "name", "item_id", "problems", "notices"]
       },
       "DefinitionDocumentCheckAnswer": {
         "type": "object",
@@ -493,6 +500,13 @@
             "type": ["object", "null"],
             "description": "The item after a merge of a save, or when unchanged (its fields are those of the item of the kind: item_id, kind, name, revision, etag, content_hash, schema_version and document); null in any other state and after a removal.",
             "additionalProperties": true
+          },
+          "items": {
+            "type": ["array", "null"],
+            "description": "What the change made of each item, in the order of the request, when the change was several items (POST /v1/proposals); null for the write of one item, whose item says it.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionItemApplied"
+            }
           }
         },
         "required": [
@@ -739,6 +753,250 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SourceDefinitionItem": {
+        "type": "object",
+        "description": "The source definition of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/SourceBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "SourceDefinitionItemAnswer": {
+        "type": "object",
+        "description": "One source with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceDefinitionItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SourceDefinitionItemSummary": {
+        "type": "object",
+        "description": "A source definition of the head without its document.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The id of the target."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to change it by."
+          }
+        },
+        "required": ["item_id", "kind", "name", "revision", "etag"]
+      },
+      "SourceDefinitionListMeta": {
+        "type": "object",
+        "description": "The meta of the list of the source definitions.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "type": "integer",
+            "description": "The definition set the list is of; 0 when nothing is stored."
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "SourceDefinitionList": {
+        "type": "object",
+        "description": "The source definitions the head holds.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SourceDefinitionItemSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SourceDefinitionListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "MappingDefinitionItem": {
+        "type": "object",
+        "description": "The mapping definition of the head of the definitions: its document, the revision and the tag to change it by.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the item."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "The hash of the content of the revision."
+          },
+          "schema_version": {
+            "type": "integer",
+            "description": "The version of the form of the document."
+          },
+          "document": {
+            "$ref": "#/components/schemas/MappingBody"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ]
+      },
+      "MappingDefinitionItemAnswer": {
+        "type": "object",
+        "description": "One mapping with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MappingDefinitionItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "MappingDefinitionItemSummary": {
+        "type": "object",
+        "description": "A mapping definition of the head without its document.",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "description": "The id of the item."
+          },
+          "kind": {
+            "type": "string",
+            "description": "The kind of definition."
+          },
+          "name": {
+            "type": "string",
+            "description": "The id of the target."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The revision the head holds."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag to change it by."
+          }
+        },
+        "required": ["item_id", "kind", "name", "revision", "etag"]
+      },
+      "MappingDefinitionListMeta": {
+        "type": "object",
+        "description": "The meta of the list of the mapping definitions.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "type": "integer",
+            "description": "The definition set the list is of; 0 when nothing is stored."
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "MappingDefinitionList": {
+        "type": "object",
+        "description": "The mapping definitions the head holds.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/MappingDefinitionItemSummary"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MappingDefinitionListMeta"
           }
         },
         "required": ["data", "meta"]

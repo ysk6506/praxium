@@ -105,8 +105,13 @@ func branchTitle(prefix, name string) string {
 // caller approve it, the caller does, and an approved proposal that nothing waits in front of is merged. A proposal that is not merged is left in review. A
 // change that the check of the merged set refuses is closed as rejected and answered with its problems.
 func (c *call) proposeChange(ch *DefinitionChanges, branch, title string, changes []definitions.Change) (proposedChange, error) {
+	return c.proposeChangeBy(ch, branch, title, changes, "", "")
+}
+
+// proposeChangeBy is proposeChange for a caller that states the person it acts for and its run (an agent; a person states neither).
+func (c *call) proposeChangeBy(ch *DefinitionChanges, branch, title string, changes []definitions.Change, onBehalfOf, runID string) (proposedChange, error) {
 	ctx := c.r.Context()
-	actor, ok := c.changeActor("", "")
+	actor, ok := c.changeActor(onBehalfOf, runID)
 	if !ok {
 		return proposedChange{}, errAnswered
 	}

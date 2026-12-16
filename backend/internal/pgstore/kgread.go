@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -75,15 +76,11 @@ func kgReadPoint(ctx context.Context, tx *sql.Tx, a *kgAccess, rp graph.ReadPoin
 	default:
 		return kernel.Errorf(kernel.CodeInvalidValue, "unknown read kind %d", rp.Kind)
 	}
-	return kgFloor(cur, info.Seq)
-}
-
-// kgFloor refuses a read under the floor of the history: what is under it is not kept (ADR-0089 decision 5).
-func kgFloor(cur kgHeadRow, seq int64) error {
-	if seq < cur.floor {
-		return kernel.Errorf(graph.CodeNotReadable, "change number %d is under the floor of the history, which is %d", seq, cur.floor)
+	asked := strconv.FormatInt(info.Seq, 10)
+	if rp.Kind == graph.ReadVersion {
+		asked = rp.Version.String()
 	}
-	return nil
+	return kgFloor(ctx, tx, a, cur, info.Seq, asked)
 }
 
 func (sn *kgSnapshot) Info() graph.SnapshotInfo { return sn.info }

@@ -158,13 +158,17 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 	switch {
 	case res.End.Stage != "":
 		attrs = append(attrs, slog.String("end", string(res.End.Stage)), slog.String("code", res.End.Code))
+		if res.Cause != "" {
+			attrs = append(attrs, slog.String("cause", res.Cause))
+		}
 	case res.Left != "":
 		attrs = append(attrs, slog.String("left", res.Left))
 	}
 	if err != nil {
-		attrs = append(attrs, slog.String("error", err.Error()))
+		attrs = append(attrs, slog.String("error", ingest.CauseText(err)))
 	}
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	s.tellLines(no, res)
 	s.tell(no, res)
 	if s.cfg.Done != nil {
 		s.cfg.Done(no, res, err)
@@ -223,5 +227,18 @@ func (s *Service) tell(no int64, res ingest.FlowResult) {
 	}
 	if s.cfg.Changed != nil {
 		s.cfg.Changed(change)
+	}
+}
+
+// tellLines tells the log, for each dataset of a run that has lines it could not read, how many there were and the first of them with why
+// (ADR-0238): the words are the ones of the report, taken out of the secrets and cut.
+func (s *Service) tellLines(no int64, res ingest.FlowResult) {
+	for _, d := range res.Report.Datasets {
+		if d.Unreadable == 0 || d.Samples == nil || len(d.Samples.Items) == 0 {
+			continue
+		}
+		first := d.Samples.Items[0]
+		s.cfg.Log.Warn("praxium could not read lines of a dataset", slog.Int64("run", no), slog.String("dataset", d.Dataset), slog.Int("unreadable", d.Unreadable),
+			slog.Int("sampled", len(d.Samples.Items)), slog.Int("first_line", first.Line), slog.String("first_column", first.Column), slog.String("first_reason", first.Text))
 	}
 }

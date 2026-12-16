@@ -186,6 +186,8 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
 
 판정은 프로그램이 자동으로 해요. 이 버전의 형식 번호 중 하나라도 이전 버전보다 크거나, 표준 모델이 이전 버전의 것에 추가만 한 변경이 아니면 백업이 필요해요. 기록이 없는 버전(알파)은 판정할 수 없으니 릴리스 노트에 직접 적은 줄을 따라요. 위의 `0`은 기록의 시작점(이 버전의 표준 모델)이에요. 이 버전부터 릴리스마다 `backend/internal/pgschema/testdata/released`에 그 버전의 기록이 추가돼요. 그래서 다음 버전의 `--compat`이 이 버전에 대한 줄을 보여 줘요.
 
+4. **서버가 쓸 수 있는 임시 폴더가 있는지 봐요.** 이 버전부터 소스 수집을 켠 서버는 시작할 때 임시 폴더(`/tmp`, 또는 `TMPDIR`)에 쓸 수 있어야 해요. 쓸 수 없으면 폴더 이름과 이유와 매니페스트에 넣을 `emptyDir` 몇 줄을 알리고 시작하지 않아요(ADR-0238). 이 저장소의 Kubernetes 매니페스트는 이미 `/tmp`에 `emptyDir`을 마운트해요. 자기 매니페스트를 쓰는 사람은 [Kubernetes에 설치하기](install-on-kubernetes.md) 7절의 줄을 더해요.
+
 ### 4.2 업그레이드한 뒤
 
 순서대로 해요. 업그레이드 통합 테스트가 이 순서를 지켜요(직전 릴리스가 남긴 데이터베이스를 지금 서버가 올려요).
@@ -193,7 +195,8 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
 1. **서버를 새 버전으로 시작해요.** 서버가 시작하면서 남은 마이그레이션을 적용하고, KG의 저장 구조에 새 버전의 내용을 추가하고, KG에 표준 모델에서 추가된 내용을 반영해요. 이전 생성기로 만든 KG마다 로그에 경고가 한 줄 남아요(이후로는 이전 생성기의 빌드가 이 KG를 열지 못해요).
 2. **읽기가 이전과 같은지 봐요.** 이전 버전이 쓴 객체와 링크를 그대로 읽어요.
 3. **소스마다 첫 실행을 해요.** 소스 사이에서 값을 고르는 계산 규칙의 번호가 이전 버전과 다르면, 첫 실행이 KG 전체를 재계산하고 서버에서는 `computation_rules_changed`로 멈춰요. 확인한 뒤 `accept`에 그 이유를 주어 다시 시작해요([서버 운영하기](operate-the-server.md) 7절). 어떤 번호여야 하는지는 릴리스 노트에 있어요.
-4. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
+4. **이력 정리가 시작돼요(이 기능이 들어간 버전으로 올릴 때).** 새 버전의 서버는 시작하고 10분 뒤부터 기본 기간(과거 이력과 변경 기록 365일, 가벼운 변경 기록 7일)보다 오래된 이력과 변경 기록을 지워요. 업그레이드 직후 첫 순회에서 지워지고 되돌릴 수 없어요. 지우기 전에 백업을 받았는지 확인하고, 더 오래 두려면 `-history-retention-days`와 `-light-change-retention-days`를 크게 주거나 `0`(지우지 않음)으로 줘요([서버 운영하기](operate-the-server.md)의 "오래된 이력 지우기"). 지운 시점보다 앞의 `change_seq`나 버전으로 읽으면 410 `stale.history_expired`로 바뀌고(전에는 `stale.min_seq_not_reached`나 `stale.since_too_old`), `GET /v1/server-info`의 `history_retention`에서 상태를 봐요.
+5. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
 
 - **업그레이드가 됐는지 확인해요.** 운영자나 관리자의 토큰으로 `GET /v1/server-info`를 불러요(읽기만 하고 아무것도 바꾸지 않아요). `migrations`(`build`는 실행 파일에 든 수, `applied`는 데이터베이스에 적용된 수), `storage_format`(`build`와 `stored`), `computation_rules.build`, `query_schema_generator`(`build`와 KG마다의 `generator`)가 나와요. `build`와 데이터베이스 쪽 값이 같으면 업그레이드가 끝난 거예요. `praxium version --compat`의 `numbers`와 같은 번호를 실행 중인 서버에서 읽는 거예요. PostgreSQL이 아닌 저장소(`store`가 `memory`나 `file`)에는 데이터베이스 쪽 값(`applied`, `stored`)이 `null`이에요.
 

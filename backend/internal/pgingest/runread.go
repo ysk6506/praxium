@@ -122,7 +122,11 @@ func (s *Store) RunsToTakeOver(ctx context.Context, owner string) ([]int64, erro
 
 // read runs fn in a reading transaction on the write pool, so that what a call wrote a moment ago is seen.
 func (s *Store) read(ctx context.Context, fn func(*sql.Tx) error) error {
-	return s.pool.TxOn(ctx, pgconn.WritePool, pgconn.RoleAPIRead, true, fn)
+	if s.ledger == "" {
+		return s.pool.TxOn(ctx, pgconn.WritePool, pgconn.RoleAPIRead, true, fn)
+	}
+	// a trial reads the record of runs it has a copy of, as the role that made the schema (see tx)
+	return s.tx(ctx, roleApplier, fn)
 }
 
 // runColumns are what a reader is given of a run, from the run r, its source s and what was asked of it q.
@@ -217,6 +221,7 @@ func scanRun(row scanner) (ingest.RunRecord, error) {
 		return out, kernel.Wrap(kernel.CodeInternal, err, "read what the run was asked")
 	}
 	out.Totals, err = totalsOf(counts)
+	out.EndCause = out.Totals.EndCause
 	return out, err
 }
 

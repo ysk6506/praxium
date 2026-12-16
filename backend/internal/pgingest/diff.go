@@ -74,7 +74,7 @@ type diffState struct {
 }
 
 type diffRun struct {
-	kgNo int64
+	sp   pgschema.Space
 	st   *diffState
 	seen identObserver
 }
@@ -88,7 +88,7 @@ func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
 // q writes the names of the tables and the codes into a statement: the step's own, and then those of the isolation, whose condition of a
 // link of the KG that stays the step shares (isoKGLinkStays).
 func (r *diffRun) q(query string) string {
-	t := func(table string) string { return pgschema.TableRef(r.kgNo, table) }
+	t := func(table string) string { return r.sp.Ref(table) }
 	code := func(v int16) string { return strconv.Itoa(int(v)) }
 	own := strings.NewReplacer(
 		"{drow}", t(pgschema.TableCalcDiffRow), "{dplan}", t(pgschema.TableCalcDiffPlan), "{diff}", t(pgschema.TableIngestDiff),
@@ -96,7 +96,7 @@ func (r *diffRun) q(query string) string {
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
-	return (&isoRun{kgNo: r.kgNo}).q(own)
+	return (&isoRun{sp: r.sp}).q(own)
 }
 
 // exec runs one statement and gives the rows it changed.
@@ -154,11 +154,11 @@ func (s *Store) BeginDiff(ctx context.Context, lease ingest.RunLease, start inge
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		var in struct {
@@ -212,11 +212,11 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if err != nil {
 		return nil, false, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, false, err
 	}
 	if run.job != pgschema.CalcJobDiff {
@@ -231,7 +231,7 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if in.Diff.Tally == nil {
 		in.Diff.Tally = map[string]int{}
 	}
-	return &diffRun{kgNo: kgNo, st: &in.Diff, seen: s.diffSeen}, true, nil
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

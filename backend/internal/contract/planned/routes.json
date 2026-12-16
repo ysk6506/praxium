@@ -14,7 +14,7 @@
       "path": "/v1/alerts/{alert_id}:hand-over",
       "feature": "지표, 목표, 알림의 규칙, 알림, 알림의 확인·스누즈·넘기기",
       "adr": "ADR-0013",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -22,7 +22,7 @@
       "path": "/v1/blocked-items/{id}:resolve",
       "feature": "막힌 일 풀기",
       "adr": "ADR-0012",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -30,39 +30,7 @@
       "path": "/v1/branches/{branch_id}/conflicts/{conflict_id}:resolve",
       "feature": "메인 브랜치 최신화, 충돌 풀기",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/branches/{branch_id}/items",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/branches/{branch_id}/items",
-      "feature": "타입을 만들고 고치기(UI에서 CRUD)",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "DELETE",
-      "path": "/v1/branches/{branch_id}/items/{item_id}",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "PATCH",
-      "path": "/v1/branches/{branch_id}/items/{item_id}",
-      "feature": "브랜치 열기, 항목 쓰기, 한 번에 쓰기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -70,7 +38,7 @@
       "path": "/v1/branches/{branch_id}/type-merges",
       "feature": "타입 합치기와 올리기(`ext`를 `org`로)",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -78,7 +46,7 @@
       "path": "/v1/branches/{branch_id}/type-promotions",
       "feature": "타입 합치기와 올리기(`ext`를 `org`로)",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -86,15 +54,7 @@
       "path": "/v1/branches/{branch_id}:align",
       "feature": "메인 브랜치 최신화, 충돌 풀기",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/candidate-runs/{run_id}",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -102,7 +62,7 @@
       "path": "/v1/catalog/defaults",
       "feature": "이벤트 코드, 오류 코드, 기본값",
       "adr": "ADR-0016",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -110,7 +70,7 @@
       "path": "/v1/catalog/event-codes/{code}",
       "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
       "adr": "ADR-0016",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -118,7 +78,7 @@
       "path": "/v1/catalog/queries",
       "feature": "목록(정제 연산, 파서, 받는 방식, 링크 의미와 채널, 값 타입, 순수 함수, 질의, 역할, 오류와 이벤트 코드, 기본값)",
       "adr": "ADR-0016",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -126,7 +86,7 @@
       "path": "/v1/collectors",
       "feature": "수집 엔벨로프(`ingester`)",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -134,7 +94,7 @@
       "path": "/v1/competency-questions",
       "feature": "역량 질문과 충족률",
       "adr": "ADR-0013",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -142,7 +102,7 @@
       "path": "/v1/datasets",
       "feature": "어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -150,7 +110,7 @@
       "path": "/v1/datasets/{dataset_id}:preview",
       "feature": "데이터셋의 샘플 줄과 컬럼 통계",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -162,19 +122,11 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/definition-items:suggest",
-      "feature": "매핑의 미리 보기와 제안",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/definition-sets",
       "feature": "개요, 묶음, 차이, 항목의 이력",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -182,7 +134,7 @@
       "path": "/v1/definition-sets/{from}/diff/{to}",
       "feature": "개요, 묶음, 차이, 항목의 이력",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -190,7 +142,7 @@
       "path": "/v1/definition-sets/{set_no}/exports",
       "feature": "정의 내보내기와 들이기",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -198,7 +150,7 @@
       "path": "/v1/definitions-overview",
       "feature": "개요, 묶음, 차이, 항목의 이력",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -206,7 +158,7 @@
       "path": "/v1/directory/subjects",
       "feature": "나, 역할, 사람과 그룹 찾기",
       "adr": "ADR-0012",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -214,7 +166,7 @@
       "path": "/v1/expectations",
       "feature": "어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -222,7 +174,15 @@
       "path": "/v1/feed-flows",
       "feature": "보류된 스트림 풀기와 버리기",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
+      "status": "planned"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/feed-flows/{id}:discard",
+      "feature": "보류된 스트림 풀기와 버리기",
+      "adr": "ADR-0008",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -230,15 +190,7 @@
       "path": "/v1/feed-flows/{id}:release",
       "feature": "보류된 스트림 풀기와 버리기",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/feed-flows/{id}:release:discard",
-      "feature": "보류된 스트림 풀기와 버리기",
-      "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -246,47 +198,7 @@
       "path": "/v1/feeds",
       "feature": "어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/guard-confirmations",
-      "feature": "안전장치에 걸린 적용의 확인",
-      "adr": "ADR-0008",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/jobs",
-      "feature": "작업의 진행, 취소, 결과",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/jobs/{job_id}",
-      "feature": "작업의 진행, 취소, 결과",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/jobs/{job_id}/result",
-      "feature": "대량 읽기",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/jobs/{job_id}:cancel",
-      "feature": "작업의 진행, 취소, 결과",
-      "adr": "ADR-0016",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -294,7 +206,7 @@
       "path": "/v1/kgs/{kg}/changes",
       "feature": "변경 시퀀스를 번호로 가져가기",
       "adr": "ADR-0009",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -302,7 +214,7 @@
       "path": "/v1/kgs/{kg}/completeness-declarations",
       "feature": "완전성 선언과 상태",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -310,7 +222,7 @@
       "path": "/v1/kgs/{kg}/graph-versions/{kg_version_id}",
       "feature": "확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함)",
       "adr": "ADR-0009",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -334,7 +246,7 @@
       "path": "/v1/kgs/{kg}/issues",
       "feature": "문제 목록과 문제에서 제안 열기",
       "adr": "ADR-0013",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -342,7 +254,7 @@
       "path": "/v1/kgs/{kg}/issues/{issue_id}:open-proposal",
       "feature": "문제 목록과 문제에서 제안 열기",
       "adr": "ADR-0013",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -350,7 +262,7 @@
       "path": "/v1/kgs/{kg}/links",
       "feature": "객체 찾기와 한 객체, 링크, 이웃",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -358,7 +270,7 @@
       "path": "/v1/kgs/{kg}/links/{link_id}",
       "feature": "객체 찾기와 한 객체, 링크, 이웃",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -366,7 +278,7 @@
       "path": "/v1/kgs/{kg}/objects/{object_id}/issue-reports",
       "feature": "KG가 틀렸다고 알리기",
       "adr": "ADR-0013",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -374,7 +286,7 @@
       "path": "/v1/kgs/{kg}/pending-values",
       "feature": "대기 중인 값(붙을 곳이 없는 값)",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -382,7 +294,7 @@
       "path": "/v1/kgs/{kg}/queries:changes",
       "feature": "변경 시퀀스를 번호로 가져가기",
       "adr": "ADR-0009",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -390,7 +302,7 @@
       "path": "/v1/kgs/{kg}/queries:competency",
       "feature": "역량 질문과 충족률",
       "adr": "ADR-0013",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -398,7 +310,7 @@
       "path": "/v1/kgs/{kg}/queries:containment",
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -406,7 +318,7 @@
       "path": "/v1/kgs/{kg}/queries:exposure",
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -414,7 +326,7 @@
       "path": "/v1/kgs/{kg}/queries:paths",
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -422,15 +334,7 @@
       "path": "/v1/kgs/{kg}/queries:versions",
       "feature": "사전 정의 질의 13종",
       "adr": "ADR-0010",
-      "phase": "alpha-1",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
-      "path": "/v1/kgs/{kg}/refreshes/{refresh_id}",
-      "feature": "지정 재수집과 그 결과",
-      "adr": "ADR-0008",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -491,7 +395,7 @@
     },
     {
       "method": "POST",
-      "path": "/v1/master-keys/{key_id}:rewrap",
+      "path": "/v1/master-keys/{key_id}:retire",
       "feature": "마스터 키의 목록, 다시 감싸기, 물리기",
       "adr": "ADR-0018",
       "phase": "open-beta",
@@ -499,7 +403,7 @@
     },
     {
       "method": "POST",
-      "path": "/v1/master-keys/{key_id}:rewrap:retire",
+      "path": "/v1/master-keys/{key_id}:rewrap",
       "feature": "마스터 키의 목록, 다시 감싸기, 물리기",
       "adr": "ADR-0018",
       "phase": "open-beta",
@@ -510,7 +414,7 @@
       "path": "/v1/object-types/{type_id}/feed-candidates",
       "feature": "타입 쪽에서 보기와 빈 속성의 후보",
       "adr": "ADR-0007",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -518,7 +422,7 @@
       "path": "/v1/object-types/{type_id}/feed-table",
       "feature": "타입 쪽에서 보기와 빈 속성의 후보",
       "adr": "ADR-0007",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -526,7 +430,7 @@
       "path": "/v1/object-types/{type_id}/usage",
       "feature": "비슷한 타입 찾기, 겹치는 짝의 목록, 타입의 쓰임",
       "adr": "ADR-0007",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -555,16 +459,16 @@
     },
     {
       "method": "POST",
-      "path": "/v1/ops/action-runs/{run_id}:approve:reject",
-      "feature": "운영 액션의 승인과 거절(사람만)",
+      "path": "/v1/ops/action-runs/{run_id}:cancel",
+      "feature": "실행의 목록, 한 건, 취소",
       "adr": "ADR-0017",
       "phase": "open-beta",
       "status": "planned"
     },
     {
       "method": "POST",
-      "path": "/v1/ops/action-runs/{run_id}:cancel",
-      "feature": "실행의 목록, 한 건, 취소",
+      "path": "/v1/ops/action-runs/{run_id}:reject",
+      "feature": "운영 액션의 승인과 거절(사람만)",
       "adr": "ADR-0017",
       "phase": "open-beta",
       "status": "planned"
@@ -573,14 +477,6 @@
       "method": "GET",
       "path": "/v1/ops/actions",
       "feature": "운영 액션의 목록과 미리 실행",
-      "adr": "ADR-0017",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/ops/actions/pause_sources_by_secret/runs",
-      "feature": "비밀 값으로 소스를 한 번에 멈추기",
       "adr": "ADR-0017",
       "phase": "open-beta",
       "status": "planned"
@@ -622,7 +518,7 @@
       "path": "/v1/owners",
       "feature": "담당자 모아 보기",
       "adr": "ADR-0012",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -630,23 +526,7 @@
       "path": "/v1/parsers:probe",
       "feature": "샘플 문서로 파서의 후보와 나무",
       "adr": "ADR-0008",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/proposals",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/proposals/{proposal_id}/candidate-runs",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -654,7 +534,7 @@
       "path": "/v1/proposals/{proposal_id}/checks",
       "feature": "제안, 검사, 드라이 런, 미리 돌리기",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -662,7 +542,7 @@
       "path": "/v1/proposals/{proposal_id}/revert-preview",
       "feature": "리버트, 판으로 돌리기, 긴급 리버트",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -670,7 +550,7 @@
       "path": "/v1/proposals/{proposal_id}/reverts",
       "feature": "리버트, 판으로 돌리기, 긴급 리버트",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -678,15 +558,7 @@
       "path": "/v1/proposals/{proposal_id}:enqueue",
       "feature": "검토, 승인, 줄, 닫기",
       "adr": "ADR-0014",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/proposals:from-items",
-      "feature": "작은 변경을 제안 하나로",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -694,7 +566,7 @@
       "path": "/v1/refinements",
       "feature": "어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -702,7 +574,7 @@
       "path": "/v1/schedules",
       "feature": "어댑터, 소스, 데이터셋, 정제, 피드, 기대 조건, 일정 읽기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -710,7 +582,7 @@
       "path": "/v1/schedules/{id}:run-now",
       "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -718,7 +590,7 @@
       "path": "/v1/secrets/{secret_id}/versions",
       "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
       "adr": "ADR-0058",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -726,7 +598,7 @@
       "path": "/v1/secrets/{secret_id}/versions/{version}:check",
       "feature": "비밀 값을 넣고, 메타 정보를 읽고, 버전을 바꾸고 테스트하고 물리기, 삭제",
       "adr": "ADR-0058",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -766,7 +638,7 @@
       "path": "/v1/sources/{source_id}/upload-template",
       "feature": "엑셀·CSV 올리기와 칸 샘플",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -774,7 +646,7 @@
       "path": "/v1/sources/{source_id}/uploads",
       "feature": "엑셀·CSV 올리기와 칸 샘플",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -782,7 +654,7 @@
       "path": "/v1/sources/{source_id}/webhooks/{webhook_id}:receive",
       "feature": "받는 웹훅(소스의 신호를 받음, 웹훅 자체 인증)",
       "adr": "ADR-0107",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -790,7 +662,7 @@
       "path": "/v1/sources/{source_id}:pause",
       "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -798,7 +670,7 @@
       "path": "/v1/sources/{source_id}:push",
       "feature": "푸시 수집(`ingester`)",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -806,7 +678,7 @@
       "path": "/v1/sources/{source_id}:resume",
       "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -814,7 +686,7 @@
       "path": "/v1/sync-runs/{run_id}/replays",
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -822,7 +694,7 @@
       "path": "/v1/sync-runs/{run_id}/samples",
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -830,7 +702,7 @@
       "path": "/v1/sync-runs/{run_id}/stages",
       "feature": "실행, 단계별 수, 샘플, 다시 돌리기",
       "adr": "ADR-0008",
-      "phase": "alpha-1",
+      "phase": "open-beta",
       "status": "planned"
     },
     {
@@ -838,15 +710,7 @@
       "path": "/v1/system-accounts/{account_id}:rotate-token",
       "feature": "서비스 계정(`ingester` 포함), 토큰 바꾸기, 끄기",
       "adr": "ADR-0012",
-      "phase": "alpha-2",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/trial-ingests",
-      "feature": "트라이얼 수집(새 소스)",
-      "adr": "ADR-0014",
-      "phase": "alpha-2",
+      "phase": "open-beta",
       "status": "planned"
     },
     {

@@ -38,6 +38,51 @@ schema_keywords:
   - example
   - default
   - deprecated
+  - oneOf
+
+# The only POST operations that change nothing. x-safe of a POST in the contract must equal membership here, and the server must
+# mark the same routes safe (API017, API053); a POST that is not listed needs the Idempotency-Key header (ADR-0241, TD-0018).
+safe_posts:
+  question:
+    - POST /v1/definitions-lineage/what-depends
+    - POST /v1/kgs/{kg}/graph-store:query
+    - POST /v1/kgs/{kg}/objects:batch-get
+    - POST /v1/kgs/{kg}/queries:explain
+    - POST /v1/kgs/{kg}/queries:find
+    - POST /v1/kgs/{kg}/queries:get
+    - POST /v1/kgs/{kg}/queries:health
+    - POST /v1/kgs/{kg}/queries:neighbors
+    - POST /v1/kgs/{kg}/queries:quality
+    - POST /v1/kgs/{kg}/queries:reach
+    - POST /v1/kgs/{kg}/queries:run
+    - POST /v1/kgs/{kg}/saved-queries/{query_id}:explain
+    - POST /v1/kgs/{kg}/saved-queries/{query_id}:run
+    - POST /v1/metrics:query
+    - POST /v1/saved-queries/{query_id}:explain
+    - POST /v1/saved-queries/{query_id}:run
+  validation:
+    - POST /v1/saved-queries:validate
+    - POST /v1/mapping-definitions:validate
+    - POST /v1/proposals:validate
+    - POST /v1/source-definitions:validate
+    - POST /v1/alert-rules:validate
+    - POST /v1/edge-definitions:validate
+    - POST /v1/kgs/{kg}/value-checks
+    - POST /v1/objectives:validate
+    - POST /v1/type-overlays:validate
+  source_read:
+    - POST /v1/sources/{source_id}:check
+    - POST /v1/sources/{source_id}:introspect
+    - POST /v1/sources:check
+    - POST /v1/sources:introspect
+  preview:
+    - POST /v1/definition-items:preview
+
+# POSTs that change state and need no Idempotency-Key, because the body carries its own id and the server keeps what has the same id once
+# (ADR-0241): the capture_id of an envelope, the event_id of every change of a push. They declare no Idempotency-Key and say the id is needed.
+own_id_posts:
+  - POST /v1/ingest/envelopes
+  - POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events
 
 # Values of x-required-role: three that are no role, and the eight roles of access-control.md.
 # The only operations that may be called without a login (x-required-role: anonymous, security: []).

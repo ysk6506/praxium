@@ -155,6 +155,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
@@ -253,6 +254,9 @@
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -336,6 +340,9 @@
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -402,9 +409,9 @@
         }
       }
     },
-    "/v1/saved-queries:check": {
+    "/v1/saved-queries:validate": {
       "post": {
-        "operationId": "checkSavedQuery",
+        "operationId": "validateSavedQuery",
         "summary": "Check a query without saving it",
         "description": "Judges a definition as saving does and keeps nothing: the answer lists every problem with where it is, the columns the database gave and the lowest grade that can call the query. A definition that is wrong is the answer (valid false), not an error of the call. For editors.",
         "tags": ["queries"],
@@ -538,6 +545,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1883,6 +1893,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,
