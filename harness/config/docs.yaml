@@ -28,6 +28,12 @@ goal_docs: [README.md, AGENTS.md]
 # Made from ADR front matter by `docs.ts decisions` (ADR-0002); a stale copy is a notice, not a failure.
 decisions_file: docs/generated/decisions.md
 
+# Documents whose `METHOD /v1/...` routes must exist in the assembled contract (DOC094). A guide or a root document tells how things
+# are now; a design document may name routes that are planned, so it is not listed.
+route_docs: [README.md, AGENTS.md, ARCHITECTURE.md, docs/guides/]
+# Routes the server answers outside the assembled contract: the entrance of the webhooks (ADR-0107). Each must be in the Go code.
+routes_outside_contract: ["POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive"]
+
 # The list of documents in docs/index.md is made from front matter titles between two marker comments (ADR-0002).
 # Each group is a folder and the heading its documents get; documents elsewhere go under a last group.
 index_groups:

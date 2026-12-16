@@ -12,7 +12,9 @@ function repoFollowing(follows: unknown[]): string {
     "docs/guide.md": `${front({ follows })}# Guide\n[spec](spec.md)\n`,
     "docs/spec.md": `${front()}# Spec\nfirst\n`,
   });
-  reverify(root, "docs/guide.md", "read against the first spec", TODAY);
+  // a guide that follows nothing but package.json was verified by the fixture, and nothing has changed since
+  if (follows.some((entry) => entry !== "package.json"))
+    reverify(root, "docs/guide.md", "read against the first spec", TODAY);
   return root;
 }
 

@@ -24,6 +24,16 @@ export interface DocsConfig {
   goal_source?: string;
   goal_docs?: string[];
   decisions_file?: string;
+  /**
+   * Documents (a file, or a folder ending in `/`) whose `METHOD /v1/...` routes must be in the assembled contract (DOC094,
+   * TD-0003). Design documents are not listed: they also name routes that are planned, and the contract does not have yet.
+   */
+  route_docs?: string[];
+  /**
+   * `METHOD /v1/path` routes the server answers outside the assembled contract (an entrance for products, not for people). A route
+   * here counts as known only while its path is written in the Go code of the backend (DOC094).
+   */
+  routes_outside_contract?: string[];
   /** Folders of the generated list in the index and the heading each gets (ADR-0194). */
   index_groups?: Array<{ dir: string; title: string }>;
 }

@@ -1,0 +1,12 @@
+# What happens to a change of the paths in harness/config/shared-paths.txt (TD-0001, UPS001, UPS002): another repository keeps a copy
+# of the harness and of the kernel, and a change to one copy has to reach the other or be kept here on purpose. A change of those
+# paths adds an entry; the cleanup job carries the `to_port` ones over and then writes `ported` with the commit it reached.
+#   adr:   the ADR of the change ("0246")
+#   state: to_port (waits to be carried over) | ported (carried over; ref says where) | local (stays in this repository; note says why)
+#   ref:   for `ported`: the commit of the other repository
+#   note:  for the others: what to carry over, or why it stays
+# Look at the waiting entries with: pnpm tsx harness/src/checks/upstream.ts queue
+entries:
+  - adr: "0246"
+    state: to_port
+    note: "다시 확인(reverify)이 바뀐 것 없는 기록을 만들지 않는 변경(doc-audit.ts), 계약을 깨는 선언의 이유가 무엇이 깨지는지 적게 하는 변경(api-breaking.ts), 문서가 이름 댄 경로를 설정으로 정한 문서에서만 계약과 견주는 변경(doc-claims.ts, doc-config.ts)은 같은 검사를 쓰는 복사본이 옮겨 간다. Go를 읽는 검사(go-*.ts)와 ARCHITECTURE.md 단위 표 검사(doc-units.ts)는 이 저장소에만 있다."

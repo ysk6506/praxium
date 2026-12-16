@@ -1,7 +1,8 @@
 /**
  * Technical debt in Go code (REQ-022, ADR-0019): the same limits as the TypeScript code (harness/config/debt.yaml)
  * and the same register (docs/exec-plans/tech-debt.yaml). Go code starts clean, so there is no baseline: a limit is
- * kept, or an open debt item is named in a `// debt-ok: TD-NNNN` waiver on the reported line or on line 1.
+ * kept, or an open debt item is named in a `// debt-ok: TD-NNNN` waiver on the reported line. The length of a file is
+ * reported on line 1, so a waiver on line 1 is for the file's length alone: it frees no function (TD-0018).
  *
  * GODEBT001 task-marker comment (the words listed as `markers` in debt.yaml) without (TD-NNNN)
  * GODEBT002 reference to an unknown item
@@ -130,7 +131,7 @@ function sizeProblems(
   const out: Violation[] = [];
   const used = new Set<number>();
   for (const measure of file.isTest ? [] : measures(file, config)) {
-    const waiver = waiverOn(file, measure.line) ?? waiverOn(file, 1);
+    const waiver = waiverOn(file, measure.line);
     if (waiver && status.get(waiver[1]) === "open") {
       used.add(waiver[0]);
       continue;

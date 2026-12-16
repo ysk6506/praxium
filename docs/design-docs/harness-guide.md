@@ -35,7 +35,7 @@ covers:
 개발 속도와 토큰을 아끼려고 아래를 실패가 아닌 알림으로 내렸다. 검사는 그대로 돌고 `NOTE` 줄로 알리며 종료 코드에 영향이 없다. 목록은 `harness/src/advisory.ts` 하나이고, 코드를 거기서 빼면 다시 실패가 된다. 오픈 베타 준비를 시작하면 되돌린다.
 
 - 커버리지 하한 `COV*`, `GOCOV*`와 요구사항 추적 `TRACE*`
-- 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`
+- 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`, `DOC110`(ARCHITECTURE.md의 단위 표가 `architecture.yaml`과 다름), `UPS001`~`UPS002`(다른 저장소와 나누는 복사본의 변경과 원장)
 - 결정 기록 절차: `DOC070`(확정한 본문 수정), `DOC071`(봉인 없음), `PROT002`(봉인 안 된 ADR로 보호 경로 변경)
 - 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)
 - 테스트 잠금 `TLOCK*`는 검사에서 뺐다. 코드(`test-lock.ts`)와 마지막 잠금 파일(`harness/config/test-lock.json`)은 되돌릴 때를 위해 남겼고 아무것도 읽지 않는다.
@@ -56,7 +56,7 @@ covers:
 - import할 수 있는 단위는 `may_import`(제품 코드와 테스트 파일)와 `test_may_import`(`_test.go`만 추가로)로 구분해 적는다. 제품 코드가 테스트 전용 단위를 import하면 `GOARCH010`이고(`GOARCH005`는 두 목록에 같은 이름이 있을 때, `GOARCH004`는 없는 단위일 때), 새 단위에서 "테스트에서만 쓴다"고 적은 허용은 `test_may_import`에 둔다.
 - `restricted_stdlib`의 항목이 `.go`로 끝나면 그 파일 하나다(없는 파일이나 단위는 `GOARCH006`). `os`는 `cmd.praxium`과 `backend/internal/kernel/entropy.go`만 import한다.
 - import 경로는 보이는 그대로 읽는다: 이스케이프나 사용하지 않는 문자가 포함된 경로는 `GOARCH054`다. 테스트 파일의 빌드 제약(`//go:build`, `// +build`, OS·아키텍처 접미사)은 `GOARCH055`, 커밋될 수 있는 위치의 컴파일된 실행 파일과 `*.test`는 `GOARCH056`이다(`.gitignore`가 차단한다).
-- 테스트의 정적 규칙(TypeScript의 `TEST003`~`TEST005`에 해당): `GOTEST004`는 상수로 결정되는 조건(`if 1+1 != 2`, `if x != x`), `GOTEST005`는 에러 검사 뒤에 실패 처리 없이 `return`·`continue`·`break`하거나 실패할 경로가 없는 `recover()`, `GOTEST006`은 `m.Run`을 호출하지 않는 `TestMain`과 `test.run` 같은 플래그를 설정하는 코드다. 이름으로 참조하는 상수(`const want = 3`)는 해석하지 않는다.
+- 테스트의 정적 규칙(TypeScript의 `TEST003`~`TEST005`에 해당): `GOTEST004`는 상수로 결정되는 조건(`if 1+1 != 2`, `if x != x`), `GOTEST005`는 에러 검사 뒤에 실패 처리 없이 `return`·`continue`·`break`하거나 `_ = err`로 에러를 버리거나 실패할 경로가 없는 `recover()`, `GOTEST006`은 `m.Run`을 호출하지 않는 `TestMain`과 `test.run` 같은 플래그를 설정하는 코드다. 테스트 파일(`_test.go`)이나 테스트 함수 안에서 `const want = 3`처럼 리터럴만으로 선언한 상수는 그 값으로 풀어 조건을 본다(`const got = 3`과 `if got != want`도 `GOTEST004`). 검사 대상 코드의 상수는 풀지 않는다. 그것을 값과 견주는 것은 값을 못 박는 시험이기 때문이다.
 - 요구사항 추적과 품질 등급표도 Go를 읽는다(ADR-0023, 부채 TD-0008을 닫았다). 아래 절에 있다.
 
 ## 웹 UI 검사 (ADR-0035)
@@ -73,7 +73,7 @@ covers:
 
 - **린트** (`API001`~`API019`): `rest-api.md`의 규칙을 문서에서 읽는다. 경로 이름, 동사, 엔벨로프, 오류 응답, `x-required-role`, 목록의 페이지네이션 매개변수, 예시가 스키마를 준수하는지 같은 것이다. `API019`는 모든 목록이 `filter`, `sort`, `fields`, `total`을 선언하거나 `x-list-exempt`에 이유를 적게 한다(ADR-0223).
 - **병합 결과 = 조각** (`API020`~`API022`): Go가 병합한 결과가 커밋된 `openapi.json`과 같아야 한다.
-- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 front matter `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
+- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 front matter `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상이고 키마다 매개변수·필드·경로의 이름을 들어 무엇이 깨지는지 적는다)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
 - **경로 등록부** (`API040`~`API045`): 아직 구현되지 않은 경로(`planned/routes.json`)와 `rest-api-feature-routes.md`의 표, 구현된 경로가 서로 불일치하지 않아야 한다.
 - **서버 적합** (`API050`~`API052`): 서버가 등록한 경로(`api routes --json`)가 계약의 구현된 경로와 같아야 한다.
 - **스키마 부분집합** (`API091`): Go의 `SchemaKeywords()`와 설정의 목록이 같아야 한다.
@@ -98,7 +98,8 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 - `pnpm tsx harness/src/run-all.ts --timing` — 검사마다 소요된 시간을 보여 준다.
 - `pnpm quality write` — 품질 등급표(`docs/generated/quality.md`)를 다시 생성한다. 손으로 수정하지 않는다.
 - `pnpm tsx harness/src/checks/docs.ts generate` — [결정 목록](../generated/decisions.md)과 [색인](../index.md)의 문서 목록을 한 번에 다시 생성한다. 변경은 이 파일들을 커밋하지 않는다: 오래되면 알림만 나오고, 손으로 수정하면 `DOC099`로 실패한다.
-- `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
+- 문서가 이름 댄 것(`DOC094`): `PRAXIUM_` 환경 변수, `pnpm` 스크립트, 검사 코드, ADR과 REQ 번호는 모든 문서에서, `METHOD /v1/...` 경로는 `harness/config/docs.yaml`의 `route_docs`에 든 문서(안내서와 루트 문서)에서 조립한 계약(`openapi.json`)과 견준다. 계약 밖에서 서버가 받는 길은 `routes_outside_contract`에 적고, 그 경로가 Go 코드에 있는 동안만 인정한다. 설계 문서는 예정된 길도 적으므로 견주지 않는다. 숫자(`DOC095`)는 `contract_routes`(계약의 길 수)와 `check_codes`만 센다.
+- `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 문서와 대상이 모두 마지막 기록 때와 같은 대상에는 기록을 만들지 않으며(남은 대상이 없으면 거절한다. TD-0016), 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
 - `pnpm tsx harness/src/checks/docs.ts --release` — 릴리스 검사. 문서 검사 전체에, `recheck: release`인 `follows` 관계의 낡은 기록을 실패(`DOC013`)로 세는 것을 더한다. 보통 검사에서는 같은 것이 알림(`DOC103`)이고 종료 코드에 영향이 없다. 릴리스 워크플로의 `plan` 단계가 태그와 릴리스를 만들 때 이 명령을 워크플로를 실행한 ref의 문서에 돌린다([릴리스 안내서](../guides/release.md), ADR-0056).
 - `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 테스트(`doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
 - 요구사항은 `docs/product-specs/requirements.md`(메인 문서)와 `requirements-<영역>.md`에 있다. 추적 검사(`TRACE*`)와 문서의 `REQ-NNN` 참조 검사는 모두를 읽고, 같은 번호가 두 곳에 있으면 `TRACE004`로 실패한다 (ADR-0063).
