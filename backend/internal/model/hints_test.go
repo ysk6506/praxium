@@ -12,7 +12,7 @@ func TestTheModelDescribesTheIdentityKeysAndSchemesOfATypeForMessages(t *testing
 		t.Fatal(err)
 	}
 	rack, _ := reg.ObjectTypeByName("Rack")
-	if got := strings.Join(reg.DescribeIdentityKeys(rack.ID), "; "); got != "link LOCATED_IN + property name (strong; not usable in file ingestion); property asset_tag (weak)" {
+	if got := strings.Join(reg.DescribeIdentityKeys(rack.ID), "; "); got != "link LOCATED_IN + property name (strong; not usable in file ingestion); property asset_tag (weak); property rack_serial (strong)" {
 		t.Fatalf("%q", got)
 	}
 	server, _ := reg.ObjectTypeByName("PhysicalServer")

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   gc:
@@ -15,3 +16,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - run: pnpm tsx harness/src/run-all.ts
+      # A red run that nobody opens is no alarm: tie it to an issue a person answers (TD-0017).
+      - name: Open an issue for the failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          scripts/open-alarm-issue.sh "entropy: 주간 구조 검사가 실패했다" entropy
+          "주간 구조 검사(entropy)가 실패했다. 문서 기한이나 부채 기한이 지났거나, 아무도 밀지 않는 사이에 생긴 문제다."
+          "실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

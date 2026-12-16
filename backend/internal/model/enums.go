@@ -31,6 +31,12 @@ const (
 	LayerService        Layer = "service"
 	LayerCrossCutting   Layer = "cross_cutting"
 	LayerSystem         Layer = "system"
+	// The five layers added by the second version of the standard model (ADR-0243 decision A1).
+	LayerAccelerator Layer = "accelerator"
+	LayerScheduling  Layer = "scheduling"
+	LayerSoftware    Layer = "software"
+	LayerAI          Layer = "ai"
+	LayerPlanning    Layer = "planning"
 )
 
 // Status is the life of a type or a property: it is never deleted (kg-model.md 11.1).
@@ -243,11 +249,12 @@ func Namespaces() []Namespace {
 	return []Namespace{NamespaceStd, NamespaceOrg, NamespaceExt, NamespaceSys}
 }
 
-// Layers returns the ten layers in their documented order.
+// Layers returns the layers in their documented order: the nine of the first version, system, and the five of the second.
 func Layers() []Layer {
 	return []Layer{
 		LayerFacility, LayerHardware, LayerNetwork, LayerStorage, LayerVirtualization,
 		LayerContainer, LayerPlatform, LayerService, LayerCrossCutting, LayerSystem,
+		LayerAccelerator, LayerScheduling, LayerSoftware, LayerAI, LayerPlanning,
 	}
 }
 

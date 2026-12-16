@@ -76,10 +76,11 @@ describe("Go debt: size and complexity [REQ-022]", () => {
     expect(codes({ [`${MODEL}a_test.go`]: long })).toEqual([]);
   });
 
-  test("a waiver naming an open item allows it, on the line or on line 1; unused or closed ones fail", () => {
+  test("a waiver naming an open item allows it on the line it is reported on; unused or closed ones fail", () => {
     const wide = (waiver: string, first = "") =>
       goLines(`package model${first}`, `func Wide(a, b, c, d int) {} ${waiver}`);
     expect(codes({ [`${MODEL}a.go`]: wide("// debt-ok: TD-0001") })).toEqual([]);
+    // line 1 is the place of the file length: it frees the length of the file and no function in it
     expect(
       codes({
         [`${MODEL}a.go`]: goLines(
@@ -88,7 +89,13 @@ describe("Go debt: size and complexity [REQ-022]", () => {
           "func Wide(a, b, c, d int) {}",
         ),
       }),
-    ).toEqual([]);
+    ).toEqual(["GODEBT023", "GODEBT032"]);
+    const long = goLines(
+      "// debt-ok: TD-0001",
+      "package model",
+      ...Array.from({ length: 60 }, () => "var _ = 1"),
+    );
+    expect(codes({ [`${MODEL}a.go`]: long })).toEqual([]);
     expect(codes({ [`${MODEL}a.go`]: wide("// debt-ok: TD-0002") })).toEqual([
       "GODEBT013",
       "GODEBT023",

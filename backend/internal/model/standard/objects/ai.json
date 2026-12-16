@@ -1,0 +1,517 @@
+{
+  "layer": "ai",
+  "types": [
+    {
+      "id": "ot.ai_model",
+      "type_no": 201,
+      "name": "AiModel",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "AI 모델(버전 없는 이름)",
+      "crosswalk": [
+        {
+          "standard": "MLflow",
+          "item": "registered model",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.ai_model.model_family",
+          "attr_no": 842,
+          "name": "model_family",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.ai_model.model_kind",
+          "attr_no": 843,
+          "name": "model_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["llm", "embedding", "vision", "other"]
+        },
+        {
+          "id": "pr.ai_model.registry_name",
+          "attr_no": 844,
+          "name": "registry_name",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.ai_model.license_expression",
+          "attr_no": 845,
+          "name": "license_expression",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.ai_model.provider_kind",
+          "attr_no": 846,
+          "name": "provider_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["self_trained", "third_party", "hosted"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.ai_model.registry_name"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.model_registry_ref"
+        }
+      ]
+    },
+    {
+      "id": "ot.ai_model_version",
+      "type_no": 202,
+      "name": "AiModelVersion",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.versioned_artifact"],
+      "description": "AI 모델의 한 판(가중치 하나)",
+      "crosswalk": [
+        {
+          "standard": "MLflow",
+          "item": "model version",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.ai_model_version.version",
+          "attr_no": 847,
+          "name": "version",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.ai_model_version.parameter_count",
+          "attr_no": 848,
+          "name": "parameter_count",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.ai_model_version.format",
+          "attr_no": 849,
+          "name": "format",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["safetensors", "gguf", "onnx", "pytorch", "other"]
+        },
+        {
+          "id": "pr.ai_model_version.context_length",
+          "attr_no": 850,
+          "name": "context_length",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.ai_model_version.base_model_version",
+          "attr_no": 851,
+          "name": "base_model_version",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.ai_model_version.content_digest",
+          "attr_no": 852,
+          "name": "content_digest",
+          "value_type": "vt.string",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.content_digest"
+        },
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.ai_model_version.version"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.model_endpoint",
+      "type_no": 203,
+      "name": "ModelEndpoint",
+      "tier": "extension",
+      "parent": "ot.endpoint",
+      "traits": [],
+      "description": "모델을 내주는 접점",
+      "properties": [
+        {
+          "id": "pr.model_endpoint.serving_runtime",
+          "attr_no": 853,
+          "name": "serving_runtime",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.model_endpoint.api_style",
+          "attr_no": 854,
+          "name": "api_style",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.model_endpoint.hosting",
+          "attr_no": 855,
+          "name": "hosting",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["internal", "external"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.training_run",
+      "type_no": 204,
+      "name": "TrainingRun",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "한 번의 학습 실행",
+      "retention_class": "ephemeral",
+      "properties": [
+        {
+          "id": "pr.training_run.run_number",
+          "attr_no": 856,
+          "name": "run_number",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.training_run.run_kind",
+          "attr_no": 857,
+          "name": "run_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["pretrain", "fine_tune", "eval"]
+        },
+        {
+          "id": "pr.training_run.started_at",
+          "attr_no": 858,
+          "name": "started_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.training_run.ended_at",
+          "attr_no": 859,
+          "name": "ended_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.training_run.state",
+          "attr_no": 860,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "dynamic",
+          "enum_values": ["queued", "running", "succeeded", "failed", "cancelled", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.training_run.run_number"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.agent",
+      "type_no": 205,
+      "name": "Agent",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "AI 에이전트",
+      "crosswalk": [
+        {
+          "standard": "A2A",
+          "item": "AgentCard",
+          "relation": "related",
+          "license_note": "저장소가 Apache-2.0이라 필드 이름(name, description, url, version)과 열거 값을 가져옴"
+        },
+        {
+          "standard": "OpenTelemetry semantic conventions gen_ai",
+          "item": "gen_ai.agent.id, name, description, version",
+          "relation": "related",
+          "license_note": "상태가 개발 중이라 이름만 맞춤"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.agent.agent_kind",
+          "attr_no": 861,
+          "name": "agent_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["assistant", "autonomous", "workflow", "other"]
+        },
+        {
+          "id": "pr.agent.framework",
+          "attr_no": 862,
+          "name": "framework",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.agent.version",
+          "attr_no": 863,
+          "name": "version",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.agent.card_url",
+          "attr_no": 864,
+          "name": "card_url",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.a2a_card_url"
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.agent_platform_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.agent_scope",
+      "type_no": 206,
+      "name": "AgentScope",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "에이전트가 어느 대상에 어떤 일을 해도 되는가(권한 범위 한 줄)",
+      "properties": [
+        {
+          "id": "pr.agent_scope.task_kind",
+          "attr_no": 865,
+          "name": "task_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["monitor", "diagnose", "propose", "change"],
+          "required": true
+        },
+        {
+          "id": "pr.agent_scope.permission_level",
+          "attr_no": 866,
+          "name": "permission_level",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["read", "propose", "execute"],
+          "required": true
+        },
+        {
+          "id": "pr.agent_scope.approval_required",
+          "attr_no": 867,
+          "name": "approval_required",
+          "value_type": "vt.boolean",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.agent_scope.valid_from",
+          "attr_no": 868,
+          "name": "valid_from",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.agent_scope.valid_to",
+          "attr_no": 869,
+          "name": "valid_to",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.agent_scope.state",
+          "attr_no": 870,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["active", "suspended", "expired"]
+        },
+        {
+          "id": "pr.agent_scope.scope_detail",
+          "attr_no": 871,
+          "name": "scope_detail",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential",
+          "description": "권한 범위의 상세(조건, 제외 대상)"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "context": "lt.applies_to"
+            },
+            {
+              "property": "pr.agent_scope.task_kind"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.mcp_server",
+      "type_no": 207,
+      "name": "McpServer",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "MCP 서버",
+      "crosswalk": [
+        {
+          "standard": "Model Context Protocol",
+          "item": "server",
+          "relation": "same",
+          "license_note": "규격과 코드가 Apache-2.0, 문서는 CC-BY-4.0이라 이름과 필드를 가져옴"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.mcp_server.transport",
+          "attr_no": 872,
+          "name": "transport",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["stdio", "streamable_http", "sse", "other"]
+        },
+        {
+          "id": "pr.mcp_server.server_url",
+          "attr_no": 873,
+          "name": "server_url",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.mcp_server.version",
+          "attr_no": 874,
+          "name": "version",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.mcp_server_url"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.mcp_tool",
+      "type_no": 208,
+      "name": "McpTool",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "MCP 서버가 내는 도구",
+      "crosswalk": [
+        {
+          "standard": "Model Context Protocol",
+          "item": "tool",
+          "relation": "same",
+          "license_note": "규격과 코드가 Apache-2.0, 문서는 CC-BY-4.0이라 이름과 필드를 가져옴"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.mcp_tool.tool_name",
+          "attr_no": 875,
+          "name": "tool_name",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.mcp_tool.mutates",
+          "attr_no": 876,
+          "name": "mutates",
+          "value_type": "vt.boolean",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.mcp_tool.reversibility",
+          "attr_no": 877,
+          "name": "reversibility",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["reversible", "irreversible"],
+          "description": "액션 타입의 reversibility와 같은 값"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.mcp_tool.tool_name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

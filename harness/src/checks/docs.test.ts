@@ -109,11 +109,14 @@ describe("docs check [REQ-020]", () => {
     verifiedGuide(root);
     edit(root, "src/mod.ts", "a + b", "a * b");
     expect(codes(root)).toEqual(["DOC010"]);
-    for (let index = 0; index < 3; index++)
-      reverify(root, "docs/guide.md", `checked ${index}`, TODAY);
+    reverify(root, "docs/guide.md", "checked once", TODAY);
     expect(run(root, TODAY)).toEqual([]);
+    // the document and the target are as the last record saw them: a second record would only refresh the date
+    expect(() => reverify(root, "docs/guide.md", "checked twice", TODAY)).toThrow(
+      /neither docs\/guide.md nor package.json, src\/mod.ts changed/,
+    );
     const record = readFileSync(path.join(root, recordPath("docs/guide.md", "src/mod.ts")), "utf8");
-    expect(record).toContain("checked 2");
+    expect(record).toContain("checked once");
     expect(readFileSync(path.join(root, "docs/guide.md"), "utf8")).not.toContain("checked");
   });
 
@@ -139,6 +142,7 @@ describe("docs check [REQ-020]", () => {
   test("docs expire by kind, decisions never do", () => {
     const aged = (date: string): string => {
       const root = docsRepo();
+      writeFileSync(path.join(root, "docs/guide.md"), `${front()}# Guide\nrewritten\n`);
       reverify(root, "docs/guide.md", "old", date);
       return root;
     };
@@ -149,6 +153,7 @@ describe("docs check [REQ-020]", () => {
 
   test("a record dated in the future, or one that cannot be read, fails", () => {
     const future = docsRepo();
+    writeFileSync(path.join(future, "docs/guide.md"), `${front()}# Guide\nrewritten\n`);
     reverify(future, "docs/guide.md", "from tomorrow", "2026-11-01");
     expect(codes(future)).toEqual(["DOC021"]);
     const broken = docsRepo();

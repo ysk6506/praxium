@@ -3,21 +3,23 @@
  * `_test.go` file the way go-test-units.ts does, and catch tests that cannot fail or that hide others.
  *
  * GOTEST004 an assertion decided by constants: `if 1+1 != 2 { t.Fatal() }`, `if x != x { ... }`   (TEST003)
- * GOTEST005 a failure swallowed: an error check that only returns, a `recover()` that cannot fail   (TEST004)
+ * GOTEST005 a failure swallowed: an error check that only returns, an error thrown away with `_ = err`,
+ *            a `recover()` that cannot fail   (TEST004)
  * GOTEST006 tests hidden: a `TestMain` that never runs them, a program that sets `test.run`        (TEST005)
  *
  * Applied to what a test function holds, closures included. Helpers outside test functions are not judged: a helper
- * may return on an error, a test may not. A condition built from names (constants of the package) is not resolved.
+ * may return on an error, a test may not. A name that is a constant (declared with `const` from literals, in the package
+ * or in the function) counts as the literal it stands for (TD-0015); other names are values the code under test makes.
  */
 import { type Violation, violation } from "../common";
 import { type GoConfig, type GoFile, goFiles } from "./go-config";
 import { declsOf, type GoDecl } from "./go-decls";
 import { closeOf, type GoTok } from "./go-lex";
+import { constantsOfFunction, isConstantToken, packageConstants } from "./go-test-consts";
 
 const TEST_NAME = /^(Test|Fuzz|Example)($|[^a-z])/;
 const FAILING = new Set(["Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow"]);
-const CONSTANT_WORDS = new Set(["true", "false", "nil"]);
-const CONSTANT_PUNCT = new Set("( ) + - * / % ! == != < > <= >= && || & | ^ << >>".split(" "));
+const ERROR_NAME = /^(err|[A-Za-z]\w*[eE]rr(or)?|err[A-Z0-9]\w*)$/;
 const COMPARES = new Set(["==", "!=", "<", ">", "<=", ">="]);
 const LEAVES = new Set(["return", "continue", "break"]);
 const FLAGS = /test\.(run|skip|list|count|short)\b/;
@@ -49,17 +51,9 @@ function conditionOf(
   return undefined;
 }
 
-const isConstantCondition = (cond: readonly GoTok[]): boolean =>
+const isConstantCondition = (cond: readonly GoTok[], constants: ReadonlySet<string>): boolean =>
   cond.length > 0 &&
-  cond.every(
-    (t) =>
-      t.kind === "number" ||
-      t.kind === "string" ||
-      t.kind === "raw" ||
-      t.kind === "rune" ||
-      (t.kind === "ident" && CONSTANT_WORDS.has(t.text)) ||
-      (t.kind === "punct" && CONSTANT_PUNCT.has(t.text)),
-  );
+  cond.every((t) => isConstantToken(t) || (t.kind === "ident" && constants.has(t.text)));
 
 /** `a != a`: one comparison at the top, the same tokens on both sides, nothing called. */
 function comparesItself(cond: readonly GoTok[]): boolean {
@@ -78,14 +72,19 @@ function comparesItself(cond: readonly GoTok[]): boolean {
 const bodyOf = (toks: readonly GoTok[], open: number): GoTok[] =>
   toks.slice(open + 1, closeOf(toks, open)).filter((t) => !isPunct(t, ";"));
 
-function ifProblems(file: GoFile, name: string, toks: readonly GoTok[]): Violation[] {
+function ifProblems(
+  file: GoFile,
+  name: string,
+  toks: readonly GoTok[],
+  constants: ReadonlySet<string>,
+): Violation[] {
   const out: Violation[] = [];
   toks.forEach((tok, k) => {
     if (tok.kind !== "ident" || tok.text !== "if") return;
     const found = conditionOf(toks, k);
     if (!found) return;
     const { cond, open } = found;
-    if (isConstantCondition(cond) || comparesItself(cond)) {
+    if (isConstantCondition(cond, constants) || comparesItself(cond)) {
       out.push(
         violation(
           "GOTEST004",
@@ -112,6 +111,56 @@ function ifProblems(file: GoFile, name: string, toks: readonly GoTok[]): Violati
         ),
       );
     }
+  });
+  return out;
+}
+
+/** Whether the token at `k` begins a statement. */
+function startsStatement(toks: readonly GoTok[], k: number): boolean {
+  const prev = toks[k - 1];
+  return (
+    prev === undefined ||
+    prev.endLine < (toks[k] as GoTok).line ||
+    [";", "{", "}"].some((text) => isPunct(prev, text))
+  );
+}
+
+/** Whether the statement that ends with the token at `k` ends there. */
+function endsStatement(toks: readonly GoTok[], k: number): boolean {
+  const next = toks[k + 1];
+  return (
+    next === undefined ||
+    isPunct(next, ";") ||
+    isPunct(next, "}") ||
+    next.line > (toks[k] as GoTok).endLine
+  );
+}
+
+/** The error that `_ = err` at `k` throws away, or undefined when the tokens there are something else. */
+function discardedError(toks: readonly GoTok[], k: number): GoTok | undefined {
+  const value = toks[k + 2];
+  const isBlank = toks[k]?.kind === "ident" && toks[k]?.text === "_" && isPunct(toks[k + 1], "=");
+  const named = value?.kind === "ident" && ERROR_NAME.test(value.text);
+  return isBlank && named && startsStatement(toks, k) && endsStatement(toks, k + 2)
+    ? value
+    : undefined;
+}
+
+/** `_ = err` as a statement: the error is named and thrown away, so the test cannot see it fail. */
+function discardProblems(file: GoFile, name: string, toks: readonly GoTok[]): Violation[] {
+  const out: Violation[] = [];
+  toks.forEach((tok, k) => {
+    const value = discardedError(toks, k);
+    if (value)
+      out.push(
+        violation(
+          "GOTEST005",
+          file.path,
+          tok.line,
+          `${name} throws an error away with \`_ = ${value.text}\``,
+          "Check the error and call t.Fatal or t.Error with it, or do not take the error at all.",
+        ),
+      );
   });
   return out;
 }
@@ -207,12 +256,19 @@ function hiddenProblems(file: GoFile, decls: readonly GoDecl[]): Violation[] {
 /** GOTEST004 to GOTEST006 over every Go test file of the module. */
 export function ruleViolations(root: string, config: GoConfig): Violation[] {
   const out: Violation[] = [];
-  for (const file of goFiles(root, config).filter((f) => f.isTest)) {
+  const all = goFiles(root, config);
+  const packages = packageConstants(all);
+  for (const file of all.filter((f) => f.isTest)) {
+    const ofPackage = packages.get(file.path.slice(0, file.path.lastIndexOf("/") + 1)) ?? new Set();
     const decls = declsOf(file.toks, file.code);
     out.push(...hiddenProblems(file, decls));
     for (const decl of decls.filter(isTestFunc)) {
       const name = decl.names[0] as string;
-      out.push(...ifProblems(file, name, decl.toks), ...recoverProblems(file, name, decl.toks));
+      out.push(
+        ...ifProblems(file, name, decl.toks, constantsOfFunction(decl.toks, ofPackage)),
+        ...recoverProblems(file, name, decl.toks),
+        ...discardProblems(file, name, decl.toks),
+      );
     }
   }
   return out;

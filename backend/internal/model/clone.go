@@ -19,6 +19,7 @@ func (d Definitions) Clone() Definitions {
 	out.ObjectTypes = cloneEach(d.ObjectTypes, ObjectType.clone)
 	out.LinkTypes = cloneEach(d.LinkTypes, LinkType.clone)
 	out.ActionTypes = cloneEach(d.ActionTypes, ActionType.clone)
+	out.IdentityEquivalence = cloneEach(d.IdentityEquivalence, IdentityEquivalence.clone)
 	return out
 }
 
@@ -55,6 +56,7 @@ func (t ObjectType) clone() ObjectType {
 	t.IdentityKeys = cloneEach(t.IdentityKeys, IdentityKey.clone)
 	t.DisplayNames = maps.Clone(t.DisplayNames)
 	t.Contacts = slices.Clone(t.Contacts)
+	t.Crosswalk = slices.Clone(t.Crosswalk)
 	return t
 }
 
@@ -76,6 +78,7 @@ func (l LinkType) clone() LinkType {
 	l.MeaningParams = maps.Clone(l.MeaningParams)
 	l.Properties = cloneEach(l.Properties, Property.clone)
 	l.Bindings = cloneEach(l.Bindings, Binding.Clone)
+	l.Crosswalk = slices.Clone(l.Crosswalk)
 	return l
 }
 
@@ -88,10 +91,17 @@ func (a ActionType) clone() ActionType {
 
 func (s IdentifierScheme) clone() IdentifierScheme {
 	s.Aliases = slices.Clone(s.Aliases)
+	s.PlaceholderValues = slices.Clone(s.PlaceholderValues)
 	return s
 }
 
 func (k IdentityKey) clone() IdentityKey {
 	k.Components = slices.Clone(k.Components)
 	return k
+}
+
+func (e IdentityEquivalence) clone() IdentityEquivalence {
+	e.Same = cloneEach(e.Same, func(g []string) []string { return slices.Clone(g) })
+	e.Never = slices.Clone(e.Never)
+	return e
 }

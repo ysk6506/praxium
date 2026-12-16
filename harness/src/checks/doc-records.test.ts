@@ -80,6 +80,7 @@ describe("freshness is per target [REQ-020]", () => {
 
   test("the date a document was last read is its newest record; a removed target takes its record away", () => {
     const root = twoTargets();
+    edit(root, "src/a.ts", "() => 1", "() => 21");
     reverify(root, "docs/guide.md", "old", "2026-09-01", "src/a.ts");
     expect(codes(root)).toEqual([]);
     edit(root, "docs/guide.md", "src/*.ts", "src/a.ts");

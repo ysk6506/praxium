@@ -12,8 +12,8 @@ import (
 const (
 	goldenObjects      = 1394
 	goldenLinks        = 2509
-	goldenHash         = "2b482ee1c866524057d8c55aacb72b9843eb55fb08da84386e632a3f873db1b9"
-	goldenManifestHash = "e2af04bd4ff8c74743608ae9bab126c680353d809a8bb94b9bf5aaca7bf7eea0"
+	goldenHash         = "baf24e8dc83aa8e557deef1e9bc563f2bf9777d8330505b49443a3c5762c17af"
+	goldenManifestHash = "c3d5f9e6e4feb5fda0eade2ee722edd20aff3ded6b2c80bc3574391517dc45e3"
 )
 
 // [REQ-001]

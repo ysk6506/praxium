@@ -404,5 +404,113 @@
     "id": "tr.network_anchor",
     "name": "NetworkAnchor",
     "description": "망의 바깥이나 중심으로 선언한 객체. 길이 닿아야 하는 곳"
+  },
+  {
+    "id": "tr.gpu_device",
+    "name": "GpuDevice",
+    "description": "GPU로서의 속성(accelerator_kind가 gpu인 가속기가 채운다)",
+    "properties": [
+      {
+        "id": "pr.gpu_device.gpu_uuid",
+        "attr_no": 743,
+        "name": "gpu_uuid",
+        "value_type": "vt.string",
+        "change_class": "static",
+        "description": "관리 라이브러리가 낸 GPU 한 장의 UUID"
+      },
+      {
+        "id": "pr.gpu_device.pcie_bus_id",
+        "attr_no": 744,
+        "name": "pcie_bus_id",
+        "value_type": "vt.string",
+        "change_class": "slow",
+        "description": "서버 안에서만 안정한 버스 번호"
+      },
+      {
+        "id": "pr.gpu_device.slot_index",
+        "attr_no": 745,
+        "name": "slot_index",
+        "value_type": "vt.integer",
+        "change_class": "static",
+        "description": "서버 안의 GPU 순번"
+      },
+      {
+        "id": "pr.gpu_device.partition_mode",
+        "attr_no": 746,
+        "name": "partition_mode",
+        "value_type": "vt.enum",
+        "change_class": "slow",
+        "enum_values": ["none", "mig", "time_slice", "other"],
+        "description": "GPU를 나누어 쓰는 방식"
+      },
+      {
+        "id": "pr.gpu_device.driver_version",
+        "attr_no": 747,
+        "name": "driver_version",
+        "value_type": "vt.string",
+        "change_class": "slow"
+      }
+    ]
+  },
+  {
+    "id": "tr.job_host",
+    "name": "JobHost",
+    "description": "스케줄러가 작업을 올리는 노드의 공통 속성",
+    "properties": [
+      {
+        "id": "pr.job_host.node_state",
+        "attr_no": 761,
+        "name": "node_state",
+        "value_type": "vt.enum",
+        "change_class": "dynamic",
+        "enum_values": ["idle", "mixed", "allocated", "drain", "down", "unknown"],
+        "description": "스케줄러가 본 노드 상태"
+      },
+      {
+        "id": "pr.job_host.gpu_total",
+        "attr_no": 762,
+        "name": "gpu_total",
+        "value_type": "vt.integer",
+        "change_class": "slow",
+        "description": "노드의 GPU 수"
+      },
+      {
+        "id": "pr.job_host.gpu_allocated",
+        "attr_no": 763,
+        "name": "gpu_allocated",
+        "value_type": "vt.integer",
+        "change_class": "dynamic",
+        "description": "지금 할당된 GPU 수"
+      }
+    ]
+  },
+  {
+    "id": "tr.versioned_artifact",
+    "name": "VersionedArtifact",
+    "description": "내용 해시로 가리키는 산출물(컨테이너 이미지, 빌드 산출물, 모델 가중치)의 공통 표지",
+    "properties": []
+  },
+  {
+    "id": "tr.planned_capacity",
+    "name": "PlannedCapacity",
+    "description": "용량 계획의 한 객체가 계획의 어느 단계에 있는가",
+    "properties": [
+      {
+        "id": "pr.planned_capacity.capacity_stage",
+        "attr_no": 878,
+        "name": "capacity_stage",
+        "value_type": "vt.enum",
+        "change_class": "slow",
+        "enum_values": [
+          "demand_survey",
+          "investment_review",
+          "allotment",
+          "receiving_setup",
+          "service_open",
+          "allocation"
+        ],
+        "description": "수요 조사, 투자 심의, 배분, 입고와 설치, 서비스 개시, 자원 할당 중 어느 단계인가"
+      }
+    ]
   }
 ]

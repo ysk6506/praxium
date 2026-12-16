@@ -85,6 +85,12 @@ const (
 	tHaPair
 	tCoolGroup
 	tMlag
+	tAccelerator
+	tScheduler
+	tQueue
+	tSchedNode
+	tJob
+	tAllocation
 	nTypes
 )
 
@@ -108,6 +114,7 @@ var typeNames = [nTypes]string{
 	tBizService: "BusinessService", tTechService: "TechnicalService", tAppService: "ApplicationService",
 	tTeam: "Team", tEnv: "Environment", tPowerGroup: "PowerRedundancyGroup",
 	tRedundancy: "RedundancyGroup", tHaPair: "HaPair", tCoolGroup: "CoolingRedundancyGroup", tMlag: "MlagDomain",
+	tAccelerator: "Accelerator", tScheduler: "Scheduler", tQueue: "Queue", tSchedNode: "SchedulerNode", tJob: "Job", tAllocation: "Allocation",
 }
 
 // typePrefix gives the short id prefix of each type.
@@ -125,6 +132,7 @@ var typePrefix = [nTypes]string{
 	tSoftware: "swi", tDbCluster: "dbc", tDbInstance: "dbi", tDatabase: "db", tLbServer: "lbv",
 	tLbPool: "lbp", tLbMember: "lbm", tBizService: "bsvc", tTechService: "tsvc", tAppService: "asvc",
 	tTeam: "team", tEnv: "env", tPowerGroup: "pgrp", tRedundancy: "rgrp", tHaPair: "hapr", tCoolGroup: "cgrp", tMlag: "mlag",
+	tAccelerator: "acc", tScheduler: "sched", tQueue: "queue", tSchedNode: "snode", tJob: "job", tAllocation: "alloc",
 }
 
 // The link types the generator makes.
@@ -147,6 +155,7 @@ const (
 	lStoresDataOn
 	lOwnedBy
 	lForwardsTo
+	lAllocates
 	nLinks
 )
 
@@ -155,7 +164,7 @@ var linkNames = [nLinks]string{
 	lCooledBy: "COOLED_BY", lPartOf: "PART_OF", lMemberOf: "MEMBER_OF", lManagedBy: "MANAGED_BY",
 	lCabledTo: "CABLED_TO", lUplinkedVia: "UPLINKED_VIA", lBackedBy: "BACKED_BY", lMounts: "MOUNTS",
 	lRealizedBy: "REALIZED_BY", lDependsOn: "DEPENDS_ON", lCalls: "CALLS", lStoresDataOn: "STORES_DATA_ON",
-	lOwnedBy: "OWNED_BY", lForwardsTo: "FORWARDS_TO",
+	lOwnedBy: "OWNED_BY", lForwardsTo: "FORWARDS_TO", lAllocates: "ALLOCATES",
 }
 
 // hint is how a property without an explicit value gets one.

@@ -70,6 +70,10 @@ type Params struct {
 	Drives        int `json:"drives"`
 	Fans          int `json:"fans"`
 
+	// GpuServers is the number of GPU servers of each site with a small scheduler estate (ADR-0243): GPUs, a node, a job and its allocation
+	// for each. Zero, the default, makes none.
+	GpuServers int `json:"gpu_servers"`
+
 	// Virtualization and platform.
 	HostShare     float64 `json:"host_share"`
 	VMsPerHost    int     `json:"vms_per_host"`
@@ -136,7 +140,7 @@ func (p *Params) fields() []field {
 		{"servers_per_rack", &p.ServersPerRack}, {"storage_rack_every", &p.StorageRackEvery},
 		{"racks_per_cluster", &p.RacksPerCluster}, {"agg_per_plane", &p.AggPerPlane},
 		{"spines_per_site", &p.SpinesPerSite}, {"ups_per_side", &p.UpsPerSide}, {"cooling_units_n", &p.CoolingUnitsN},
-		{"memory_modules", &p.MemoryModules}, {"drives", &p.Drives}, {"fans", &p.Fans},
+		{"memory_modules", &p.MemoryModules}, {"drives", &p.Drives}, {"fans", &p.Fans}, {"gpu_servers", &p.GpuServers},
 		{"host_share", &p.HostShare}, {"vms_per_host", &p.VMsPerHost}, {"node_host_share", &p.NodeHostShare},
 		{"pods_per_node", &p.PodsPerNode}, {"workloads_per_cluster", &p.Workloads},
 		{"service_density", &p.ServiceDensity}, {"service_depth", &p.ServiceDepth},
@@ -214,7 +218,7 @@ func (p Params) Validate() error {
 		{"racks_per_cluster", float64(p.RacksPerCluster), 1, 20}, {"agg_per_plane", float64(p.AggPerPlane), 1, 8},
 		{"spines_per_site", float64(p.SpinesPerSite), 1, 16}, {"ups_per_side", float64(p.UpsPerSide), 1, 4},
 		{"cooling_units_n", float64(p.CoolingUnitsN), 1, 12}, {"memory_modules", float64(p.MemoryModules), 1, 32},
-		{"drives", float64(p.Drives), 0, 24}, {"fans", float64(p.Fans), 2, 12}, {"host_share", p.HostShare, 0, 1},
+		{"drives", float64(p.Drives), 0, 24}, {"fans", float64(p.Fans), 2, 12}, {"gpu_servers", float64(p.GpuServers), 0, 1000}, {"host_share", p.HostShare, 0, 1},
 		{"vms_per_host", float64(p.VMsPerHost), 0, 200}, {"node_host_share", p.NodeHostShare, 0, 1},
 		{"pods_per_node", float64(p.PodsPerNode), 0, 100}, {"workloads_per_cluster", float64(p.Workloads), 1, 100},
 		{"service_density", p.ServiceDensity, 0, 1}, {"service_depth", float64(p.ServiceDepth), 1, 12},

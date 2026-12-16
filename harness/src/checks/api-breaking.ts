@@ -6,7 +6,9 @@
  * API032 a declared break is not a break (the declaration is stale)
  *
  * A break is declared like a test amendment: a new ADR (one that is not at the base) lists the keys in
- * `breaks_contract` and gives `contract_break_reason` (at least 40 characters), and is sealed.
+ * `breaks_contract` and gives `contract_break_reason` (at least 40 characters) that names what each key is about (the
+ * parameter, the field or the last part of the path), and is sealed (TD-0018): a reason that says nothing of the keys
+ * it covers does not tell a reader what breaks.
  */
 import { splitFrontMatter, type Violation, violation } from "../common";
 import type { ApiConfig } from "./api-config";
@@ -133,7 +135,7 @@ export function readDeclarations(config: ApiConfig, adrs: readonly NewAdr[]): De
           path,
           0,
           problem,
-          "List the broken keys in breaks_contract, give a contract_break_reason of at least 40 characters and seal the ADR (pnpm tsx harness/src/checks/docs.ts seal-adr <adr>).",
+          "List the broken keys in breaks_contract, give a contract_break_reason of at least 40 characters that names the parameter, field or path part of every key (what it was, what it is now) and seal the ADR (pnpm tsx harness/src/checks/docs.ts seal-adr <adr>).",
         ),
       );
       continue;
@@ -141,6 +143,20 @@ export function readDeclarations(config: ApiConfig, adrs: readonly NewAdr[]): De
     for (const key of declared as unknown[]) keys.add(String(key));
   }
   return { keys, violations };
+}
+
+/** What a key is about: a code, a parameter, the last name of a field's pointer, or the last named part of the path. */
+export function subjectOf(key: string): string {
+  const code = /^code (.+)$/.exec(key);
+  if (code) return code[1] as string;
+  const param = / param [a-z]+:(.+)$/.exec(key);
+  if (param) return param[1] as string;
+  const field = /#[0-9A-Za-z]+ (\/.*)$|^\S+ \S+ body \S+ (\/.*)$/.exec(key);
+  const pointer = (field?.[1] ?? field?.[2] ?? "").split(/[/[\]*]+/).filter(Boolean);
+  if (pointer.length > 0) return pointer[pointer.length - 1] as string;
+  const path = (key.split(" ")[1] ?? "").split("#")[0] ?? "";
+  const named = path.split("/").filter((part) => part && !part.startsWith("{"));
+  return named[named.length - 1] ?? path;
 }
 
 function declarationProblem(
@@ -156,8 +172,13 @@ function declarationProblem(
     return "breaks_contract must be a list of keys";
   if (data.decision_hash !== bodyFingerprint(body))
     return "the ADR is not sealed (or was edited after sealing)";
-  if (String(data.contract_break_reason ?? "").trim().length < 40)
-    return "contract_break_reason is missing or shorter than 40 characters";
+  const reason = String(data.contract_break_reason ?? "").trim();
+  if (reason.length < 40) return "contract_break_reason is missing or shorter than 40 characters";
+  const unnamed = [...new Set((declared as string[]).map(subjectOf))].filter(
+    (subject) => !reason.includes(subject),
+  );
+  if (unnamed.length > 0)
+    return `contract_break_reason does not name what breaks: ${unnamed.join(", ")}`;
   return null;
 }
 
