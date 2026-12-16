@@ -24560,7 +24560,7 @@
       },
       "TrialIngest": {
         "additionalProperties": false,
-        "description": "One trial ingest: a source read with a definition that is not stored, in a schema of its own. It writes nothing to a KG and nothing to the state of a source.",
+        "description": "One trial ingest: the flow of a run of a source, read with a definition that is not stored, in a schema of its own and up to where a run waits for its review. It writes nothing to a KG and nothing to the state of a source.",
         "properties": {
           "cancel_asked": {
             "description": "Whether a person asked to cancel.",
@@ -24588,6 +24588,16 @@
             "description": "When the trial is let go of: a day after it started.",
             "format": "date-time",
             "type": "string"
+          },
+          "guard": {
+            "description": "The reasons the safeguards found for the difference, as a run says them (whether a run that was not told to accept them would have been stopped is stop of each). Empty when the safeguards found none; null before the trial is over.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunGuardReason"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "id": {
             "description": "The number of the trial.",
@@ -24628,7 +24638,15 @@
             ]
           },
           "report": {
-            "$ref": "#/components/schemas/TrialReport"
+            "description": "What the run of the trial made, as the report of a run says it (counts and codes, never a value of the source): the datasets read, what each feed identified, the links, and the difference the run would make in the KG (diff). Null until the trial has computed. The run is the real flow, to where a run waits for its review; nothing of it is left out.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SyncRunReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "samples": {
             "description": "Where the first problems of the rows are; only for the person who started the trial, null for anyone else.",
@@ -24661,7 +24679,7 @@
             "type": "string"
           },
           "times": {
-            "description": "How long each step took (receiving, computing).",
+            "description": "How long each step took, the steps of a run (read, stage, rawdiff, identify, expand, recompute, links, isolate, diff).",
             "items": {
               "$ref": "#/components/schemas/SyncRunTime"
             },
@@ -24685,6 +24703,7 @@
           "limits",
           "used",
           "report",
+          "guard",
           "reads",
           "end",
           "times",
@@ -24850,223 +24869,6 @@
         ],
         "type": "object"
       },
-      "TrialReport": {
-        "additionalProperties": false,
-        "description": "The numbers of a report of a run that the reading and the plan give alone; counts and codes, never a value of the source. Null until the trial has computed.",
-        "properties": {
-          "datasets": {
-            "description": "What the trial read of each dataset.",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportDataset"
-            },
-            "type": "array"
-          },
-          "feeds": {
-            "description": "What each feed identifies.",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportFeed"
-            },
-            "type": "array"
-          },
-          "links": {
-            "description": "What each link definition makes.",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportLink"
-            },
-            "type": "array"
-          },
-          "problems": {
-            "description": "How many problems of each kind the rows had; only kinds that occurred.",
-            "items": {
-              "$ref": "#/components/schemas/SyncRunReportCount"
-            },
-            "type": "array"
-          },
-          "unchecked": {
-            "description": "What a trial does not look at: kg_difference (what the rows would add, change or close in the KG) and safeguards (which judge that difference), besides what the plan cannot tell of rows alone.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "datasets",
-          "feeds",
-          "links",
-          "problems",
-          "unchecked"
-        ],
-        "type": [
-          "object",
-          "null"
-        ]
-      },
-      "TrialReportDataset": {
-        "additionalProperties": false,
-        "description": "What the trial read of a dataset.",
-        "properties": {
-          "coverage": {
-            "description": "complete: the dataset was read whole. seen_only: a limit cut it. incomplete: the reader could not give it whole.",
-            "enum": [
-              "complete",
-              "seen_only",
-              "incomplete"
-            ],
-            "type": "string"
-          },
-          "dataset": {
-            "description": "The dataset.",
-            "type": "string"
-          },
-          "duplicates": {
-            "description": "Rows whose natural key an earlier row has.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "filtered": {
-            "description": "Rows a refinement dropped.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "pages": {
-            "description": "Pages read.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "read": {
-            "description": "How it was read.",
-            "enum": [
-              "full"
-            ],
-            "type": "string"
-          },
-          "records": {
-            "description": "Records that became rows by the plan.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "rows": {
-            "description": "Records read.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "skipped": {
-            "description": "Lines passed over on purpose.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "unreadable": {
-            "description": "Lines that gave no natural key.",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "dataset",
-          "pages",
-          "rows",
-          "records",
-          "unreadable",
-          "skipped",
-          "filtered",
-          "duplicates",
-          "coverage",
-          "read"
-        ],
-        "type": "object"
-      },
-      "TrialReportFeed": {
-        "additionalProperties": false,
-        "description": "What a feed makes of the rows.",
-        "properties": {
-          "claims": {
-            "description": "Identifiers the rows claim.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "dataset": {
-            "description": "The dataset.",
-            "type": "string"
-          },
-          "distinct": {
-            "description": "Distinct first keys, so the objects the rows show at most.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "feed": {
-            "description": "The feed.",
-            "type": "string"
-          },
-          "keyed": {
-            "description": "Rows that gave an identity key.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "no_identity": {
-            "description": "Rows that gave none.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "object_type": {
-            "description": "The type of the objects the feed makes.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "dataset",
-          "feed",
-          "object_type",
-          "keyed",
-          "distinct",
-          "no_identity",
-          "claims"
-        ],
-        "type": "object"
-      },
-      "TrialReportLink": {
-        "additionalProperties": false,
-        "description": "What a link definition makes of the rows.",
-        "properties": {
-          "from_ends": {
-            "description": "Ends of the from side.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "link": {
-            "description": "The link definition.",
-            "type": "string"
-          },
-          "link_type": {
-            "description": "Its type.",
-            "type": "string"
-          },
-          "matched": {
-            "description": "From ends that have the end of the to side among the rows.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "outside_may": {
-            "description": "From ends that may have it outside what was read.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "to_ends": {
-            "description": "Ends of the to side among the rows.",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "link",
-          "link_type",
-          "from_ends",
-          "to_ends",
-          "matched",
-          "outside_may"
-        ],
-        "type": "object"
-      },
       "TrialSample": {
         "additionalProperties": false,
         "description": "A problem of a row by its place, never by its value.",
@@ -25076,7 +24878,7 @@
             "type": "string"
           },
           "feed": {
-            "description": "The feed, empty for a problem of the row as a whole.",
+            "description": "The feed, empty when the place does not say it.",
             "type": "string"
           },
           "field": {
@@ -54083,6 +53885,7 @@
                       },
                       "ended_at": "2030-01-02T03:04:06Z",
                       "expires_at": "2030-01-03T03:04:05Z",
+                      "guard": [],
                       "id": 3,
                       "kg": "kg-63033b0ca389c35a",
                       "limits": {
@@ -54100,37 +53903,86 @@
                         }
                       ],
                       "report": {
+                        "at": "2030-01-02T03:04:05Z",
+                        "coverage": {
+                          "complete": 1,
+                          "incomplete": 0,
+                          "seen_only": 0
+                        },
                         "datasets": [
                           {
+                            "added": 3,
                             "coverage": "complete",
                             "dataset": "servers",
+                            "deleted": 0,
                             "duplicates": 0,
-                            "filtered": 0,
+                            "modified": 0,
                             "pages": 1,
-                            "read": "full",
                             "records": 3,
-                            "rows": 3,
+                            "released": 0,
+                            "returned": 0,
                             "skipped": 0,
-                            "unreadable": 0
+                            "unchanged": 0,
+                            "unreadable": 0,
+                            "unseen": 0
                           }
                         ],
-                        "feeds": [
-                          {
-                            "claims": 3,
-                            "dataset": "servers",
-                            "distinct": 3,
-                            "feed": "server",
-                            "keyed": 3,
-                            "no_identity": 0,
-                            "object_type": "server"
-                          }
-                        ],
-                        "links": [],
+                        "diff": {
+                          "chunks": 1,
+                          "fingerprint": "0123456789ab",
+                          "retired_objects": 0,
+                          "rows": 3,
+                          "tally": [
+                            {
+                              "change": "added",
+                              "kind": "object",
+                              "rows": 3,
+                              "type": "Server"
+                            }
+                          ]
+                        },
+                        "expand": {
+                          "everything": 3,
+                          "expand_retiring_new": 0,
+                          "old_objects": 0
+                        },
+                        "identify": {
+                          "bound": 0,
+                          "dropped": 0,
+                          "left": 0,
+                          "lost_claims": 0,
+                          "new_keys": 3,
+                          "new_objects": 3,
+                          "unresolved": 0,
+                          "unsettled": 0
+                        },
+                        "isolate": {
+                          "cardinality": 0,
+                          "idents": 0,
+                          "missing": 0,
+                          "retiring": 0
+                        },
+                        "links": {
+                          "ambiguous": 0,
+                          "conflicts": 0,
+                          "links": 0,
+                          "lost": 0,
+                          "missing": 0
+                        },
+                        "other_sources": [],
                         "problems": [],
-                        "unchecked": [
-                          "kg_difference",
-                          "safeguards"
-                        ]
+                        "recompute": {
+                          "decided_by_source_id": 0,
+                          "empty": 0,
+                          "isolated": 0,
+                          "left": 0,
+                          "multi_source_attributes": 0,
+                          "objects": 3,
+                          "recompute_retiring_all": 0,
+                          "too_many": 0,
+                          "unreadable": 0
+                        },
+                        "warnings": []
                       },
                       "samples": null,
                       "source_id": "src_inventory",
@@ -54230,7 +54082,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Reads the source with the candidate (items laid over the head of the definitions, or a branch read as merged) through the reader a run reads with, keeps the rows in a schema of its own, and shows what a run would make of them. Nothing is stored: no object, link or version of a KG, no raw record, no cursor or fingerprint of the source. It needs edit_definitions and inspect_sources, or run_sources when the candidate changes how the source is reached. One trial of a source runs at a time, and the server runs at most trial_max_concurrent (rate_limited.concurrency); a source with a run that is not over is refused with conflict.ingest_run_open, and a trial gives way to a run that starts (it ends canceled with the end code ingest_trial_preempted). A server that cannot make the schema answers server.unavailable with params.reason trial_workspace. The answer is 202 with the address of the trial, which is read there until it is over.",
+        "description": "Reads the source with the candidate (items laid over the head of the definitions, or a branch read as merged) through the reader a run reads with, and runs the flow of a run of the source in a schema of its own up to where a run waits for its review: the report is the one of a run (what it read, what the feeds identified, the links and the difference the run would make in the KG) and guard says what the safeguards found in that difference. It reads the tables of the KG as they are, through views that refuse a write. Nothing is stored: no object, link or version of a KG, no raw record, no cursor or fingerprint of the source. It needs edit_definitions and inspect_sources, or run_sources when the candidate changes how the source is reached. One trial of a source runs at a time, and the server runs at most trial_max_concurrent (rate_limited.concurrency); a source with a run that is not over is refused with conflict.ingest_run_open, and a trial gives way to a run that starts (it ends canceled with the end code ingest_trial_preempted). A server that cannot make the schema answers server.unavailable with params.reason trial_workspace. The answer is 202 with the address of the trial, which is read there until it is over.",
         "operationId": "startTrialIngest",
         "parameters": [
           {
@@ -54287,6 +54139,7 @@
                     "end": null,
                     "ended_at": null,
                     "expires_at": "2030-01-03T03:04:05Z",
+                    "guard": null,
                     "id": 3,
                     "kg": "kg-63033b0ca389c35a",
                     "limits": {
@@ -54438,6 +54291,7 @@
                     },
                     "ended_at": "2030-01-02T03:04:06Z",
                     "expires_at": "2030-01-03T03:04:05Z",
+                    "guard": [],
                     "id": 3,
                     "kg": "kg-63033b0ca389c35a",
                     "limits": {
@@ -54455,37 +54309,86 @@
                       }
                     ],
                     "report": {
+                      "at": "2030-01-02T03:04:05Z",
+                      "coverage": {
+                        "complete": 1,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
                       "datasets": [
                         {
+                          "added": 3,
                           "coverage": "complete",
                           "dataset": "servers",
+                          "deleted": 0,
                           "duplicates": 0,
-                          "filtered": 0,
+                          "modified": 0,
                           "pages": 1,
-                          "read": "full",
                           "records": 3,
-                          "rows": 3,
+                          "released": 0,
+                          "returned": 0,
                           "skipped": 0,
-                          "unreadable": 0
+                          "unchanged": 0,
+                          "unreadable": 0,
+                          "unseen": 0
                         }
                       ],
-                      "feeds": [
-                        {
-                          "claims": 3,
-                          "dataset": "servers",
-                          "distinct": 3,
-                          "feed": "server",
-                          "keyed": 3,
-                          "no_identity": 0,
-                          "object_type": "server"
-                        }
-                      ],
-                      "links": [],
+                      "diff": {
+                        "chunks": 1,
+                        "fingerprint": "0123456789ab",
+                        "retired_objects": 0,
+                        "rows": 3,
+                        "tally": [
+                          {
+                            "change": "added",
+                            "kind": "object",
+                            "rows": 3,
+                            "type": "Server"
+                          }
+                        ]
+                      },
+                      "expand": {
+                        "everything": 3,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 3,
+                        "new_objects": 3,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "other_sources": [],
                       "problems": [],
-                      "unchecked": [
-                        "kg_difference",
-                        "safeguards"
-                      ]
+                      "recompute": {
+                        "decided_by_source_id": 0,
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "multi_source_attributes": 0,
+                        "objects": 3,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
                     },
                     "samples": [],
                     "source_id": "src_inventory",
@@ -54616,6 +54519,7 @@
                     "end": null,
                     "ended_at": null,
                     "expires_at": "2030-01-03T03:04:05Z",
+                    "guard": null,
                     "id": 3,
                     "kg": "kg-63033b0ca389c35a",
                     "limits": {

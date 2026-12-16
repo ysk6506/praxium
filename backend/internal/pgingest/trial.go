@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -13,11 +12,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// The record of the trial ingests (ADR-0245, migration 0031) and the schema each trial works in. A trial reads a source with a definition that is not
-// stored and shows what a run would make of what it read. Its rows are kept in a schema of its own, trial_<number>, which no run and no KG shares: the
-// tables of a KG (stage_*, calc_*, the raw records, the state of the source) are neither read nor written, so that nothing a trial does can reach a real
-// run. The schema is made in the transaction that opens the trial and is dropped in the one that ends it; a schema that is still there after a trial
-// ended or after a server was lost is dropped by SweepTrials.
+// The record of the trial ingests (ADR-0245, migration 0031) and the schema each trial works in. A trial runs the flow of a run of a source with a definition
+// that is not stored, in a schema of its own, trial_<number> (trial_space.go): the tables of the KG are read through views that refuse a write and the
+// record of runs is a copy of its own, so that nothing a trial does can reach a KG or a real run. The schema is made in the transaction that opens the trial
+// and is dropped in the one that ends it; a schema that is still there after a trial ended or after a server was lost is dropped by SweepTrials.
 
 // The stages of a trial: the two it works in and the three it ends in.
 const (
@@ -54,9 +52,6 @@ func (e *TrialWorkspaceError) Error() string {
 
 // trialLock is the key of the advisory lock that makes the count of the open trials and the opening of a new one one step.
 const trialLock = "praxium.trial_ingest"
-
-// workspaceTable is the table of the rows a trial has read, in its schema.
-const workspaceTable = "trial_row"
 
 // TrialRow is one row of the record of trials. The documents are JSON the service of the trials writes and reads; this store does not look into them.
 type TrialRow struct {
@@ -149,60 +144,14 @@ func checkTrialRoom(ctx context.Context, tx *sql.Tx, o TrialOpen) error {
 	return nil
 }
 
-// makeWorkspace makes the schema of a trial and the table of the rows it reads. A refusal of the database (the role may not make a schema) is the
+// makeWorkspace makes the schema of a trial (BuildTrialSpace fills it). A refusal of the database (the role may not make a schema) is the
 // workspace being unavailable.
 func makeWorkspace(ctx context.Context, tx *sql.Tx, no int64) error {
-	schema := pgschema.QuoteIdent(TrialSchema(no))
-	for _, stmt := range []string{
-		"CREATE SCHEMA " + schema,
-		"CREATE TABLE " + schema + "." + workspaceTable + " (dataset text COLLATE \"C\" NOT NULL, ord bigint NOT NULL, doc jsonb NOT NULL, PRIMARY KEY (dataset, ord))",
-	} {
-		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			state, _, _, _ := pgconn.ServerError(err)
-			return &TrialWorkspaceError{State: state}
-		}
+	if _, err := tx.ExecContext(ctx, "CREATE SCHEMA "+pgschema.QuoteIdent(TrialSchema(no))); err != nil {
+		state, _, _, _ := pgconn.ServerError(err)
+		return &TrialWorkspaceError{State: state}
 	}
 	return nil
-}
-
-// PutTrialRows keeps the rows a trial read of a dataset, in the order they were read; from is the number the first of them has.
-func (s *Store) PutTrialRows(ctx context.Context, no int64, dataset string, from int64, rows []json.RawMessage) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	docs := make([]string, len(rows))
-	ords := make([]int64, len(rows))
-	for i, r := range rows {
-		docs[i], ords[i] = string(r), from+int64(i)
-	}
-	q := "INSERT INTO " + pgschema.QuoteIdent(TrialSchema(no)) + "." + workspaceTable +
-		" (dataset, ord, doc) SELECT $1, o, d::jsonb FROM unnest($2::bigint[], $3::text[]) AS u(o, d)"
-	return s.tx(ctx, roleBulk, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, q, dataset, int64Array(ords), textArray(docs))
-		return dbErr(err, "keep the rows of the trial")
-	})
-}
-
-// TrialRows gives the rows a trial kept of a dataset, in the order they were read.
-func (s *Store) TrialRows(ctx context.Context, no int64, dataset string) ([]json.RawMessage, error) {
-	var out []json.RawMessage
-	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		out = out[:0]
-		rows, err := tx.QueryContext(ctx, "SELECT doc FROM "+pgschema.QuoteIdent(TrialSchema(no))+"."+workspaceTable+" WHERE dataset = $1 ORDER BY ord", dataset)
-		if err != nil {
-			return dbErr(err, "read the rows of the trial")
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var doc []byte
-			if err := rows.Scan(&doc); err != nil {
-				return dbErr(err, "read the rows of the trial")
-			}
-			out = append(out, json.RawMessage(doc))
-		}
-		return dbErr(rows.Err(), "read the rows of the trial")
-	})
-	return out, err
 }
 
 // MoveTrial gives the stage a trial is in and what it has used so far. A trial that is over is not moved.
@@ -368,13 +317,4 @@ func (s *Store) TrialSchemas(ctx context.Context) ([]string, error) {
 		return dbErr(rows.Err(), "look for the schemas of trials")
 	})
 	return out, err
-}
-
-// int64Array writes numbers as a PostgreSQL array literal.
-func int64Array(v []int64) string {
-	parts := make([]string, len(v))
-	for i, n := range v {
-		parts[i] = strconv.FormatInt(n, 10)
-	}
-	return "{" + strings.Join(parts, ",") + "}"
 }

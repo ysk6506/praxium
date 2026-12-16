@@ -2,7 +2,7 @@
   "paths": {
     "/v1/trial-ingests": {
       "post": {
-        "description": "Reads the source with the candidate (items laid over the head of the definitions, or a branch read as merged) through the reader a run reads with, keeps the rows in a schema of its own, and shows what a run would make of them. Nothing is stored: no object, link or version of a KG, no raw record, no cursor or fingerprint of the source. It needs edit_definitions and inspect_sources, or run_sources when the candidate changes how the source is reached. One trial of a source runs at a time, and the server runs at most trial_max_concurrent (rate_limited.concurrency); a source with a run that is not over is refused with conflict.ingest_run_open, and a trial gives way to a run that starts (it ends canceled with the end code ingest_trial_preempted). A server that cannot make the schema answers server.unavailable with params.reason trial_workspace. The answer is 202 with the address of the trial, which is read there until it is over.",
+        "description": "Reads the source with the candidate (items laid over the head of the definitions, or a branch read as merged) through the reader a run reads with, and runs the flow of a run of the source in a schema of its own up to where a run waits for its review: the report is the one of a run (what it read, what the feeds identified, the links and the difference the run would make in the KG) and guard says what the safeguards found in that difference. It reads the tables of the KG as they are, through views that refuse a write. Nothing is stored: no object, link or version of a KG, no raw record, no cursor or fingerprint of the source. It needs edit_definitions and inspect_sources, or run_sources when the candidate changes how the source is reached. One trial of a source runs at a time, and the server runs at most trial_max_concurrent (rate_limited.concurrency); a source with a run that is not over is refused with conflict.ingest_run_open, and a trial gives way to a run that starts (it ends canceled with the end code ingest_trial_preempted). A server that cannot make the schema answers server.unavailable with params.reason trial_workspace. The answer is 202 with the address of the trial, which is read there until it is over.",
         "operationId": "startTrialIngest",
         "parameters": [
           {
@@ -91,6 +91,7 @@
                       "limit_reached": null
                     },
                     "report": null,
+                    "guard": null,
                     "reads": null,
                     "end": null,
                     "times": null,
@@ -273,35 +274,88 @@
                         "limit_reached": null
                       },
                       "report": {
+                        "at": "2030-01-02T03:04:05Z",
                         "datasets": [
                           {
                             "dataset": "servers",
                             "pages": 1,
-                            "rows": 3,
                             "records": 3,
                             "unreadable": 0,
                             "skipped": 0,
-                            "filtered": 0,
-                            "duplicates": 0,
                             "coverage": "complete",
-                            "read": "full"
+                            "added": 3,
+                            "modified": 0,
+                            "unchanged": 0,
+                            "deleted": 0,
+                            "unseen": 0,
+                            "returned": 0,
+                            "duplicates": 0,
+                            "released": 0
                           }
                         ],
-                        "feeds": [
-                          {
-                            "dataset": "servers",
-                            "feed": "server",
-                            "object_type": "server",
-                            "keyed": 3,
-                            "distinct": 3,
-                            "no_identity": 0,
-                            "claims": 3
-                          }
-                        ],
-                        "links": [],
+                        "coverage": {
+                          "complete": 1,
+                          "seen_only": 0,
+                          "incomplete": 0
+                        },
+                        "identify": {
+                          "bound": 0,
+                          "new_objects": 3,
+                          "new_keys": 3,
+                          "dropped": 0,
+                          "unresolved": 0,
+                          "lost_claims": 0,
+                          "left": 0,
+                          "unsettled": 0
+                        },
+                        "expand": {
+                          "everything": 3,
+                          "old_objects": 0,
+                          "expand_retiring_new": 0
+                        },
+                        "recompute": {
+                          "objects": 3,
+                          "recompute_retiring_all": 0,
+                          "empty": 0,
+                          "left": 0,
+                          "too_many": 0,
+                          "unreadable": 0,
+                          "isolated": 0,
+                          "multi_source_attributes": 0,
+                          "decided_by_source_id": 0
+                        },
+                        "links": {
+                          "links": 0,
+                          "missing": 0,
+                          "ambiguous": 0,
+                          "conflicts": 0,
+                          "lost": 0
+                        },
+                        "isolate": {
+                          "idents": 0,
+                          "missing": 0,
+                          "retiring": 0,
+                          "cardinality": 0
+                        },
+                        "diff": {
+                          "rows": 3,
+                          "chunks": 1,
+                          "fingerprint": "0123456789ab",
+                          "retired_objects": 0,
+                          "tally": [
+                            {
+                              "kind": "object",
+                              "type": "Server",
+                              "change": "added",
+                              "rows": 3
+                            }
+                          ]
+                        },
                         "problems": [],
-                        "unchecked": ["kg_difference", "safeguards"]
+                        "other_sources": [],
+                        "warnings": []
                       },
+                      "guard": [],
                       "reads": [
                         {
                           "dataset": "servers",
@@ -458,35 +512,88 @@
                       "limit_reached": null
                     },
                     "report": {
+                      "at": "2030-01-02T03:04:05Z",
                       "datasets": [
                         {
                           "dataset": "servers",
                           "pages": 1,
-                          "rows": 3,
                           "records": 3,
                           "unreadable": 0,
                           "skipped": 0,
-                          "filtered": 0,
-                          "duplicates": 0,
                           "coverage": "complete",
-                          "read": "full"
+                          "added": 3,
+                          "modified": 0,
+                          "unchanged": 0,
+                          "deleted": 0,
+                          "unseen": 0,
+                          "returned": 0,
+                          "duplicates": 0,
+                          "released": 0
                         }
                       ],
-                      "feeds": [
-                        {
-                          "dataset": "servers",
-                          "feed": "server",
-                          "object_type": "server",
-                          "keyed": 3,
-                          "distinct": 3,
-                          "no_identity": 0,
-                          "claims": 3
-                        }
-                      ],
-                      "links": [],
+                      "coverage": {
+                        "complete": 1,
+                        "seen_only": 0,
+                        "incomplete": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "new_objects": 3,
+                        "new_keys": 3,
+                        "dropped": 0,
+                        "unresolved": 0,
+                        "lost_claims": 0,
+                        "left": 0,
+                        "unsettled": 0
+                      },
+                      "expand": {
+                        "everything": 3,
+                        "old_objects": 0,
+                        "expand_retiring_new": 0
+                      },
+                      "recompute": {
+                        "objects": 3,
+                        "recompute_retiring_all": 0,
+                        "empty": 0,
+                        "left": 0,
+                        "too_many": 0,
+                        "unreadable": 0,
+                        "isolated": 0,
+                        "multi_source_attributes": 0,
+                        "decided_by_source_id": 0
+                      },
+                      "links": {
+                        "links": 0,
+                        "missing": 0,
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "lost": 0
+                      },
+                      "isolate": {
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0,
+                        "cardinality": 0
+                      },
+                      "diff": {
+                        "rows": 3,
+                        "chunks": 1,
+                        "fingerprint": "0123456789ab",
+                        "retired_objects": 0,
+                        "tally": [
+                          {
+                            "kind": "object",
+                            "type": "Server",
+                            "change": "added",
+                            "rows": 3
+                          }
+                        ]
+                      },
                       "problems": [],
-                      "unchecked": ["kg_difference", "safeguards"]
+                      "other_sources": [],
+                      "warnings": []
                     },
+                    "guard": [],
                     "reads": [
                       {
                         "dataset": "servers",
@@ -632,6 +739,7 @@
                       "limit_reached": null
                     },
                     "report": null,
+                    "guard": null,
                     "reads": null,
                     "end": null,
                     "times": null,

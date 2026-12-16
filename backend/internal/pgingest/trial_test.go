@@ -17,7 +17,7 @@ func trlOpen(t *testing.T, e *pgiEnv, source string, max int, now time.Time) (Tr
 }
 
 // [REQ-1515] [REQ-1519]
-// A trial gets a schema of its own when it is opened, keeps the rows it reads there and in order, and the schema is gone when the trial ends, whichever way it
+// A trial gets a schema of its own when it is opened, and the schema is gone when the trial ends, whichever way it
 // ended; the record stays, with its result, until its time is up.
 func TestTrlATrialHasASchemaOfItsOwnThatEndsWithIt(t *testing.T) {
 	e := pgiOpen(t)
@@ -29,15 +29,9 @@ func TestTrlATrialHasASchemaOfItsOwnThatEndsWithIt(t *testing.T) {
 	if schemas, _ := e.st.TrialSchemas(e.ctx); !slices.Equal(schemas, []string{TrialSchema(row.No)}) {
 		t.Fatalf("the schemas after an open: %v", schemas)
 	}
-	if err := e.st.PutTrialRows(e.ctx, row.No, "ds", 0, []json.RawMessage{json.RawMessage(`{"Key":"k1"}`), json.RawMessage(`{"Key":"k2"}`)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.st.PutTrialRows(e.ctx, row.No, "ds", 2, []json.RawMessage{json.RawMessage(`{"Key":"k3"}`)}); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := e.st.TrialRows(e.ctx, row.No, "ds")
-	if err != nil || len(rows) != 3 || string(rows[0]) != `{"Key": "k1"}` || string(rows[2]) != `{"Key": "k3"}` {
-		t.Fatalf("the rows kept: %v %v", rows, err)
+	var tables int
+	if err := e.admin.QueryRowContext(e.ctx, "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = $1", TrialSchema(row.No)).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("the schema of a trial that was only opened holds %d tables (BuildTrialSpace makes them): %v", tables, err)
 	}
 	if err := e.st.MoveTrial(e.ctx, row.No, TrialComputing, json.RawMessage(`{"requests":1}`)); err != nil {
 		t.Fatal(err)

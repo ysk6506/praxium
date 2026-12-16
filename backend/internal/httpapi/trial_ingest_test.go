@@ -79,7 +79,8 @@ func trSample(id int64, by, stage string) httpapi.TrialIngest {
 		StartedAt: irStart, ExpiresAt: irStart.Add(24 * time.Hour)}
 	if stage == "succeeded" {
 		t.EndedAt = irStart.Add(time.Second)
-		t.Report = json.RawMessage(`{"datasets":[],"feeds":[],"links":[],"problems":[],"unchecked":["kg_difference","safeguards"]}`)
+		t.Report = json.RawMessage(`{"at":"2030-01-02T03:04:05Z","datasets":[],"coverage":{"complete":0,"seen_only":0,"incomplete":0},"identify":{"bound":0,"new_objects":0,"new_keys":0,"dropped":0,"unresolved":0,"lost_claims":0,"left":0,"unsettled":0},"expand":{"everything":0,"old_objects":0,"expand_retiring_new":0},"recompute":{"objects":0,"recompute_retiring_all":0,"empty":0,"left":0,"too_many":0,"unreadable":0,"isolated":0,"multi_source_attributes":0,"decided_by_source_id":0},"links":{"links":0,"missing":0,"ambiguous":0,"conflicts":0,"lost":0},"isolate":{"idents":0,"missing":0,"retiring":0,"cardinality":0},"diff":{"rows":0,"chunks":0,"fingerprint":"000000000000","retired_objects":0,"tally":[]},"problems":[],"other_sources":[],"warnings":[]}`)
+		t.Guard = json.RawMessage(`[]`)
 		t.Reads, t.Times = json.RawMessage(`[]`), json.RawMessage(`[]`)
 		t.End = json.RawMessage(`{"class":null,"code":null,"reason":null}`)
 		t.Samples = json.RawMessage(`[{"dataset":"ds_servers","feed":"f_servers","kind":"no_identity","field":"serial_number","row":2}]`)

@@ -10,17 +10,23 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
-// The work of one trial (ADR-0245): it reads each dataset of the source, keeps the rows in the schema of the trial, and computes what a run would make of them by
-// the plan of the candidate. Nothing of it touches a table of a KG.
+// The work of one trial (ADR-0245): it runs the flow of a run of the source, by the plan of the candidate, in a space of its own (pgingest.BuildTrialSpace): the
+// tables of the KG are read through views that refuse a write, and the record of runs is a copy of its own. It is the code of a run, to the end of the
+// computing: the comparison with the KG, the safeguards and the digest of the difference are the ones a run makes, and the flow stops where a run waits for its
+// review. Nothing of it touches a table of a KG.
 
-// trialJob is what the work of one trial is given.
+// trialJob is what the work of one trial is given: the plan of the source the trial is of and the plans of all the sources of the candidate.
 type trialJob struct {
 	row    pgingest.TrialRow
 	plan   *ingest.Plan
+	plans  []*ingest.Plan
 	limits trialLimit
 	kg     graph.KGID
 }
@@ -38,6 +44,8 @@ type trialEnd struct {
 	Class  string
 	Code   string
 	Reason string
+	// Cause is the words of the error a trial that failed ended with (ingest.CauseText): the caller of a trial inspects sources, so it reads them (ADR-0238).
+	Cause string
 }
 
 // trialOutcome is everything a trial ends with.
@@ -45,25 +53,21 @@ type trialOutcome struct {
 	stage   string
 	used    trialUsed
 	reads   []trialRead
-	report  *trialReport
+	report  *ingest.RunReport
+	guard   []map[string]any
 	end     trialEnd
-	times   []trialTime
-	samples []trialSample
-	stats   []trialStat
+	times   []ingest.ReportTime
+	samples []pgingest.TrialSample
 }
 
 // trialResult is the result as it is kept with the trial and read back.
 type trialResult struct {
 	Report  json.RawMessage `json:"report"`
+	Guard   json.RawMessage `json:"guard"`
 	Reads   json.RawMessage `json:"reads"`
 	End     json.RawMessage `json:"end"`
 	Times   json.RawMessage `json:"times"`
 	Samples json.RawMessage `json:"samples"`
-}
-
-type trialTime struct {
-	Step string `json:"step"`
-	MS   int64  `json:"ms"`
 }
 
 // trialRead says how a dataset was read and why: a trial has no cursor and no kept records of its own, so every dataset is read whole; the reason is that it is
@@ -85,12 +89,10 @@ func (d *trialDesk) run(ctx context.Context, stop context.CancelCauseFunc, j tri
 		delete(d.live, j.row.No)
 		d.mu.Unlock()
 	}()
-	begun := d.clock.Now()
 	watching := make(chan struct{})
 	go d.watch(ctx, stop, j, watching)
 	out := d.work(ctx, j)
 	close(watching)
-	out.used.Seconds = d.clock.Now().Sub(begun).Seconds()
 	d.finish(j, out)
 }
 
@@ -118,43 +120,144 @@ func (d *trialDesk) watch(ctx context.Context, stop context.CancelCauseFunc, j t
 	}
 }
 
-// work reads and computes. It never returns an error: what went wrong is the end of the outcome.
+// work runs the flow. It never returns an error: what went wrong is the end of the outcome.
 func (d *trialDesk) work(ctx context.Context, j trialJob) trialOutcome {
-	begun := d.clock.Now()
 	out := trialOutcome{stage: pgingest.TrialFailed}
-	readCtx, cancel := context.WithTimeout(ctx, time.Duration(j.limits.MaxSeconds)*time.Second)
-	defer cancel()
-	ses, err := d.ops.open(readCtx, j.row.CreatedBy, j.plan.Source)
+	ses, err := d.ops.open(ctx, j.row.CreatedBy, j.plan.Source)
 	if err != nil {
 		out.end = failedEnd(err)
 		return out
 	}
 	defer ses.close()
-	rd := &trialReader{desk: d, job: j, out: &out, ses: ses}
-	err = rd.readAll(readCtx)
-	out.times = append(out.times, trialTime{Step: "receiving", MS: d.clock.Now().Sub(begun).Milliseconds()})
-	if ended, done := d.interrupted(ctx, readCtx, err, &out); done {
+	pages := newTrialPages(ses.reader, j.limits, d.limits.MaxRecordsCap, d.clock, j.row.Read)
+	err = d.flow(ctx, j, pages, &out)
+	out.used, out.reads = pages.snapshot()
+	if ended, done := d.interrupted(ctx, &out); done {
 		out.end = ended
 		return out
 	}
-	if err != nil && out.used.LimitReached == nil {
-		out.end = failedEnd(err)
-		return out
+	if err != nil {
+		out.stage, out.end = pgingest.TrialFailed, failedEnd(err)
 	}
-	_ = d.store.MoveTrial(context.WithoutCancel(ctx), j.row.No, pgingest.TrialComputing, mustJSON(out.used))
-	computed := d.clock.Now()
-	if err := d.compute(ctx, j, &out); err != nil {
-		out.end = failedEnd(err)
-		return out
+	return out
+}
+
+// flow makes the space of the trial and drives the run in it to where it waits for its review, and takes what the run says of itself.
+func (d *trialDesk) flow(ctx context.Context, j trialJob, pages *trialPages, out *trialOutcome) error {
+	ref, err := d.store.BuildTrialSpace(ctx, j.row.No, j.kg, j.plan.Source.ID, datasetIDs(j.plan), typeNumbers(j.plans))
+	if err != nil {
+		return err
 	}
-	out.times = append(out.times, trialTime{Step: "computing", MS: d.clock.Now().Sub(computed).Milliseconds()})
-	out.stage, out.end = pgingest.TrialSucceeded, trialEnd{}
+	ts := d.store.ForTrial(j.row.No)
+	plans, err := ingestsvc.NewBundle(ctx, ts, j.kg, j.plan.Source.ID, j.plans, d.notCollected)
+	if err != nil {
+		return err
+	}
+	open := ingest.RunOpen{KG: j.kg, Source: j.plan.Source.ID, Kind: ingest.RunKindFull, Trigger: ingest.TriggerManual, ApplyMode: ingest.ApplyAfterConfirmation,
+		DefinitionSet: plans.DefinitionSet(), Owner: d.owner, Term: ingestsvc.RunTerm}
+	if set, ok := plans.SourceSetOf(j.plan.Source.ID); ok {
+		open.SourceSet = set
+	}
+	lease, err := ts.OpenRun(ctx, open)
+	if err != nil {
+		return err
+	}
+	f := &ingest.Flow{Store: ts, Graph: trialGraph{d.kgs}, KG: trialWriter{}, Keys: graph.NewTestKeyProvider(ingestHashKey), Plans: plans, Reader: pages, Clock: d.clock,
+		Guard: serviceGuards(ts)(nil), Spool: diskSpools(""), Note: d.noter(ctx, j, pages)}
+	res, err := f.Run(ctx, lease, nil)
+	if err != nil {
+		return err
+	}
+	return d.settle(ctx, trialRan{store: ts, plans: plans, lease: lease, src: ref.SrcNo}, res, out)
+}
+
+// noter moves the trial to computing when the flow has taken in the datasets.
+func (d *trialDesk) noter(ctx context.Context, j trialJob, pages *trialPages) func(ingest.FlowNote) {
+	return func(n ingest.FlowNote) {
+		if n.Progress || n.Stage != ingest.RunComputing {
+			return
+		}
+		used, _ := pages.snapshot()
+		_ = d.store.MoveTrial(ctx, j.row.No, pgingest.TrialComputing, mustJSON(used))
+	}
+}
+
+// notCollected is why a source of the candidate that no run has applied is not collected, as the service of the runs says it (a source that is on hold is
+// told when the server has a list of them).
+func (d *trialDesk) notCollected(src ingest.Source) string {
+	switch {
+	case src.Disabled:
+		return ingest.WaitSourceDisabled
+	case d.hold != nil && d.hold(src.ID):
+		return ingest.WaitSourceHeld
+	}
+	return ingest.WaitNotYetIngested
+}
+
+// trialRan is the run of a trial the flow left: its store, the plans it ran by, its lease, and the number of its source.
+type trialRan struct {
+	store *pgingest.Store
+	plans *ingest.PlanBundle
+	lease ingest.RunLease
+	src   int64
+}
+
+// settle takes the report, the reasons of the safeguards, the times and the places of the problems of the run the flow left, and the end it came to.
+func (d *trialDesk) settle(ctx context.Context, ran trialRan, res ingest.FlowResult, out *trialOutcome) error {
+	switch {
+	case res.Left == ingest.LeftAwaiting:
+		totals, err := ran.store.RunTotals(ctx, ran.lease.No)
+		if err != nil {
+			return err
+		}
+		rep := ran.plans.Report(totals)
+		out.report, out.guard, out.times = &rep, httpapi.GuardViews(rep, totals.Guard), ingest.ReportTimes(totals.Times)
+		if out.samples, err = ran.store.TrialSamples(ctx, ran.src, maxTrialSamples); err != nil {
+			return err
+		}
+		out.stage, out.end = pgingest.TrialSucceeded, trialEnd{}
+	case res.End.Stage == ingest.RunFailed:
+		rep := res.Report
+		out.report, out.guard, out.times = &rep, httpapi.GuardViews(rep, res.Guard), res.Times
+		out.stage, out.end = pgingest.TrialFailed, trialEnd{Class: string(res.End.Class), Code: res.End.Code, Reason: res.End.Reason, Cause: res.End.Cause}
+	case res.Left != "":
+		return kernel.Errorf(kernel.CodeInternal, "the run of the trial was left where it is (%s)", res.Left)
+	default:
+		return kernel.Errorf(kernel.CodeInternal, "the run of the trial came to an end it should not (%s)", res.End.Stage)
+	}
+	return nil
+}
+
+// maxTrialSamples is how many problems of the rows a trial lists by their place (never by their value).
+const maxTrialSamples = 20
+
+// datasetIDs are the ids of the datasets of the source of a plan.
+func datasetIDs(p *ingest.Plan) []string {
+	out := make([]string, 0, len(p.Source.Datasets))
+	for _, ds := range p.Source.Datasets {
+		out = append(out, ds.ID)
+	}
+	return out
+}
+
+// typeNumbers are the numbers of the object types of the model the plans were compiled by.
+func typeNumbers(plans []*ingest.Plan) []int {
+	seen := map[int]bool{}
+	var out []int
+	for _, p := range plans {
+		for _, no := range p.ObjectTypeNos() {
+			if !seen[no] {
+				seen[no] = true
+				out = append(out, no)
+			}
+		}
+	}
 	return out
 }
 
 // interrupted says whether the trial was stopped from outside (a person canceled it, a run of its source started, the server stops), and with which end. The
-// time limit of the trial itself is not an interruption: it is a limit being reached, and the trial goes on to compute what it has.
-func (d *trialDesk) interrupted(ctx, readCtx context.Context, readErr error, out *trialOutcome) (trialEnd, bool) {
+// limits of the trial itself are not an interruption: a limit cuts the reading, and the trial goes on with what it has.
+func (d *trialDesk) interrupted(ctx context.Context, out *trialOutcome) (trialEnd, bool) {
 	switch cause := context.Cause(ctx); {
 	case errors.Is(cause, errTrialCanceled):
 		out.stage = pgingest.TrialCanceled
@@ -163,18 +266,15 @@ func (d *trialDesk) interrupted(ctx, readCtx context.Context, readErr error, out
 		out.stage = pgingest.TrialCanceled
 		return trialEnd{Code: endTrialPreempted, Reason: "a run of the source started, and the trial gave way to it"}, true
 	case errors.Is(cause, errTrialStopped):
+		out.stage = pgingest.TrialFailed
 		return trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}, true
-	}
-	if readErr != nil && readCtx.Err() != nil && ctx.Err() == nil {
-		reached := "seconds"
-		out.used.LimitReached = &reached
 	}
 	return trialEnd{}, false
 }
 
 func failedEnd(err error) trialEnd {
 	class, code := ingest.ClassifyRunError(err)
-	return trialEnd{Class: string(class), Code: code, Reason: ingest.RunErrorReason(err)}
+	return trialEnd{Class: string(class), Code: code, Reason: ingest.RunErrorReason(err), Cause: ingest.CauseText(err)}
 }
 
 func mustJSON(v any) json.RawMessage {
@@ -205,22 +305,28 @@ func (d *trialDesk) finish(j trialJob, out trialOutcome) {
 
 // resultOf is the document a trial keeps of its end. The end of a trial that succeeded has its three words null, as the end of a run does.
 func (d *trialDesk) resultOf(out trialOutcome) json.RawMessage {
-	end := map[string]any{"class": nil, "code": nil, "reason": nil}
+	end := map[string]any{"class": nil, "code": nil, "reason": nil, "cause": nil}
 	if out.end.Code != "" {
 		end["code"], end["reason"] = out.end.Code, out.end.Reason
 		if out.end.Class != "" {
 			end["class"] = out.end.Class
 		}
+		if out.end.Cause != "" {
+			end["cause"] = map[string]any{"code": out.end.Code, "text": out.end.Cause, "shown": true}
+		}
 	}
-	reads, times, samples := out.reads, out.times, out.samples
+	guard, reads, times, samples := out.guard, out.reads, out.times, out.samples
+	if guard == nil {
+		guard = []map[string]any{}
+	}
 	if reads == nil {
 		reads = []trialRead{}
 	}
 	if times == nil {
-		times = []trialTime{}
+		times = []ingest.ReportTime{}
 	}
 	if samples == nil {
-		samples = []trialSample{}
+		samples = []pgingest.TrialSample{}
 	}
-	return mustJSON(map[string]any{"report": out.report, "reads": reads, "end": end, "times": times, "samples": samples})
+	return mustJSON(map[string]any{"report": out.report, "guard": guard, "reads": reads, "end": end, "times": times, "samples": samples})
 }

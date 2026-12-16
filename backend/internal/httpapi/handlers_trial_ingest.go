@@ -240,7 +240,7 @@ func trialView(t TrialIngest, samples bool) map[string]any {
 		sm = raw(t.Samples)
 	}
 	return map[string]any{"id": t.ID, "kg": t.KG, "source_id": t.SourceID, "stage": t.Stage, "read": t.Read, "created_by": t.CreatedBy,
-		"candidate": raw(t.Candidate), "limits": raw(t.Limits), "used": raw(t.Used), "report": raw(t.Report), "reads": raw(t.Reads), "end": raw(t.End), "times": raw(t.Times),
+		"candidate": raw(t.Candidate), "limits": raw(t.Limits), "used": raw(t.Used), "report": raw(t.Report), "guard": raw(t.Guard), "reads": raw(t.Reads), "end": raw(t.End), "times": raw(t.Times),
 		"samples": sm, "possible_overlaps": []any{}, "cancel_asked": t.CancelAsked,
 		"started_at": timeText(t.StartedAt), "ended_at": ended, "expires_at": timeText(t.ExpiresAt)}
 }
@@ -290,7 +290,7 @@ var trialListDef = &listDef{
 	filters:   map[string][]string{"source_id": {"equals"}, "stage": opsEqIn},
 	sorts:     []string{"id", "started_at", "stage", "source_id"},
 	defSort:   []string{"-id"},
-	outFields: []string{"id", "kg", "source_id", "stage", "read", "created_by", "candidate", "limits", "used", "report", "reads", "end", "times", "possible_overlaps", "cancel_asked", "started_at", "ended_at", "expires_at"},
+	outFields: []string{"id", "kg", "source_id", "stage", "read", "created_by", "candidate", "limits", "used", "report", "guard", "reads", "end", "times", "possible_overlaps", "cancel_asked", "started_at", "ended_at", "expires_at"},
 }
 
 // trialCursorGeneration is the generation the cursor of the list of trials is issued at.

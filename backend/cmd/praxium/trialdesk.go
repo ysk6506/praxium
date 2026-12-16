@@ -21,10 +21,11 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
-// The service of the trial ingests (ADR-0245, httpapi.TrialIngests). A trial reads the source with the definition a person is writing, through the reader a
-// run reads with (the same adapters, the same egress policy, the same opening of the secrets), keeps what it read in a schema of its own that no run and no
-// KG shares, and shows what a run would make of it by the plan the candidate compiles to. It writes nothing to a KG, to the raw records or to the state of a
-// source. The schema is dropped when the trial ends, whichever way it ends; a schema that is left is dropped by the sweep.
+// The service of the trial ingests (ADR-0245, httpapi.TrialIngests). A trial runs the flow of a run of the source with the definition a person is writing, through
+// the reader a run reads with (the same adapters, the same egress policy, the same opening of the secrets), in a schema of its own that no run and no KG
+// shares (it reads the tables of the KG through views that refuse a write), to where a run waits for its review: what it shows is the report of that run
+// and the reasons of the safeguards. It writes nothing to a KG, to the raw records or to the state of a source. The schema is dropped when the trial ends,
+// whichever way it ends; a schema that is left is dropped by the sweep.
 
 // trialKeep is how long a trial is kept after it started (expires_at).
 const trialKeep = 24 * time.Hour
@@ -47,8 +48,8 @@ const (
 // trialStore is what the service keeps its record and its schemas in (pgingest.Store).
 type trialStore interface {
 	OpenTrial(ctx context.Context, o pgingest.TrialOpen) (pgingest.TrialRow, error)
-	PutTrialRows(ctx context.Context, no int64, dataset string, from int64, rows []json.RawMessage) error
-	TrialRows(ctx context.Context, no int64, dataset string) ([]json.RawMessage, error)
+	BuildTrialSpace(ctx context.Context, no int64, kg graph.KGID, source string, datasets []string, types []int) (pgingest.SourceRef, error)
+	ForTrial(no int64) *pgingest.Store
 	MoveTrial(ctx context.Context, no int64, stage string, used json.RawMessage) error
 	EndTrial(ctx context.Context, no int64, stage string, used, result json.RawMessage, now time.Time) (bool, error)
 	AskTrialCancel(ctx context.Context, no int64) (bool, error)
@@ -118,6 +119,8 @@ type trialDesk struct {
 	owner  string
 	limits httpapi.TrialLimits
 	base   context.Context
+	// hold says whether an operator put a source on hold, for the reason a source that is not collected is shown with.
+	hold func(string) bool
 
 	mu   sync.Mutex
 	live map[int64]context.CancelCauseFunc
@@ -134,6 +137,7 @@ type trialParts struct {
 	events *events.Log
 	clock  kernel.Clock
 	log    *slog.Logger
+	hold   func(string) bool
 }
 
 // newTrialDesk makes the service, lets go of what trials of this server left when it stopped, and starts the sweep that lets go of the rest.
@@ -142,7 +146,7 @@ func newTrialDesk(h *trialHolder, p trialParts) *trialDesk {
 	if !ok {
 		return nil
 	}
-	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base,
+	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold,
 		live: map[int64]context.CancelCauseFunc{}}
 	lost := d.resultOf(trialOutcome{end: trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}})
 	if _, err := store.SweepTrials(base, p.clock.Now(), owner, lost); err != nil {
@@ -227,7 +231,7 @@ type trialItemView struct {
 // Start implements httpapi.TrialIngests: the candidate is laid over the head and compiled, the caller is judged by what it changes, the source is looked at for a
 // run that is not over, and the trial is recorded with its schema and goes on in the background.
 func (d *trialDesk) Start(ctx context.Context, in httpapi.TrialStartInput, who httpapi.ItemsWho) (httpapi.TrialIngest, error) {
-	plan, cand, err := d.candidate(ctx, in, who)
+	plan, plans, cand, err := d.candidate(ctx, in, who)
 	if err != nil {
 		return httpapi.TrialIngest{}, err
 	}
@@ -256,7 +260,7 @@ func (d *trialDesk) Start(ctx context.Context, in httpapi.TrialStartInput, who h
 	d.live[row.No] = stop
 	d.mu.Unlock()
 	d.wg.Add(1)
-	go d.run(runCtx, stop, trialJob{row: row, plan: plan, limits: limits, kg: kg.ID})
+	go d.run(runCtx, stop, trialJob{row: row, plan: plan, plans: plans, limits: limits, kg: kg.ID})
 	return d.view(row), nil
 }
 
@@ -291,30 +295,30 @@ func (d *trialDesk) runOpen(ctx context.Context, kg graph.KGID, source string) (
 
 // candidate lays the items over the head of the definitions and compiles the set they make, as a preview does. It gives the plan of the source the trial is of
 // and what the candidate is. The caller that changes a connection must hold run_sources (the refusal says so).
-func (d *trialDesk) candidate(ctx context.Context, in httpapi.TrialStartInput, who httpapi.ItemsWho) (*ingest.Plan, trialCandidate, error) {
+func (d *trialDesk) candidate(ctx context.Context, in httpapi.TrialStartInput, who httpapi.ItemsWho) (*ingest.Plan, []*ingest.Plan, trialCandidate, error) {
 	st, _, err := d.items.head(ctx)
 	if err != nil {
-		return nil, trialCandidate{}, err
+		return nil, nil, trialCandidate{}, err
 	}
 	p, err := d.items.plan(ctx, st, httpapi.ItemsInput{Items: in.Items}, false)
 	if err != nil {
-		return nil, trialCandidate{}, err
+		return nil, nil, trialCandidate{}, err
 	}
 	if p.missing != nil {
-		return nil, trialCandidate{}, p.missing
+		return nil, nil, trialCandidate{}, p.missing
 	}
 	if len(p.shape) > 0 || len(p.compile) > 0 {
-		return nil, trialCandidate{}, &httpapi.ItemsInvalid{Problems: p.problems(), Omitted: p.omitted}
+		return nil, nil, trialCandidate{}, &httpapi.ItemsInvalid{Problems: p.problems(), Omitted: p.omitted}
 	}
 	if err := p.refusal(who); err != nil {
-		return nil, trialCandidate{}, err
+		return nil, nil, trialCandidate{}, err
 	}
 	for _, pl := range p.plans {
 		if pl.Source.ID == in.SourceID {
-			return pl, trialCandidateOf(in.Items, p), nil
+			return pl, p.plans, trialCandidateOf(in.Items, p), nil
 		}
 	}
-	return nil, trialCandidate{}, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/source_id", Code: "not_found.resource",
+	return nil, nil, trialCandidate{}, &httpapi.ItemsInvalid{Problems: []httpapi.ItemProblem{{Item: -1, Pointer: "/source_id", Code: "not_found.resource",
 		Params: map[string]any{"resource": "source", "id": in.SourceID}, Message: "the candidate has no source " + in.SourceID + " with a mapping to read it by"}}}
 }
 
@@ -386,7 +390,7 @@ func (d *trialDesk) view(r pgingest.TrialRow) httpapi.TrialIngest {
 	}
 	var res trialResult
 	if len(r.Result) > 0 && json.Unmarshal(r.Result, &res) == nil {
-		t.Report, t.Reads, t.End, t.Times, t.Samples = res.Report, res.Reads, res.End, res.Times, res.Samples
+		t.Report, t.Guard, t.Reads, t.End, t.Times, t.Samples = res.Report, res.Guard, res.Reads, res.End, res.Times, res.Samples
 	}
 	return t
 }

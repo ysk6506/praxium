@@ -55,7 +55,7 @@ type TrialListFilter struct {
 	Limit                    int
 }
 
-// TrialIngest is one trial. The documents are the ones the contract names (candidate, limits, used, report, reads, end, times, samples); each is JSON, null
+// TrialIngest is one trial. The documents are the ones the contract names (candidate, limits, used, report, guard, reads, end, times, samples); each is JSON, null
 // when the trial has none yet.
 type TrialIngest struct {
 	ID                 int64
@@ -64,6 +64,7 @@ type TrialIngest struct {
 	CreatedBy          string
 	Candidate, Limits  json.RawMessage
 	Used, Report       json.RawMessage
+	Guard              json.RawMessage
 	Reads, End, Times  json.RawMessage
 	Samples            json.RawMessage
 	CancelAsked        bool

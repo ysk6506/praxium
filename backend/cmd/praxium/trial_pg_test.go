@@ -166,8 +166,8 @@ func (s *trlServer) trlFingerprint(t *testing.T) string {
 }
 
 // [REQ-1513] [REQ-1514] [REQ-1515] [REQ-1518] [REQ-1519]
-// A trial reads the source with the candidate, keeps the rows in a schema of its own and shows what the plan makes of them, with its numbers, what it used and
-// what it did not look at; it writes nothing to the KG or to the tables of the runs and the sources, its schema is gone when it is over, and it is read back by
+// A trial runs the flow of a run of the source with the candidate in a schema of its own and shows the report of that run, with the difference it would make and
+// the reasons of the safeguards, and what it used; it writes nothing to the KG or to the tables of the runs and the sources, its schema is gone when it is over, and it is read back by
 // its address and in the list. A limit cuts a dataset and says so.
 func TestTrlATrialReadsASourceAndShowsWhatARunWouldMakeAndLeavesTheKGAlone(t *testing.T) {
 	s := trlUp(t, false, "viewer,editor,operator")
@@ -190,14 +190,16 @@ func TestTrlATrialReadsASourceAndShowsWhatARunWouldMakeAndLeavesTheKGAlone(t *te
 		t.Fatalf("a trial that succeeded: %s", done.text)
 	}
 	ds, _ := irwAt(data, "report", "datasets").([]any)
-	feeds, _ := irwAt(data, "report", "feeds").([]any)
-	if len(ds) != 1 || irwAt(ds[0], "rows") != 2.0 || irwAt(ds[0], "records") != 2.0 || irwAt(ds[0], "coverage") != "complete" || len(feeds) != 1 || irwAt(feeds[0], "distinct") != 2.0 {
-		t.Errorf("the report: %s", done.text)
+	if len(ds) != 1 || irwAt(ds[0], "records") != 2.0 || irwAt(ds[0], "coverage") != "complete" || irwAt(data, "report", "diff", "fingerprint") == nil {
+		t.Errorf("the report is the one of a run, with its difference: %s", done.text)
+	}
+	if _, ok := data["guard"].([]any); !ok || strings.Contains(done.text, "unchecked") || strings.Contains(done.text, "kg_difference") {
+		t.Errorf("the safeguards judged the difference and nothing is left unchecked: %s", done.text)
 	}
 	if irwAt(data, "used", "records") != 2.0 || irwAt(data, "used", "requests") == 0.0 || irwAt(data, "used", "limit_reached") != nil ||
 		irwAt(data, "reads").([]any)[0].(map[string]any)["because"] != "first_read" || len(data["possible_overlaps"].([]any)) != 0 ||
-		!strings.Contains(done.text, "kg_difference") || irwAt(data, "ended_at") == nil || irwAt(data, "expires_at") == nil {
-		t.Errorf("what it used and did not look at: %s", done.text)
+		irwAt(data, "ended_at") == nil || irwAt(data, "expires_at") == nil {
+		t.Errorf("what it used: %s", done.text)
 	}
 	s.trlNoSchemas(t)
 	if after := s.trlFingerprint(t); after != before {
@@ -211,7 +213,7 @@ func TestTrlATrialReadsASourceAndShowsWhatARunWouldMakeAndLeavesTheKGAlone(t *te
 	}
 	cut := irAtMap(s.trlAwait(t, id2).doc, "data")
 	cds, _ := irwAt(cut, "report", "datasets").([]any)
-	if cut["stage"] != "succeeded" || irwAt(cut, "used", "limit_reached") != "records" || len(cds) != 1 || irwAt(cds[0], "rows") != 1.0 || irwAt(cds[0], "coverage") != "seen_only" ||
+	if cut["stage"] != "succeeded" || irwAt(cut, "used", "limit_reached") != "records" || len(cds) != 1 || irwAt(cds[0], "records") != 1.0 || irwAt(cds[0], "coverage") != "seen_only" ||
 		irwAt(cut, "reads").([]any)[0].(map[string]any)["because"] != "full_requested" {
 		t.Errorf("a trial that a limit cut: %v", cut)
 	}

@@ -200,201 +200,6 @@
         "required": ["dataset", "mode", "because"],
         "additionalProperties": false
       },
-      "TrialReportDataset": {
-        "type": "object",
-        "description": "What the trial read of a dataset.",
-        "properties": {
-          "pages": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Pages read."
-          },
-          "rows": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Records read."
-          },
-          "records": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Records that became rows by the plan."
-          },
-          "unreadable": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Lines that gave no natural key."
-          },
-          "skipped": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Lines passed over on purpose."
-          },
-          "filtered": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Rows a refinement dropped."
-          },
-          "duplicates": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Rows whose natural key an earlier row has."
-          },
-          "dataset": {
-            "type": "string",
-            "description": "The dataset."
-          },
-          "coverage": {
-            "type": "string",
-            "enum": ["complete", "seen_only", "incomplete"],
-            "description": "complete: the dataset was read whole. seen_only: a limit cut it. incomplete: the reader could not give it whole."
-          },
-          "read": {
-            "type": "string",
-            "enum": ["full"],
-            "description": "How it was read."
-          }
-        },
-        "required": [
-          "dataset",
-          "pages",
-          "rows",
-          "records",
-          "unreadable",
-          "skipped",
-          "filtered",
-          "duplicates",
-          "coverage",
-          "read"
-        ],
-        "additionalProperties": false
-      },
-      "TrialReportFeed": {
-        "type": "object",
-        "description": "What a feed makes of the rows.",
-        "properties": {
-          "dataset": {
-            "type": "string",
-            "description": "The dataset."
-          },
-          "feed": {
-            "type": "string",
-            "description": "The feed."
-          },
-          "object_type": {
-            "type": "string",
-            "description": "The type of the objects the feed makes."
-          },
-          "keyed": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Rows that gave an identity key."
-          },
-          "distinct": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Distinct first keys, so the objects the rows show at most."
-          },
-          "no_identity": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Rows that gave none."
-          },
-          "claims": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Identifiers the rows claim."
-          }
-        },
-        "required": [
-          "dataset",
-          "feed",
-          "object_type",
-          "keyed",
-          "distinct",
-          "no_identity",
-          "claims"
-        ],
-        "additionalProperties": false
-      },
-      "TrialReportLink": {
-        "type": "object",
-        "description": "What a link definition makes of the rows.",
-        "properties": {
-          "link": {
-            "type": "string",
-            "description": "The link definition."
-          },
-          "link_type": {
-            "type": "string",
-            "description": "Its type."
-          },
-          "from_ends": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Ends of the from side."
-          },
-          "to_ends": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Ends of the to side among the rows."
-          },
-          "matched": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "From ends that have the end of the to side among the rows."
-          },
-          "outside_may": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "From ends that may have it outside what was read."
-          }
-        },
-        "required": ["link", "link_type", "from_ends", "to_ends", "matched", "outside_may"],
-        "additionalProperties": false
-      },
-      "TrialReport": {
-        "type": ["object", "null"],
-        "description": "The numbers of a report of a run that the reading and the plan give alone; counts and codes, never a value of the source. Null until the trial has computed.",
-        "properties": {
-          "datasets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportDataset"
-            },
-            "description": "What the trial read of each dataset."
-          },
-          "feeds": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportFeed"
-            },
-            "description": "What each feed identifies."
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrialReportLink"
-            },
-            "description": "What each link definition makes."
-          },
-          "problems": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SyncRunReportCount"
-            },
-            "description": "How many problems of each kind the rows had; only kinds that occurred."
-          },
-          "unchecked": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What a trial does not look at: kg_difference (what the rows would add, change or close in the KG) and safeguards (which judge that difference), besides what the plan cannot tell of rows alone."
-          }
-        },
-        "required": ["datasets", "feeds", "links", "problems", "unchecked"],
-        "additionalProperties": false
-      },
       "TrialSample": {
         "type": "object",
         "description": "A problem of a row by its place, never by its value.",
@@ -405,7 +210,7 @@
           },
           "feed": {
             "type": "string",
-            "description": "The feed, empty for a problem of the row as a whole."
+            "description": "The feed, empty when the place does not say it."
           },
           "kind": {
             "type": "string",
@@ -426,7 +231,7 @@
       },
       "TrialIngest": {
         "type": "object",
-        "description": "One trial ingest: a source read with a definition that is not stored, in a schema of its own. It writes nothing to a KG and nothing to the state of a source.",
+        "description": "One trial ingest: the flow of a run of a source, read with a definition that is not stored, in a schema of its own and up to where a run waits for its review. It writes nothing to a KG and nothing to the state of a source.",
         "properties": {
           "id": {
             "type": "integer",
@@ -465,7 +270,22 @@
             "$ref": "#/components/schemas/TrialUsed"
           },
           "report": {
-            "$ref": "#/components/schemas/TrialReport"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SyncRunReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run of the trial made, as the report of a run says it (counts and codes, never a value of the source): the datasets read, what each feed identified, the links, and the difference the run would make in the KG (diff). Null until the trial has computed. The run is the real flow, to where a run waits for its review; nothing of it is left out."
+          },
+          "guard": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/SyncRunGuardReason"
+            },
+            "description": "The reasons the safeguards found for the difference, as a run says them (whether a run that was not told to accept them would have been stopped is stop of each). Empty when the safeguards found none; null before the trial is over."
           },
           "reads": {
             "type": ["array", "null"],
@@ -482,7 +302,7 @@
             "items": {
               "$ref": "#/components/schemas/SyncRunTime"
             },
-            "description": "How long each step took (receiving, computing)."
+            "description": "How long each step took, the steps of a run (read, stage, rawdiff, identify, expand, recompute, links, isolate, diff)."
           },
           "samples": {
             "type": ["array", "null"],
@@ -530,6 +350,7 @@
           "limits",
           "used",
           "report",
+          "guard",
           "reads",
           "end",
           "times",
