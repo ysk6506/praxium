@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "35ff9f4cfff29236"
-date: "2026-12-16"
-note: "요구 REQ-1420~1428(실패 원인 보존, 마스킹, 줄 표본, 이어받기, 임시 폴더 검사)을 개요와 대조했고, 개요에 이 범위의 서술이 없어 바꿀 내용이 없었어요."
+hash: "e19842cf7d5353d0"
+date: "2026-12-15"
+note: "요구사항 1400~1405(선언 지문, 도우미 데이터셋, 리뷰 다이제스트)를 개요의 원칙과 대조: 개요가 말하는 것은 바뀌지 않아 고칠 것이 없음"
 text_changed: false
 doc_hash: "4c3e8149f22111a4"
