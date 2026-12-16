@@ -72,28 +72,30 @@ func (c *checker) checkEquivalence(e IdentityEquivalence) {
 		c.fail(CodeSchemeUnknown, "%s names an object type the model does not have", what)
 		return
 	}
-	check := func(key string) {
-		for _, part := range strings.Split(key, "+") {
-			if strings.HasPrefix(part, "is.") {
-				if sid, err := kernel.ParseID[IdentifierSchemeKind](part); err != nil || c.schemes[sid] == nil {
-					c.fail(CodeSchemeUnknown, "%s names the identifier scheme %q, which the model does not have", what, part)
-				}
-				continue
-			}
-			if pid, err := kernel.ParseID[PropertyKind](part); err != nil || c.props[pid] == nil {
-				c.fail(CodeSchemeUnknown, "%s names the property %q, which the model does not have", what, part)
-			}
-		}
-	}
 	for _, group := range e.Same {
 		if len(group) < 2 {
 			c.fail(CodeSchemeUnknown, "%s has a group of fewer than two keys", what)
 		}
 		for _, key := range group {
-			check(key)
+			c.checkEquivalenceKey(what, key)
 		}
 	}
 	for _, key := range e.Never {
-		check(key)
+		c.checkEquivalenceKey(what, key)
+	}
+}
+
+// checkEquivalenceKey checks one key of an equivalence: each part is an identifier scheme or a property of the model.
+func (c *checker) checkEquivalenceKey(what, key string) {
+	for _, part := range strings.Split(key, "+") {
+		if strings.HasPrefix(part, "is.") {
+			if sid, err := kernel.ParseID[IdentifierSchemeKind](part); err != nil || c.schemes[sid] == nil {
+				c.fail(CodeSchemeUnknown, "%s names the identifier scheme %q, which the model does not have", what, part)
+			}
+			continue
+		}
+		if pid, err := kernel.ParseID[PropertyKind](part); err != nil || c.props[pid] == nil {
+			c.fail(CodeSchemeUnknown, "%s names the property %q, which the model does not have", what, part)
+		}
 	}
 }
