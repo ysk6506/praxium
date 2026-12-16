@@ -268,7 +268,7 @@ func (r *cliRun) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Ended: ended, Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, Keys: graph.NewTestKeyProvider(ingestHashKey),
+	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Ended: ended, Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, KeysFor: newHashKeys(runs, kgs, r.f.hashKeyFile, r.w, log).For,
 		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs), Spool: diskSpools(""),
 		Done: func(no int64, res ingest.FlowResult, err error) { r.done <- cliDone{no: no, res: res, err: err} }})
 	return err

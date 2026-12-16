@@ -68,15 +68,17 @@ type trialHolder struct {
 	limits httpapi.TrialLimits
 	base   context.Context
 	desk   *trialDesk
+	// keysFor is the key provider a KG is hashed with, which a trial compares the rows it reads against the KG by.
+	keysFor func(context.Context, graph.KGID) (graph.KeyProvider, error)
 }
 
-func (h *trialHolder) set(base context.Context, store trialStore, owner string, limits httpapi.TrialLimits) {
+func (h *trialHolder) set(base context.Context, store trialStore, owner string, limits httpapi.TrialLimits, keysFor func(context.Context, graph.KGID) (graph.KeyProvider, error)) {
 	if h == nil {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.base, h.store, h.owner, h.limits = base, store, owner, limits
+	h.base, h.store, h.owner, h.limits, h.keysFor = base, store, owner, limits, keysFor
 }
 
 // ready gives the parts when the service of the runs was made.
@@ -123,6 +125,8 @@ type trialDesk struct {
 	hold func(string) bool
 	// dups is the scan for duplicates, which judges what a trial would make against the KG; nil when the server has none.
 	dups *dupDesk
+	// keysFor is the key provider of a KG (trialHolder.keysFor).
+	keysFor func(context.Context, graph.KGID) (graph.KeyProvider, error)
 
 	mu   sync.Mutex
 	live map[int64]context.CancelCauseFunc
@@ -149,7 +153,10 @@ func newTrialDesk(h *trialHolder, p trialParts) *trialDesk {
 	if !ok {
 		return nil
 	}
-	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold, dups: p.dups,
+	h.mu.Lock()
+	keysFor := h.keysFor
+	h.mu.Unlock()
+	d := &trialDesk{keysFor: keysFor, store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold, dups: p.dups,
 		live: map[int64]context.CancelCauseFunc{}}
 	lost := d.resultOf(trialOutcome{end: trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}})
 	if _, err := store.SweepTrials(base, p.clock.Now(), owner, lost); err != nil {

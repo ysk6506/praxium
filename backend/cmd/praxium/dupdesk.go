@@ -38,8 +38,10 @@ type dupDesk struct {
 	}
 	reg func() *model.Registry
 	// head is what the job that applies the decisions reads of the definitions; nil without a data folder, and the job does not run.
-	head   *dupHead
-	writer *graph.Applier
+	head *dupHead
+	// newWriter makes the writer of a KG over its key provider; keysFor is set by the service of the runs (setKeys), without which the job writes nothing.
+	newWriter func(graph.KeyProvider) (*graph.Applier, error)
+	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
 	log    *slog.Logger
 	base   context.Context
 	clock  kernel.Clock
@@ -65,8 +67,9 @@ func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn
 		clock: d.clock, every: dupEvery, pending: map[string]graph.KGID{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	stop := make(chan struct{})
 	if dir != "" {
-		if w, err := graph.NewApplier(on.store, o.reg(), graph.NewTestKeyProvider(ingestHashKey), d.clock, d.ids, graph.Options{Semantic: ingestsvc.Semantic}); err == nil {
-			o.head, o.writer = &dupHead{dir: dir, d: deps{clock: d.clock, ids: d.ids}, reg: o.reg}, w
+		o.head = &dupHead{dir: dir, d: deps{clock: d.clock, ids: d.ids}, reg: o.reg}
+		o.newWriter = func(keys graph.KeyProvider) (*graph.Applier, error) {
+			return graph.NewApplier(on.store, o.reg(), keys, d.clock, d.ids, graph.Options{Semantic: ingestsvc.Semantic})
 		}
 	}
 	go o.work(stop)
@@ -165,7 +168,7 @@ func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
 		case <-ctx.Done():
 		}
 	}()
-	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock}
+	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
 	for ctx.Err() == nil {
 		res, err := s.Pass(ctx, kg)
 		if err != nil {
@@ -192,10 +195,21 @@ func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
 // applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It follows the scan, so the candidates
 // are as the scan left them when their decided state is put in line with the rows.
 func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
-	if o.head == nil {
+	keysFor := o.keysOf()
+	if o.head == nil || keysFor == nil {
 		return
 	}
-	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: o.writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
+	keys, err := keysFor(ctx, kg)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	writer, err := o.newWriter(keys)
+	if err != nil {
+		o.fail(kg, err)
+		return
+	}
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}
@@ -211,6 +225,22 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 	if sum.Waiting > 0 {
 		time.AfterFunc(time.Minute, func() { o.scanSoon(kg) }) // an ingest run holds the lease: look again soon
 	}
+}
+
+// setKeys is given by the service of the runs, which owns the hash key of the installation (ADR-0244): a merge writes content hashes, and they are the KG's own.
+func (o *dupDesk) setKeys(f func(context.Context, graph.KGID) (graph.KeyProvider, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.keysFor = f
+	o.mu.Unlock()
+}
+
+func (o *dupDesk) keysOf() func(context.Context, graph.KGID) (graph.KeyProvider, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.keysFor
 }
 
 // definitionsMerged is told that the head of the definitions moved: the decisions of every KG are looked at again soon.

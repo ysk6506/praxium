@@ -31,8 +31,9 @@ type MasterKey struct {
 	redacted
 	id  string
 	get func() []byte
-	// purpose is "" for the master key of the secrets of the sources and purposeWebhook for the key of the receiving
-	// webhooks (ADR-0107): the two are different keys in different files, and neither opens what the other sealed.
+	// purpose is "" for the master key of the secrets of the sources, purposeWebhook for the key of the receiving
+	// webhooks (ADR-0107) and purposeHash for the hash key of an installation (ADR-0244): they are different keys in
+	// different files, and none opens what another sealed.
 	purpose string
 }
 
@@ -83,8 +84,11 @@ func GenerateMasterKey(src kernel.ByteSource) *MasterKey {
 // owner can read it.
 func (k *MasterKey) Encode() []byte {
 	format := masterFormat
-	if k.purpose == purposeWebhook {
+	switch k.purpose {
+	case purposeWebhook:
 		format = webhookKeyFormat
+	case purposeHash:
+		format = hashKeyFormat
 	}
 	out, _ := json.MarshalIndent(masterFile{
 		Format: format, Version: masterVersion, KeyID: k.id, Method: MethodAES256GCM,

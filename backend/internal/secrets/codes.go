@@ -28,3 +28,6 @@ const (
 	// CodeWebhookStoreMissing is a use of a secret of a receiving webhook by a program that has no store for them.
 	CodeWebhookStoreMissing kernel.Code = "secret_webhook_store_missing"
 )
+
+// CodeHashKeyMissing is a use of the hash key of an installation by a program that cannot find its file (ADR-0244).
+const CodeHashKeyMissing kernel.Code = "secret_hash_key_missing"

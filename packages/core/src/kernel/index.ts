@@ -1,5 +1,6 @@
-/** core.kernel: ids, errors, Clock/Rng/IdGenerator ports, stable hashing, the only entropy entry point. */
+/** core.kernel: ids, errors, Clock/Rng/IdGenerator ports, the hash of stored values, the only entropy entry point. */
 export { type Clock, ManualClock } from "./clock";
+export { contentHash, encodeCanonical, sha256Hex } from "./content-hash";
 export { freshSeed, isoNow, randomToken, wallClockMs } from "./entropy";
 export {
   asPraxiumError,
@@ -21,5 +22,4 @@ export {
   slug,
 } from "./ids";
 export { type Rng, SeededRng } from "./rng";
-export { formatDuration, josa, type Particle, withJosa } from "./text";
 export { approach, clamp, round } from "./units";

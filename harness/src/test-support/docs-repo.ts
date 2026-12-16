@@ -1,5 +1,5 @@
 /** Throwaway repositories for the document checks that follow decisions (ADR-0180, ADR-0194). */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { reverify } from "../checks/doc-audit";
@@ -46,6 +46,13 @@ export function verifyDefaults(root: string, now: string = TODAY): void {
     if (state.records.size === 0 || state.stale.length > 0)
       reverify(root, file, `fixture ${ctx.files.hash("package.json")}`, now);
   }
+}
+
+let changes = 0;
+
+/** Change a file the documents follow (default package.json), so a document that is verified against it is stale again. */
+export function changeTarget(root: string, file = "package.json"): void {
+  writeFileSync(path.join(root, file), `{"change":${++changes}}\n`);
 }
 
 export function docsRepo(files: Record<string, string> = {}): string {

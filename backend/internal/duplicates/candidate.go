@@ -52,10 +52,21 @@ type Candidate struct {
 // PurgeAfter is how long a stale candidate is kept before it is let go (ADR-0242 decision 2).
 const PurgeAfter = 7 * 24 * time.Hour
 
-// ValueHash is the hash a piece of evidence keeps of a value: it is tied to the type and the name of the key, so equal values of different keys differ.
+// ValueHash is the hash a piece of evidence keeps of a value, with no key: it is tied to the type and the name of the key, so equal values of different keys differ.
+// It is what a scan without a key provider keeps; a server keeps KeyedValueHash (ADR-0244).
 func ValueHash(typeID, name, value string) string {
 	sum := sha256.Sum256([]byte("praxium.duplicate.value.v1\x00" + typeID + "\x00" + name + "\x00" + value))
 	return hex.EncodeToString(sum[:12])
+}
+
+// KeyedValueHash is ValueHash under the hash key of the installation (ADR-0244, TD-0019): the HMAC of the KG, so a person who reads the hashes of the evidence
+// cannot guess a value and check the guess. A value that is hashed under another key is another hash.
+func KeyedValueHash(keys graph.KeyProvider, kg graph.KGID, typeID, name, value string) (string, error) {
+	h, err := keys.KeyedHash(kg, []byte("praxium.duplicate.value.v2\x00"+typeID+"\x00"+name+"\x00"+value))
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h[:12]), nil
 }
 
 // SourceOf is the id of the source of a reference of an object ("<source id>/<dataset>/<key>"); a reference of no source is empty.

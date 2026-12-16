@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"sync"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/httpsource"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -37,6 +39,9 @@ type sourceKit struct {
 	rng     kernel.Rng
 	// inbox is the input folder the file sources read from (-source-inbox); nil when there is none.
 	inbox *inboxFolder
+	// gates are the gates of the hosts the http sources read, which every read of this server shares (ADR-0239); made when first asked for.
+	gatesOnce sync.Once
+	gates     *httpsource.HostGates
 	// log is where the audit lines of the use of secrets go; nil writes none.
 	log *slog.Logger
 	// audit is the durable audit record, where each open of a secret is written as well (ADR-0194 7); nil writes none.
@@ -181,4 +186,10 @@ func (k *sourceKit) endpointAddrs(ctx context.Context, e pgconn.Endpoint) ([]net
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// hostGates is the one set of gates of the server: sources of one host, and their trials, share the protection of the host.
+func (k *sourceKit) hostGates() *httpsource.HostGates {
+	k.gatesOnce.Do(func() { k.gates = httpsource.NewHostGates() })
+	return k.gates
 }

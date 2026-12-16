@@ -61,6 +61,8 @@ type Scanner struct {
 	Opts   Options
 	// Clock times a pass and dates the candidates that go stale; nil is the system clock.
 	Clock kernel.Clock
+	// Keys gives the key provider a KG's evidence is hashed with (ADR-0244); nil keeps the hashes without a key, as the tests do.
+	Keys func(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error)
 }
 
 func (s *Scanner) now() time.Time {
@@ -219,6 +221,8 @@ type pass struct {
 	// counts are the candidates a type has (read once, then counted up); capped are the types that reached their limit in this pass.
 	counts map[string]int
 	capped map[string]bool
+	// hash is the hash of the evidence values, made when the first candidate of the pass needs it.
+	hash func(typeID, name, value string) string
 }
 
 // judgeObject judges one changed object against the objects that share a fact with it. An object that is no longer in the KG, or whose evidence is gone, has
@@ -361,8 +365,12 @@ func (s *Scanner) record(ctx context.Context, pc *pass, t model.ObjectTypeID, x,
 	if x.row.ID.String() > y.row.ID.String() {
 		x, y = y, x
 	}
+	hash, err := s.hasher(ctx, pc)
+	if err != nil {
+		return "", err
+	}
 	c := Candidate{ID: CandidateID(t.String(), x.row.ID, y.row.ID), Type: t.String(), A: x.row.ID, B: y.row.ID, Verdict: v.Kind, Score: v.Score,
-		Evidence: evidenceOf(t.String(), v.Matched, x.facts, y.facts), Sources: SourcesOf(x.row.SourceRefs, y.row.SourceRefs),
+		Evidence: evidenceOf(hash, t.String(), v.Matched, x.facts, y.facts), Sources: SourcesOf(x.row.SourceRefs, y.row.SourceRefs),
 		FirstSeq: pc.seq, LastSeq: pc.seq, State: StateOpen}
 	d, err := s.Store.Decision(ctx, pc.kg, c.Type, c.A, c.B)
 	if err != nil {
@@ -402,9 +410,33 @@ func (s *Scanner) hasRoom(ctx context.Context, pc *pass, c Candidate) (bool, err
 	return true, nil
 }
 
+// hasher is the hash of the values of the evidence of a pass: under the key of the KG when the scanner has keys, else without one.
+func (s *Scanner) hasher(ctx context.Context, pc *pass) (func(typeID, name, value string) string, error) {
+	if pc.hash != nil {
+		return pc.hash, nil
+	}
+	if s.Keys == nil {
+		pc.hash = ValueHash
+		return pc.hash, nil
+	}
+	keys, err := s.Keys(ctx, pc.kg)
+	if err != nil {
+		return nil, err
+	}
+	kg := pc.kg
+	if _, err := KeyedValueHash(keys, kg, "", "", ""); err != nil { // a key that cannot hash is found here, once, and not at each value
+		return nil, err
+	}
+	pc.hash = func(typeID, name, value string) string {
+		h, _ := KeyedValueHash(keys, kg, typeID, name, value)
+		return h
+	}
+	return pc.hash, nil
+}
+
 // evidenceOf names what matched and keeps a hash of the value of each, never the value: the value is one both objects have, taken from what the
 // matched names hold on each side.
-func evidenceOf(typeID string, matched []string, a, b model.IdentityFacts) []Evidence {
+func evidenceOf(hash func(typeID, name, value string) string, typeID string, matched []string, a, b model.IdentityFacts) []Evidence {
 	valuesOf := func(f model.IdentityFacts, names []string) []string {
 		var out []string
 		for _, n := range names {
@@ -428,7 +460,7 @@ func evidenceOf(typeID string, matched []string, a, b model.IdentityFacts) []Evi
 		}
 		if len(common) > 0 {
 			sort.Strings(common)
-			ev.ValueHash = ValueHash(typeID, n, common[0])
+			ev.ValueHash = hash(typeID, n, common[0])
 		}
 		out = append(out, ev)
 	}

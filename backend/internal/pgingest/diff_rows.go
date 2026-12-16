@@ -30,6 +30,8 @@ var diffSources = map[string]diffSource{
 	diffPartLinks:   {"link_no", "{stlink}", "", (*diffRun).links},
 	diffPartRefs:    {"rid", "{rec}", "", (*diffRun).refLinks},
 	diffPartIso:     {"entity_no", "{iso}", "kind = {KLINK} AND ", (*diffRun).isoLinks},
+	// a run that does not compute everything of its source reads none of them ({FULLSRC} is 0)
+	diffPartOrphans: {"link_no", "{link}", "{FULLSRC} > 0 AND ", (*diffRun).orphanLinks},
 }
 
 // rowsUnit does the unit the place of the rows phase says: the next range of its source. A range shorter than a unit is the last of the
@@ -128,6 +130,12 @@ func (r *diffRun) refLinks(ctx context.Context, tx *sql.Tx, lo, hi int64) error 
 // isoLinks closes the links of the KG of a range the isolation took out.
 func (r *diffRun) isoLinks(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	return r.written(ctx, tx, "close the links the isolation took out", diffIsoLinksSQL, lo, hi)
+}
+
+// orphanLinks closes the links of a range of the KG that only the source of the run made and that no record stands under, as a KG that was
+// restored to an earlier state has them: the run reads every record of the source, and none is left to keep them.
+func (r *diffRun) orphanLinks(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
+	return r.written(ctx, tx, "close the links of the source that no record stands under", diffOrphanLinksSQL, lo, hi)
 }
 
 // keys writes the keys the run binds that the index of the KG does not have, a range of them at a time in the order of the index of

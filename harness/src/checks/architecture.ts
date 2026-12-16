@@ -177,7 +177,7 @@ function checkExternal(
             ctx.file,
             line,
             `Node built-in '${name}' in ${ctx.unit.name}`,
-            "core and web run in browsers too. Put platform code in apps/server behind a port defined in core.",
+            "core and web run in browsers too. Keep platform code out of them: only the units named in node_builtins of harness/config/architecture.yaml may import Node.",
           ),
         ];
   }
