@@ -41,18 +41,26 @@ func (rn *run) followURL(ref string) (*url.URL, string) {
 	if err != nil {
 		return nil, "the address is not of the server of base_url (a link to another server is never followed)"
 	}
-	clean := path.Clean("/" + u.Path)
-	if strings.HasSuffix(u.Path, "/") && clean != "/" {
-		clean += "/"
-	}
-	if clean != u.Path {
-		return nil, "the address has a . or .. step or an empty step"
-	}
-	base := strings.TrimRight(rn.set.basePath, "/")
-	if rn.set.followScope != ingest.FollowOrigin && base != "" && u.Path != base && !strings.HasPrefix(u.Path, base+"/") {
-		return nil, "the address is not under the path of base_url (connection.follow_scope: origin allows any path of the same server)"
+	if reason := rn.followPathProblem(u.Path); reason != "" {
+		return nil, reason
 	}
 	return u, ""
+}
+
+// followPathProblem says why a path may not be followed: it is not clean, or it is not under the path of base_url where that is the scope.
+func (rn *run) followPathProblem(p string) string {
+	clean := path.Clean("/" + p)
+	if strings.HasSuffix(p, "/") && clean != "/" {
+		clean += "/"
+	}
+	if clean != p {
+		return "the address has a . or .. step or an empty step"
+	}
+	base := strings.TrimRight(rn.set.basePath, "/")
+	if rn.set.followScope != ingest.FollowOrigin && base != "" && p != base && !strings.HasPrefix(p, base+"/") {
+		return "the address is not under the path of base_url (connection.follow_scope: origin allows any path of the same server)"
+	}
+	return ""
 }
 
 // followValid says whether a value may be followed as it is.

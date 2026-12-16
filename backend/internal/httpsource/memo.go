@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net/http"
 	"strings"
 	"sync"
 )
@@ -16,6 +15,8 @@ import (
 // all together); one that does not fit is asked for again, which costs a request and changes no record.
 
 // memoMaxBytes is the most bytes of answers a Reader keeps, and memoMaxEntry the most one answer may have.
+const statusOK = 200 // the one status whose answer is kept
+
 const (
 	memoMaxBytes = 32 << 20
 	memoMaxEntry = 4 << 20
@@ -79,7 +80,7 @@ func (rn *run) fromMemo(p plan) *reply {
 
 // keepAnswer makes the body of an answer one that keeps what is read of it, to put it in the memo when the reader has read it all.
 func (rn *run) keepAnswer(p plan, rep *reply) {
-	if !rn.useMemo || p.token || rep.status != http.StatusOK || !jsonType(rep.header) {
+	if !rn.useMemo || p.token || rep.status != statusOK || !jsonType(rep.header) {
 		return
 	}
 	rep.rc = &memoTee{src: rep.rc, onClose: func(body []byte) {

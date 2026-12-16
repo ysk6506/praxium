@@ -183,3 +183,20 @@ func TestHlrAStepThatHoldsTooManyValuesEndsTheReadWithAnError(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// [REQ-1456]
+// A check of a dataset on the fourth step reads the first value of each step before it, and sends no more than a request for each step.
+func TestHlrACheckOfAStepReadsOneValueOfEachStepBefore(t *testing.T) {
+	g := hsNew(t, hlrDoc(`,"follow_scope":"origin"`, hlrControllerDS), hlrServer)
+	res := g.hsReader.Check(hsCtx, hsSource, g.hsDef.Datasets[0])
+	if res.Kind != ingest.CheckOK {
+		t.Fatalf("%+v", res)
+	}
+	if n := len(g.hsSrv.hsSeen); n < 4 || n > 6 {
+		t.Errorf("%d requests for a line of four steps", n)
+	}
+	prev, err := g.hsReader.Preview(hsCtx, hsSource, g.hsDef.Datasets[0], ingest.PreviewOptions{})
+	if err != nil || len(prev.Pages) == 0 || prev.Note == "" {
+		t.Errorf("%v %+v", err, prev.Note)
+	}
+}

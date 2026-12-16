@@ -83,35 +83,8 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	if !d.UsesSteps() {
 		return d, nil, nil
 	}
-	var probs []stepProblem
-	bad := func(code *errCode, field, reason string, at ...any) {
-		probs = append(probs, stepProblem{code: code, at: at, field: field, reason: reason})
-	}
-	steps, maxReq, maxSec := d.Steps, 0, 0
-	switch {
-	case len(d.Steps) > 0 && d.Read != "":
-		bad(ecAdStepsInvalid, "read", "is given with steps; a dataset has its own steps or reads those of a read", "read")
-		return d, nil, probs
-	case d.Read != "":
-		rd, ok := s.readByID(d.Read)
-		if !ok {
-			probs = append(probs, stepProblem{code: ecAdReadInvalid, at: []any{"read"}, field: "read", reason: "names no read of the source"})
-			return d, nil, probs
-		}
-		steps, maxReq, maxSec = rd.Steps, rd.MaxRequests, rd.MaxSeconds
-	case d.Expand != "" || d.Step != "" && len(d.Steps) == 0:
-		bad(ecAdStepsInvalid, "step", "is for a dataset that reads a read of the source", "step")
-	}
-	upto := len(steps) - 1
-	if d.Step != "" {
-		upto = slices.IndexFunc(steps, func(st Step) bool { return st.ID == d.Step })
-		if upto < 0 {
-			bad(ecAdStepsInvalid, "step", "names no step of the read", "step")
-			return d, nil, probs
-		}
-	}
+	steps, maxReq, maxSec, upto, probs := s.stepsOf(d)
 	if upto < 0 {
-		bad(ecAdStepsInvalid, "steps", "has no step", "steps")
 		return d, nil, probs
 	}
 	probs = append(probs, checkStepList(steps, d)...)
@@ -126,7 +99,7 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	leaf = leaf.withStepFields(st)
 	if d.Expand != "" {
 		if st.Items == "" {
-			bad(ecAdStepsInvalid, "expand", "needs items on the step, the array whose records have the array to open", "expand")
+			probs = append(probs, stepProblem{code: ecAdStepsInvalid, at: []any{"expand"}, field: "expand", reason: "needs items on the step, the array whose records have the array to open"})
 		} else {
 			leaf.RecordsPath = st.Items + "[*]." + d.Expand
 		}
@@ -141,6 +114,35 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 		leaf.OnNotFound = st.Request.OnNotFound
 	}
 	return leaf, helpers, probs
+}
+
+// stepsOf gives the steps a dataset reads, its own or those of its read, the limits of the read, and the index of the step it reads (-1 when
+// it cannot be told, with the reason).
+func (s Source) stepsOf(d Dataset) (steps []Step, maxReq, maxSec, upto int, probs []stepProblem) {
+	bad := func(code *errCode, field, reason string) ([]Step, int, int, int, []stepProblem) {
+		return nil, 0, 0, -1, append(probs, stepProblem{code: code, at: []any{field}, field: field, reason: reason})
+	}
+	steps = d.Steps
+	switch {
+	case len(d.Steps) > 0 && d.Read != "":
+		return bad(ecAdStepsInvalid, "read", "is given with steps; a dataset has its own steps or reads those of a read")
+	case d.Read != "":
+		rd, ok := s.readByID(d.Read)
+		if !ok {
+			return bad(ecAdReadInvalid, "read", "names no read of the source")
+		}
+		steps, maxReq, maxSec = rd.Steps, rd.MaxRequests, rd.MaxSeconds
+	}
+	upto = len(steps) - 1
+	if d.Step != "" {
+		if upto = slices.IndexFunc(steps, func(st Step) bool { return st.ID == d.Step }); upto < 0 {
+			return bad(ecAdStepsInvalid, "step", "names no step of the read")
+		}
+	}
+	if upto < 0 {
+		return bad(ecAdStepsInvalid, "steps", "has no step")
+	}
+	return steps, maxReq, maxSec, upto, probs
 }
 
 // withStepFields puts the fields of a step that a dataset has too on the dataset, where the dataset does not read them in its own words.
@@ -225,23 +227,32 @@ func checkFrom(st Step, k int) []stepProblem {
 	case k > 0 && len(st.From.Values) > MaxFromValues:
 		add("steps.from.values", "has more than 16 names", "steps", k, "from", "values")
 	}
-	if st.From != nil {
-		names := make([]string, 0, len(st.From.Values))
-		for n := range st.From.Values {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		for _, n := range names {
-			if !parentVarRe.MatchString(n) {
-				add("steps.from.values", "has a name that is not lower-case letters, digits and _ (starting with a letter)", "steps", k, "from", "values", n)
-				continue
-			}
-			if _, err := ParseValuePath(st.From.Values[n], k > 1 || true); err != nil {
-				add("steps.from.values."+clip(n, idClipAt), "has a path that is not read: "+err.Error(), "steps", k, "from", "values", n)
-			}
+	if st.From == nil {
+		return probs
+	}
+	names := make([]string, 0, len(st.From.Values))
+	for n := range st.From.Values {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if reason := fromValueProblem(n, st.From.Values[n], k > 1); reason != "" {
+			add("steps.from.values."+clip(n, idClipAt), reason, "steps", k, "from", "values", n)
 		}
 	}
 	return probs
+}
+
+// fromValueProblem says why a name and a path of from.values cannot be used, or "". A path with ^ reads the values the step before was asked
+// with, which only a step that has a step before it has.
+func fromValueProblem(name, path string, hasStepBefore bool) string {
+	if !parentVarRe.MatchString(name) {
+		return "has a name that is not lower-case letters, digits and _ (starting with a letter)"
+	}
+	if _, err := ParseValuePath(path, hasStepBefore); err != nil {
+		return "has a path that is not read: " + err.Error()
+	}
+	return ""
 }
 
 // stepsConflict says whether the legacy request fields of a dataset that uses steps are more than what the steps make of them. A

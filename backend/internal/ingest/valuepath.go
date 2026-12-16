@@ -36,28 +36,42 @@ func ParseValuePath(s string, outer bool) (ValuePath, error) {
 	}
 	var v ValuePath
 	for i, st := range steps {
-		switch {
-		case st.star && v.Star:
-			return ValuePath{}, &PathError{Reason: "uses [*] more than once; one array is walked for the values, and no more"}
-		case st.star:
-			v.Star = true
-		case outer && st.bare && st.name == "^" && len(v.Pre) == 0 && !v.Star && i == v.Up:
-			v.Up++
-		case outer && st.bare && st.name == "^":
-			return ValuePath{}, &PathError{Reason: `has a ^ that is not at the front; a key that is named ^ is written ["^"]`}
-		case v.Star:
-			v.Post = append(v.Post, st.name)
-		default:
-			v.Pre = append(v.Pre, st.name)
+		if err := v.add(st, i, outer); err != nil {
+			return ValuePath{}, err
 		}
 	}
-	if v.Up > 0 && len(v.Pre) == 0 && !v.Star {
-		return ValuePath{}, &PathError{Reason: "is ^ alone; name a value (^.name)"}
+	return v, v.check()
+}
+
+// add puts a step of the text on the path: a ^ in front, the [*], or a name before or after the [*].
+func (v *ValuePath) add(st rawStep, i int, outer bool) error {
+	switch {
+	case st.star && v.Star:
+		return &PathError{Reason: "uses [*] more than once; one array is walked for the values, and no more"}
+	case st.star:
+		v.Star = true
+	case outer && st.bare && st.name == "^":
+		if len(v.Pre) != 0 || v.Star || i != v.Up {
+			return &PathError{Reason: `has a ^ that is not at the front; a key that is named ^ is written ["^"]`}
+		}
+		v.Up++
+	case v.Star:
+		v.Post = append(v.Post, st.name)
+	default:
+		v.Pre = append(v.Pre, st.name)
 	}
-	if v.Star && len(v.Pre) == 0 && v.Up == 0 {
-		return ValuePath{}, &PathError{Reason: "has [*] with nothing before it; name the array (links[*].href)"}
+	return nil
+}
+
+// check says what is wrong with a path that has been read as a whole.
+func (v ValuePath) check() error {
+	switch {
+	case v.Up > 0 && len(v.Pre) == 0 && !v.Star:
+		return &PathError{Reason: "is ^ alone; name a value (^.name)"}
+	case v.Star && len(v.Pre) == 0 && v.Up == 0:
+		return &PathError{Reason: "has [*] with nothing before it; name the array (links[*].href)"}
 	}
-	return v, nil
+	return nil
 }
 
 // Values gives the values the path leads to in a record: one, or one for each element of the array when the path has [*]. up is

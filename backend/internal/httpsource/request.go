@@ -129,18 +129,34 @@ func (rn *run) dataPlan(ds ingest.Dataset, at pos) (plan, error) {
 	if pl.method == "" {
 		pl.method = ingest.MethodGet
 	}
-	if at.link != nil {
+	if err := rn.addressOf(&pl, req, p, at, child); err != nil {
+		return plan{}, err
+	}
+	if child && len(pl.url.String()) > rn.r.ceil.URLBytes {
+		return plan{}, &limitError{"a request of the dataset would have an address longer than " + strconv.Itoa(rn.r.ceil.URLBytes) + " bytes; use a smaller batch"}
+	}
+	if pl.method == ingest.MethodPost && p.body != nil {
+		pl.tmpl = p.body
+	}
+	return pl, nil
+}
+
+// addressOf puts the address of the request on the plan: the next address the source gave, the address a step follows, or the path of the
+// definition under the base address, with the values of the parent in it.
+func (rn *run) addressOf(pl *plan, req *ingest.Request, p *params, at pos, child bool) error {
+	switch {
+	case at.link != nil:
 		u := *at.link
 		pl.url = &u
 		pl.shown = serverQuery(&u)
-	} else if child && req.Follow != "" {
+	case child && req.Follow != "":
 		fu, err := rn.followPlan(req, p)
 		if err != nil {
-			return plan{}, err
+			return err
 		}
 		pl.url, pl.label = fu, req.Follow
 		pl.shown = append(pl.shown, serverQuery(fu)...)
-	} else {
+	default:
 		u := *rn.origin
 		if child && ingest.HasParentVar(req.Path) {
 			u.Path, u.RawPath = rn.unit.path(rn.origin.Path, req.Path)
@@ -151,13 +167,7 @@ func (rn *run) dataPlan(ds ingest.Dataset, at pos) (plan, error) {
 		u.RawQuery = p.query.Encode()
 		pl.url = &u
 	}
-	if child && len(pl.url.String()) > rn.r.ceil.URLBytes {
-		return plan{}, &limitError{"a request of the dataset would have an address longer than " + strconv.Itoa(rn.r.ceil.URLBytes) + " bytes; use a smaller batch"}
-	}
-	if pl.method == ingest.MethodPost && p.body != nil {
-		pl.tmpl = p.body
-	}
-	return pl, nil
+	return nil
 }
 
 // serverQuery lists the parameters of an address the source gave: the names, never the values (a server signs an

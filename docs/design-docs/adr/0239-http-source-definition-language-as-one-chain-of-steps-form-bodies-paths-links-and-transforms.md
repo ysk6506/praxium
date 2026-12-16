@@ -7,6 +7,8 @@ enforced_by:
   - backend/internal/ingest/hlp_path_test.go
   - backend/internal/ingest/hlt_transform_test.go
   - backend/internal/httpsource/hlg_gate_test.go
+  - backend/internal/httpsource/hlr_redfish_test.go
+  - backend/internal/ingest/steps_test.go
 touches_protected: []
 amends:
   - adr: "0091"
@@ -30,11 +32,11 @@ updates_docs:
   - docs/design-docs/source-editing.md
   - docs/product-specs/requirements-ingestion.md
   - docs/guides/ingest-definitions.md
-decision_hash: 3cd33da457f88fa5
+decision_hash: 50a26dfc08a346c9
 ---
 # ADR-0239 HTTP 소스의 정의 언어를 하나로
 
-이 결정은 확정됐다. 구현은 "구현 순서"의 1에서 5까지 끝났고 6에서 8(단계 모델, 링크 따라가기, 읽기 나눠 쓰기)은 이어서 한다. 그 사이 정의 언어에는 6에서 8의 필드(`steps`, `from`, `follow`, `reads`, `read`, `step`, `expand`)가 아직 없다.
+이 결정은 확정됐다. 구현은 "구현 순서"의 1에서 8까지 끝났다. 6에서 8은 단계(`steps`, `reads`)를 지금의 부모 엔진이 읽는 숨은 데이터셋의 사슬로 풀어서 읽고(부모 사슬의 깊이를 5까지 넓힘), 그 위에 `follow`, `[*]`의 여러 값, 단계별 값의 한도와 완결 판정, 읽기 나눠 쓰기(요청의 응답을 한 번만 받아 나눔)를 얹는 방식으로 구현했다. 이 ADR의 본문과 다르게 아직 없는 것은 다음과 같다. 계약 스키마의 `oneOf`(생성기가 아직 못 낸다. 서버의 검사가 같은 것을 거절한다), `incremental.step`과 나눠 쓰는 읽기의 증분 `since` 합치기, `from.values`의 대안 목록과 `transform`, 컬럼 경로의 `^.^.`(`from.values`에서만 읽는다)이다.
 
 ## 맥락
 

@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "9ce3d96d5842de07"
+hash: "9d40c223e7803053"
 date: "2026-12-16"
-note: "요구사항 REQ-1440부터 REQ-1459까지(ADR-0239: HTTP 소스 정의 언어)의 행만 더했다. 개요의 수집 설명은 소스 정의의 세부를 다루지 않아 고칠 것이 없었다."
+note: "ADR-0239 구현 순서 6~8(단계 줄, follow, 읽기 나눠 쓰기)의 요구 상태를 구현으로 바꿈, REQ-1459는 일부"
 text_changed: false
 doc_hash: "4c3e8149f22111a4"
