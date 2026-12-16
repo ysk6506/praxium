@@ -6,10 +6,16 @@
 # supports one server (ADR-0212): a second server on the same database refuses to start, and a new server that starts while
 # the old one is going down waits up to 60 seconds for it (terminationGracePeriodSeconds is 45).
 #
-# The master key is the one thing that is not mounted into the server. The server takes a key file only when just its
+# The master key is not mounted into the server as it is. The server takes a key file only when just its
 # owner can read it, and a Kubernetes secret volume with fsGroup (which the data volume needs) gives the file to
 # a group as well. So the init container copies the key into a memory volume as a file of the user the server runs as
 # (mode 0400), and only that copy is mounted into the server.
+#
+# The hash key of the installation (ADR-0244, ADR-0248) is kept the same way, and for the same reason: it is a secret that
+# lives outside the database, only the user the server runs as may read it, and every process that hashes reads the same
+# file (the server, and praxium ingest rekey run with kubectl exec in this pod). A server that cannot find it does not
+# make another: a new key would change the hash of every confidential value. The operator makes the file once, before
+# the first apply or the upgrade (docs/guides/install-on-kubernetes.md, section 2).
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -88,6 +94,37 @@ spec:
               readOnly: true
             - name: key
               mountPath: /key
+        # The same copy for the hash key, from its own secret.
+        - name: stage-hash-key
+          image: registry.example.test/tools:0.0.0
+          command:
+            - sh
+            - -ec
+            - umask 077 && rm -f /key/hash.key && cp /secret/hash.key /key/hash.key && chmod 0400 /key/hash.key
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          volumeMounts:
+            - name: hash-key
+              mountPath: /secret
+              readOnly: true
+            - name: key
+              mountPath: /key
       containers:
         - name: praxium
           image: registry.example.test/praxium:0.0.0
@@ -105,6 +142,7 @@ spec:
             - -source-ingestion
             # - -queries   # REST 질의. 켜기 전에 설치 안내서 6절의 `api harden`을 한 번 실행해요
             - -secrets-key-file=/run/praxium/key/master.key
+            - -hash-key-file=/run/praxium/key/hash.key
             - -instance-name=$(POD_NAME)
           env:
             - name: POD_NAME
@@ -212,7 +250,12 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi
-        # The copy of the master key, in memory and never on a disk; it is gone with the pod.
+        # Mounted only into the init container.
+        - name: hash-key
+          secret:
+            secretName: praxium-hash-key
+            defaultMode: 0440
+        # The copies of the master key and of the hash key, in memory and never on a disk; they are gone with the pod.
         - name: key
           emptyDir:
             medium: Memory

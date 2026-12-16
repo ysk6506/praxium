@@ -44,7 +44,7 @@ Bring in your data
 
 Secrets for sources (passwords and tokens that sources need; a value is never shown)
   secret     Put them in the data folder, add versions, retire, delete, say which sources and addresses may use them;
-             secret keygen makes the master key file before any secret
+             secret keygen makes the master key file before any secret, or the hash key file (-hash-key-file)
 
 Check a FalkorDB (before the first copy of a KG into it, and after the server is upgraded)
   falkordb check   Try a real FalkorDB with the queries of the copy, in a graph of its own that is deleted

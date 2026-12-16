@@ -39,7 +39,8 @@ func (p hashKeyPlace) path(ctx context.Context) (string, error) {
 	if raw == "" {
 		cfg, err := p.configDir()
 		if err != nil || cfg == "" {
-			return "", kernel.Errorf(secrets.CodeHashKeyMissing, "this system has no user configuration folder to keep the hash key in; name the key file with -hash-key-file <file>")
+			return "", kernel.Errorf(secrets.CodeHashKeyMissing, "this system has no user configuration folder to keep the hash key in; name the key file with -hash-key-file <file> "+
+				"(in a container, the file is the secret that docs/guides/install-on-kubernetes.md, section 2, makes before the first start)")
 		}
 		token, err := p.token(ctx)
 		if err != nil {
@@ -203,7 +204,8 @@ func (h *hashKeys) load(ctx context.Context, create bool) (*secrets.MasterKey, e
 		return nil, err
 	case !create:
 		return nil, kernel.Errorf(secrets.CodeHashKeyMissing,
-			"the hash key file %s is not there, but a KG is hashed with it; put the file back in its place or name the file the KG was made with (-hash-key-file). "+
+			"the hash key file %s is not there, but a KG is hashed with it; put the file back in its place or name the file the KG was made with (-hash-key-file; "+
+				"on Kubernetes it is the secret praxium-hash-key, docs/guides/install-on-kubernetes.md, section 2). "+
 				"A new key would hash every confidential value anew and every run would see them as changed", path)
 	default:
 		if key, err = makeHashKey(path, h.bytes); err != nil {

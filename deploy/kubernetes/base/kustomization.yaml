@@ -42,6 +42,12 @@ secretGenerator:
   - name: praxium-master-key
     files:
       - master.key=secrets/master.key
+  # The hash key of the installation (praxium secret keygen -hash-key-file): the key the confidential values of the KGs
+  # are hashed with. It is made once, before the first apply, and never replaced: a new one changes the hash of every
+  # confidential value. Only the init container reads it. Keep a copy of the file where you keep the master key.
+  - name: praxium-hash-key
+    files:
+      - hash.key=secrets/hash.key
   # The certificate and key the server speaks HTTPS with.
   - name: praxium-tls
     type: kubernetes.io/tls

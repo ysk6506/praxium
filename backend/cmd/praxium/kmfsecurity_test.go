@@ -175,6 +175,67 @@ func TestKmfMasterKeySecretIsOnlyForTheInitContainer(t *testing.T) {
 	}
 }
 
+// TestKmfHashKeyIsACopyInMemoryOfASecretThatTheOperatorMakesOnce (ADR-0244, ADR-0248): the server is given the hash key
+// file of the installation, so that a new KG is not left without one (the image has no user configuration folder, and a key
+// made somewhere that is lost with the pod would leave the later runs unable to check a hash). The file is a 0400 copy in
+// the memory volume of the keys, read-only for the server; only an init container mounts the secret it is copied from, and
+// the kustomization reads that secret from a file of the operator, under secrets/, as it does the master key.
+//
+// [REQ-732]
+func TestKmfHashKeyIsACopyInMemoryOfASecretThatTheOperatorMakesOnce(t *testing.T) {
+	pod, c := kmfFind(t, "base/statefulset.yaml", "praxium")
+	o := kmfServeArgs(t, c)
+	path := o.sources.hashKeyFile
+	if path == "" {
+		t.Fatal("the server is not given -hash-key-file: a new KG would stop with secret_hash_key_missing")
+	}
+	if strings.HasPrefix(path, o.storeDataDir+"/") || path == o.sources.keyFile {
+		t.Errorf("the hash key file %s is inside the data folder or is the master key file", path)
+	}
+	m := kmfMountOf(c, path)
+	if m == nil || m.kmfStr("readOnly") != "true" {
+		t.Fatalf("the hash key file %s is not inside a read-only mount of the server", path)
+	}
+	if v := kmfVolume(pod, m.kmfStr("name")); v == nil || v.kmfStr("emptyDir", "medium") != "Memory" || v.kmfAt("secret") != nil {
+		t.Errorf("the hash key the server reads must be the copy in a memory volume, not the secret volume %q", m.kmfStr("name"))
+	}
+	secretName := ""
+	volumes := map[string]bool{}
+	for _, v := range pod.spec.kmfSeq("volumes") {
+		if name := v.kmfStr("secret", "secretName"); strings.Contains(name, "hash-key") {
+			volumes[v.kmfStr("name")], secretName = true, name
+		}
+	}
+	if len(volumes) != 1 {
+		t.Fatalf("want one volume of the hash key secret, found %v", volumes)
+	}
+	for _, rc := range pod.spec.kmfSeq("containers") {
+		for _, vm := range rc.kmfSeq("volumeMounts") {
+			if volumes[vm.kmfStr("name")] {
+				t.Errorf("the container %s mounts the hash key secret", rc.kmfStr("name"))
+			}
+		}
+	}
+	copied := false
+	for _, ic := range pod.spec.kmfSeq("initContainers") {
+		for _, vm := range ic.kmfSeq("volumeMounts") {
+			script := strings.Join(ic.kmfStrs("command"), " ")
+			copied = copied || (volumes[vm.kmfStr("name")] && vm.kmfStr("readOnly") == "true" && strings.Contains(script, "chmod 0400") && strings.Contains(script, filepath.Base(path)))
+		}
+	}
+	if !copied {
+		t.Errorf("no init container copies the hash key secret read-only to %s with the mode 0400", path)
+	}
+	for _, doc := range kmfParseFile(t, "base/kustomization.yaml") {
+		for _, g := range doc.kmfSeq("secretGenerator") {
+			if g.kmfStr("name") == secretName && strings.Join(g.kmfStrs("files"), " ") == "hash.key=secrets/hash.key" {
+				return
+			}
+		}
+	}
+	t.Errorf("base/kustomization.yaml makes no secret %s from secrets/hash.key", secretName)
+}
+
 const kmfRegistry = "registry.example.test/"
 
 // TestKmfImagesAreNamedForTheRegistryOfTheInstaller: every image is a placeholder name on example.test with a tag that is
