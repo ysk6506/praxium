@@ -176,6 +176,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -184,6 +187,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -246,6 +252,9 @@
           },
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -760,6 +769,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -918,6 +930,9 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -926,6 +941,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1088,6 +1106,9 @@
           },
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -1122,6 +1143,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1460,6 +1491,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1626,6 +1667,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -2078,6 +2129,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -2263,6 +2317,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {

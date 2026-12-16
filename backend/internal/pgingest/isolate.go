@@ -37,7 +37,7 @@ type isoState struct {
 }
 
 type isoRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	runNo int64
 	st    *isoState
 	seen  identObserver
@@ -78,11 +78,11 @@ func (s *Store) BeginIsolate(ctx context.Context, lease ingest.RunLease, start i
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		var in struct {
@@ -175,11 +175,11 @@ func (s *Store) loadIsolate(ctx context.Context, tx *sql.Tx, lease ingest.RunLea
 	if err != nil {
 		return nil, false, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, false, err
 	}
 	if run.job != pgschema.CalcJobIsolate {
@@ -199,7 +199,7 @@ func (s *Store) loadIsolate(ctx context.Context, tx *sql.Tx, lease ingest.RunLea
 	if err != nil {
 		return nil, false, err
 	}
-	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen, fullSrc: full}, true, nil
+	return &isoRun{sp: sp, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen, fullSrc: full}, true, nil
 }
 
 // mustIsolate is loadIsolate for a call that needs the step to have begun.
@@ -317,7 +317,7 @@ func (r *isoRun) put(ctx context.Context, tx *sql.Tx, page ingest.IsolatedPage) 
 	return r.putSeats(ctx, tx, page)
 }
 
-func (r *isoRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *isoRun) t(table string) string { return r.sp.Ref(table) }
 
 // q writes the names of the tables and the numbers into a statement.
 func (r *isoRun) q(query string) string {

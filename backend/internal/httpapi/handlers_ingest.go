@@ -230,6 +230,9 @@ func (c *call) getSyncRun() {
 		return
 	}
 	data, meta := c.runAnswer(run)
+	if c.notModified(tagOf(data)) {
+		return
+	}
 	c.ok(data, meta)
 }
 
@@ -271,6 +274,7 @@ func (c *call) cancelSyncRun() {
 		return
 	}
 	data, meta := c.runAnswer(run)
+	c.w.Header().Set("Location", "/v1/sync-runs/"+text)
 	c.accepted(data, meta)
 }
 
@@ -328,5 +332,6 @@ func (c *call) reviewVerb(verb, event string, do func(RunReviewService, ingestsv
 		return
 	}
 	data, meta := c.runAnswer(run)
+	c.w.Header().Set("Location", "/v1/sync-runs/"+text)
 	c.accepted(data, meta)
 }

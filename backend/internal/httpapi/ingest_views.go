@@ -23,11 +23,7 @@ func runView(r ingestsvc.Run) map[string]any {
 	if accept == nil {
 		accept = []string{}
 	}
-	guard := make([]map[string]any, 0, len(r.Guard))
-	for _, g := range r.Guard {
-		leftOut, seenOnly := ingestsvc.DatasetsByCoverage(r.Report.Datasets)
-		guard = append(guard, guardView(g, leftOut, seenOnly))
-	}
+	guard := GuardViews(r.Report, r.Guard)
 	var end any
 	if ingestsvc.StageOver(r.Stage) {
 		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason), "cause": causeView(r.End)}
@@ -38,6 +34,16 @@ func runView(r ingestsvc.Run) map[string]any {
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
+}
+
+// GuardViews are the reasons of the safeguards of a run with the report it has, as the contract says them (a trial ingest shows them as a run does).
+func GuardViews(report ingestsvc.Report, reasons []ingestsvc.GuardReason) []map[string]any {
+	guard := make([]map[string]any, 0, len(reasons))
+	for _, g := range reasons {
+		leftOut, seenOnly := ingestsvc.DatasetsByCoverage(report.Datasets)
+		guard = append(guard, guardView(g, leftOut, seenOnly))
+	}
+	return guard
 }
 
 // causeView is the cause of the end of a run as the contract says it: null when the run has none, and otherwise the code of the end, the words (null when

@@ -165,15 +165,21 @@ const zeros64 = "000000000000000000000000000000000000000000000000000000000000000
 
 // ChunkDigestSQL is the query that gives the digest of one chunk of ingest_diff of a KG, with the number of the
 // chunk as its first parameter: the SHA-256 of the lines in the order of ord. A chunk that has no row gives NULL.
-func ChunkDigestSQL(kgNo int64) string {
+func ChunkDigestSQL(kgNo int64) string { return SpaceOf(kgNo).ChunkDigestSQL() }
+
+// ChunkDigestSQL is the query of the digest of one chunk of ingest_diff of the space.
+func (sp Space) ChunkDigestSQL() string {
 	return "SELECT sha256(string_agg(" + DiffLineExpr("") + ", ''::bytea ORDER BY " + ColOrd + ")) FROM " +
-		TableRef(kgNo, TableIngestDiff) + " WHERE " + ColChunkNo + " = $1"
+		sp.Ref(TableIngestDiff) + " WHERE " + ColChunkNo + " = $1"
 }
 
 // ChunkDigestsSQL is the query that gives the digest of every chunk of ingest_diff of a KG before the chunk number
 // that is its first parameter, one row (chunk number, digest) for each, in the order of the chunks. A server that
 // takes an apply over from another one makes the chain of the chunks that are done from it (ChainDigest).
-func ChunkDigestsSQL(kgNo int64) string {
+func ChunkDigestsSQL(kgNo int64) string { return SpaceOf(kgNo).ChunkDigestsSQL() }
+
+// ChunkDigestsSQL is the query of the digests of the chunks of ingest_diff of the space.
+func (sp Space) ChunkDigestsSQL() string {
 	return "SELECT " + ColChunkNo + ", sha256(string_agg(" + DiffLineExpr("") + ", ''::bytea ORDER BY " + ColOrd + ")) FROM " +
-		TableRef(kgNo, TableIngestDiff) + " WHERE " + ColChunkNo + " < $1 GROUP BY " + ColChunkNo + " ORDER BY " + ColChunkNo
+		sp.Ref(TableIngestDiff) + " WHERE " + ColChunkNo + " < $1 GROUP BY " + ColChunkNo + " ORDER BY " + ColChunkNo
 }

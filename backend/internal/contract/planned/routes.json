@@ -530,14 +530,6 @@
       "status": "planned"
     },
     {
-      "method": "POST",
-      "path": "/v1/proposals",
-      "feature": "제안, 검사, 드라이 런, 미리 돌리기",
-      "adr": "ADR-0014",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
       "method": "GET",
       "path": "/v1/proposals/{proposal_id}/checks",
       "feature": "제안, 검사, 드라이 런, 미리 돌리기",
@@ -718,14 +710,6 @@
       "path": "/v1/system-accounts/{account_id}:rotate-token",
       "feature": "서비스 계정(`ingester` 포함), 토큰 바꾸기, 끄기",
       "adr": "ADR-0012",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/trial-ingests",
-      "feature": "트라이얼 수집(새 소스)",
-      "adr": "ADR-0014",
       "phase": "open-beta",
       "status": "planned"
     },

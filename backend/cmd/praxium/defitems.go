@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -193,62 +191,21 @@ func (p *itemPlan) refusal(who httpapi.ItemsWho) error {
 	return nil
 }
 
-// Apply implements httpapi.DefinitionItems: the change is stored as one new set by a one-shot proposal, all or none.
-func (s *itemsDesk) Apply(ctx context.Context, in httpapi.ItemsInput, who httpapi.ItemsWho) (httpapi.ItemsApplied, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, unlock, err := s.lockedState()
+// Plan implements httpapi.DefinitionItems: the change is judged as the merge of a proposal judges it (the whole set compiled together, no value of a
+// secret, the class of the change) and the changes it makes are given. Nothing is stored: the routes put them in a proposal.
+func (s *itemsDesk) Plan(ctx context.Context, in httpapi.ItemsInput, who httpapi.ItemsWho) (httpapi.ItemsPlanned, error) {
+	st, _, err := s.head(ctx)
 	if err != nil {
-		return httpapi.ItemsApplied{}, err
+		return httpapi.ItemsPlanned{}, err
 	}
-	defer unlock()
-	p, err := s.plan(ctx, st, in, true)
+	p, err := s.plan(ctx, st, in, !in.ByName)
 	if err != nil {
-		return httpapi.ItemsApplied{}, err
+		return httpapi.ItemsPlanned{}, err
 	}
 	if err := p.refusal(who); err != nil {
-		return httpapi.ItemsApplied{}, err
+		return httpapi.ItemsPlanned{}, err
 	}
-	res, err := proposeOnce(ctx, st, s.d.clock, oneShot{command: "definition-items apply", origin: definitions.OriginChange, actor: definitions.Actor{ID: who.ID},
-		message: in.Message, changes: p.changes, check: setCheck{st: st}})
-	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return httpapi.ItemsApplied{}, err
-		}
-		return httpapi.ItemsApplied{}, fmt.Errorf("the change was not stored: %w", err)
-	}
-	if res.changed && s.follow != nil {
-		s.follow(ctx)
-	}
-	return s.applied(ctx, st, p, res)
-}
-
-// applied is the answer of a save: the set the head is, and for each item its id and the revision it has now.
-func (s *itemsDesk) applied(ctx context.Context, st *modelState, p *itemPlan, res oneShotResult) (httpapi.ItemsApplied, error) {
-	out := httpapi.ItemsApplied{Changed: res.changed, SetNo: res.set.No}
-	hash, err := effectiveHash(st.std, res.set)
-	if err != nil {
-		return out, err
-	}
-	out.SetHash = hash.String()
-	now, err := st.svc.SetItems(ctx, res.set.No)
-	if err != nil {
-		return out, err
-	}
-	byName := map[string]definitions.ResolvedItem{}
-	for _, it := range now {
-		byName[it.Kind+"/"+it.Name] = it
-	}
-	for _, v := range p.verdicts {
-		if it, ok := byName[v.Kind+"/"+v.Name]; ok {
-			v.ItemID, v.Revision, v.ContentHash = it.ItemID, it.RevNo, it.ContentHash
-		}
-		if !res.changed {
-			v.Status = "unchanged"
-		}
-		out.Items = append(out.Items, v)
-	}
-	return out, nil
+	return httpapi.ItemsPlanned{Changes: p.changes, Items: p.verdicts}, nil
 }
 
 // Preview implements httpapi.DefinitionItems: what the rows of a sample make of one mapping, computed from the definitions (the head

@@ -81,13 +81,13 @@ func TestQdkAServerWithQueriesAnswersThemAndOneWithoutSaysSo(t *testing.T) {
 		t.Fatalf("the list: %d %v", code, out)
 	}
 	def := `{"id":"one-plus","title":"One plus","description":"Adds a number to one.","sql":"SELECT 1 + :x AS total","params":[{"name":"x","type":"integer","required":true}]}`
-	if code, out := call("POST", "/v1/saved-queries:check", def); code != http.StatusOK || gsdData(out)["valid"] != false {
+	if code, out := call("POST", "/v1/saved-queries:validate", def); code != http.StatusOK || gsdData(out)["valid"] != false {
 		t.Fatalf("the check of a query against a KG that is not there: %d %v", code, out)
 	}
 	if code, out := call("POST", "/v1/saved-queries", def); code != http.StatusUnprocessableEntity {
 		t.Fatalf("a query is not saved when it cannot be prepared: %d %v", code, out)
 	}
-	if code, out := call("POST", "/v1/saved-queries:check", ``); code != http.StatusOK || gsdData(out)["valid"] != false {
+	if code, out := call("POST", "/v1/saved-queries:validate", ``); code != http.StatusOK || gsdData(out)["valid"] != false {
 		t.Fatalf("an empty body is a definition that lacks its fields: %d %v", code, out)
 	}
 	if code, out := call("POST", "/v1/saved-queries:recheck", ``); code != http.StatusOK || gsdData(out)["checked"] != float64(0) {

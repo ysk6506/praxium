@@ -104,13 +104,13 @@ func (s *Store) TallyProblems(ctx context.Context, l ingest.RunLease) (map[strin
 		// problems of the definitions made again of records whose rows the run received are left out: the receiving counted them (ADR-0146)
 		// The problems are split by the source of the record they are of (REQ-480): the run's own are the ones of the datasets it collected, and the ones
 		// that its computation newly gave records of other sources (the objects those read, the links that end in them) are counted apart.
-		calc, rec := pgschema.TableRef(r.kgNo, pgschema.TableCalcProblem), pgschema.TableRef(r.kgNo, pgschema.TableCalcRecord)
+		calc, rec := r.sp.Ref(pgschema.TableCalcProblem), r.sp.Ref(pgschema.TableCalcRecord)
 		// the problems that the records the identification left out keep are counted with them: they are not made again, and are as they were (ADR-0234)
 		var idText []byte
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE("+pgschema.ColCounts+" -> 'identify', '{}'::jsonb) FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", l.No).Scan(&idText); err != nil {
 			return dbErr(err, "read the place of the identification")
 		}
-		ident := &identRun{kgNo: r.kgNo, st: &identState{}}
+		ident := &identRun{sp: r.sp, st: &identState{}}
 		if err := json.Unmarshal(idText, ident.st); err != nil {
 			return kernel.Wrap(kernel.CodeInternal, err, "read the place of the identification")
 		}
@@ -151,7 +151,7 @@ func (s *Store) EndRunEmptied(ctx context.Context, l ingest.RunLease, end ingest
 			}
 			return miss(ctx, tx, l)
 		}
-		if err := emptyStaged(ctx, tx, kgID, srcNo, l.No); err != nil {
+		if err := s.emptyStaged(ctx, tx, kgID, srcNo, l.No); err != nil {
 			return err
 		}
 		if end.Full {
@@ -165,21 +165,21 @@ func (s *Store) EndRunEmptied(ctx context.Context, l ingest.RunLease, end ingest
 }
 
 // emptyStaged empties the receiving partition of the source of a run and, when they are the run's, the tables of the computation.
-func emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo, runNo int64) error {
-	kgNo, err := kgNoOfRun(ctx, tx, kgID)
+func (s *Store) emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo, runNo int64) error {
+	sp, err := s.spaceOfRun(ctx, tx, kgID)
 	if err != nil {
 		return err
 	}
 	var owns bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owns); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owns); err != nil {
 		return dbErr(err, "read whose the tables of the computation are")
 	}
-	statements := []func(int64) (string, error){func(k int64) (string, error) { return pgschema.TruncateReceiveSQL(k, srcNo) }}
+	statements := []func() (string, error){func() (string, error) { return sp.TruncateReceiveSQL(srcNo) }}
 	if owns {
-		statements = append(statements, pgschema.TruncateComputeSQL)
+		statements = append(statements, sp.TruncateComputeSQL)
 	}
 	for _, stmt := range statements {
-		q, err := stmt(kgNo)
+		q, err := stmt()
 		if err != nil {
 			return err
 		}

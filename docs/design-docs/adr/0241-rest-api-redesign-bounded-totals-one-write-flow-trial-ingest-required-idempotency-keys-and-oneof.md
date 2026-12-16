@@ -101,6 +101,9 @@ amends:
   - adr: "0223"
     what: 총 개수에 상한과 total_relation을 두고 API019를 바꾼다(결정 1)
 decision_hash: a2a20149f702cd79
+amended_by:
+  - adr: "0245"
+    what: 뒤로 남긴 쓰기 길 통합, 트라이얼 수집(결정 3), 머리글과 호환 규칙의 구현 범위를 정한다
 ---
 # ADR-0241 REST API를 하나의 설계로 다시 정한다. 큰 목록의 총 개수, 정의를 쓰는 하나의 흐름, 트라이얼 수집, 멱등성 키 필수, oneOf
 

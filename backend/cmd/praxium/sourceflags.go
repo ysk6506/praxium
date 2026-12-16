@@ -40,6 +40,8 @@ type sourceOptions struct {
 	alertBeat   time.Duration
 	// streamEvery is how long the oldest gathered event of a stream waits for more before a run applies them (-stream-apply-every, ADR-0227); 0 is the default.
 	streamEvery time.Duration
+	// trial are the settings of the trial ingests (ADR-0245).
+	trial trialOptions
 }
 
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
@@ -53,6 +55,7 @@ func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.StringVar(&o.alertRoutes, "alert-routes", "", "-source-ingestion: the JSON file of the routes alerts are handed over to by webhook: {\"routes\": [{\"route\": \"<routing key>\", \"url\": \"<address>\", \"secret\": \"<id of a token secret that signs the message>\"}]} (default: none, the alerts are still told by the stream of events)")
 	fs.DurationVar(&o.alertBeat, "alert-heartbeat-every", 0, "-alert-routes: how often a heartbeat is sent to each route, at least a minute (default 5m)")
 	fs.DurationVar(&o.streamEvery, "stream-apply-every", 0, "-source-ingestion: how long the events a source gets by POST /v1/sources/{id}/datasets/{id}/change-events wait for more before a run applies them, from 1s to 1m (default 2s)")
+	addTrialFlags(fs, &o.trial)
 	fs.StringVar(&o.instance, "instance-name", "", "-source-ingestion: the name this server holds the runs of the sources as, the same from one start to the next "+
 		"(in Kubernetes the name of the pod); a server takes over at once the runs left under its name (default: the host name and the port it listens on)")
 }
@@ -81,7 +84,7 @@ func (o sourceOptions) given() string {
 	case o.streamEvery != 0:
 		return "stream-apply-every"
 	}
-	return ""
+	return o.trial.given()
 }
 
 // ranges reads the two lists of the operator. A name is not taken, as egress.ParseRanges says.

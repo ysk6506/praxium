@@ -370,7 +370,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}, trials: &trialHolder{}}
 	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
@@ -456,13 +456,15 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants), p.opts.autoMerge
-	cfg.DefinitionKinds = kindsFor(p.opts, d)
+	kinds := kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources)
+			wireItems(&cfg, dir, d, on.follow, sources, on)
+			kinds.items = cfg.DefinitionItems
 		}
 	}
+	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)

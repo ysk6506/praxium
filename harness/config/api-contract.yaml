@@ -61,8 +61,10 @@ safe_posts:
     - POST /v1/saved-queries/{query_id}:explain
     - POST /v1/saved-queries/{query_id}:run
   validation:
-    - POST /v1/saved-queries:check
-    - POST /v1/definition-items:validate
+    - POST /v1/saved-queries:validate
+    - POST /v1/mapping-definitions:validate
+    - POST /v1/proposals:validate
+    - POST /v1/source-definitions:validate
     - POST /v1/alert-rules:validate
     - POST /v1/edge-definitions:validate
     - POST /v1/kgs/{kg}/value-checks

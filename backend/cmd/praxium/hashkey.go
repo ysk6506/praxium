@@ -132,6 +132,24 @@ func (h *hashKeys) For(ctx context.Context, kg graph.KGID) (graph.KeyProvider, e
 	return installKeys{key: key}, nil
 }
 
+// ForTrial is the key provider of a trial ingest, which writes nothing of the KG: a KG of the second generation is hashed with the key of the
+// installation, as a run of it is, and a KG of the first generation, or one with no generation yet, with the fixed key that hashes as the KG did (a new
+// KG has no rows a trial compares with, and the hashes a trial makes stay in the trial). It gives the second generation to no KG and makes no key file.
+func (h *hashKeys) ForTrial(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error) {
+	st, err := h.keeper.HashKeyOf(ctx, kg)
+	if err != nil {
+		return nil, err
+	}
+	if st.Gen == graph.HashKeyLegacy {
+		return graph.NewLegacyKeyProvider(), nil
+	}
+	key, err := h.load(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return installKeys{key: key}, nil
+}
+
 // start gives a new KG the second generation, after the key file is there.
 func (h *hashKeys) start(ctx context.Context, kg graph.KGID) (graph.HashKeyState, error) {
 	head, err := h.heads.Head(ctx, kg)

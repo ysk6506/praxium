@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 )
@@ -12,10 +13,13 @@ import (
 // in review and has its risk graded; the answer says whether it was merged. What a document is, which fields it has and what the check says of it belong to the
 // kinds (cmd/praxium gives them through DefinitionKinds); the routes carry them.
 
+// ErrDefinitionItemsOff is the answer of a plan of a source or a mapping on a server that does not hold them (it was not started with -source-ingestion).
+var ErrDefinitionItemsOff = errors.New("the server does not hold the definitions of the sources")
+
 // DefinitionKindInfo is what the routes know of a kind of definition.
 type DefinitionKindInfo struct {
 	Name string
-	// Prefix is what an item id of the kind begins with ("ob.").
+	// Prefix is what an item id of the kind begins with ("ob."); empty for a kind whose item id the store makes (a source, a mapping).
 	Prefix string
 	// Collection is the path of the routes of the kind ("/v1/objectives").
 	Collection string
@@ -37,6 +41,10 @@ type DefinitionPlan struct {
 	Problems []DocProblem
 	// Changes are the changes of the items the document makes (one for most kinds; an overlay may make more).
 	Changes []definitions.Change
+	// Notices are what the document holds that still works and is going away (a deprecated field); they never keep it from being stored.
+	Notices []DocProblem
+	// Connection says how the change reaches a source (the reasons of ingest.ClassifyChange), empty for a change that does not: the caller needs run_sources too.
+	Connection []string
 	// Title is the title of the proposal.
 	Title string
 }

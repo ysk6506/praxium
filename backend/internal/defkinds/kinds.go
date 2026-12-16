@@ -28,8 +28,7 @@ type Kind struct {
 	Schema, ReadSchema string
 	// Prefix is the prefix of the id of the item ("ob."); empty for a kind whose item id the store makes (a source, a mapping).
 	Prefix string
-	// Collection is the path of the routes that write an item of the kind (POST, PUT, DELETE and :validate); empty for a kind that is written with
-	// POST /v1/definition-items:apply.
+	// Collection is the path of the routes that write an item of the kind (POST, PUT, DELETE and :validate). Every kind has one (ADR-0245).
 	Collection string
 	// Doc is the Go type the document is read into; the schema is made from it.
 	Doc reflect.Type
@@ -38,9 +37,9 @@ type Kind struct {
 // Kinds are the kinds of definition item in the order the guide names them.
 func Kinds() []Kind {
 	return []Kind{
-		{Name: ingest.ItemKindSource, Title: "Source", Schema: "SourceBody", ReadSchema: "SourceBody", Doc: reflect.TypeOf(ingest.Source{}),
+		{Name: ingest.ItemKindSource, Title: "Source", Schema: "SourceBody", ReadSchema: "SourceBody", Collection: "/v1/source-definitions", Doc: reflect.TypeOf(ingest.Source{}),
 			Description: "A place data comes from: the adapter, how it is reached (with secrets by reference only) and the datasets it gives, each with its columns and natural key."},
-		{Name: ingest.ItemKindMapping, Title: "Mapping", Schema: "MappingBody", ReadSchema: "MappingBody", Doc: reflect.TypeOf(ingest.Mapping{}),
+		{Name: ingest.ItemKindMapping, Title: "Mapping", Schema: "MappingBody", ReadSchema: "MappingBody", Collection: "/v1/mapping-definitions", Doc: reflect.TypeOf(ingest.Mapping{}),
 			Description: "What the datasets of a source make of the KG: the refinements that tidy the rows, the feeds that make objects of them and the link definitions."},
 		{Name: model.OverlayKind, Title: "Type overlay", Schema: "TypeOverlayInput", ReadSchema: "TypeOverlayBody", Prefix: "ov.", Collection: "/v1/type-overlays",
 			Doc:         reflect.TypeOf(model.OrgModelOverlay{}),
@@ -58,6 +57,56 @@ func Kinds() []Kind {
 			Doc:         reflect.TypeOf(alert.RuleDoc{}),
 			Description: "What kind of trouble raises an alert, how severe it is and the routing key of whoever owns it."},
 	}
+}
+
+// SchemaVersion is the version of the form of the documents the server writes, the same for every kind now (ADR-0245). A document that is stored keeps the
+// version it was written in; ReadableVersions are the ones the server reads: the versions of the same major line that it can still interpret.
+const SchemaVersion = 1
+
+// ReadableVersions are the versions of the form of a document the server reads (a stored revision of an older one is interpreted, never rewritten).
+func ReadableVersions() []int { return []int{SchemaVersion} }
+
+// Deprecated is a field of a document that is going away: it is still taken, and a check says so beside the problems without refusing the document, until a
+// new version of the form takes it out (ADR-0245, the rules of the compatibility of a definition body).
+type Deprecated struct {
+	// Pointer is the place of the field in the document (a JSON Pointer).
+	Pointer string
+	// Use is what to write instead.
+	Use string
+}
+
+// deprecatedFields are the fields of each kind that are deprecated. No field is yet: a field is put here before it is taken out of the form.
+var deprecatedFields = map[string][]Deprecated{}
+
+// Notices tell what a document holds that still works and is going away: a field marked deprecated that the document has. They are shaped like problems and
+// never make a check fail.
+func Notices(kind string, body []byte) []Problem {
+	var doc any
+	if len(deprecatedFields[kind]) == 0 || json.Unmarshal(body, &doc) != nil {
+		return nil
+	}
+	var out []Problem
+	for _, d := range deprecatedFields[kind] {
+		if has(doc, d.Pointer) {
+			out = append(out, Problem{Pointer: d.Pointer, Code: "definition.deprecated_field", Params: map[string]any{"use": d.Use},
+				Message: "the field is deprecated and a later version of the form takes it out; use " + d.Use})
+		}
+	}
+	return out
+}
+
+// has says whether the JSON value has a value at the pointer.
+func has(v any, pointer string) bool {
+	for _, part := range strings.Split(strings.TrimPrefix(pointer, "/"), "/") {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		if v, ok = m[part]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // Lookup finds a kind by its name.

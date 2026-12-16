@@ -369,33 +369,7 @@ func (s *Service) kgFor(ctx context.Context, ref string, set kernel.Hash) (graph
 // waited for: its own rows that find no object are problems. Each source that is not collected has the reason it is not (not yet ingested, disabled in its
 // definition, or on hold or cut off).
 func (s *Service) bundle(ctx context.Context, kg graph.KGID, source string, plans []*ingest.Plan) (*ingest.PlanBundle, error) {
-	nos, err := s.cfg.Store.SourcesOf(ctx, kg)
-	if err != nil {
-		return nil, err
-	}
-	applied, err := s.cfg.Store.AppliedSources(ctx, kg)
-	if err != nil {
-		return nil, err
-	}
-	byID, kept := map[string]*ingest.Plan{}, map[string]int64{}
-	var uncollected []*ingest.Plan
-	why := map[string]string{}
-	for _, p := range plans {
-		id := p.Source.ID
-		if no, ok := nos[id]; ok {
-			byID[id], kept[id] = p, no
-		}
-		if applied[id] || id == source {
-			continue
-		}
-		uncollected = append(uncollected, p)
-		why[id] = s.notCollectedBecause(p.Source)
-	}
-	b, err := ingest.NewPlanBundleByID(byID, kept)
-	if err != nil {
-		return nil, err
-	}
-	return b.WithUncollectedBecause(uncollected, why), nil
+	return NewBundle(ctx, s.cfg.Store, kg, source, plans, s.notCollectedBecause)
 }
 
 // notCollectedBecause is why a source that was not collected is not running now: it is disabled in its definition, or an operator put it on hold or its breaker
