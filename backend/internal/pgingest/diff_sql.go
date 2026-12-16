@@ -60,6 +60,10 @@ var (
 	diffRefLinksSQL = "WITH k AS (SELECT f.target_no AS link_no FROM {rec} c CROSS JOIN LATERAL (SELECT f.target_no FROM {rref} f WHERE f.src_no = c.src_no AND f.dataset_no = c.dataset_no " +
 		"AND f.key = c.key AND f.role = {FROM} AND f.state = {FOUND} AND f.target_no IS NOT NULL OFFSET 0) f WHERE c.rid > $1 AND c.rid <= $2) " + diffCloseLinks
 	diffIsoLinksSQL = "WITH k AS (SELECT entity_no AS link_no FROM {iso} WHERE kind = {KLINK} AND entity_no > $1 AND entity_no <= $2) " + diffCloseLinks
+	// diffOrphanLinksSQL: a run that computes everything of its source reads every record of it, so a link only that source made that has no
+	// resolved reference of a record at its From end is held by no record (isoKGLinkStays), though no record or isolation names it
+	diffOrphanLinksSQL = "WITH k AS (SELECT l.link_no FROM {link} l WHERE l.link_no > $1 AND l.link_no <= $2 AND " + isoOnlyOfFullSource("l") + " AND NOT " +
+		isoHas("{rref}", "x.role = {FROM} AND x.target_no = l.link_no AND x.state = {FOUND}") + ") " + diffCloseLinks
 )
 
 // diffLinksSQL is the links of a range the run staged that are new or whose content is not the one the KG has open.

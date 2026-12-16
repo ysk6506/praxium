@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { ADR_DIR, adr, docsRepo, front } from "../test-support/docs-repo";
+import { ADR_DIR, adr, changeTarget, docsRepo, front } from "../test-support/docs-repo";
 import { commitAll, writeFiles } from "../test-support/mini-repo";
 import { report } from "./doc-diff";
 import { reverify } from "./docs";
@@ -52,6 +52,7 @@ describe("a new ADR names the docs it updates [REQ-020]", () => {
 describe("notices [REQ-020]", () => {
   test("a doc whose body is unchanged and only re-verified is named (DOC097); an edited one is not", () => {
     const root = base();
+    changeTarget(root);
     reverify(root, "docs/guide.md", "looked", "2026-11-12");
     const notes = report(root, "HEAD").notes.join("\n");
     expect(notes).toContain("DOC097");

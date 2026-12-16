@@ -38,6 +38,7 @@ var stepMessages = map[string]string{
 // found by one more handshake that sends no request (ADR-0105).
 func (r *Reader) Check(ctx context.Context, source string, ds ingest.Dataset) (res ingest.CheckResult) {
 	defer func() { res.Notes = r.set.notes() }()
+	ds = r.resolve(ds)
 	rn, err := r.begin(ctx, source, ds, secrets.PurposeCheck)
 	if err != nil {
 		return checkFailure(&progress{}, r.set.needsSecret(), false, err)

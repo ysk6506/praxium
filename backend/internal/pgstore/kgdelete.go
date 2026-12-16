@@ -25,7 +25,9 @@ import (
 //     the runs went with their sources, and a transaction that was writing one holds its lock until it ends.
 //  4. the query schemas (ADR-0113), one to a transaction (ADR-0126), and the roles with the last: their views and functions
 //     lock about 2,200, and the storage schema with them would not fit.
-//  5. last: the rest of the storage schema, the state rows and the row of the list (the mark goes with it), and the mark of a
+//  5. the tables of the types (t_N and s_N, one pair for each object type of the model), typeDropBatch to a transaction: a
+//     model of a few hundred types has thousands of locks in them, and the last step alone would not fit (ADR-0243).
+//  6. last: the rest of the storage schema, the state rows and the row of the list (the mark goes with it), and the mark of a
 //     making (ADR-0126) when the KG is one whose making did not end.
 //
 // Every step can be run again: a delete that stopped in the middle is ended by DeleteKG called again, by the server when it
@@ -36,12 +38,17 @@ import (
 // types and its TOAST table is about a dozen locks, so a batch is a few hundred whatever the number of the tables grows to.
 const computeDropBatch = 8
 
+// typeDropBatch is how many tables of the types one transaction drops: a table of a type, with its indexes and its TOAST table, is
+// about a dozen locks too.
+const typeDropBatch = 24
+
 // The steps of a delete, as deleteSeen is told them.
 const (
 	deleteStepMark    = "mark"
 	deleteStepSource  = "source"
 	deleteStepCompute = "compute"
 	deleteStepQuery   = "query"
+	deleteStepTypes   = "types"
 	deleteStepLast    = "last"
 )
 
@@ -126,6 +133,9 @@ func (s *Store) dropInSteps(ctx context.Context, sh *shard, kg graph.KGID, last 
 	if err := s.dropQuerySchemas(ctx, sh, kg); err != nil {
 		return err
 	}
+	if err := s.dropTypeTables(ctx, sh, kg); err != nil {
+		return err
+	}
 	return locked(ctx, sh, kg, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM kg_making WHERE kg_id = $1`, kg.String()); err != nil {
 			return dbErr(err, "delete the mark of the making of the KG")
@@ -189,6 +199,47 @@ func (s *Store) dropComputeTables(ctx context.Context, sh *shard, kg graph.KGID)
 		}
 	}
 	return nil
+}
+
+// dropTypeTables drops the tables of the types of the KG (t_N and s_N), typeDropBatch to a transaction, until none is left. A KG
+// without a storage schema has none. The rest of the schema goes with the last step.
+func (s *Store) dropTypeTables(ctx context.Context, sh *shard, kg graph.KGID) error {
+	for {
+		done := true
+		err := locked(ctx, sh, kg, func(tx *sql.Tx) error {
+			rec, found, err := readRecord(ctx, tx, kg)
+			if err != nil || !found {
+				return err
+			}
+			rows, err := tx.QueryContext(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename ~ '^[ts]_[0-9]+$' ORDER BY tablename LIMIT $2`,
+				rec.Schema(), typeDropBatch)
+			if err != nil {
+				return dbErr(err, "list the tables of the types")
+			}
+			var names []string
+			for rows.Next() {
+				var name string
+				if err := rows.Scan(&name); err != nil {
+					_ = rows.Close()
+					return dbErr(err, "read the tables of the types")
+				}
+				names = append(names, pgschema.Qualified(rec.Schema(), name))
+			}
+			if err := rows.Close(); err != nil {
+				return dbErr(err, "read the tables of the types")
+			}
+			if done = len(names) == 0; done {
+				return nil
+			}
+			if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+strings.Join(names, ", ")+` CASCADE`); err != nil {
+				return dbErr(err, "drop the tables of the types")
+			}
+			return s.seen(ctx, deleteStepTypes, tx)
+		})
+		if err != nil || done {
+			return err
+		}
+	}
 }
 
 // dropSchemaRest is the last step but the row of the list: the storage schema with what is left in it, and the state rows. A

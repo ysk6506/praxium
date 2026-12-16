@@ -1,0 +1,305 @@
+{
+  "layer": "planning",
+  "types": [
+    {
+      "id": "ot.planning_cycle",
+      "type_no": 209,
+      "name": "PlanningCycle",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.planned_capacity"],
+      "description": "수요를 모으는 한 회차",
+      "properties": [
+        {
+          "id": "pr.planning_cycle.cycle_code",
+          "attr_no": 879,
+          "name": "cycle_code",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.planning_cycle.period_start",
+          "attr_no": 880,
+          "name": "period_start",
+          "value_type": "vt.time",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.planning_cycle.period_end",
+          "attr_no": 881,
+          "name": "period_end",
+          "value_type": "vt.time",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.planning_cycle.state",
+          "attr_no": 882,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["planned", "open", "closed"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.planning_cycle.cycle_code"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.planning_record_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.demand_request",
+      "type_no": 210,
+      "name": "DemandRequest",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.planned_capacity"],
+      "description": "수요 신청(누가 무엇을 얼마나 언제부터 쓰겠다고 했는가)",
+      "properties": [
+        {
+          "id": "pr.demand_request.purpose",
+          "attr_no": 883,
+          "name": "purpose",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["training", "inference", "fine_tuning", "evaluation", "other"]
+        },
+        {
+          "id": "pr.demand_request.resource_kind",
+          "attr_no": 884,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["gpu", "gpu_partition", "cpu_core", "memory_gib", "node", "other"]
+        },
+        {
+          "id": "pr.demand_request.quantity",
+          "attr_no": 885,
+          "name": "quantity",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.demand_request.period_start",
+          "attr_no": 886,
+          "name": "period_start",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.demand_request.period_end",
+          "attr_no": 887,
+          "name": "period_end",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.demand_request.state",
+          "attr_no": 888,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["draft", "submitted", "approved", "rejected", "withdrawn"]
+        },
+        {
+          "id": "pr.demand_request.requester_ref",
+          "attr_no": 889,
+          "name": "requester_ref",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "restricted",
+          "description": "신청자를 가리키는 불투명한 참조"
+        },
+        {
+          "id": "pr.demand_request.project_code",
+          "attr_no": 890,
+          "name": "project_code",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.demand_request.service_name",
+          "attr_no": 891,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.demand_request.owner_team",
+          "attr_no": 892,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.planning_record_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.investment_case",
+      "type_no": 211,
+      "name": "InvestmentCase",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.planned_capacity"],
+      "description": "투자 건(심의와 진행)",
+      "properties": [
+        {
+          "id": "pr.investment_case.review_state",
+          "attr_no": 893,
+          "name": "review_state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["not_started", "under_review", "approved", "rejected", "on_hold"]
+        },
+        {
+          "id": "pr.investment_case.progress_state",
+          "attr_no": 894,
+          "name": "progress_state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["not_started", "in_progress", "completed", "cancelled"]
+        },
+        {
+          "id": "pr.investment_case.amount",
+          "attr_no": 895,
+          "name": "amount",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "sensitivity": "confidential",
+          "description": "금액(작은 화폐 단위의 정수)"
+        },
+        {
+          "id": "pr.investment_case.currency",
+          "attr_no": 896,
+          "name": "currency",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.planning_record_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.capacity_allotment",
+      "type_no": 212,
+      "name": "CapacityAllotment",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.planned_capacity"],
+      "description": "배분(계획에서 서비스나 과제에 나눈 양. 실제 스케줄러의 할당과 다르다)",
+      "properties": [
+        {
+          "id": "pr.capacity_allotment.resource_kind",
+          "attr_no": 897,
+          "name": "resource_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["gpu", "gpu_partition", "cpu_core", "memory_gib", "node", "other"]
+        },
+        {
+          "id": "pr.capacity_allotment.quantity",
+          "attr_no": 898,
+          "name": "quantity",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.capacity_allotment.period_start",
+          "attr_no": 899,
+          "name": "period_start",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.capacity_allotment.period_end",
+          "attr_no": 900,
+          "name": "period_end",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.capacity_allotment.state",
+          "attr_no": 901,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["planned", "confirmed", "active", "ended", "cancelled"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.planning_record_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.purchase_order",
+      "type_no": 213,
+      "name": "PurchaseOrder",
+      "tier": "extension",
+      "traits": ["tr.common", "tr.planned_capacity"],
+      "description": "구매와 입고",
+      "properties": [
+        {
+          "id": "pr.purchase_order.ordered_at",
+          "attr_no": 902,
+          "name": "ordered_at",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.purchase_order.expected_arrival",
+          "attr_no": 903,
+          "name": "expected_arrival",
+          "value_type": "vt.time",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.purchase_order.quantity_ordered",
+          "attr_no": 904,
+          "name": "quantity_ordered",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "description": "배분의 resource_kind와 같은 단위로 센 수"
+        },
+        {
+          "id": "pr.purchase_order.quantity_received",
+          "attr_no": 905,
+          "name": "quantity_received",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "description": "배분의 resource_kind와 같은 단위로 센 수"
+        },
+        {
+          "id": "pr.purchase_order.state",
+          "attr_no": 906,
+          "name": "state",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["draft", "ordered", "partially_received", "received", "cancelled"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.planning_record_id"
+        }
+      ]
+    }
+  ]
+}

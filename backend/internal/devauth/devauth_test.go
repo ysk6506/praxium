@@ -9,7 +9,7 @@ import (
 
 const fakeToken = "test-token-not-real-0001"
 
-// [REQ-148]
+// [REQ-245]
 func TestNewRefusesWhatWouldBeAnOpenDoor(t *testing.T) {
 	good := Config{Mode: "development", Token: fakeToken, Roles: []access.Role{access.RoleViewer}}
 	tests := []struct {
@@ -37,7 +37,7 @@ func TestNewRefusesWhatWouldBeAnOpenDoor(t *testing.T) {
 	}
 }
 
-// [REQ-148]
+// [REQ-245]
 func TestAuthenticateAcceptsExactlyOneToken(t *testing.T) {
 	a, err := New(Config{Mode: "development", Token: fakeToken, SubjectID: "dev-1", Roles: []access.Role{access.RoleEditor}})
 	if err != nil {

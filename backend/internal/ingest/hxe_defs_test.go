@@ -105,7 +105,7 @@ func TestHxeThePlacesOfTheVariablesOfAParent(t *testing.T) {
 		"batch with no match":  {adpKid(t, adpHelper, `"parent":{"dataset":"ds_ids","values":{"id":"id"},"batch":{}},`, "/servers/{parent.id}"), "source.batch_invalid /datasets/1/parent/batch/match"},
 		"batch separator":      {adpKid(t, adpHelper, `"parent":{"dataset":"ds_ids","values":{"id":"id"},"batch":{"separator":"ab","match":"id"}},`, "/servers/{parent.id}"), "source.batch_invalid /datasets/1/parent/batch/separator"},
 		"a helper with parent": {adpKid(t, `{"id":"ds_ids","collect":false,"parent":{"dataset":"ds_servers","values":{"id":"id"}},"request":{"path":"/ids/{parent.id}"}},`, block, "/servers/{parent.id}"), "source.parent_invalid /datasets/0/parent/dataset"},
-		"a path of a value":    {adpKid(t, adpHelper, `"parent":{"dataset":"ds_ids","values":{"id":"items[*]"}},`, "/servers/{parent.id}"), "source.path.unsupported /datasets/1/parent/values/id"},
+		"a path of a value":    {adpKid(t, adpHelper, `"parent":{"dataset":"ds_ids","values":{"id":"items[*][*]"}},`, "/servers/{parent.id}"), "source.path.invalid /datasets/1/parent/values/id"},
 		"mutual parents":       {adpKid(t, `{"id":"ds_ids","parent":{"dataset":"ds_servers","values":{"id":"serial"}},"request":{"path":"/ids/{parent.id}"},"natural_key":["a"],"columns":[{"name":"a"}]},`, block, "/servers/{parent.id}"), "source.parent_cycle /datasets/0/parent/dataset"},
 	} {
 		got := hxeCodes(t, c.doc)

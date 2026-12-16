@@ -41,6 +41,25 @@ type isoRun struct {
 	runNo int64
 	st    *isoState
 	seen  identObserver
+	// fullSrc is the number of the source of the run when the run computes everything of it (ExpandStart.Full), and 0 when it does not
+	// (isoKGLinkStays).
+	fullSrc int64
+}
+
+// fullSourceOf is the number of the source of the run when the run computes everything of it, and 0 for a run that reads what changed.
+func fullSourceOf(run runRow) (int64, error) {
+	var in struct {
+		Expand struct {
+			Full bool `json:"full"`
+		} `json:"expand"`
+	}
+	if err := json.Unmarshal(run.counts, &in); err != nil {
+		return 0, kernel.Wrap(kernel.CodeInternal, err, "read the place of the expansion")
+	}
+	if !in.Expand.Full {
+		return 0, nil
+	}
+	return run.srcNo, nil
 }
 
 func (r *isoRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -176,7 +195,11 @@ func (s *Store) loadIsolate(ctx context.Context, tx *sql.Tx, lease ingest.RunLea
 		// the phase of the ends of such a step did not write the order the check of the cardinality reads
 		return nil, false, kernel.Errorf(kernel.CodeInternal, "the fifth step of the run %d began with no order of the sources (a program before ADR-0160): discard the run", lease.No)
 	}
-	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen}, true, nil
+	full, err := fullSourceOf(run)
+	if err != nil {
+		return nil, false, err
+	}
+	return &isoRun{kgNo: kgNo, runNo: lease.No, st: &in.Isolate, seen: s.isoSeen, fullSrc: full}, true, nil
 }
 
 // mustIsolate is loadIsolate for a call that needs the step to have begun.
@@ -305,7 +328,7 @@ func (r *isoRun) q(query string) string {
 		"{prob}", r.t(pgschema.TableCalcProblem), "{iso}", r.t(pgschema.TableCalcIsolated), "{seat}", r.t(pgschema.TableCalcSeat), "{ds}", pgschema.TableSourceDataset,
 		"{seatlink}", r.t(pgschema.TableCalcSeatLink),
 		"{RETIRE}", whyRetire, "{IDENT}", roleIdent, "{CLAIM}", roleClaim, "{FOUND}", stateFound,
-		"{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{LOST}", strconv.Itoa(int(pgschema.RefLostClaim)),
+		"{FULLSRC}", strconv.FormatInt(r.fullSrc, 10), "{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{LOST}", strconv.Itoa(int(pgschema.RefLostClaim)),
 		"{HELD}", strconv.Itoa(int(pgschema.RefHeld)), "{KLINK}", strconv.Itoa(int(pgschema.DiffKindLink)), "{KIDENT}", strconv.Itoa(int(pgschema.DiffKindIdentifier)),
 		"{PIDENT}", isoNum(pgschema.IsolatePhaseIdents), "{PENDS}", isoNum(pgschema.IsolatePhaseEnds), "{PCARD}", isoNum(pgschema.IsolatePhaseCard),
 		"{IKG}", isoNum(pgschema.IsolatedIdentKG), "{MISSING}", isoNum(pgschema.IsolatedEndMissing), "{RETIRES}", isoNum(pgschema.IsolatedEndRetires),

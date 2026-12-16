@@ -35,6 +35,9 @@ amends_tests:
   - go:backend/internal/httpapi::TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer
 test_change_reason: ADR-0142 결정 20(REQ-813)이 KG를 서버의 정의로 내리는 REST 경로 하나(POST /v1/kgs/{kg}/definitions:accept, operator)를 더하게 했다. 계약의 모든 연산을 도는 적합성 테스트 넷이 같은 샘플 표를 쓰므로, 새 경로의 샘플 한 줄(보는 역할의 호출은 403)을 더해 덮는 경로가 하나 늘었다. 기존 줄과 단언은 그대로이고 줄지 않았다.
 decision_hash: 2cbb7d4b33a5aadb
+amended_by:
+  - adr: "0243"
+    what: 결정 3의 "이 빌드가 기록을 가진 판"에 이 빌드 자신이 든다(릴리스 기록은 지난 빌드를 알아보는 데만 쓴다)
 ---
 # ADR-0164 판 내리기 — accept, 내보낸 판의 기록, 내릴 수 있는 판의 판정
 

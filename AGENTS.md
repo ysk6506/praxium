@@ -66,7 +66,7 @@ praxium ingest run -store-dsn-file db.dsn -source $E/source.json -mapping $E/map
 praxium local -store-dsn-file db.dsn   # 출력된 주소를 연다. 도는 동안에도 ingest run을 할 수 있다
 ```
 
-CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필수 검사 `gate`가 통과할 때만 병합한다. 문서(`*.md`)만 변경한 풀 리퀘스트는 경량 경로를 거쳐 구조 검사만 실행된다([ADR-0002](docs/design-docs/adr/0002-harness-and-working-rules-from-terrarium.md)).
+CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필수 검사 `gate`가 통과할 때만 병합한다. 문서(`*.md`)만 변경한 풀 리퀘스트는 경량 경로를 거쳐 구조 검사만 실행된다([ADR-0002](docs/design-docs/adr/0002-harness-and-working-rules-from-terrarium.md)). main의 `gate`가 실패하거나 주간 검사(`entropy`)가 실패하면 CI가 이슈를 연다(`scripts/open-alarm-issue.sh`). 같은 제목의 열린 이슈가 있으면 댓글만 단다.
 
 실패 메시지는 `problem`과 `fix`를 알려 준다. 메시지를 따라 그대로 수정한다.
 
@@ -105,11 +105,12 @@ CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필�
 - **`DOC010`** → 문서를 코드와 대조해 수정하고 `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "확인한 내용"`. 확인 상태는 `docs/verified/`의 (문서, 대상) 기록에 있다.
 - **웹 UI(`apps/web`)** → 한 번에 빌드해 실행 파일에 담으려면 `pnpm web:build`(또는 `scripts/build-with-web.sh [출력 파일]`). 자기 데이터는 `praxium local`, 개발은 `praxium api serve -mode development -dev-token-file <파일> -dev-truth <정답 파일>`이고 브라우저로 그 주소(기본 `127.0.0.1:8080`)를 연다. 계약이 바뀌면 `pnpm web:gen-api`로 호출 코드를 다시 생성한다(`WEB010`~`WEB013`). 색은 `apps/web/src/ui/tokens.css`에만 쓴다(`WEB020`, `WEB021`). 화면(`src/screens`)의 테스트는 요구사항 추적에서 빠진다(ADR-0035).
 - **새 테스트 추가** → 제목에 `[REQ-NNN]`을 넣는다(Go는 `Test` 함수 바로 위 주석 `// [REQ-NNN] [REQ-MMM]`). 빠뜨려도 알림이다(`TRACE*`).
-- **새 유닛(디렉터리) 추가** → 같은 변경에서 `harness/config/architecture.yaml`에 등록하고(Go는 `go:` 절, 디렉터리는 `backend/internal/<유닛>`) ARCHITECTURE.md를 수정한다(`harness/`를 고치므로 ADR이 필요하다). 테스트에서만 쓰는 유닛은 `may_import`가 아니라 `test_may_import`에 적는다.
+- **새 유닛(디렉터리) 추가** → 같은 변경에서 `harness/config/architecture.yaml`에 등록하고(Go는 `go:` 절, 디렉터리는 `backend/internal/<유닛>`) ARCHITECTURE.md의 단위 표에 한 줄을 더한다(경로와 `may_import`, `test_may_import`가 yaml과 다르면 `DOC110`으로 실패한다. `harness/`를 고치므로 ADR이 필요하다). 테스트에서만 쓰는 유닛은 `may_import`가 아니라 `test_may_import`에 적는다.
 - **새 결정** → [ADR 작성 절차](docs/design-docs/adr-process.md). `enforced_by`로 강제 장치에 연결하고, `updates_docs`에 변경하는 문서를 적어 같은 변경에서 수정한다. 앞선 결정의 일부를 변경하면 `amends`를 적고 `docs.ts link-amends <ADR>`를 돌린다.
+- **하네스(`harness/src`)나 kernel(`packages/core/src/kernel`)을 고침** → 다른 저장소가 복사본을 쓰므로(ADR-0002) 같은 변경에서 [원장](docs/exec-plans/upstream-ledger.yaml)에 항목을 더한다(`to_port` 옮길 것, `ported`, `local` 이 저장소만). 안 더하면 `UPS001`이다. 옮기는 일은 정비 작업이 한다.
 - **부채를 남겨야 함** → 대장에 항목 등록 후 `TODO(TD-NNNN)`. 기한과 예산이 있다.
 - **커버리지를 높였다** → `pnpm ratchet`으로 하한을 고정. 하한이 측정한 값보다 1점 넘게 낮으면 `COV006`, `GOCOV003` 알림이 나온다.
-- **정비 작업** → `pnpm check`로 커버리지를 측정한 뒤(TypeScript는 `pnpm test`, Go는 `pnpm structure`의 커버리지 검사가 `coverage/`에 남긴다) `pnpm tsx harness/src/checks/quality.ts record`로 기록하고(CI도 같은 기록을 만든다. 기록은 테스트를 다시 돌리지 않는다, ADR-0155), `pnpm quality write`로 [품질 등급표](docs/generated/quality.md)를, `pnpm tsx harness/src/checks/docs.ts generate`로 [결정 목록](docs/generated/decisions.md)과 색인의 문서 목록을 다시 생성한다. 일반 변경은 이 생성물을 커밋하지 않는다. 이어서 `docs.ts audit-queue`의 앞 3개를 독립적으로 검토하고 `docs.ts audit <문서> --note "한 줄"`.
+- **정비 작업** → `pnpm check`로 커버리지를 측정한 뒤(TypeScript는 `pnpm test`, Go는 `pnpm structure`의 커버리지 검사가 `coverage/`에 남긴다) `pnpm tsx harness/src/checks/quality.ts record`로 기록하고(CI도 같은 기록을 만든다. 기록은 테스트를 다시 돌리지 않는다, ADR-0155), `pnpm quality write`로 [품질 등급표](docs/generated/quality.md)를, `pnpm tsx harness/src/checks/docs.ts generate`로 [결정 목록](docs/generated/decisions.md)과 색인의 문서 목록을 다시 생성한다. 일반 변경은 이 생성물을 커밋하지 않는다. 이어서 `docs.ts audit-queue`의 앞 3개를 독립적으로 검토하고 `docs.ts audit <문서> --note "한 줄"`. 마지막으로 `pnpm tsx harness/src/checks/upstream.ts queue`에 나온 변경(하네스와 kernel의 복사본이 다른 저장소에도 있다)을 그 저장소에 옮기고, [원장](docs/exec-plans/upstream-ledger.yaml)의 `state`를 `ported`로, `ref`에 그쪽 커밋을 적는다.
 
 ## 철학
 

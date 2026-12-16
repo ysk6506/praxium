@@ -177,7 +177,7 @@ func (r *sourceRun) newReader(src ingest.Source) (ingest.PageReader, error) {
 		}
 	}
 	opener := secrets.Opener(auditedOpener{inner: r.secrets.svc.Opener(), log: r.kit.log, actor: r.actor(), audit: r.kit.audit, clock: r.kit.w.clock})
-	return open(src, readerDeps{opener: opener, dialer: r.dialer, observer: r.observer, clock: r.kit.w.clock, rng: r.kit.rng, inbox: r.kit.inbox})
+	return open(src, readerDeps{opener: opener, dialer: r.dialer, observer: r.observer, clock: r.kit.w.clock, rng: r.kit.rng, inbox: r.kit.inbox, gates: r.kit.hostGates()})
 }
 
 // readerDeps are what the reader of a source is opened with: the port that opens its secrets, the dialer of the egress policy, and the input folder.
@@ -189,6 +189,7 @@ type readerDeps struct {
 	clock    kernel.Clock
 	rng      kernel.Rng
 	inbox    *inboxFolder
+	gates    *httpsource.HostGates
 }
 
 // readerOpeners are the adapters of this assembly, by the name of their kind and the function that opens the reader of a source of it (REQ-486): the
@@ -206,7 +207,7 @@ var readerOpeners = map[string]func(src ingest.Source, d readerDeps) (ingest.Pag
 		return filesource.PageSource{Open: d.inbox.Open, Files: files}, nil
 	},
 	ingest.AdapterHTTP: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
-		return httpsource.New(httpsource.Config{Source: src, Secrets: d.opener, Connect: httpsource.ViaDialer(d.dialer), Clock: d.clock, Rng: d.rng, Observer: d.observer})
+		return httpsource.New(httpsource.Config{Source: src, Secrets: d.opener, Connect: httpsource.ViaDialer(d.dialer), Clock: d.clock, Rng: d.rng, Observer: d.observer, Gates: d.gates})
 	},
 	ingest.AdapterPostgres: func(src ingest.Source, d readerDeps) (ingest.PageReader, error) {
 		return pgsource.New(pgsource.Config{Source: src, Secrets: d.opener, Dialer: d.dialer, Observer: d.observer, Clock: d.clock})

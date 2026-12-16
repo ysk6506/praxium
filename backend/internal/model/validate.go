@@ -20,6 +20,7 @@ func Check(defs Definitions) []*kernel.Error {
 	c.checkLinkTypes()
 	c.checkActionTypes()
 	c.checkNumbers()
+	c.checkVersion2Fields()
 	return c.errs
 }
 

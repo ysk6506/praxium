@@ -181,3 +181,23 @@ jobs:
             check go-sum "$GO_SUM"
           fi
           exit $fail
+
+  # A red main that nobody opens is no alarm: tie it to an issue a person answers (TD-0017). Only pushes to main; a pull
+  # request has its author, who sees the failure.
+  alarm:
+    needs: [gate]
+    if: always() && github.event_name == 'push' && needs.gate.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Open an issue for the red main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          scripts/open-alarm-issue.sh "ci: main의 검사가 실패했다" ci-main
+          "main에 반영된 변경(${{ github.sha }})에서 필수 검사 gate가 통과하지 못했다. 고치기 전까지 다음 변경도 같은 곳에서 막힌다."
+          "실행: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

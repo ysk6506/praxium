@@ -462,6 +462,7 @@ func TestHxaEveryFieldOfADefinitionHasItsClassForTheChangeOfTheConnection(t *tes
 		"Source": reflect.TypeOf(Source{}), "Connection": reflect.TypeOf(Connection{}), "Auth": reflect.TypeOf(Auth{}), "TokenRequest": reflect.TypeOf(TokenRequest{}),
 		"SecretHeader": reflect.TypeOf(SecretHeader{}), "SecretRef": reflect.TypeOf(SecretRef{}), "Dataset": reflect.TypeOf(Dataset{}), "Request": reflect.TypeOf(Request{}),
 		"Pagination": reflect.TypeOf(Pagination{}), "Limits": reflect.TypeOf(Limits{}),
+		"Step": reflect.TypeOf(Step{}), "From": reflect.TypeOf(From{}), "Read": reflect.TypeOf(Read{}),
 	}
 	seen := map[string]bool{}
 	for name, rt := range types {

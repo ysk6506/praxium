@@ -75,8 +75,8 @@ func dgrAccepted(t *testing.T, w pxtWriter, kg graph.KGID) (Acceptance, error) {
 func TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet(t *testing.T) {
 	std := sxStandard(t, true)
 	own := std.standard()
-	if !releasedStandards()[own] {
-		t.Fatal("this build does not hold the record of its own standard model")
+	if !knownStandards()[own] {
+		t.Fatal("this build does not know its own standard model")
 	}
 	newer := dgrNewer(std, "dgr newer")
 	newer.Registry = dgrRelabelled(t, std.Registry)

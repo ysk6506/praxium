@@ -32,7 +32,7 @@ func TestStandardCounts(t *testing.T) {
 		}
 	}
 	wantCore := map[model.Layer]int{"facility": 28, "hardware": 12, "network": 22, "storage": 9, "virtualization": 11, "container": 12, "platform": 11, "service": 8, "cross_cutting": 9}
-	wantExt := map[model.Layer]int{"facility": 13, "hardware": 4, "network": 6, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 6, "cross_cutting": 1}
+	wantExt := map[model.Layer]int{"facility": 18, "hardware": 9, "network": 14, "storage": 5, "virtualization": 4, "container": 4, "platform": 3, "service": 7, "cross_cutting": 1, "accelerator": 4, "scheduling": 9, "software": 8, "ai": 8, "planning": 5}
 	if !reflect.DeepEqual(core, wantCore) {
 		t.Errorf("core types per layer = %v, want %v", core, wantCore)
 	}
@@ -53,7 +53,7 @@ func TestStandardCounts(t *testing.T) {
 		"object types": len(r.ObjectTypes()), "link types": len(r.LinkTypes()), "bindings": bindings,
 		"action types": len(r.ActionTypes()), "traits": len(r.Traits()), "properties": props, "named value types": len(r.ValueTypes()) - len(model.BaseKinds()),
 	}
-	want := map[string]int{"object types": 168, "link types": 55, "bindings": 551, "action types": 112, "traits": 19, "properties": 671, "named value types": 4}
+	want := map[string]int{"object types": 221, "link types": 77, "bindings": 726, "action types": 112, "traits": 23, "properties": 935, "named value types": 4}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
@@ -165,8 +165,8 @@ func TestStandardIsDeterministic(t *testing.T) {
 	if na != nb {
 		t.Fatalf("two loads give different numbering hashes")
 	}
-	const wantModel = "2d42f2f343d9316bd8711733bc54fa0da17512cdd92315f65841568f9d74a6bf"
-	const wantNumbering = "3b9b3505c4efd21ef3d90bce9ec8be956c87776868e622c9149f046342eb6f1e"
+	const wantModel = smfHash
+	const wantNumbering = smfNumbering
 	if got := a.Hash().String(); got != wantModel {
 		t.Errorf("model hash = %s, want %s: change it only with a decision record", got, wantModel)
 	}
@@ -200,7 +200,7 @@ func TestReadDefinitionsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(good.ObjectTypes) != 168 {
+	if len(good.ObjectTypes) != 221 {
 		t.Fatalf("StandardDefinitions has %d object types", len(good.ObjectTypes))
 	}
 	meta := `{"model_version":1,"reserved":{}}`
@@ -304,8 +304,8 @@ func TestStandardIdentityAndRules(t *testing.T) {
 func TestStandardIdentityKeysResolve(t *testing.T) {
 	// Every key of the standard model names things that exist, and every scheme loads.
 	r := loadStd(t)
-	if len(r.IdentifierSchemes()) != 37 {
-		t.Errorf("%d identifier schemes, want 37", len(r.IdentifierSchemes()))
+	if len(r.IdentifierSchemes()) != 60 {
+		t.Errorf("%d identifier schemes, want 60", len(r.IdentifierSchemes()))
 	}
 	for _, sch := range r.IdentifierSchemes() {
 		if got, ok := r.IdentifierSchemeByName(sch.Name); !ok || got.ID != sch.ID {
@@ -341,8 +341,8 @@ func TestStandardIdentityKeysResolve(t *testing.T) {
 			}
 		}
 	}
-	if keys != 235 || contexts != 116 || sets != 5 {
-		t.Errorf("%d keys, %d context components of which %d sets, want 235, 116 and 5", keys, contexts, sets)
+	if keys != 321 || contexts != 143 || sets != 5 {
+		t.Errorf("%d keys, %d context components of which %d sets, want 321, 143 and 5", keys, contexts, sets)
 	}
 }
 

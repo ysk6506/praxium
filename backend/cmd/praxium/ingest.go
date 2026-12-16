@@ -126,6 +126,7 @@ type ingestFlags struct {
 	times                    int
 	failOnProblem            bool
 	dsnFile, kg, accept      string
+	hashKeyFile              string
 	jsonOut                  bool
 	// credentials and ranges are what a run of a source that is not a file source reads by, without a secret store (REQ-441): the files of the fields of
 	// the secrets it names, and the operator's address lists.
@@ -143,6 +144,7 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 	fs.Var(f.inputs, "input", "the file of a dataset, <dataset>=<file>; repeat it for every dataset")
 	fs.StringVar(&f.dsnFile, "store-dsn-file", "", "the file with the connection string of the PostgreSQL database the KG is in (required)")
 	fs.StringVar(&f.kg, "kg", "main", "the KG to read into, by id or name (main is made when there is none)")
+	fs.StringVar(&f.hashKeyFile, "hash-key-file", "", "the hash key file of the installation, the key the confidential values of the KG are hashed with (default: <your configuration folder>/praxium/keys/<token of the installation>.hash.key)")
 	fs.StringVar(&f.dataDir, "data-dir", "", "store the two documents in the definition store of this folder first and compute with every source stored there (default: the two files only)")
 	fs.StringVar(&f.accept, "accept", "", "let the run apply although these reasons of the safeguards were found, comma separated (mass_loss, incomplete, first_apply, definitions_changed, computation_rules_changed)")
 	fs.BoolVar(&f.jsonOut, "json", false, "print each run as one JSON object a line instead of the lines for a person")
@@ -157,11 +159,12 @@ func newIngestRunFlags(f *ingestFlags) *flag.FlagSet {
 
 // ingestHelpEntries are the help entries of this file's commands.
 func ingestHelpEntries(out map[string]helpEntry) {
-	out["ingest"] = helpEntry{usage: "usage: praxium ingest init|inspect|run|import ...", body: `Bring in your data: files in, a KG out.
+	out["ingest"] = helpEntry{usage: "usage: praxium ingest init|inspect|run|import|rekey ...", body: `Bring in your data: files in, a KG out.
   init      write example definitions and sample files, to try the steps
   inspect   look at a file before writing a mapping for it (-emit-source drafts its source definition)
   run       read files into a KG of the PostgreSQL store (-store-dsn-file)
   import    store a source definition and its mapping in the definition store of a data folder
+  rekey     move a KG to the hash key of the installation (the key its confidential values are hashed with)
 The two definition files (source.json: the datasets and how each file is read; mapping.json: the objects and links they
 make) are described field by field in docs/guides/ingest-definitions.md of the Praxium repository
 ("praxium ingest init" writes a copy of it).
@@ -169,6 +172,7 @@ Run "praxium ingest <command> --help" for the flags.
 `}
 	out["ingest run"] = helpEntry{usage: ingestRunUsage, body: ingestRunBody, flags: func() *flag.FlagSet { return newIngestRunFlags(&ingestFlags{inputs: inputList{}}) }}
 	importHelpEntry(out)
+	rekeyHelpEntry(out)
 }
 
 func parseIngestRun(args []string) (ingestFlags, error) {
@@ -218,10 +222,12 @@ func runIngest(args []string, stdout, stderr io.Writer, w wiring) int {
 			return runInit(args[1:], stdout, stderr)
 		case "import":
 			return runIngestImport(args[1:], stdout, stderr, w)
+		case "rekey":
+			return runIngestRekey(args[1:], stdout, stderr, w)
 		}
 	}
 	if len(args) < 1 || args[0] != "run" {
-		fmt.Fprint(stderr, "praxium: ingest needs init, inspect, run or import\n"+commandHelps()["ingest"].usage+"\nFor details: praxium ingest --help\n")
+		fmt.Fprint(stderr, "praxium: ingest needs init, inspect, run or import, or rekey\n"+commandHelps()["ingest"].usage+"\nFor details: praxium ingest --help\n")
 		return exitUsage
 	}
 	return runIngestRun(args[1:], stdout, stderr, w)

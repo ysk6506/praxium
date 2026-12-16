@@ -61,7 +61,7 @@ func TestTheShapeOfTheGraphIsFixed(t *testing.T) {
 	wantRels := map[string][]string{"LOCATED_IN": {"praxium_id"}, "MOUNTED_IN": {"position_u", "praxium_id"}}
 	wantIndexes := map[string][]string{
 		"PhysicalServer": {"manufacturer", "praxium_id", "praxium_name", "serial_number", "system_uuid"},
-		"Rack":           {"asset_tag", "name", "praxium_id", "praxium_name"},
+		"Rack":           {"asset_tag", "name", "praxium_id", "praxium_name", "rack_serial"},
 		"Site":           {"praxium_id", "praxium_name", "site_code"},
 	}
 	if !reflect.DeepEqual(nodes, wantNodes) || !reflect.DeepEqual(rels, wantRels) || !reflect.DeepEqual(r.fake.Indexes("praxium_main"), wantIndexes) {
@@ -151,6 +151,9 @@ func registryWithSensitivity(t *testing.T, attr int, sens model.Sensitivity) (*m
 		for i := range props {
 			if props[i].ID == ref.Property.ID {
 				props[i].Sensitivity = sens
+			} else {
+				// the standard model has confidential properties since ADR-0243; this test is about one property, so the others stay open
+				props[i].Sensitivity = model.SensitivityOpen
 			}
 		}
 	}

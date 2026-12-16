@@ -50,7 +50,7 @@ func TestLcvTheSortAndTheFieldsOnTheExecutorGiveTheAnswersOfTheEngineOfTheSnapsh
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	common := query.Common{KG: "main", Shape: query.ShapeItems}
-	first, err := r.old.Find(ctx, query.FindInput{Common: common}, query.AllowAll())
+	first, err := r.old.Find(ctx, query.FindInput{Common: common, CountsByType: true}, query.AllowAll())
 	if err != nil {
 		t.Fatal(err)
 	}

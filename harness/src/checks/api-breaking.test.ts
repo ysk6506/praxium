@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { API_CONFIG, healthyContract } from "../test-support/api-fixture";
-import { breaksBetween, checkBreaking, type Declarations, readDeclarations } from "./api-breaking";
+import {
+  breaksBetween,
+  checkBreaking,
+  type Declarations,
+  readDeclarations,
+  subjectOf,
+} from "./api-breaking";
 import { asObject, type JsonObject } from "./api-json";
 import { surfaceOf } from "./api-surface";
 import { bodyFingerprint } from "./doc-print";
@@ -167,6 +173,23 @@ describe("breaking changes against the base [REQ-143]", () => {
     expect(keys(base(), fresh)).toEqual([]);
   });
 
+  test("oneOf: the fields of the branches are on the surface, and a field of one branch is optional", () => {
+    const before = base();
+    const thing = asObject(schemas(before).Thing);
+    thing.oneOf = [
+      { type: "object", required: ["a"], properties: { a: { type: "string", description: "a" } } },
+      { type: "object", required: ["b"], properties: { b: { type: "string", description: "b" } } },
+    ];
+    const surface = surfaceOf(before);
+    const entries = [...surface.entries()].filter(([k]) => k.endsWith("/a") || k.endsWith("/b"));
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every(([, f]) => f.required === false)).toBe(true);
+    const after = structuredClone(before);
+    const second = asObject((asObject(schemas(after).Thing).oneOf as unknown[])[1]);
+    asObject(asObject(second.properties).b).type = "integer";
+    expect(keys(before, after).some((k) => k.endsWith("/b"))).toBe(true);
+  });
+
   test("a recursive schema does not run forever", () => {
     const loop = base();
     asObject(props(loop, "Thing")).parent = { $ref: "#/components/schemas/Thing" };
@@ -182,7 +205,8 @@ const sealed = (data: Record<string, unknown>, body = "Body\n"): string => {
     .join("\n");
   return `---\n${front}\n---\n${body}`;
 };
-const REASON = "The old field was never used by any client and removing it saves space.";
+const REASON =
+  "The things list no longer answers: nobody used it, and removing it saves space for everyone.";
 
 describe("a break is declared by a new sealed ADR [REQ-143]", () => {
   test("the keys of a sealed ADR with a reason are accepted", () => {
@@ -202,10 +226,35 @@ describe("a break is declared by a new sealed ADR [REQ-143]", () => {
     ["an empty list", { breaks_contract: [], contract_break_reason: REASON }],
     ["no reason", { breaks_contract: [GET] }],
     ["a short reason", { breaks_contract: [GET], contract_break_reason: "too short" }],
+    [
+      "a reason that names none of the keys",
+      { breaks_contract: [GET], contract_break_reason: "The old field was never used by anyone." },
+    ],
+    [
+      "a reason that leaves one key unnamed",
+      {
+        breaks_contract: [GET, `${GET} param header:Idempotency-Key`],
+        contract_break_reason: REASON,
+      },
+    ],
   ])("API031: %s", (_name, data) => {
     const found = readDeclarations(API_CONFIG, [{ file: "0002-a.md", text: sealed(data) }]);
     expect(found.violations.map((v) => v.code)).toEqual(["API031"]);
     expect(found.keys.size).toBe(0);
+  });
+
+  test("what a key is about: the code, the parameter, the field or the last named part of the path", () => {
+    const subjects = [
+      ["code NOT_FOUND", "NOT_FOUND"],
+      ["POST /v1/alerts/{alert_id}:silence param header:Idempotency-Key", "Idempotency-Key"],
+      ["GET /v1/kgs/{kg}/objects#200 /data/counts_by_type", "counts_by_type"],
+      ["GET /v1/kgs/{kg}/objects#200 /data/items[]", "items"],
+      ["POST /v1/things body application/json /name", "name"],
+      ["POST /v1/kgs/{kg}/queries:impact", "queries:impact"],
+      ["GET /v1/kgs/{kg}/objects/{object_id}#404", "objects"],
+      ["GET /v1/things roles", "things"],
+    ];
+    for (const [key, subject] of subjects) expect(subjectOf(key as string), key).toBe(subject);
   });
 
   test("API031: an ADR that is not sealed", () => {

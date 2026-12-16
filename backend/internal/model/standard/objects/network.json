@@ -419,7 +419,8 @@
             "loopback",
             "tunnel_endpoint",
             "management",
-            "other"
+            "other",
+            "gpu_link"
           ],
           "required": true
         },
@@ -429,7 +430,7 @@
           "name": "link_layer",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["ethernet", "fibre_channel", "infiniband", "other"]
+          "enum_values": ["ethernet", "fibre_channel", "infiniband", "other", "gpu_link"]
         },
         {
           "id": "pr.interface.if_name",
@@ -926,7 +927,7 @@
           "name": "instance_type",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["default", "l3_vrf", "l2_vsi", "l2_l3", "evpn"]
+          "enum_values": ["default", "l3_vrf", "l2_vsi", "l2_l3", "evpn", "ib_subnet"]
         },
         {
           "id": "pr.network_instance.route_distinguisher",
@@ -1473,7 +1474,17 @@
           "name": "fabric_kind",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["clos_leaf_spine", "campus", "wan", "fc_san", "ib", "management", "other"]
+          "enum_values": [
+            "clos_leaf_spine",
+            "campus",
+            "wan",
+            "fc_san",
+            "ib",
+            "management",
+            "other",
+            "roce_ethernet",
+            "ultra_ethernet"
+          ]
         },
         {
           "id": "pr.fabric.underlay_protocol",
@@ -1613,6 +1624,748 @@
             }
           ],
           "strength": "strong"
+        }
+      ]
+    },
+    {
+      "id": "ot.security_zone",
+      "type_no": 214,
+      "name": "SecurityZone",
+      "tier": "extension",
+      "parent": "ot.logical_group",
+      "traits": [],
+      "description": "방화벽 장비 안의 보안 구역(인터페이스와 VLAN을 묶는다)",
+      "properties": [
+        {
+          "id": "pr.security_zone.zone_kind",
+          "attr_no": 910,
+          "name": "zone_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["trust", "untrust", "dmz", "internal", "external", "management", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.security_policy",
+      "type_no": 215,
+      "name": "SecurityPolicy",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "정책 묶음(장비의 규칙 묶음, 클라우드 보안 그룹, 쿠버네티스 네트워크 정책)",
+      "crosswalk": [
+        {
+          "standard": "IETF RFC 8519 ACL",
+          "item": "acl",
+          "relation": "related",
+          "license_note": "IETF 신뢰 법률 조항의 간소화 BSD라 이름은 가져와요"
+        },
+        {
+          "standard": "OpenConfig",
+          "item": "acl-set",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "IETF I2NSF NSF-Facing Interface",
+          "item": "policy",
+          "relation": "related",
+          "license_note": "아직 초안이라 이름만 맞춤"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "NetworkPolicy",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "AWS",
+          "item": "security group, network ACL",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Azure",
+          "item": "network security group",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Google Cloud",
+          "item": "VPC firewall rules, firewall policy",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.security_policy.policy_kind",
+          "attr_no": 911,
+          "name": "policy_kind",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": [
+            "device_rulebase",
+            "nat_rulebase",
+            "cloud_security_group",
+            "cloud_network_acl",
+            "kubernetes_network_policy",
+            "other"
+          ],
+          "required": true
+        },
+        {
+          "id": "pr.security_policy.evaluation_mode",
+          "attr_no": 912,
+          "name": "evaluation_mode",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["ordered_first_match", "priority_first_match", "additive_allow", "other"],
+          "required": true,
+          "description": "장비와 우선순위 번호 계열은 앞에서부터 처음 맞는 규칙, 클라우드 보안 그룹과 쿠버네티스는 허용의 합"
+        },
+        {
+          "id": "pr.security_policy.default_action",
+          "attr_no": 913,
+          "name": "default_action",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["accept", "drop", "reject", "none"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_policy.stateful",
+          "attr_no": 914,
+          "name": "stateful",
+          "value_type": "vt.boolean",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_policy.rule_count",
+          "attr_no": 915,
+          "name": "rule_count",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.security_policy.owner_team",
+          "attr_no": 916,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.security_policy.service_name",
+          "attr_no": 917,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.security_rule",
+      "type_no": 216,
+      "name": "SecurityRule",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "허용, 차단, 거절 규칙 한 줄",
+      "crosswalk": [
+        {
+          "standard": "IETF RFC 8519 ACL",
+          "item": "ace (name, matches, actions.forwarding)",
+          "relation": "related",
+          "license_note": "accept, drop, reject는 규격에서 가져옴"
+        },
+        {
+          "standard": "OpenConfig",
+          "item": "acl-entry (sequence-id)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "IETF I2NSF NSF-Facing Interface",
+          "item": "rule (priority, enable, action)",
+          "relation": "related",
+          "license_note": "아직 초안이라 이름만 맞춤"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "NetworkPolicy ingress and egress entries",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "AWS",
+          "item": "security group rule",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Azure",
+          "item": "security rule (priority)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Google Cloud",
+          "item": "firewall rule (priority, enforcement)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.security_rule.rule_id",
+          "attr_no": 918,
+          "name": "rule_id",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true,
+          "description": "규칙의 번호나 중립 이름(사람이 쓴 설명이 아니다)"
+        },
+        {
+          "id": "pr.security_rule.position",
+          "attr_no": 919,
+          "name": "position",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "description": "정책 묶음 안에서 평가되는 순서(작은 것이 먼저)"
+        },
+        {
+          "id": "pr.security_rule.priority_raw",
+          "attr_no": 920,
+          "name": "priority_raw",
+          "value_type": "vt.integer",
+          "change_class": "slow",
+          "description": "소스가 쓰는 우선순위 번호 그대로"
+        },
+        {
+          "id": "pr.security_rule.enabled",
+          "attr_no": 921,
+          "name": "enabled",
+          "value_type": "vt.boolean",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.security_rule.action",
+          "attr_no": 922,
+          "name": "action",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["accept", "drop", "reject"],
+          "sensitivity": "confidential",
+          "description": "RFC 8519의 forwarding 값. 클라우드의 allow는 accept, deny는 drop"
+        },
+        {
+          "id": "pr.security_rule.direction",
+          "attr_no": 923,
+          "name": "direction",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["ingress", "egress", "both"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_rule.protocol",
+          "attr_no": 924,
+          "name": "protocol",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["tcp", "udp", "icmp", "icmpv6", "esp", "ah", "sctp", "any", "other"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_rule.ip_family",
+          "attr_no": 925,
+          "name": "ip_family",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["ipv4", "ipv6", "any"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_rule.source_ports",
+          "attr_no": 926,
+          "name": "source_ports",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential",
+          "description": "예: 1024-65535"
+        },
+        {
+          "id": "pr.security_rule.destination_ports",
+          "attr_no": 927,
+          "name": "destination_ports",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential",
+          "description": "예: 80,443,10000-10005"
+        },
+        {
+          "id": "pr.security_rule.logging",
+          "attr_no": 928,
+          "name": "logging",
+          "value_type": "vt.boolean",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.security_rule.hit_count",
+          "attr_no": 929,
+          "name": "hit_count",
+          "value_type": "vt.integer",
+          "change_class": "dynamic",
+          "sensitivity": "confidential",
+          "description": "적중 횟수. 자주 바뀌어서 현재 값만 둔다"
+        },
+        {
+          "id": "pr.security_rule.owner_team",
+          "attr_no": 930,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.security_rule.service_name",
+          "attr_no": 931,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.security_rule.rule_id"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.nat_rule",
+      "type_no": 217,
+      "name": "NatRule",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "주소 변환 규칙 한 줄",
+      "properties": [
+        {
+          "id": "pr.nat_rule.rule_id",
+          "attr_no": 932,
+          "name": "rule_id",
+          "value_type": "vt.string",
+          "change_class": "static",
+          "required": true
+        },
+        {
+          "id": "pr.nat_rule.position",
+          "attr_no": 933,
+          "name": "position",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.nat_rule.enabled",
+          "attr_no": 934,
+          "name": "enabled",
+          "value_type": "vt.boolean",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.nat_rule.nat_kind",
+          "attr_no": 935,
+          "name": "nat_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["source_nat", "destination_nat", "static_nat", "other"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.nat_rule.translated_address",
+          "attr_no": 936,
+          "name": "translated_address",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.nat_rule.translated_ports",
+          "attr_no": 937,
+          "name": "translated_ports",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.nat_rule.hit_count",
+          "attr_no": 938,
+          "name": "hit_count",
+          "value_type": "vt.integer",
+          "change_class": "dynamic",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.nat_rule.owner_team",
+          "attr_no": 939,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.nat_rule.service_name",
+          "attr_no": 940,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.nat_rule.rule_id"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        }
+      ]
+    },
+    {
+      "id": "ot.address_object",
+      "type_no": 218,
+      "name": "AddressObject",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "규칙이 쓰는 이름 붙은 주소(호스트, 대역, 범위, 이름)",
+      "crosswalk": [
+        {
+          "standard": "IETF RFC 8519 ACL",
+          "item": "ipv4 and ipv6 destination and source prefix",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "ipBlock",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "AWS",
+          "item": "CIDR or prefix list entry",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Azure",
+          "item": "source or destination address, service tag",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Google Cloud",
+          "item": "source or destination ranges",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.address_object.address_kind",
+          "attr_no": 941,
+          "name": "address_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["host", "prefix", "range", "fqdn", "service_tag", "any", "other"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.address_object.value",
+          "attr_no": 942,
+          "name": "value",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential",
+          "description": "주소, 대역, 범위, 이름. 객체의 이름과 달리 기본 confidential"
+        },
+        {
+          "id": "pr.address_object.ip_family",
+          "attr_no": 943,
+          "name": "ip_family",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["ipv4", "ipv6", "any"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.address_object.owner_team",
+          "attr_no": 944,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.address_object.service_name",
+          "attr_no": 945,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.address_group",
+      "type_no": 219,
+      "name": "AddressGroup",
+      "tier": "extension",
+      "parent": "ot.logical_group",
+      "traits": [],
+      "description": "주소 객체의 묶음(중첩할 수 있다)",
+      "crosswalk": [
+        {
+          "standard": "AWS",
+          "item": "prefix list",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Azure",
+          "item": "application security group",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.address_group.group_kind_security",
+          "attr_no": 946,
+          "name": "group_kind_security",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["static", "dynamic_tag", "prefix_list", "other"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.address_group.owner_team",
+          "attr_no": 947,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.address_group.service_name",
+          "attr_no": 948,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.service_object",
+      "type_no": 220,
+      "name": "ServiceObject",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "규칙이 쓰는 이름 붙은 서비스(프로토콜과 포트)",
+      "crosswalk": [
+        {
+          "standard": "IETF RFC 8519 ACL",
+          "item": "l4 tcp and udp source and destination port",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "Kubernetes",
+          "item": "ports (protocol, port, endPort)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.service_object.protocol",
+          "attr_no": 949,
+          "name": "protocol",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["tcp", "udp", "icmp", "icmpv6", "esp", "ah", "sctp", "any", "other"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.service_object.source_ports",
+          "attr_no": 950,
+          "name": "source_ports",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.service_object.destination_ports",
+          "attr_no": 951,
+          "name": "destination_ports",
+          "value_type": "vt.string",
+          "change_class": "slow",
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.service_object.service_origin",
+          "attr_no": 952,
+          "name": "service_origin",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["predefined", "custom"],
+          "sensitivity": "confidential"
+        },
+        {
+          "id": "pr.service_object.owner_team",
+          "attr_no": 953,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.service_object.service_name",
+          "attr_no": 954,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.service_group",
+      "type_no": 221,
+      "name": "ServiceGroup",
+      "tier": "extension",
+      "parent": "ot.logical_group",
+      "traits": [],
+      "description": "서비스 객체의 묶음(중첩할 수 있다)",
+      "properties": [
+        {
+          "id": "pr.service_group.owner_team",
+          "attr_no": 955,
+          "name": "owner_team",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.service_group.service_name",
+          "attr_no": 956,
+          "name": "service_name",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.security_object_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.common.name"
+            }
+          ]
         }
       ]
     }

@@ -119,6 +119,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -636,6 +637,15 @@
             }
           },
           {
+            "name": "counts_by_type",
+            "in": "query",
+            "required": false,
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "kg_version_id",
             "in": "query",
             "required": false,
@@ -755,7 +765,8 @@
                     "counts_by_type": [
                       {
                         "object_type": "Rack",
-                        "count": 4
+                        "count": 4,
+                        "count_relation": "eq"
                       }
                     ],
                     "items": [
@@ -809,6 +820,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true,
                       "has_more": true
                     },
@@ -1098,6 +1110,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1448,6 +1461,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1566,7 +1580,8 @@
                     "counts_by_type": [
                       {
                         "object_type": "Rack",
-                        "count": 4
+                        "count": 4,
+                        "count_relation": "eq"
                       }
                     ],
                     "items": [
@@ -1620,6 +1635,7 @@
                       "reason": "limit",
                       "returned": 2,
                       "total": 4,
+                      "total_relation": "eq",
                       "truncated": true,
                       "has_more": true
                     },
@@ -1818,6 +1834,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1988,6 +2005,7 @@
                       "reason": null,
                       "returned": 1,
                       "total": 1,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -2127,6 +2145,7 @@
                       "reason": null,
                       "next_cursor": null,
                       "total": 1,
+                      "total_relation": "eq",
                       "has_more": false
                     },
                     "served_by": {
@@ -2434,6 +2453,7 @@
                     "model_limits": [],
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,

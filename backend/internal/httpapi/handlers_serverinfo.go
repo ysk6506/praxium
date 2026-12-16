@@ -24,6 +24,8 @@ type KGGenerator struct {
 	KG, Name  string
 	Generator int
 	State     string
+	// LegacyHashKey is that the KG has rows and is hashed with the fixed key of the first generation (ADR-0244).
+	LegacyHashKey bool
 }
 
 // KGRetention is what the retention of the history has done to one KG (ADR-0240). The times are zero for a round that never ran.
@@ -86,8 +88,12 @@ func (c *call) serverInfo() {
 		return map[string]any{"build": p.Build, stored: p.Stored}
 	}
 	kgs := make([]map[string]any, 0, len(n.KGs))
+	legacy := []map[string]any{}
 	for _, k := range n.KGs {
 		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "generator": k.Generator, "state": k.State})
+		if k.LegacyHashKey {
+			legacy = append(legacy, map[string]any{"kg": k.KG, "name": k.Name})
+		}
 	}
 	out := map[string]any{
 		"version": c.s.version, "store": n.Store,
@@ -96,6 +102,7 @@ func (c *call) serverInfo() {
 		"computation_rules":      map[string]any{"build": n.ComputationRules},
 		"query_schema_generator": map[string]any{"build": n.Generator, "kgs": kgs},
 		"falkordb_schema":        map[string]any{"build": n.FalkorSchema},
+		"ingest_hash_key":        map[string]any{"legacy_kgs": legacy},
 	}
 	if n.Retention != nil {
 		out["history_retention"] = retentionView(*n.Retention)

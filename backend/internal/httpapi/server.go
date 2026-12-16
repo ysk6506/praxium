@@ -69,6 +69,8 @@ type Config struct {
 	Logger *slog.Logger
 	// MaxBodyBytes limits a request body; zero means DefaultMaxBodyBytes.
 	MaxBodyBytes int64
+	// TotalCap is how many matches a list counts exactly (the setting total_cap); zero is query.DefaultTotalCap (ADR-0241).
+	TotalCap int
 	// Grace is the shutdown wait; zero means DefaultGrace.
 	Grace time.Duration
 	// KGs says which KGs there are; nil means the server has no store and the KG routes answer 503.
@@ -185,6 +187,7 @@ type Server struct {
 	ids          kernel.IDGenerator
 	log          *slog.Logger
 	maxBody      int64
+	totalCap     int
 	grace        time.Duration
 	version      string
 	mounts       []Mount
@@ -245,7 +248,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{
 		model: current, queries: cfg.Queries, reads: cfg.Reads, observe: cfg.Observe, alerts: cfg.Alerts, authz: cfg.Authorizer, clock: cfg.Clock,
-		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
+		ids: cfg.IDs, log: cfg.Logger, kgs: cfg.KGs, ui: cfg.UI, maxBody: cfg.MaxBodyBytes, totalCap: cfg.TotalCap, grace: cfg.Grace, version: cfg.Version, mounts: cfg.Mounts,
 		mux: http.NewServeMux(), dir: cfg.Directory, trustProxy: cfg.TrustProxy, idem: newIdemCache(cfg.Clock), ingest: cfg.Ingest,
 		accept: cfg.Accept, info: cfg.Info,
 		defs:     cfg.Definitions,
@@ -271,12 +274,7 @@ func New(cfg Config) (*Server, error) {
 	if err := s.setCORS(cfg.CORS); err != nil {
 		return nil, err
 	}
-	if s.maxBody <= 0 {
-		s.maxBody = DefaultMaxBodyBytes
-	}
-	if s.grace <= 0 {
-		s.grace = DefaultGrace
-	}
+	s.defaults()
 	s.gate = kgread.Gate{Authn: cfg.Authenticator, Authz: s.authz, Limiter: cfg.Limiter, Log: s.log}
 	s.view()
 	s.register(s.routeSpecs())
@@ -373,6 +371,9 @@ func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 			return
 		}
 		if !c.authorize(spec.roles) {
+			return
+		}
+		if spec.needsIdempotencyKey() && !c.requireIdempotencyKey() {
 			return
 		}
 		release, ok := c.limitCalls(spec)

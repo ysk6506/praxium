@@ -17,6 +17,8 @@ amends:
 amended_by:
   - adr: "0178"
     what: 소스 탐색의 샘플 핸들을 미리 보기에 잇고, 소스 목록에 능력과 보호 상태를 더함
+  - adr: "0241"
+    what: definition-items의 apply와 validate를 없애고 제안 경로로 모은다(결정 2)
 ---
 # ADR-0174 정의 항목 REST: 목록, 하나 읽기, 검사, 미리 보기, 적용과 어댑터 목록
 

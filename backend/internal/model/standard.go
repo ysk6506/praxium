@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"path"
@@ -24,6 +25,8 @@ import (
 //	standard/links.json         the link types with their bindings
 //	standard/identifier_schemes.json  the identifier schemes
 //	standard/actions.json       the action types
+//	standard/identity_equivalence.json  which identity keys name the same thing (ADR-0243)
+//	standard/model_changelog.json  what each version of the model changed (ADR-0243, read by StandardChangelog)
 //
 // References between definitions are by id. In the standard files an object
 // type may leave out its namespace (std), its layer (the layer of its file)
@@ -139,8 +142,13 @@ func ReadDefinitions(fsys fs.FS) (Definitions, error) {
 		{"traits.json", &defs.Traits},
 		{"links.json", &defs.LinkTypes},
 		{"actions.json", &defs.ActionTypes},
+		{"identity_equivalence.json", &defs.IdentityEquivalence},
 	}
 	for _, file := range files {
+		// a folder of a model before version 2 has no identity_equivalence.json
+		if _, err := fs.Stat(fsys, file.name); file.name == "identity_equivalence.json" && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err := readJSON(fsys, file.name, file.target); err != nil {
 			return defs, err
 		}

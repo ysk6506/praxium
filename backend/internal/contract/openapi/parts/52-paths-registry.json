@@ -129,6 +129,7 @@
                       "reason": null,
                       "returned": 14,
                       "total": 14,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -233,6 +234,7 @@
                       "reason": null,
                       "returned": 10,
                       "total": 10,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -513,6 +515,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 41,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": true
                     },
@@ -1008,6 +1011,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 55,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": true
                     },
@@ -1272,6 +1276,7 @@
                       "reason": null,
                       "returned": 22,
                       "total": 22,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": false
                     },
@@ -1505,6 +1510,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 112,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": true
                     },
@@ -1834,6 +1840,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 19,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": true
                     },
@@ -2139,6 +2146,7 @@
                       "reason": null,
                       "returned": 2,
                       "total": 37,
+                      "total_relation": "eq",
                       "truncated": false,
                       "has_more": true
                     },

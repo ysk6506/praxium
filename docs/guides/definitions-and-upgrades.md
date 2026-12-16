@@ -197,6 +197,12 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
 3. **소스마다 첫 실행을 해요.** 소스 사이에서 값을 고르는 계산 규칙의 번호가 이전 버전과 다르면, 첫 실행이 KG 전체를 재계산하고 서버에서는 `computation_rules_changed`로 멈춰요. 확인한 뒤 `accept`에 그 이유를 주어 다시 시작해요([서버 운영하기](operate-the-server.md) 7절). 어떤 번호여야 하는지는 릴리스 노트에 있어요.
 4. **이력 정리가 시작돼요(이 기능이 들어간 버전으로 올릴 때).** 새 버전의 서버는 시작하고 10분 뒤부터 기본 기간(과거 이력과 변경 기록 365일, 가벼운 변경 기록 7일)보다 오래된 이력과 변경 기록을 지워요. 업그레이드 직후 첫 순회에서 지워지고 되돌릴 수 없어요. 지우기 전에 백업을 받았는지 확인하고, 더 오래 두려면 `-history-retention-days`와 `-light-change-retention-days`를 크게 주거나 `0`(지우지 않음)으로 줘요([서버 운영하기](operate-the-server.md)의 "오래된 이력 지우기"). 지운 시점보다 앞의 `change_seq`나 버전으로 읽으면 410 `stale.history_expired`로 바뀌고(전에는 `stale.min_seq_not_reached`나 `stale.since_too_old`), `GET /v1/server-info`의 `history_retention`에서 상태를 봐요.
 5. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
+6. **KG의 해시 키를 옮겨요(ADR-0244).** 업그레이드해도 이미 데이터가 든 KG는 기밀 값의 해시에 공개된 고정 키(1판)를 계속 써요. 그래서 아무 값도 바뀌지 않고 실행도 변경을 보지 않지만, 프로그램을 가진 사람이면 해시만 보고 값을 짐작해 맞춰 볼 수 있는 상태가 옮기기 전까지 남아요. 서버는 시작할 때 이런 KG가 있으면 경고를 한 줄 남기고(KG 이름과 할 일이 들어 있어요), `GET /v1/server-info`의 `ingest_hash_key.legacy_kgs`에 목록을 보여 줘요. 옮기는 순서는 이래요.
+   1. 그 KG에 붙은 소스의 실행을 멈춰요(예약 실행, 웹훅, 스트림 포함). 열린 실행이 있으면 명령이 거절해요.
+   2. `praxium ingest rekey -store-dsn-file <파일> -kg <이름>`을 해요. 설치의 키 파일(`<설치 토큰>.hash.key`, 기본은 사용자 설정 폴더의 `praxium/keys/`, `-hash-key-file`로 바꿔요)이 없으면 이때 만들어요. 기밀 값이 든 행만 새 해시로 다시 쓰고, 값이 바뀐 것으로 보이지 않으며 변경을 따르는 프로그램에도 알리지 않아요. 두 번 해도 같고, 끊기면 다시 하면 이어서 해요.
+   3. **키 파일을 백업해요.** 잃으면 옮긴 KG를 읽어 들일 수 없어요. 서버와 명령줄이 같은 파일을 보도록 `-hash-key-file`을 같게 줘요.
+   4. 소스의 실행을 다시 켜요. `server-info`의 목록에서 그 KG가 빠졌는지 봐요.
+   옮기기 전 백업을 옮긴 뒤의 KG에 복원하는 일은 안 돼요(해시가 맞지 않아 멈춰요). 그 경우는 옛 키로 복원한 뒤 다시 옮겨요.
 
 - **업그레이드가 됐는지 확인해요.** 운영자나 관리자의 토큰으로 `GET /v1/server-info`를 불러요(읽기만 하고 아무것도 바꾸지 않아요). `migrations`(`build`는 실행 파일에 든 수, `applied`는 데이터베이스에 적용된 수), `storage_format`(`build`와 `stored`), `computation_rules.build`, `query_schema_generator`(`build`와 KG마다의 `generator`)가 나와요. `build`와 데이터베이스 쪽 값이 같으면 업그레이드가 끝난 거예요. `praxium version --compat`의 `numbers`와 같은 번호를 실행 중인 서버에서 읽는 거예요. PostgreSQL이 아닌 저장소(`store`가 `memory`나 `file`)에는 데이터베이스 쪽 값(`applied`, `stored`)이 `null`이에요.
 

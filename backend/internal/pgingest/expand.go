@@ -25,6 +25,7 @@ var _ ingest.Expander = (*Store)(nil)
 // that has two paths has two names here, so that a test can leave one out). The last is where a finished expansion stands.
 const (
 	ruleAll       = "all"        // the computation of everything: every open record of the KG is a record of the run
+	ruleOrphans   = "orphans"    // the objects of the source of a computation of everything that no record stands under (TD-0020)
 	ruleOld       = "old"        // the objects the records of the run were bound to, and which of them may be retired
 	ruleRetireOut = "retire_out" // the records that made the links that start at an object to retire
 	ruleRetireIn  = "retire_in"  // the records that made the links that end at an object to retire
@@ -38,7 +39,7 @@ const (
 
 // expRules lists the rules in order.
 func expRules() []string {
-	return []string{ruleAll, ruleOld, ruleRetireOut, ruleRetireIn, ruleKeyOld, ruleKeyNew, ruleLimitOut, ruleLimitIn, ruleClaim}
+	return []string{ruleAll, ruleOrphans, ruleOld, ruleRetireOut, ruleRetireIn, ruleKeyOld, ruleKeyNew, ruleLimitOut, ruleLimitIn, ruleClaim}
 }
 
 // expHook is what the tests of the expansion watch it by: a rule that Skip says is not done (its units still go by, and nothing is
@@ -308,7 +309,7 @@ func (e *expRun) enter(ctx context.Context, tx *sql.Tx, after string) error {
 		}
 	}
 	for ; next < len(rules); next++ {
-		if rules[next] == ruleAll && !e.st.Full {
+		if (rules[next] == ruleAll || rules[next] == ruleOrphans) && !e.st.Full {
 			continue
 		}
 		break
@@ -323,7 +324,7 @@ func (e *expRun) enter(ctx context.Context, tx *sql.Tx, after string) error {
 	switch st.Rule {
 	case ruleAll:
 		st.Cur, st.Cur2 = -1, -1
-	case ruleRetireOut, ruleRetireIn:
+	case ruleRetireOut, ruleRetireIn, ruleOrphans:
 	default:
 		var hi sql.NullInt64
 		if err := tx.QueryRowContext(ctx, "SELECT max(rid) FROM "+e.t(pgschema.TableCalcRecord)).Scan(&hi); err != nil {
@@ -339,6 +340,8 @@ func (e *expRun) unit(ctx context.Context, tx *sql.Tx) error {
 	switch e.st.Rule {
 	case ruleAll:
 		return e.everything(ctx, tx)
+	case ruleOrphans:
+		return e.orphanObjects(ctx, tx)
 	case ruleRetireOut, ruleRetireIn:
 		return e.retireUnit(ctx, tx)
 	}

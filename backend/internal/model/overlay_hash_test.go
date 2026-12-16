@@ -8,7 +8,7 @@ import (
 )
 
 // The hash of the standard model; the organisation model never changes it when there is none.
-const standardModelHash = "2d42f2f343d9316bd8711733bc54fa0da17512cdd92315f65841568f9d74a6bf"
+const standardModelHash = smfHash
 
 // [REQ-346]
 func TestStandardHashIsTheSameWithNoOverlay(t *testing.T) {
