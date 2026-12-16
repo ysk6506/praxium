@@ -25056,12 +25056,26 @@
             "$ref": "#/components/schemas/TrialLimit"
           },
           "possible_overlaps": {
-            "description": "Targets the candidate may make that another source already made. Always empty for now; the shape of an item is the work of the next change (ADR-0242). A list, not an optional value.",
+            "description": "Objects the trial's run would make that the KG may already have, the likeliest first, at most 50 (ADR-0242 decision 6). Only for a caller who inspects the source, and only the objects of the KG the caller reads; the others are counted in possible_overlaps_hidden_total. Empty while the trial is not over, and in the list of trials (read one trial for them). A list, not an optional value.",
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/TrialOverlap"
             },
+            "maxItems": 50,
             "type": "array"
+          },
+          "possible_overlaps_hidden_total": {
+            "description": "How many of the listed overlaps this caller does not see (an object it may not read, or a source it may not inspect). Nothing else is said of them.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "possible_overlaps_total": {
+            "description": "How many overlaps the trial found among the objects it judged, whoever reads it.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "possible_overlaps_truncated": {
+            "description": "True when the trial found more than it lists, or made more new objects than it judged.",
+            "type": "boolean"
           },
           "read": {
             "description": "What the request asked.",
@@ -25153,6 +25167,9 @@
           "times",
           "samples",
           "possible_overlaps",
+          "possible_overlaps_total",
+          "possible_overlaps_truncated",
+          "possible_overlaps_hidden_total",
           "cancel_asked",
           "started_at",
           "ended_at",
@@ -25276,6 +25293,67 @@
           "max_requests",
           "max_records",
           "max_seconds"
+        ],
+        "type": "object"
+      },
+      "TrialOverlap": {
+        "additionalProperties": false,
+        "description": "An object the trial's run would make that the KG may already have. No value and no hash of one is in it.",
+        "properties": {
+          "evidence_kinds": {
+            "description": "The kinds of evidence the two share (names of the model, never a value).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "existing_name": {
+            "description": "The name of that object as the caller reads it now.",
+            "type": "string"
+          },
+          "existing_object_id": {
+            "description": "The object of the KG it may be the same as.",
+            "type": "string"
+          },
+          "existing_source_ids": {
+            "description": "The sources that made the existing object, those the caller may see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "score": {
+            "description": "How sure the judge is.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "trial_ref": {
+            "description": "The id the object would get if the run were applied; it is no object of the KG until then.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The name of the object type of both.",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "What the judge of identity says.",
+            "enum": [
+              "same",
+              "possibly_same"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "trial_ref",
+          "existing_object_id",
+          "existing_name",
+          "verdict",
+          "score",
+          "evidence_kinds",
+          "existing_source_ids"
         ],
         "type": "object"
       },
@@ -54921,7 +54999,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: id, kg, source_id, stage, read, created_by, candidate, limits, used, report, reads, end, times, possible_overlaps, cancel_asked, started_at, ended_at, expires_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: id, kg, source_id, stage, read, created_by, candidate, limits, used, report, reads, end, times, possible_overlaps, possible_overlaps_total, possible_overlaps_truncated, possible_overlaps_hidden_total, cancel_asked, started_at, ended_at, expires_at.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -54976,6 +55054,9 @@
                         "max_seconds": 120
                       },
                       "possible_overlaps": [],
+                      "possible_overlaps_hidden_total": 0,
+                      "possible_overlaps_total": 0,
+                      "possible_overlaps_truncated": false,
                       "read": "incremental",
                       "reads": [
                         {
@@ -55230,6 +55311,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": null,
                     "report": null,
@@ -55382,6 +55466,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": [
                       {
@@ -55610,6 +55697,9 @@
                       "max_seconds": 120
                     },
                     "possible_overlaps": [],
+                    "possible_overlaps_hidden_total": 0,
+                    "possible_overlaps_total": 0,
+                    "possible_overlaps_truncated": false,
                     "read": "incremental",
                     "reads": null,
                     "report": null,

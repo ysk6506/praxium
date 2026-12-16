@@ -58,15 +58,17 @@ type TrialListFilter struct {
 // TrialIngest is one trial. The documents are the ones the contract names (candidate, limits, used, report, guard, reads, end, times, samples); each is JSON, null
 // when the trial has none yet.
 type TrialIngest struct {
-	ID                 int64
-	KG, SourceID       string
-	Stage, Read        string
-	CreatedBy          string
-	Candidate, Limits  json.RawMessage
-	Used, Report       json.RawMessage
-	Guard              json.RawMessage
-	Reads, End, Times  json.RawMessage
-	Samples            json.RawMessage
+	ID                int64
+	KG, SourceID      string
+	Stage, Read       string
+	CreatedBy         string
+	Candidate, Limits json.RawMessage
+	Used, Report      json.RawMessage
+	Guard             json.RawMessage
+	Reads, End, Times json.RawMessage
+	Samples           json.RawMessage
+	// Overlaps is what the trial found of objects it would make that the KG may have already (the items, how many it found, and whether it listed fewer than that).
+	Overlaps           json.RawMessage
 	CancelAsked        bool
 	StartedAt, EndedAt time.Time
 	ExpiresAt          time.Time

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +33,8 @@ type isvSource struct {
 	release chan struct{}
 	entered chan struct{}
 	once    sync.Once
+	// rows are the lines the source gives instead of the two it has (a test sets them before it reads the source).
+	rows atomic.Pointer[string]
 }
 
 func isvNewSource(t *testing.T, token string) *isvSource {
@@ -49,6 +52,9 @@ func isvNewSource(t *testing.T, token string) *isvSource {
 			return
 		}
 		body := `{"asset_id":"a1","serial_number":"SN-1","manufacturer":"Acme"}` + "\n" + `{"asset_id":"a2","serial_number":"SN-2","manufacturer":"Acme"}` + "\n"
+		if rows := s.rows.Load(); rows != nil {
+			body = *rows
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		_, _ = w.Write([]byte(body))
 	}))

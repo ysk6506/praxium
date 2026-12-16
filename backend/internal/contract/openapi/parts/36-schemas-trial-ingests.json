@@ -229,6 +229,64 @@
         "required": ["dataset", "feed", "kind", "field", "row"],
         "additionalProperties": false
       },
+      "TrialOverlap": {
+        "type": "object",
+        "description": "An object the trial's run would make that the KG may already have. No value and no hash of one is in it.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The name of the object type of both."
+          },
+          "trial_ref": {
+            "type": "string",
+            "description": "The id the object would get if the run were applied; it is no object of the KG until then."
+          },
+          "existing_object_id": {
+            "type": "string",
+            "description": "The object of the KG it may be the same as."
+          },
+          "existing_name": {
+            "type": "string",
+            "description": "The name of that object as the caller reads it now."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["same", "possibly_same"],
+            "description": "What the judge of identity says."
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How sure the judge is."
+          },
+          "evidence_kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of evidence the two share (names of the model, never a value)."
+          },
+          "existing_source_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sources that made the existing object, those the caller may see."
+          }
+        },
+        "required": [
+          "type",
+          "trial_ref",
+          "existing_object_id",
+          "existing_name",
+          "verdict",
+          "score",
+          "evidence_kinds",
+          "existing_source_ids"
+        ],
+        "additionalProperties": false
+      },
       "TrialIngest": {
         "type": "object",
         "description": "One trial ingest: the flow of a run of a source, read with a definition that is not stored, in a schema of its own and up to where a run waits for its review. It writes nothing to a KG and nothing to the state of a source.",
@@ -313,11 +371,25 @@
           },
           "possible_overlaps": {
             "type": "array",
+            "maxItems": 50,
             "items": {
-              "type": "object",
-              "additionalProperties": true
+              "$ref": "#/components/schemas/TrialOverlap"
             },
-            "description": "Targets the candidate may make that another source already made. Always empty for now; the shape of an item is the work of the next change (ADR-0242). A list, not an optional value."
+            "description": "Objects the trial's run would make that the KG may already have, the likeliest first, at most 50 (ADR-0242 decision 6). Only for a caller who inspects the source, and only the objects of the KG the caller reads; the others are counted in possible_overlaps_hidden_total. Empty while the trial is not over, and in the list of trials (read one trial for them). A list, not an optional value."
+          },
+          "possible_overlaps_total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many overlaps the trial found among the objects it judged, whoever reads it."
+          },
+          "possible_overlaps_truncated": {
+            "type": "boolean",
+            "description": "True when the trial found more than it lists, or made more new objects than it judged."
+          },
+          "possible_overlaps_hidden_total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of the listed overlaps this caller does not see (an object it may not read, or a source it may not inspect). Nothing else is said of them."
           },
           "cancel_asked": {
             "type": "boolean",
@@ -356,6 +428,9 @@
           "times",
           "samples",
           "possible_overlaps",
+          "possible_overlaps_total",
+          "possible_overlaps_truncated",
+          "possible_overlaps_hidden_total",
           "cancel_asked",
           "started_at",
           "ended_at",

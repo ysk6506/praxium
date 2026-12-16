@@ -274,7 +274,7 @@ func wireItems(cfg *httpapi.Config, dir string, d wiring, f *following, sources 
 		ops := newSourceOps(sources, desk)
 		cfg.SourceOps = ops
 		cfg.Secrets = newSecretDesk(d, sources.loc, desk)
-		if td := newTrialDesk(on.trials, trialParts{items: desk, ops: ops, kgs: on.store, events: on.events, clock: d.clock, log: on.log, hold: on.holdFunc()}); td != nil {
+		if td := newTrialDesk(on.trials, trialParts{items: desk, ops: ops, kgs: on.store, events: on.events, clock: d.clock, log: on.log, hold: on.holdFunc(), dups: on.dups}); td != nil {
 			cfg.TrialIngests = td
 		}
 	}

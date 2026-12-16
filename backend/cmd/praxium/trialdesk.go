@@ -121,6 +121,8 @@ type trialDesk struct {
 	base   context.Context
 	// hold says whether an operator put a source on hold, for the reason a source that is not collected is shown with.
 	hold func(string) bool
+	// dups is the scan for duplicates, which judges what a trial would make against the KG; nil when the server has none.
+	dups *dupDesk
 
 	mu   sync.Mutex
 	live map[int64]context.CancelCauseFunc
@@ -138,6 +140,7 @@ type trialParts struct {
 	clock  kernel.Clock
 	log    *slog.Logger
 	hold   func(string) bool
+	dups   *dupDesk
 }
 
 // newTrialDesk makes the service, lets go of what trials of this server left when it stopped, and starts the sweep that lets go of the rest.
@@ -146,7 +149,7 @@ func newTrialDesk(h *trialHolder, p trialParts) *trialDesk {
 	if !ok {
 		return nil
 	}
-	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold,
+	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: owner, limits: limits, base: base, hold: p.hold, dups: p.dups,
 		live: map[int64]context.CancelCauseFunc{}}
 	lost := d.resultOf(trialOutcome{end: trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}})
 	if _, err := store.SweepTrials(base, p.clock.Now(), owner, lost); err != nil {
@@ -390,7 +393,7 @@ func (d *trialDesk) view(r pgingest.TrialRow) httpapi.TrialIngest {
 	}
 	var res trialResult
 	if len(r.Result) > 0 && json.Unmarshal(r.Result, &res) == nil {
-		t.Report, t.Guard, t.Reads, t.End, t.Times, t.Samples = res.Report, res.Guard, res.Reads, res.End, res.Times, res.Samples
+		t.Report, t.Guard, t.Reads, t.End, t.Times, t.Samples, t.Overlaps = res.Report, res.Guard, res.Reads, res.End, res.Times, res.Samples, res.Overlaps
 	}
 	return t
 }

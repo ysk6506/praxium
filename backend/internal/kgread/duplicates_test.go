@@ -143,3 +143,22 @@ func TestTheStateOfTheScanIsToldByTheScopeOfTheCaller(t *testing.T) {
 		t.Fatalf("a server that keeps no candidates: %+v", p)
 	}
 }
+
+// [REQ-1708]
+// The objects a trial overlaps are read as the caller reads them: a caller who reads the servers only gets the server with its name now, and the rack, an object that is
+// not in the KG and a malformed id are all left out the same way.
+func TestTheObjectsOfAnOverlapAreReadAsTheCallerReadsThem(t *testing.T) {
+	w, _, _, _ := duplicateWorld(t)
+	ctx := context.Background()
+	server, rack := w.fx.ServerID("SN-000001").String(), w.fx.RackID(w.fx.SiteID("S00"), "R00").String()
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{}, access.GradeOpen)}})
+	all, p := w.svc.ReadableObjects(ctx, w.req("main"), []string{server, rack})
+	if p != nil || len(all) != 2 || all[server] == "" || all[rack] == "" {
+		t.Fatalf("a caller who reads the whole KG: %v %+v", all, p)
+	}
+	w.withGrants(book{grants: []access.Grant{viewerGrant(access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "PhysicalServer"}}}, access.GradeOpen)}})
+	some, p := w.svc.ReadableObjects(ctx, w.req("main"), []string{server, rack, "obj_00000000000000000000000000000000"})
+	if p != nil || len(some) != 1 || some[server] != all[server] {
+		t.Fatalf("a caller who reads the servers only: %v %+v", some, p)
+	}
+}
