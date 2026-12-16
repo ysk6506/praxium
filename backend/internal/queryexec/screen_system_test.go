@@ -44,6 +44,7 @@ func TestScreenTheSystemOfTheDatabaseIsAnAllowList(t *testing.T) {
 		"a name as an oid by a call":    "SELECT to_regclass('pg_database')",
 		"the comment of a catalog":      "SELECT obj_description(1, 'pg_class')",
 		"a name in quotes in a call":    `SELECT "version"()`,
+		"a setting built by the query":  "SELECT current_setting('work_' || 'mem')",
 	}
 	for name, q := range refusedQueries {
 		t.Run("refuses "+name, func(t *testing.T) {
@@ -54,6 +55,7 @@ func TestScreenTheSystemOfTheDatabaseIsAnAllowList(t *testing.T) {
 	}
 	goodQueries := map[string]string{
 		"a function of the allow list":      "SELECT pg_typeof(1)",
+		"a setting of the run":              "SELECT current_setting('work_mem'), current_setting('transaction_read_only')",
 		"the size of a value":               "SELECT pg_size_pretty(1048576::bigint), pg_column_size('x'::text)",
 		"a column named like a function":    "SELECT version FROM machine",
 		"a column named like a prefix":      "SELECT has_power, to_region FROM machine",

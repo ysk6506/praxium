@@ -98,6 +98,20 @@ func systemName(t token, isCall bool) string {
 	return ""
 }
 
+// ownSettings are the settings of the run of the query itself, which a query may read by name: the ones the plan of a query sets and the ones the transaction holds. Any
+// other setting (the version, the folders, the address) tells about the server and is refused with current_setting.
+var ownSettings = map[string]bool{
+	"'work_mem'": true, "'max_parallel_workers_per_gather'": true, "'statement_timeout'": true, "'lock_timeout'": true,
+	"'transaction_read_only'": true, "'transaction_isolation'": true,
+}
+
+// ownSetting says whether the token at i is current_setting called with the plain name of one of the settings of the run: current_setting ( 'work_mem' ).
+func ownSetting(toks []token, i int) bool {
+	t := toks[i]
+	return t.kind == tWord && t.text == "current_setting" && i+3 < len(toks) && toks[i+1].text == "(" && toks[i+1].kind == tPunct &&
+		toks[i+2].kind == tString && ownSettings[toks[i+2].text] && toks[i+3].kind == tPunct && toks[i+3].text == ")"
+}
+
 func hasAnyPrefix(name string, prefixes []string) bool {
 	for _, p := range prefixes {
 		if strings.HasPrefix(name, p) {
@@ -176,6 +190,9 @@ func (s *Screened) scan(toks []token, nargs int) *Error {
 		case tParam:
 			err = checkParam(t, nargs)
 		case tWord, tQuoted:
+			if ownSetting(toks, i) {
+				continue
+			}
 			next := token{}
 			if i+1 < len(toks) {
 				next = toks[i+1]
