@@ -5,13 +5,22 @@ status: active
 enforced_by:
   - backend/internal/model/judge_test.go
   - backend/internal/duplicates/scan_test.go
+  - backend/internal/duplicates/overlap_test.go
+  - backend/internal/pgduplicates/pgduplicates_test.go
+  - backend/internal/kgread/duplicates_test.go
+  - backend/internal/httpapi/duplicates_rest_test.go
+  - backend/internal/httpapi/trial_overlaps_test.go
+  - backend/cmd/praxium/dupdesk_test.go
+  - backend/cmd/praxium/trial_overlap_pg_test.go
 touches_protected:
   - docs/product-specs/requirements-model-storage.md
+  - docs/product-specs/requirements-ingestion.md
+  - docs/design-docs/adr/0245-one-write-path-for-seven-definition-kinds-and-the-trial-ingest-in-its-own-schema.md
   - harness/config/architecture.yaml
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
-decision_hash: 9474ec08834151f3
+decision_hash: 51050a670c01606d
 ---
 # ADR-0242 중복 관리
 
@@ -39,7 +48,7 @@ decision_hash: 9474ec08834151f3
 ### 2. 후보 찾기 (a)
 
 - **언제 돌리나.** 수집 실행의 끝에서 도는 것이 아니라, KG마다 변경 번호(`change_seq`)를 따라가는 작업이 돈다. 실행 끝에서 도는 길은 실행을 늘리고 실패하면 실행이 영향을 받으며, 스트림과 지정 재수집으로 바뀐 것을 놓친다. 작업은 마지막으로 본 변경 번호(`watermark_seq`)부터 머리까지의 바뀐 객체만 본다. 실행이 적용을 마칠 때 작업을 깨우고, 주기(기본 5분)마다 깨어난다. 처음에는 변경 번호 0부터이고 같은 방식으로 나눠서 끝까지 간다.
-- **규모.** 한 번의 패스에 객체 5만 개 또는 30초 가운데 먼저 닿는 것까지만 본다(둘 다 서버 설정, 상한 안에서). 바뀐 객체마다 근거 종류(최대 8) × 같은 값을 가진 객체(최대 `max_block`)만 비교하므로 비용의 위가 객체당 비교 160번이다. 3천만 객체의 첫 전체 훑기도 패스를 이어 가며 끝나고, 도는 동안 질의와 수집을 막지 않는다(읽기만 하고 KG를 잠그지 않는다). 근거로 쓰는 속성은 타입 표의 검색 색인 집합에 넣어 값으로 바로 찾는다(새 보조 표를 만들지 않는다). 후보 표는 타입마다 상한(기본 10만)이 있고 넘으면 `candidate_cap_reached`로 알리며 점수가 낮은 것부터 더하지 않는다. 증분만 하고 전체를 다시 훑는 길은 없다. 근거의 정의가 바뀌었을 때만 관리자가 `:rescan`(그 타입만)을 부른다.
+- **규모.** 한 번의 패스에 객체 5만 개 또는 30초 가운데 먼저 닿는 것까지만 본다(둘 다 서버 설정, 상한 안에서). 바뀐 객체마다 근거 종류(최대 8) × 같은 값을 가진 객체(최대 `max_block`)만 비교하므로 비용의 위가 객체당 비교 160번이다. 3천만 객체의 첫 전체 훑기도 패스를 이어 가며 끝나고, 도는 동안 질의와 수집을 막지 않는다(읽기만 하고 KG를 잠그지 않는다). 근거로 쓰는 속성은 타입 표의 검색 색인 집합에 넣어 값으로 바로 찾는다(새 보조 표를 만들지 않는다). 그 가운데 한 가지만으로 후보를 만들 수 있는 근거(관리 주소)만 넣는다. 호스트 이름과 이름은 둘이 겹쳐도 문턱에 못 닿아 찾을 일이 없으므로 색인을 만들지 않는다. 후보 표는 타입마다 상한(기본 10만)이 있고 넘으면 `candidate_cap_reached`로 알리며 점수가 낮은 것부터 더하지 않는다. 증분만 하고 전체를 다시 훑는 길은 없다. 근거의 정의가 바뀌었을 때만 관리자가 `:rescan`(그 타입만)을 부른다.
 - **결과는 어디에 두나.** KG에 `POSSIBLY_SAME_AS` 링크로 쓰지 않는다. 이유: 후보는 추정이라 KG(진실)에 섞이면 안 되고, 후보가 수만 개일 때 링크 쓰기와 이력과 변경 알림이 늘며, 후보를 닫는 일이 링크 폐기가 되어 이력이 쌓인다. 새 표 `dup_candidate`(마이그레이션 0033)에 둔다. `POSSIBLY_SAME_AS` 링크 종류는 표준 모델에 그대로 두되, 사람이 `possibly_same`을 "같지는 않지만 관련 있다"로 뜻하고 쓰는 소스를 위한 것이라는 설명을 모델 설명에 더한다. 이 ADR은 그 링크를 만들지 않는다.
 - **후보 한 줄.** `candidate_id`(KG와 타입과 두 객체 번호의 해시, 작은 쪽이 앞이라 방향이 없다), 두 객체 참조, 타입, 판정(`same`, `possibly_same`), 점수, 근거 목록(근거 id, 일치한 속성 이름이나 체계 이름, 값의 해시만. **값 자체는 저장하지 않는다**), 처음과 마지막으로 본 변경 번호, 상태(`open`, `decided`, `stale`)와 결정이 든 항목 리비전. 한쪽 객체가 폐기되거나 이미 합쳐지거나 근거가 사라지면 `stale`이 되고 7일 뒤 지운다.
 - **`same` 후보.** 강한 키가 맞는데 서로 다른 객체인 경우다(한쪽에 키가 나중에 생겨서 생긴다). 식별 단계는 이를 `identity_conflict`로 보고만 하고 합치지 않았다. 이 ADR도 식별 단계가 몰래 합치게 하지 않고 후보 맨 위에 둔다. 합치는 길은 사람의 결정 하나뿐이다(서버 정책 `solo_approval`, `auto_merge`가 켜진 서버에서는 제안이 바로 병합되는 것이 전부 같다, ADR-0245).
@@ -89,9 +98,9 @@ decision_hash: 9474ec08834151f3
 
 ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG에 이미 없는 것)마다 그 식별 키와 근거 값으로, KG에 이미 있고 **이번 후보가 아닌 소스가 만든** 객체를 `JudgeIdentity`로 비교한다. 시험 스키마의 객체와 KG의 객체는 읽기 전용 보기로 한 질의에서 만난다.
 
-- 항목: `{type, trial_ref, existing_object_id, existing_name, verdict, score, evidence_kinds, existing_source_ids}`. 값은 싣지 않는다(시험의 `samples`처럼 위치와 근거 종류만. 이미 있는 객체의 이름은 호출자가 읽을 수 있을 때만). 점수 내림차순에서 50개까지이고 `total`을 준다. 상한 때문에 잘렸는지 `truncated`를 준다.
-- 비용: 시험 한도(레코드 1000)에 묶인 만큼만 만든다. 근거 값 찾기는 후보 찾기와 같은 색인을 쓴다.
-- 읽을 수 없는 객체(행 범위)는 `existing_object_id`와 이름 없이 개수만 센다(`hidden_total`).
+- 항목: `{type, trial_ref, existing_object_id, existing_name, verdict, score, evidence_kinds, existing_source_ids}`. 값과 해시는 싣지 않는다(시험의 `samples`처럼 위치와 근거 종류만). `trial_ref`는 시험이 적용되면 그 객체가 받을 ID이다. 이미 있는 객체의 이름은 시험에 저장하지 않고 읽을 때 호출자의 권한으로 다시 읽는다. 점수 내림차순에서 50개까지이다. 개수, 잘림, 숨김은 계약의 배열 `possible_overlaps`를 객체로 바꾸지 않으려고 같은 층의 `possible_overlaps_total`, `possible_overlaps_truncated`, `possible_overlaps_hidden_total`로 둔다.
+- 비용: 시험이 만들 새 객체는 2000개까지 본다(넘으면 `possible_overlaps_truncated`). 근거 값 찾기는 후보 찾기와 같은 색인과 같은 판정을 쓴다. 이 소스만 만든 객체는 겹침에서 뺀다(그것은 이 소스의 이전 작업이다).
+- 읽을 수 없는 객체(행 범위)는 항목 없이 개수만 센다(`possible_overlaps_hidden_total`). 소스를 `inspect_sources`로 볼 수 없는 호출자는 항목을 모두 못 보고 개수만 받는다. 시험의 목록은 `possible_overlaps_total`만 주고 항목은 한 건을 읽을 때 준다.
 - 같은 시험 안의 두 행이 서로 겹치는 것(같은 소스 안의 중복)은 이 결정의 범위 밖이고, 소스가 이미 `duplicate` 문제로 보고한다.
 
 ### 7. 권한과 민감 등급
@@ -127,10 +136,26 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
 - 마이그레이션 0033: `dup_candidate`, `dup_scan_state`, `dup_merge`. KG를 지울 때 함께 지운다.
 - 코드: `model`의 `JudgeIdentity`와 `evidence`, 후보 작업과 결정을 적용하는 작업의 새 유닛(의존 방향은 `harness/config/architecture.yaml`과 Go 의존 검사에 맞춘다), `pgstore`의 합치기·분리 쓰기, 식별 단계의 예외 간선, `httpapi`와 `mcpapi`의 길, 시험 실행의 `possible_overlaps`.
 - 시험(합성): 시리얼로 만든 서버와 호스트 이름으로 만든 서버가 같은 관리 주소를 가지면 후보가 된다. 서로 다른 시리얼이면 후보가 아니다. 자리표시 값과 공용 값은 근거가 아니다. 같다로 정하면 하나가 되고(링크와 속성이 옮겨지고 옛 ID는 S를 가리킨다), 분리하면 다시 둘이 된다. 다르다로 정하면 다시 올라오지 않는다. 시험 실행에서 겹침 경고가 나온다. 권한: 한쪽만 읽는 호출자는 후보를 못 본다. 값이 `masked`로 나온다. 다시 구축한 KG가 같은 내용이다.
-- 요구사항 REQ-1700~1709를 `requirements-model-storage.md`에 둔다. 지금 구현한 것(REQ-1700, REQ-1701)은 구현으로, 나머지는 예정으로 적는다.
+- 요구사항 REQ-1700~1710을 `requirements-model-storage.md`에 둔다. 구현한 것(REQ-1700~1702, REQ-1708~1710)은 구현으로, 나머지는 예정으로 적는다.
 - 이 ADR은 PR #238(ADR-0245)의 `trial-ingests`와 정의 쓰기 길 위에 얹으므로 그 변경이 병합된 뒤의 기준에서 구현한다.
 
 ## 구현 상태
 
-- 구현함: 판정 함수와 약한 근거 표(결정 1, 모델 패키지), 후보 찾기의 핵심(결정 2의 증분 훑기, 값 색인 포트, 후보 저장 포트와 메모리 저장, 새 유닛 `core.duplicates`).
-- 남은 것(순서대로): 후보 저장의 PostgreSQL 구현과 마이그레이션(새 표 셋), 값 색인의 PostgreSQL 구현과 후보 작업, 후보 읽기 REST와 MCP 도구, 정의 종류 `identity_exceptions`와 결정 제안, 합치기와 분리를 적용하는 작업, 식별 단계의 예외 간선, 시험 실행의 `possible_overlaps`. 모두 이 ADR의 결정대로 한다.
+- 구현함 (1차): 판정 함수와 약한 근거 표(결정 1, 모델 패키지), 후보 찾기의 핵심(결정 2의 증분 훑기, 값 색인 포트, 후보 저장 포트와 메모리 저장, 새 유닛 `core.duplicates`).
+- 구현함 (2차, REQ-1702, REQ-1708~1710):
+  - 후보 저장과 값 색인의 PostgreSQL 구현(새 유닛 `adapter.pgduplicates`), 마이그레이션 0033(`dup_candidate`, `dup_scan_state`, `dup_merge`), 후보 작업(`cmd/praxium/dupdesk.go`). 작업은 KG마다 변경 번호를 따라가고, 수집 실행이 끝나면 깨며 5분마다 깬다. 한 패스는 객체 5만 개 또는 30초이고 한 번의 순회(라운드)는 10분을 넘지 않는다. 후보에는 값 대신 해시만 둔다.
+  - 후보 읽기: `GET /v1/kgs/{kg}/duplicate-candidates`와 한 건, `duplicate-scan`, `duplicate-scan:rescan`(관리자와 운영자), MCP 도구 `kg_duplicates`. 두 객체를 모두 읽을 수 있는 호출자에게만 보인다. 일부만 읽는 호출자는 한 요청에서 후보 1000개까지 살피고(`scan_window`), 총개수는 살핀 만큼만 알려 `gte`로 답한다. 숨겨진 후보의 수는 어디에도 주지 않는다. 정렬은 점수 내림차순뿐이다.
+  - 시험 실행의 `possible_overlaps`(결정 6). 시험 스키마의 새 객체를 KG의 색인으로 찾아 같은 판정으로 견준다.
+  - 근거 속성의 색인: 관리 주소(`primary_address`)를 서버 등 8개 타입의 검색 색인 집합에 더했다(`pgschema/searchset.go`). 보조 표는 만들지 않았다.
+- 마이그레이션 번호: 이 브랜치에서 시험 실행의 마이그레이션을 0031에서 0032로 옮겼다(`0032_trial_ingest.sql`, ADR-0245의 본문과 REQ-1520의 번호도 고쳤다). 이 ADR의 것은 0033이다. 번호는 빈틈이 없어야 하므로 main에 병합 요청 #235의 0031(`kg_hash_key`)이 들어온 뒤에야 이 브랜치의 검사가 통과한다.
+- KG를 만드는 비용(ADR-0243 결정 8의 방법: 한 서버에서 SQL을 차례로 실행해 문장 종류별로 쟀고, 같은 기계에서 색인을 더하기 전과 뒤를 번갈아 5번씩 재어 평균을 냈다. 표준 모델 221종, 표·색인·통계 단계만).
+
+  | 문장 | 더하기 전 (문장 수, ms) | 더한 뒤 (문장 수, ms) |
+  |---|---|---|
+  | 색인 | 830, 411 | 838, 385 |
+  | 표 | 328, 453 | 328, 420 |
+  | 통계 | 440, 112 | 440, 110 |
+  | 합계 | 약 977 | 약 916 |
+
+  색인 문장이 8개(1.0%) 늘었다. 시간의 차이는 재는 사이의 흔들림 안이라 비용이 늘었다고 볼 수 없다. 뷰, 함수, 권한은 검색 색인 집합과 관계가 없어 같다. 3천만 객체의 값 찾기는 크기를 키워서 재지 않았고, 시험(`TestTheLookupByAddressUsesTheIndexOfTheSearchSet`)이 값 찾기가 표 전체를 읽지 않고 색인을 쓴다는 것만 확인한다.
+- 남은 것(순서대로): 정의 종류 `identity_exceptions`와 결정 제안(`:propose`), 합치기와 분리를 적용하는 작업(`dup_merge` 표는 0033에 이미 있다), 식별 단계의 예외 간선, 식별 이력의 읽기 길(`identity-events`)과 되돌리기, 후보 한 건의 합치기 미리 보기(옮겨질 링크 수 등). 모두 이 ADR의 결정대로 한다. 후보의 `decided` 상태와 결정 기억은 지금은 후보 저장소가 들고 있고, 위 정의 종류를 만드는 변경이 정의에서 채운다.
