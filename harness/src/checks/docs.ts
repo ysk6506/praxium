@@ -14,6 +14,7 @@
  * DOC090 new ADR's updates_docs (doc-diff.ts)  DOC091 amends/amended_by  DOC092 no covers or follows
  * DOC093 goal sentence (doc-follow.ts, ADR-0180)  DOC094/DOC095 notices
  * DOC013 a `recheck: release` relation is stale, in the release check (`--release`, ADR-0056)  DOC103 the same, as a notice
+ * DOC110 the unit table of ARCHITECTURE.md differs from harness/config/architecture.yaml (doc-units.ts)
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,6 +33,7 @@ import {
 } from "../common";
 import { listFiles } from "../files";
 import { checkAdr } from "./doc-adr";
+import { checkUnitTable } from "./doc-units";
 import { audit, auditQueue, formatQueue, reverify } from "./doc-audit";
 import { ClaimContext, checkClaims, proseLines } from "./doc-claims";
 import { type DocsConfig, discoverDocs, loadDocsConfig } from "./doc-config";
@@ -330,6 +332,7 @@ export function report(root: string, now: string = today(), release = false): Do
       ...checkRecordFolders(root, docs),
       ...checkAmendLinks(config, adrs),
       ...checkGoal(root, config),
+      ...checkUnitTable(root),
       ...checkOrphans(config, docs, links, listed),
     ],
     notes: scan.notes,

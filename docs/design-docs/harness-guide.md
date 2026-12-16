@@ -35,7 +35,7 @@ covers:
 개발 속도와 토큰을 아끼려고 아래를 실패가 아닌 알림으로 내렸다. 검사는 그대로 돌고 `NOTE` 줄로 알리며 종료 코드에 영향이 없다. 목록은 `harness/src/advisory.ts` 하나이고, 코드를 거기서 빼면 다시 실패가 된다. 오픈 베타 준비를 시작하면 되돌린다.
 
 - 커버리지 하한 `COV*`, `GOCOV*`와 요구사항 추적 `TRACE*`
-- 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`
+- 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`, `DOC110`(ARCHITECTURE.md의 단위 표가 `architecture.yaml`과 다름)
 - 결정 기록 절차: `DOC070`(확정한 본문 수정), `DOC071`(봉인 없음), `PROT002`(봉인 안 된 ADR로 보호 경로 변경)
 - 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)
 - 테스트 잠금 `TLOCK*`는 검사에서 뺐다. 코드(`test-lock.ts`)와 마지막 잠금 파일(`harness/config/test-lock.json`)은 되돌릴 때를 위해 남겼고 아무것도 읽지 않는다.
@@ -98,7 +98,7 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 - `pnpm tsx harness/src/run-all.ts --timing` — 검사마다 소요된 시간을 보여 준다.
 - `pnpm quality write` — 품질 등급표(`docs/generated/quality.md`)를 다시 생성한다. 손으로 수정하지 않는다.
 - `pnpm tsx harness/src/checks/docs.ts generate` — [결정 목록](../generated/decisions.md)과 [색인](../index.md)의 문서 목록을 한 번에 다시 생성한다. 변경은 이 파일들을 커밋하지 않는다: 오래되면 알림만 나오고, 손으로 수정하면 `DOC099`로 실패한다.
-- `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
+- `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "…"` — 문서가 오래된 대상 모두에 `docs/verified/` 기록을 쓴다. `--target <경로>`는 한 대상만 쓴다 (`DOC010`, `DOC011`). 대상이 이미 가진 기록과 같은 메모는 거절하고, 문서와 대상이 모두 마지막 기록 때와 같은 대상에는 기록을 만들지 않으며(남은 대상이 없으면 거절한다. TD-0016), 한 번에 10개를 넘는 대상은 `--target`으로 나눠 각각 자기 메모를 적게 한다 (ADR-0028).
 - `pnpm tsx harness/src/checks/docs.ts --release` — 릴리스 검사. 문서 검사 전체에, `recheck: release`인 `follows` 관계의 낡은 기록을 실패(`DOC013`)로 세는 것을 더한다. 보통 검사에서는 같은 것이 알림(`DOC103`)이고 종료 코드에 영향이 없다. 릴리스 워크플로의 `plan` 단계가 태그와 릴리스를 만들 때 이 명령을 워크플로를 실행한 ref의 문서에 돌린다([릴리스 안내서](../guides/release.md), ADR-0056).
 - `recheck: release`는 지금 제품 설계 개요가 요구사항 문서(`requirements*.md`)를 따르는 관계에만 쓴다. 실제 저장소 전체에서 이 관계가 그 하나뿐임을 테스트(`doc-release.test.ts`)가 확인한다. 다른 문서가 변경마다의 확인을 피하려고 이 표기를 쓰지 못하게 하는 장치이고, 넓히려면 그 테스트를 `amends_tests`로 고치는 결정이 필요하다 (ADR-0056).
 - 요구사항은 `docs/product-specs/requirements.md`(메인 문서)와 `requirements-<영역>.md`에 있다. 추적 검사(`TRACE*`)와 문서의 `REQ-NNN` 참조 검사는 모두를 읽고, 같은 번호가 두 곳에 있으면 `TRACE004`로 실패한다 (ADR-0063).

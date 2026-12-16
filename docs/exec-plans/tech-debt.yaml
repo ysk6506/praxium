@@ -124,8 +124,9 @@ items:
     cost: "대상과 문서의 해시가 모두 같으면 기록을 거부하고(문서 테스트의 바탕 자료를 고치는 `amends_tests`가 든다), `ARCHITECTURE.md`의 단위 표를 `architecture.yaml`과 견주는 검사(`DOC*`)를 더하고, 감사 대기열(`docs.ts audit-queue`)의 앞 셋을 독립된 눈으로 읽는 일을 정리 작업에 넣는다"
     created: "2026-11-13"
     due: "2027-02-01"
-    status: open
+    status: done
     units: [harness]
+    resolution: "ADR-0246: `reverify`가 문서와 대상이 모두 마지막 기록 때와 같은 대상에는 기록을 만들지 않는다(남은 대상이 없으면 거절). 문서 검사 `DOC110`이 ARCHITECTURE.md의 단위 표를 `architecture.yaml`의 경로, `may_import`, `test_may_import`와 견주고, 견주어 보니 어긋나 있던 표(없던 단위 7개, 열이 빠진 행 2개, 낡은 import 목록)를 고쳤다. 감사 대기열의 앞 3개를 독립적으로 읽는 일은 AGENTS.md의 정비 작업에 이미 들어 있다."
   - id: TD-0017
     title: "품질 등급표를 운영하는 길이 약하다. 표는 부채 대장, 코드 크기, 문서 확인 기록에서 계산되는데 작성자가 표를 만든 뒤 그 셋 중 하나를 더 바꿔 병합 열 번 중 네 번이 낡은 표였다. 낡음(`QUAL001`)은 알림일 뿐이고 정리 작업이 하루에 한 번 고치며, 정리 작업이 본 문제(CI 실패 등)를 사람의 결정으로 잇는 길이 없다. CI는 커버리지 기록을 만들지만(ADR-0028) 커밋하지 않아서 main의 표에는 정리 작업이 기록한 날의 값만 있다"
     severity: low
