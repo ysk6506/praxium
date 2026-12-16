@@ -192,6 +192,13 @@ func TestTheHistoryOfIdentityListsAMergeAndRevertingItIsAProposalOfDifferent(t *
 		t.Fatalf("the events: %s", r.body)
 	}
 	id := items[0].(map[string]any)["event_id"].(string)
+	if bad := w.get("/v1/kgs/main/identity-events?sort=change_seq"); bad.status != http.StatusBadRequest {
+		t.Fatalf("only the newest first is given: %d %s", bad.status, bad.body)
+	}
+	if newest := w.get("/v1/kgs/main/identity-events?sort=-change_seq&fields=event_id,kind"); newest.status != http.StatusOK ||
+		len(newest.json(t)["data"].([]any)[0].(map[string]any)) != 2 {
+		t.Fatalf("the fields of the items: %d %s", newest.status, newest.body)
+	}
 	if one := w.get("/v1/kgs/main/identity-events/" + id); one.status != http.StatusOK {
 		t.Fatalf("one: %d %s", one.status, one.body)
 	}

@@ -30,8 +30,8 @@ func duplicateRoutes() []routeSpec {
 		get("/v1/kgs/{kg}/duplicate-candidates/{candidate_id}", reader, (*call).getDuplicateCandidate),
 		{method: http.MethodPost, path: "/v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose", roles: editors, handle: (*call).proposeDuplicateDecision,
 			mux: "/v1/kgs/{kg}/duplicate-candidates/{candidate_action}"},
-		get("/v1/kgs/{kg}/duplicate-scan", reader, (*call).getDuplicateScan),
-		post("/v1/kgs/{kg}/duplicate-scan:rescan", duplicateOperators, (*call).rescanDuplicates),
+		get("/v1/kgs/{kg}/duplicate-scans", reader, (*call).getDuplicateScan),
+		post("/v1/kgs/{kg}/duplicate-scans:rescan", duplicateOperators, (*call).rescanDuplicates),
 	}
 }
 
@@ -156,7 +156,7 @@ func (c *call) getDuplicateCandidate() {
 	c.kgOK(c.v().read.DuplicateView(res.Data, true), res.Meta)
 }
 
-// getDuplicateScan serves GET /v1/kgs/{kg}/duplicate-scan: how far the scan is. A caller whose reads are cut is told how far and when, not what the scan found.
+// getDuplicateScan serves GET /v1/kgs/{kg}/duplicate-scans: how far the scan is. A caller whose reads are cut is told how far and when, not what the scan found.
 func (c *call) getDuplicateScan() {
 	if !c.graphReady() {
 		return
@@ -196,7 +196,7 @@ type rescanBody struct {
 	ObjectType string `json:"object_type"`
 }
 
-// rescanDuplicates serves POST /v1/kgs/{kg}/duplicate-scan:rescan: the type is scanned again from its first object, by the worker, soon.
+// rescanDuplicates serves POST /v1/kgs/{kg}/duplicate-scans:rescan: the type is scanned again from its first object, by the worker, soon.
 func (c *call) rescanDuplicates() {
 	if !c.graphReady() {
 		return

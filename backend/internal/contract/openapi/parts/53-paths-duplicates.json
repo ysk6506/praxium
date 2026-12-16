@@ -409,7 +409,7 @@
         }
       }
     },
-    "/v1/kgs/{kg}/duplicate-scan": {
+    "/v1/kgs/{kg}/duplicate-scans": {
       "get": {
         "operationId": "getDuplicateScan",
         "summary": "Read how far the scan for duplicates is",
@@ -512,7 +512,7 @@
         }
       }
     },
-    "/v1/kgs/{kg}/duplicate-scan:rescan": {
+    "/v1/kgs/{kg}/duplicate-scans:rescan": {
       "post": {
         "operationId": "rescanDuplicates",
         "summary": "Scan a type for duplicates again",
@@ -1207,6 +1207,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Only -change_seq (the newest first) is given, which is also the order when it is left out.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: event_id, kind, change_seq, object_type, retired, into, links_moved, revertible.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

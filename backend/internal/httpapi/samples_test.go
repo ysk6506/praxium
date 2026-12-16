@@ -87,8 +87,8 @@ var requestSamples = map[string]sampleSpec{
 	// in duplicates_rest_test.go.
 	"GET /v1/kgs/{kg}/duplicate-candidates":                {Status: http.StatusServiceUnavailable},
 	"GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}": {Status: http.StatusServiceUnavailable},
-	"GET /v1/kgs/{kg}/duplicate-scan":                      {Status: http.StatusServiceUnavailable},
-	"POST /v1/kgs/{kg}/duplicate-scan:rescan":              {Status: http.StatusForbidden},
+	"GET /v1/kgs/{kg}/duplicate-scans":                     {Status: http.StatusServiceUnavailable},
+	"POST /v1/kgs/{kg}/duplicate-scans:rescan":             {Status: http.StatusForbidden},
 	// The decisions on duplicates (ADR-0242): the identity exceptions are written like the other kinds (ADR-0245), and the identity events are read from the book
 	// of the graph, which the world of the samples lacks. Their answers are in duplicates_rest_test.go.
 	"GET /v1/identity-exceptions":                                   {Status: http.StatusServiceUnavailable},

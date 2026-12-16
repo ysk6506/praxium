@@ -395,6 +395,7 @@
         "properties": {
           "data": {
             "type": "object",
+            "description": "The rescan that was asked: the type and that the scan will look at it again.",
             "properties": {
               "object_type": {
                 "type": "string",

@@ -33,7 +33,7 @@ touches_protected:
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
-decision_hash: 5bdeea1615b32c84
+decision_hash: 41a4a868a4541e13
 ---
 # ADR-0242 중복 관리
 
@@ -100,8 +100,8 @@ decision_hash: 5bdeea1615b32c84
 | `GET /v1/kgs/{kg}/duplicate-candidates` | 후보 목록. 필터: `object_type`, `verdict`, `min_score`, `state`, `source_id`(두 객체 가운데 어느 한쪽의 소스), `evidence`, `object_id`. 정렬은 점수 내림차순과 `candidate_id`. 커서와 `limit`, 총개수는 한도 안(ADR-0241) | KG를 읽는 역할. 두 객체를 모두 읽을 수 있는 후보만 |
 | `GET /v1/kgs/{kg}/duplicate-candidates/{id}` | 후보 하나: 두 객체의 요약, 근거(호출자의 등급 안에서 값을 읽어 보여 준다. 등급 밖은 `masked`), 소스별 출처, 합치면 일어날 일의 미리 보기(옮겨질 링크 수, 값이 다른 속성 위치, `scope_changes`) | 같음 |
 | `POST /v1/kgs/{kg}/duplicate-candidates/{id}:propose` | 본문 `{verdict, survivor?, reason}`. 예외 목록 항목에 행을 더하는 제안을 만들어 준다(`POST /v1/proposals`와 같은 흐름, 사람이 항목을 직접 쓰지 않는다). 응답은 제안과 드라이 런의 차이 요약 | `editor`(그 타입 범위, 두 객체 읽기) |
-| `GET /v1/kgs/{kg}/duplicate-scan` | 작업 상태: `watermark_seq`, 뒤처진 변경 수, 마지막 패스, `shared_value`, `candidate_cap_reached`, 패스의 개수 | KG를 읽는 역할 |
-| `POST /v1/kgs/{kg}/duplicate-scan:rescan` | 한 타입을 처음부터 다시 훑는다 | `operator` |
+| `GET /v1/kgs/{kg}/duplicate-scans` | 작업 상태: `watermark_seq`, 뒤처진 변경 수, 마지막 패스, `shared_value`, `candidate_cap_reached`, 패스의 개수 | KG를 읽는 역할 |
+| `POST /v1/kgs/{kg}/duplicate-scans:rescan` | 한 타입을 처음부터 다시 훑는다 | `operator` |
 | `GET /v1/kgs/{kg}/identity-events`, `POST .../{id}:revert` | 설계에 있던 길을 이 결정이 구현한다 | 읽기, `editor` |
 
 - **MCP**는 읽기 전용이라(ADR-0068) 도구 하나 `kg_duplicates`만 더한다: 후보 목록과 후보 하나를 같은 필터로 읽고, `detail`은 `brief`와 `full`(근거 포함)이다. 결정을 만드는 도구는 없다. 에이전트는 `kg_duplicates`로 보고 사람이 화면이나 REST로 제안한다. 에이전트가 제안을 만들 수 있게 할지는 이 ADR이 정하지 않는다(MCP가 읽기만 한다는 결정을 바꾸는 일이다).
@@ -157,7 +157,7 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
 - 구현함 (1차): 판정 함수와 약한 근거 표(결정 1, 모델 패키지), 후보 찾기의 핵심(결정 2의 증분 훑기, 값 색인 포트, 후보 저장 포트와 메모리 저장, 새 유닛 `core.duplicates`).
 - 구현함 (2차, REQ-1702, REQ-1708~1710):
   - 후보 저장과 값 색인의 PostgreSQL 구현(새 유닛 `adapter.pgduplicates`), 마이그레이션 0033(`dup_candidate`, `dup_scan_state`, `dup_merge`), 후보 작업(`cmd/praxium/dupdesk.go`). 작업은 KG마다 변경 번호를 따라가고, 수집 실행이 끝나면 깨며 5분마다 깬다. 한 패스는 객체 5만 개 또는 30초이고 한 번의 순회(라운드)는 10분을 넘지 않는다. 후보에는 값 대신 해시만 둔다.
-  - 후보 읽기: `GET /v1/kgs/{kg}/duplicate-candidates`와 한 건, `duplicate-scan`, `duplicate-scan:rescan`(관리자와 운영자), MCP 도구 `kg_duplicates`. 두 객체를 모두 읽을 수 있는 호출자에게만 보인다. 일부만 읽는 호출자는 한 요청에서 후보 1000개까지 살피고(`scan_window`), 총개수는 살핀 만큼만 알려 `gte`로 답한다. 숨겨진 후보의 수는 어디에도 주지 않는다. 정렬은 점수 내림차순뿐이다.
+  - 후보 읽기: `GET /v1/kgs/{kg}/duplicate-candidates`와 한 건, `duplicate-scans`, `duplicate-scans:rescan`(관리자와 운영자), MCP 도구 `kg_duplicates`. 두 객체를 모두 읽을 수 있는 호출자에게만 보인다. 일부만 읽는 호출자는 한 요청에서 후보 1000개까지 살피고(`scan_window`), 총개수는 살핀 만큼만 알려 `gte`로 답한다. 숨겨진 후보의 수는 어디에도 주지 않는다. 정렬은 점수 내림차순뿐이다.
   - 시험 실행의 `possible_overlaps`(결정 6). 시험 스키마의 새 객체를 KG의 색인으로 찾아 같은 판정으로 견준다.
   - 근거 속성의 색인: 관리 주소(`primary_address`)를 서버 등 8개 타입의 검색 색인 집합에 더했다(`pgschema/searchset.go`). 보조 표는 만들지 않았다.
 - 마이그레이션 번호: 시험 실행의 마이그레이션은 main의 `0032_trial_ingest.sql`이다(ADR-0245). 이 ADR의 것은 0033과 0034이다. main의 0029~0032 뒤로 번호에 빈틈이 없다(마이그레이션은 빈 번호를 허용하지 않는다. `pgconn/migrate.go`).

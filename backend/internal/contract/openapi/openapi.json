@@ -10983,6 +10983,7 @@
         "description": "The rescan was asked.",
         "properties": {
           "data": {
+            "description": "The rescan that was asked: the type and that the scan will look at it again.",
             "properties": {
               "object_type": {
                 "description": "The type.",
@@ -38363,7 +38364,7 @@
         "x-safe": false
       }
     },
-    "/v1/kgs/{kg}/duplicate-scan": {
+    "/v1/kgs/{kg}/duplicate-scans": {
       "get": {
         "description": "How far the scan of the KG is: the change number it has seen, how far behind the KG it is, how many passes it made and when the last one ended. A caller who reads the whole KG is told what it found too (shared values, conflicts, the types at their limit of candidates, the rescans waiting); the others are told how far it is, since those counts are of the whole KG.",
         "operationId": "getDuplicateScan",
@@ -38470,7 +38471,7 @@
         "x-safe": true
       }
     },
-    "/v1/kgs/{kg}/duplicate-scan:rescan": {
+    "/v1/kgs/{kg}/duplicate-scans:rescan": {
       "post": {
         "description": "Asks the scan to look at every object of a type again, from the first, in passes of its own limits. The answer (202) says the rescan was asked; how far it is shows in the scan state (rescans). Asking twice is one rescan. The Idempotency-Key is needed. For administrators and operators.",
         "operationId": "rescanDuplicates",
@@ -39827,6 +39828,24 @@
           },
           {
             "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Only -change_seq (the newest first) is given, which is also the order when it is left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: event_id, kind, change_seq, object_type, retired, into, links_moved, revertible.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

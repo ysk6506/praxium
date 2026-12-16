@@ -126,24 +126,24 @@ func TestOneCandidateAndTheScanAreReadAndRescanned(t *testing.T) {
 	if got := w.get("/v1/kgs/main/duplicate-candidates/dc-nothing"); got.status != 404 {
 		t.Fatalf("a candidate that is not there: %d", got.status)
 	}
-	scan := w.get("/v1/kgs/main/duplicate-scan")
+	scan := w.get("/v1/kgs/main/duplicate-scans")
 	if scan.status != 200 {
 		t.Fatalf("scan: %d %s", scan.status, scan.body)
 	}
-	if err := v.ValidateResponse(http.MethodGet, "/v1/kgs/{kg}/duplicate-scan", scan.status, scan.header.Get("Content-Type"), scan.headers, scan.body); err != nil {
+	if err := v.ValidateResponse(http.MethodGet, "/v1/kgs/{kg}/duplicate-scans", scan.status, scan.header.Get("Content-Type"), scan.headers, scan.body); err != nil {
 		t.Fatal(err)
 	}
-	ask := w.post("/v1/kgs/main/duplicate-scan:rescan", `{"object_type":"PhysicalServer"}`)
+	ask := w.post("/v1/kgs/main/duplicate-scans:rescan", `{"object_type":"PhysicalServer"}`)
 	if ask.status != 202 {
 		t.Fatalf("rescan: %d %s", ask.status, ask.body)
 	}
-	if err := v.ValidateResponse(http.MethodPost, "/v1/kgs/{kg}/duplicate-scan:rescan", ask.status, ask.header.Get("Content-Type"), ask.headers, ask.body); err != nil {
+	if err := v.ValidateResponse(http.MethodPost, "/v1/kgs/{kg}/duplicate-scans:rescan", ask.status, ask.header.Get("Content-Type"), ask.headers, ask.body); err != nil {
 		t.Fatal(err)
 	}
-	if bad := w.post("/v1/kgs/main/duplicate-scan:rescan", `{"object_type":"Nope"}`); bad.status != 422 {
+	if bad := w.post("/v1/kgs/main/duplicate-scans:rescan", `{"object_type":"Nope"}`); bad.status != 422 {
 		t.Fatalf("an unknown type: %d %s", bad.status, bad.body)
 	}
-	if st := w.get("/v1/kgs/main/duplicate-scan").json(t)["data"].(map[string]any); len(st["rescans"].([]any)) != 1 {
+	if st := w.get("/v1/kgs/main/duplicate-scans").json(t)["data"].(map[string]any); len(st["rescans"].([]any)) != 1 {
 		t.Fatalf("the rescan is waiting: %+v", st)
 	}
 }

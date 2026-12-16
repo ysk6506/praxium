@@ -17,6 +17,8 @@ const identityCursorGeneration = "identity-events"
 
 var identityListDef = &listDef{
 	filters:   map[string][]string{"kind": {"equals"}, "object_id": {"equals"}},
+	sorts:     []string{"change_seq"},
+	defSort:   []string{"-change_seq"},
 	outFields: []string{"event_id", "kind", "change_seq", "object_type", "retired", "into", "links_moved", "revertible"},
 }
 
@@ -34,27 +36,9 @@ func (c *call) listIdentityEvents() {
 	if !c.graphReady() {
 		return
 	}
-	lq, fail := parseListQuery(c.r.URL.Query(), identityListDef)
-	if fail != nil {
-		c.fail(fail.code, fail.params)
+	lq, in, ok := c.identityListQuery()
+	if !ok {
 		return
-	}
-	in := kgread.IdentityEventListInput{Limit: lq.limit}
-	for _, cond := range lq.filters {
-		switch cond.field {
-		case "kind":
-			in.Kind = cond.values[0]
-		case "object_id":
-			in.ObjectID = cond.values[0]
-		}
-	}
-	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, identityCursorGeneration, lq.fingerprint())
-		if status != cursorOK {
-			c.fail("invalid_input.cursor_invalid", nil)
-			return
-		}
-		in.After = cur.ID
 	}
 	res, p := c.v().read.IdentityEventList(c.r.Context(), c.request(), in)
 	if p != nil {
@@ -78,6 +62,40 @@ func (c *call) listIdentityEvents() {
 	c.readRecord("identity_events", nil, res.Count)
 	c.s.readLimits.Read(c.subject.ID, res.Count)
 	c.kgOK(items, meta)
+}
+
+// identityListQuery reads the query of the list of events: only the newest first is given, the filters and the page it goes on from.
+func (c *call) identityListQuery() (*listQuery, kgread.IdentityEventListInput, bool) {
+	var in kgread.IdentityEventListInput
+	lq, fail := parseListQuery(c.r.URL.Query(), identityListDef)
+	if fail != nil {
+		c.fail(fail.code, fail.params)
+		return nil, in, false
+	}
+	for _, k := range lq.sort {
+		if k.field != "change_seq" || !k.desc {
+			c.fail("invalid_input.sort_field_unknown", map[string]any{"field": k.field, "allowed": []string{"-change_seq"}})
+			return nil, in, false
+		}
+	}
+	in = kgread.IdentityEventListInput{Limit: lq.limit}
+	for _, cond := range lq.filters {
+		switch cond.field {
+		case "kind":
+			in.Kind = cond.values[0]
+		case "object_id":
+			in.ObjectID = cond.values[0]
+		}
+	}
+	if lq.cursor != "" {
+		cur, status := decodeCursor(lq.cursor, identityCursorGeneration, lq.fingerprint())
+		if status != cursorOK {
+			c.fail("invalid_input.cursor_invalid", nil)
+			return nil, in, false
+		}
+		in.After = cur.ID
+	}
+	return lq, in, true
 }
 
 // getIdentityEvent serves GET /v1/kgs/{kg}/identity-events/{event_id}.
