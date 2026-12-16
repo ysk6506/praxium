@@ -22700,6 +22700,7 @@
             "type": "integer"
           },
           "items": {
+            "description": "The kept lines, each with its kind, line, place and reason; empty when shown is false.",
             "items": {
               "properties": {
                 "code": {
