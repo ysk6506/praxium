@@ -73,7 +73,7 @@ covers:
 
 - **린트** (`API001`~`API019`): `rest-api.md`의 규칙을 문서에서 읽는다. 경로 이름, 동사, 엔벨로프, 오류 응답, `x-required-role`, 목록의 페이지네이션 매개변수, 예시가 스키마를 준수하는지 같은 것이다. `API019`는 모든 목록이 `filter`, `sort`, `fields`, `total`을 선언하거나 `x-list-exempt`에 이유를 적게 한다(ADR-0223).
 - **병합 결과 = 조각** (`API020`~`API022`): Go가 병합한 결과가 커밋된 `openapi.json`과 같아야 한다.
-- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 front matter `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
+- **호환성을 깨는 변경** (`API030`~`API032`): 기준 ref의 계약과 비교해 경로, 역할, 매개변수, 응답, 필드, 문제 코드가 빠지거나 좁아지면 실패한다. 새로 확정된 ADR의 front matter `breaks_contract`(키 목록)와 `contract_break_reason`(40자 이상이고 키마다 매개변수·필드·경로의 이름을 들어 무엇이 깨지는지 적는다)으로 선언한다. 선언한 변경이 실제로는 호환성을 깨지 않으면 무효한 선언이다(`API032`).
 - **경로 등록부** (`API040`~`API045`): 아직 구현되지 않은 경로(`planned/routes.json`)와 `rest-api-feature-routes.md`의 표, 구현된 경로가 서로 불일치하지 않아야 한다.
 - **서버 적합** (`API050`~`API052`): 서버가 등록한 경로(`api routes --json`)가 계약의 구현된 경로와 같아야 한다.
 - **스키마 부분집합** (`API091`): Go의 `SchemaKeywords()`와 설정의 목록이 같아야 한다.

@@ -77,7 +77,7 @@ describe("the API checks as one [REQ-143]", () => {
 
     const key = "GET /v1/health/live#404";
     const body = "Body\n";
-    const adr = `---\ntitle: t\ndecision_hash: ${bodyFingerprint(body)}\nbreaks_contract:\n  - "${key}"\ncontract_break_reason: "${"x".repeat(45)}"\n---\n${body}`;
+    const adr = `---\ntitle: t\ndecision_hash: ${bodyFingerprint(body)}\nbreaks_contract:\n  - "${key}"\ncontract_break_reason: "live: ${"x".repeat(45)}"\n---\n${body}`;
     const declared = apiRepo({ "docs/design-docs/adr/0002-break.md": adr });
     expect(
       run(declared, "origin/main", io({ base, assemble: () => ({ text: baseText }) })),

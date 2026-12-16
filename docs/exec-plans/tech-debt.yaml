@@ -140,8 +140,9 @@ items:
     cost: "`api-contract.yaml`에 `safe_posts` 허용 목록을 두고 `x-safe`는 거기 있는 길에만 인정한다. 첫 줄 면제는 파일 길이 한도에만 쓰게 좁힌다(잠긴 테스트의 변경이라 `amends_tests`가 든다)"
     created: "2026-11-13"
     due: "2027-02-01"
-    status: open
+    status: done
     units: [harness]
+    resolution: "셋을 모두 갚았다. x-safe 자기 선언은 ADR-0241이 `safe_posts` 허용 목록과 API017, API053으로 갚았다. ADR-0246이 나머지 둘을 갚았다: Go 부채 검사의 첫 줄 `debt-ok`는 파일 길이(GODEBT020)에만 쓰이고 함수 한도는 그 함수의 줄에 단 면제만 인정하며, `breaks_contract`의 이유는 키마다 무엇이 깨지는지(매개변수·필드·경로의 이름)를 적어야 한다(API031)."
   - id: TD-0019
     title: "수집이 KG의 내용 해시에 쓰는 키가 공개된 고정값(`praxium-ingest`)이다. 명령줄의 수집과 서버의 실행 서비스가 같은 키를 쓴다. 키를 아는 사람은 해시만 보고 제한 등급 값을 추측해 맞춰 볼 수 있다"
     severity: medium
