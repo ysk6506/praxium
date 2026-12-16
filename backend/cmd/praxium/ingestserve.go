@@ -91,12 +91,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
-	limits, err := p.opts.sources.trial.limits()
-	if err != nil {
-		_ = closeRuns()
-		return func() {}, err
-	}
-	on.trials.set(ctx, runs, owner, limits)
+	on.trials.set(ctx, runs, owner, kit.trial)
 	on.records.set(on.store, runs.StoredRecords)
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit

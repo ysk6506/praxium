@@ -106,7 +106,8 @@
                     "allowed_actions": [
                       {
                         "action": "cancel",
-                        "allowed": true
+                        "allowed": true,
+                        "reason_code": null
                       }
                     ]
                   }
@@ -521,7 +522,7 @@
                       {
                         "action": "cancel",
                         "allowed": false,
-                        "reason": "conflict.state"
+                        "reason_code": "conflict.state"
                       }
                     ]
                   }
@@ -646,7 +647,8 @@
                     "allowed_actions": [
                       {
                         "action": "cancel",
-                        "allowed": true
+                        "allowed": true,
+                        "reason_code": null
                       }
                     ]
                   }

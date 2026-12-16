@@ -310,18 +310,11 @@ func (c *call) createProposal() {
 		c.answerProposal(proposedChange{state: changeUnchanged}, plan)
 		return
 	}
-	ch := plan.ch
-	if ch == nil {
-		var ok bool
-		if ch, ok = c.changes(); !ok {
-			return
-		}
+	ch, ok := c.changesFor(plan)
+	if !ok {
+		return
 	}
-	title := body.Title
-	if title == "" {
-		title = proposalTitle(plan.kinds, plan.names)
-	}
-	out, err := c.proposeChangeBy(ch, branchTitle("changes/", plan.names[0]), title, plan.changes, body.OnBehalfOf, body.AgentRunID)
+	out, err := c.proposeChangeBy(ch, branchTitle("changes/", plan.names[0]), body.titleOr(plan), plan.changes, body.OnBehalfOf, body.AgentRunID)
 	if c.release != nil {
 		c.release()
 		c.release = nil
@@ -336,6 +329,14 @@ func (c *call) createProposal() {
 	c.audit("definitions_proposed", "proposal_id", out.proposal.ID, "state", out.state, "kinds", plan.kinds, "names", plan.names, "risk_grade", string(out.risk.Grade),
 		"connection_change", len(plan.connection) > 0, "agent_run_id", body.AgentRunID, "on_behalf_of", body.OnBehalfOf)
 	c.answerProposal(out, plan)
+}
+
+// changesFor is the changes service the plan found, or the server's own. It says false when it has answered that there is none.
+func (c *call) changesFor(plan *itemsPlan) (*DefinitionChanges, bool) {
+	if plan.ch != nil {
+		return plan.ch, true
+	}
+	return c.changes()
 }
 
 // answerProposal says where a proposal of several items stands: merged is a 201, a proposal that waits a 202 (Location is the proposal).
@@ -380,6 +381,14 @@ func proposalProblemFields(ps []ItemProblem) []kgread.FieldError {
 	return out
 }
 
+// titleOr is the title the caller gave, or the one the items make.
+func (b proposalWriteBody) titleOr(plan *itemsPlan) string {
+	if b.Title != "" {
+		return b.Title
+	}
+	return proposalTitle(plan.kinds, plan.names)
+}
+
 // proposalTitle is the title of a proposal of several definitions that the caller gave none to.
 func proposalTitle(kinds, names []string) string {
 	if len(names) == 1 {
@@ -392,25 +401,9 @@ func proposalTitle(kinds, names []string) string {
 // that holds them, no value of a secret), and run_sources for a change of how a source is reached. The set the batch makes is judged whole when the proposal is
 // checked, as the branch may be put together by several batches. It answers a batch that is wrong and says false.
 func (c *call) checkBranchChanges(changes []definitions.Change) bool {
-	var problems []ItemProblem
-	var docs []ItemInput
-	var at []int
-	for i, ch := range changes {
-		if ch.Remove || len(ch.Body) == 0 {
-			continue
-		}
-		if ch.Kind == kindSource || ch.Kind == kindMapping {
-			docs, at = append(docs, ItemInput{ItemID: ch.ItemID, Kind: ch.Kind, Name: ch.Name, Body: ch.Body}), append(at, i)
-		} else if c.s.defKinds != nil && c.knownKind(c.s.defKinds, ch.Kind) {
-			plan, err := c.s.defKinds.Plan(c.r.Context(), ch.Kind, ch.Name, ch.Body, false)
-			if err != nil {
-				c.planFailed(err, ch.Kind, ch.Name)
-				return false
-			}
-			for _, p := range plan.Problems {
-				problems = append(problems, ItemProblem{Item: i, Pointer: fmt.Sprintf("/changes/%d/body", i) + p.Pointer, Code: p.Code, Params: map[string]any{"item": i}, Message: p.Message})
-			}
-		}
+	problems, docs, at, ok := c.judgeBranchKinds(changes)
+	if !ok {
+		return false
 	}
 	if len(problems) > 0 {
 		c.failProblem(&kgread.Problem{Code: "invalid_input.field", Fields: proposalProblemFields(problems)})
@@ -431,4 +424,30 @@ func (c *call) checkBranchChanges(changes []definitions.Change) bool {
 		}
 	}
 	return c.mayChangeConnection(reasons)
+}
+
+// judgeBranchKinds judges the kinds the definitions service of the kinds holds, and sets aside the sources and mappings (docs, and where each is in the batch).
+// It says false when it has answered a failure.
+func (c *call) judgeBranchKinds(changes []definitions.Change) (problems []ItemProblem, docs []ItemInput, at []int, ok bool) {
+	for i, ch := range changes {
+		if ch.Remove || len(ch.Body) == 0 {
+			continue
+		}
+		if ch.Kind == kindSource || ch.Kind == kindMapping {
+			docs, at = append(docs, ItemInput{ItemID: ch.ItemID, Kind: ch.Kind, Name: ch.Name, Body: ch.Body}), append(at, i)
+			continue
+		}
+		if c.s.defKinds == nil || !c.knownKind(c.s.defKinds, ch.Kind) {
+			continue
+		}
+		plan, err := c.s.defKinds.Plan(c.r.Context(), ch.Kind, ch.Name, ch.Body, false)
+		if err != nil {
+			c.planFailed(err, ch.Kind, ch.Name)
+			return nil, nil, nil, false
+		}
+		for _, p := range plan.Problems {
+			problems = append(problems, ItemProblem{Item: i, Pointer: fmt.Sprintf("/changes/%d/body", i) + p.Pointer, Code: p.Code, Params: map[string]any{"item": i}, Message: p.Message})
+		}
+	}
+	return problems, docs, at, true
 }

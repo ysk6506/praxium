@@ -110,7 +110,7 @@ follows:
 | 리버트, 리비전으로 복원, 긴급 리버트 | `POST /v1/proposals/{proposal_id}/reverts`, `GET /v1/proposals/{proposal_id}/revert-preview`, `POST /v1/definition-sets/{set_no}/restores` |
 | 에이전트 실행 하나가 만든 병합을 일괄 리버트 | `POST /v1/agent-runs/{agent_run_id}/reverts` |
 | 프로그램을 이전 버전으로 다운그레이드한 뒤 KG가 쓰는 정의를 서버의 정의로 바꾸기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
-| 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
+| 트라이얼 수집(저장하지 않고 해 보기, ADR-0245) | `GET, POST /v1/trial-ingests`, `GET /v1/trial-ingests/{trial_id}`, `POST /v1/trial-ingests/{trial_id}:cancel` |
 | 계보와 참조 관계(ADR-0177. 값의 규칙 추적 포함) | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends`, `GET /v1/definitions-lineage/trace` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
 | 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/proposals:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |

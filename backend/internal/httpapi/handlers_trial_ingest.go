@@ -74,6 +74,12 @@ func (c *call) trialStartErrors(b trialStartBody, lim TrialLimits) []fieldError 
 	if b.Read != "" && b.Read != "incremental" && b.Read != "full" {
 		errs = append(errs, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))
 	}
+	return append(errs, trialLimitErrors(b, lim)...)
+}
+
+// trialLimitErrors are the limits the request asks for that are over the caps of the server.
+func trialLimitErrors(b trialStartBody, lim TrialLimits) []fieldError {
+	var errs []fieldError
 	for _, l := range []struct {
 		name     string
 		got, cap int

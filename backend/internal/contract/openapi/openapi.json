@@ -54314,7 +54314,8 @@
                     "allowed_actions": [
                       {
                         "action": "cancel",
-                        "allowed": true
+                        "allowed": true,
+                        "reason_code": null
                       }
                     ],
                     "trace_id": "tr-0123456789abcdef"
@@ -54512,7 +54513,7 @@
                       {
                         "action": "cancel",
                         "allowed": false,
-                        "reason": "conflict.state"
+                        "reason_code": "conflict.state"
                       }
                     ],
                     "trace_id": "tr-0123456789abcdef"
@@ -54642,7 +54643,8 @@
                     "allowed_actions": [
                       {
                         "action": "cancel",
-                        "allowed": true
+                        "allowed": true,
+                        "reason_code": null
                       }
                     ],
                     "trace_id": "tr-0123456789abcdef"

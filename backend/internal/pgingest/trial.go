@@ -217,6 +217,7 @@ func (s *Store) MoveTrial(ctx context.Context, no int64, stage string, used json
 // already, which it leaves as it is.
 func (s *Store) EndTrial(ctx context.Context, no int64, stage string, used, result json.RawMessage, now time.Time) (bool, error) {
 	var ended bool
+	used, result = jsonOrEmpty(used), jsonOrEmpty(result)
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, "UPDATE trial_ingest SET stage = $2, used = $3, result = $4, ended_at = $5 WHERE trial_no = $1 AND ended_at IS NULL",
 			no, stage, []byte(used), []byte(result), now)
@@ -231,6 +232,14 @@ func (s *Store) EndTrial(ctx context.Context, no int64, stage string, used, resu
 		return nil
 	})
 	return ended, err
+}
+
+// jsonOrEmpty is an empty object for no document: the columns of a trial are never null.
+func jsonOrEmpty(b json.RawMessage) json.RawMessage {
+	if len(b) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	return b
 }
 
 // AskTrialCancel keeps that a person asked to cancel a trial, so that the server that runs it sees it. It gives false for a trial that is over or is not there.
