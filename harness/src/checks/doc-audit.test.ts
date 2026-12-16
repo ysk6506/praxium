@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { docsRepo, front } from "../test-support/docs-repo";
+import { changeTarget, docsRepo, front } from "../test-support/docs-repo";
 import { audit, auditQueue, formatQueue, reverify } from "./doc-audit";
 import { auditPath } from "./doc-records";
 import { testRowNotes } from "./doc-tests";
@@ -12,6 +12,7 @@ describe("audit queue [REQ-020]", () => {
   test("a re-verify that leaves the body alone puts the doc in the queue; an edit does not", () => {
     const root = docsRepo({});
     expect(auditQueue(root, docs)).toEqual([]);
+    changeTarget(root);
     reverify(root, "docs/guide.md", "again", "2026-11-12");
     expect(auditQueue(root, docs).map((e) => [e.file, e.unchanged])).toEqual([
       ["docs/guide.md", 1],
@@ -21,6 +22,7 @@ describe("audit queue [REQ-020]", () => {
       path.join(root, "docs/index.md"),
       `${front()}# Index\n[guide](guide.md)\nedited\n`,
     );
+    changeTarget(root);
     reverify(root, "docs/index.md", "after an edit", "2026-11-12");
     expect(auditQueue(root, docs).map((e) => e.file)).toEqual(["docs/guide.md"]);
   });
@@ -28,12 +30,16 @@ describe("audit queue [REQ-020]", () => {
   test("audit records the date in the document's audit record and needs a note; the longest unaudited comes first", () => {
     const root = docsRepo({});
     for (const file of docs) {
+      changeTarget(root);
       reverify(root, file, "a", "2026-11-10");
+      changeTarget(root);
       reverify(root, file, "b", "2026-11-11");
     }
     audit(root, "docs/index.md", "read against the code, fine", "2026-11-12");
     expect(auditQueue(root, docs).map((e) => e.file)).toEqual(["docs/guide.md"]);
+    changeTarget(root);
     reverify(root, "docs/index.md", "c", "2026-11-13");
+    changeTarget(root);
     reverify(root, "docs/index.md", "d", "2026-11-14");
     expect(auditQueue(root, docs).map((e) => e.file)).toEqual(["docs/guide.md", "docs/index.md"]);
     expect(readFileSync(path.join(root, auditPath("docs/index.md")), "utf8")).toContain(

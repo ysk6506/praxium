@@ -72,7 +72,15 @@ export function reverify(
   const changed = previous === undefined || previous.doc_hash !== docHash;
   const chosen = chosenTargets(state, file, only);
   refuseStamps(file, note.trim(), chosen, state.records, only !== undefined);
-  for (const target of chosen.filter((t) => state.targets.includes(t))) {
+  const toRecord = unchangedRefused(
+    file,
+    chosen.filter((t) => state.targets.includes(t)),
+    state.records,
+    docHash,
+    (target) => ctx.files.hash(target),
+    only !== undefined,
+  );
+  for (const target of toRecord) {
     writeRecord(root, {
       doc: file,
       target,
@@ -85,7 +93,7 @@ export function reverify(
   }
   for (const target of state.gone.filter((t) => only === undefined || only === t))
     removeRecord(root, file, target);
-  return chosen;
+  return chosen.filter((t) => toRecord.includes(t) || !state.targets.includes(t));
 }
 
 /**
@@ -108,6 +116,31 @@ function refuseStamps(
     throw new Error(
       `${file} has ${chosen.length} targets to verify at once (at most ${MAX_BATCH_TARGETS}): read them in groups and record each with --target <path> and a note of its own`,
     );
+}
+
+/**
+ * A record that says nothing happened is no proof of reading (TD-0016): a target whose document and content are both exactly as
+ * its last record saw them has nothing new to have read, only a date to refresh. Those targets get no record; when that leaves
+ * none (or the reader named one), it is an error. Returns the targets that get a record.
+ */
+function unchangedRefused(
+  file: string,
+  targets: readonly string[],
+  records: ReadonlyMap<string, VerificationRecord>,
+  docHash: string,
+  hashOf: (target: string) => string,
+  named: boolean,
+): string[] {
+  const unchanged = (t: string): boolean => {
+    const last = records.get(t);
+    return last !== undefined && last.doc_hash === docHash && last.hash === hashOf(t);
+  };
+  const same = targets.filter(unchanged);
+  if (same.length > 0 && (named || same.length === targets.length))
+    throw new Error(
+      `neither ${file} nor ${same.join(", ")} changed since the last record: a record is made when the document or its target is different from what the last reader saw (change the document where it no longer fits, or read what changed in the target)`,
+    );
+  return targets.filter((t) => !unchanged(t));
 }
 
 /** Record that another reader checked `file` against what it covers and follows. */

@@ -131,3 +131,59 @@ describe("the rules run with the Go test integrity check [REQ-023]", () => {
     expect(found[0]?.path).toBe(FILE);
   });
 });
+
+describe("a constant that is named still decides an assertion [REQ-023]", () => {
+  const codesOfFiles = (files: Record<string, string>): string[] => {
+    const root = goRepo(files);
+    const config = loadGoConfig(root) as NonNullable<ReturnType<typeof loadGoConfig>>;
+    return ruleViolations(root, config).map((v) => v.code);
+  };
+
+  test.each([
+    ["const want = 3; const got = 3; if got != want { t.Fatal(got) }"],
+    ["const ( a = 1; b = a + 1 ); if b != 2 { t.Fatal(b) }"],
+    ["const want int = 3; if want != 4 { t.Fatal(want) }"],
+    ['const name = "x"; if name == "y" { t.Fatal(name) }'],
+  ])("%s is GOTEST004", (body) => {
+    expect(codesOf(withBody(body))).toEqual(["GOTEST004"]);
+  });
+
+  test("a constant of another test file of the folder counts too, a constant of the code under test does not", () => {
+    const test = withBody("if limit != 3 { t.Fatal(limit) }");
+    const code = goLines("package model", "const limit = 3");
+    expect(codesOfFiles({ [FILE]: test, "backend/internal/model/limit_test.go": code })).toEqual([
+      "GOTEST004",
+    ]);
+    expect(codesOfFiles({ [FILE]: test, "backend/internal/model/limit.go": code })).toEqual([]);
+  });
+
+  test("a name the function declares again, or a value that is computed, is not a constant", () => {
+    for (const body of [
+      "const want = 3; got := f(); if got != want { t.Fatal(got) }",
+      "limit := f(); if limit != 3 { t.Fatal(limit) }",
+      "for _, limit := range []int{f()} { if limit != 3 { t.Fatal(limit) } }",
+      "check := func(limit int) { if limit != 3 { t.Fatal(limit) } }; check(f())",
+      "const limit = f(); if limit != 3 { t.Fatal(limit) }",
+    ])
+      expect(
+        codesOfFiles({
+          [FILE]: `${withBody(body)}\nfunc f() int { return 3 }\n`,
+          "backend/internal/model/limit_test.go": goLines("package model", "const limit = 3"),
+        }),
+        body,
+      ).toEqual([]);
+  });
+
+  test("an error thrown away with `_ = err` is GOTEST005; a value, a call or a helper is not", () => {
+    expect(codesOf(withBody("err := g(); _ = err"))).toEqual(["GOTEST005"]);
+    expect(codesOf(withBody("closeErr := g(); _ = closeErr"))).toEqual(["GOTEST005"]);
+    expect(codesOf(withBody("err := g(); if true { _ = err }"))).toEqual([
+      "GOTEST004",
+      "GOTEST005",
+    ]);
+    expect(codesOf(withBody("err := g(); _ = err.Error()"))).toEqual([]);
+    expect(codesOf(withBody("run := 1; _ = run"))).toEqual([]);
+    expect(codesOf(withBody("err := g(); t.Log(err); _, _ = err, 1"))).toEqual([]);
+    expect(codesOf(goLines("package model", "func helper() { err := g(); _ = err }"))).toEqual([]);
+  });
+});

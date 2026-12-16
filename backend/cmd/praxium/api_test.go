@@ -293,7 +293,7 @@ func TestApiRoutesAndListenFailuresAreReported(t *testing.T) {
 	}
 }
 
-// [REQ-148]
+// [REQ-245]
 func TestApiServeInProductionAlwaysRefuses(t *testing.T) {
 	for _, args := range [][]string{
 		{"api", "serve"},
