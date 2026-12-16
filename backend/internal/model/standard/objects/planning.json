@@ -121,24 +121,21 @@
           "attr_no": 890,
           "name": "project_code",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.demand_request.service_name",
           "attr_no": 891,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.demand_request.owner_team",
           "attr_no": 892,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [

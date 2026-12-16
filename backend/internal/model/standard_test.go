@@ -294,8 +294,7 @@ func TestStandardIdentityAndRules(t *testing.T) {
 	}
 	for _, ot := range r.ObjectTypes() {
 		for _, p := range ot.Properties {
-			// ADR-0243 E names the scope keys of the second version: the types that carry what a person asked or used.
-			if p.ScopeKey && !scopeKeyTypesOfVersion2[ot.Name] {
+			if p.ScopeKey {
 				t.Errorf("%s.%s is a scope key, but no design document names one", ot.Name, p.Name)
 			}
 		}
@@ -443,6 +442,3 @@ func TestLoadStandardIsReadOnceAndWhatItGivesOutIsACopy(t *testing.T) {
 		t.Errorf("a change to what the registry gave out reached the registry")
 	}
 }
-
-// scopeKeyTypesOfVersion2 are the only types of the standard model that have scope keys (ADR-0243 E).
-var scopeKeyTypesOfVersion2 = map[string]bool{"Job": true, "Allocation": true, "UsageSummary": true, "DemandRequest": true, "SecurityPolicy": true, "SecurityRule": true, "NatRule": true, "AddressObject": true, "AddressGroup": true, "ServiceObject": true, "ServiceGroup": true}

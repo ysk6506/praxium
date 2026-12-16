@@ -159,10 +159,16 @@ func TestV2PlanningFromTheDemandRequestToTheAllocation(t *testing.T) {
 	s.want("the jobs of the project of a request", sorted(s.walk(req, "FOR_PROJECT", "<FOR_PROJECT")), "plan-job", "req-001")
 	s.want("the limit that holds an allotment", s.walk(allot, "<ENFORCES"), "plan-limit")
 	s.want("the product of a request that a GPU is an instance of", s.walk(req, "FOR_PRODUCT", "<INSTANCE_OF"), "plan-srv-01-g0")
+	// the standard model leaves the row scope to the organisation (ADR-0243): the properties a scope key would be made of are there
 	for _, name := range []string{"Job", "Allocation", "UsageSummary", "DemandRequest"} {
 		ot, _ := s.reg.ObjectTypeByName(name)
-		if got := len(s.reg.ScopeKeys(ot.ID)); got != 3 {
-			t.Errorf("%s has %d scope keys, want 3", name, got)
+		for _, prop := range []string{"project_code", "service_name", "owner_team"} {
+			if _, ok := s.propOf(ot.ID, prop); !ok && !(name == "DemandRequest" && prop == "project_code") {
+				t.Errorf("%s has no property %s", name, prop)
+			}
+		}
+		if got := len(s.reg.ScopeKeys(ot.ID)); got != 0 {
+			t.Errorf("%s has %d scope keys, want none in the standard model", name, got)
 		}
 	}
 }

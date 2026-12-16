@@ -101,9 +101,8 @@ func TestRvtTheQuerySchemasOfAKGAreTheOnesThePlanMakes(t *testing.T) {
 			made = append(made, s.Name)
 		}
 	}
-	// The standard model has scope keys (ADR-0243), so the plan also makes the scoped schemas.
-	names := append(pgschema.QuerySchemaNames(7), pgschema.ScopedSchemaNames(7)...)
-	if strings.Join(made, ",") != strings.Join(names, ",") || len(names) != 12 || names[0] != pgschema.QuerySchemaName(7, model.SensitivityOpen, false) {
+	names := pgschema.QuerySchemaNames(7)
+	if strings.Join(made, ",") != strings.Join(names, ",") || len(names) != 6 || names[0] != pgschema.QuerySchemaName(7, model.SensitivityOpen, false) {
 		t.Errorf("the plan makes %v, the names are %v", made, names)
 	}
 }

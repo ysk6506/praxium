@@ -96,7 +96,7 @@
         "Accelerator에 특성 tr.gpu_device(GPU 속성 5개)와 식별 키 하나, Fabric과 NetworkInstance와 Interface의 열거 값(roce_ethernet, ultra_ethernet, ib_subnet, gpu_link)을 더함(ADR-0243 C1)",
         "ClusterNode에 특성 tr.job_host(노드 상태, GPU 수)를 더하고, 새 종류의 스케줄러 영역(scheduling)과 과제(Project)를 더함(ADR-0243 C2)",
         "ContainerImage에 표지 특성 tr.versioned_artifact와 식별 키(내용 해시) 하나를 더함. 컨테이너 이미지의 부모는 바꾸지 않음(ADR-0243 C4, 정한 것 1)",
-        "Job, Allocation, UsageSummary와 DemandRequest에 행 범위 키(project_code, service_name, owner_team)를 둠. 모두 이 판이 더한 종류다(ADR-0243 E)",
+        "Job, Allocation, UsageSummary와 DemandRequest와 보안 정책의 종류에 과제, 서비스, 소유 팀 속성(project_code, service_name, owner_team)을 둠. 행 범위 키 선언은 표준 모델이 아니라 조직이 한다(ADR-0243 E)",
         "보안 정책 영역(구역, 정책 묶음, 규칙, NAT 규칙, 주소와 서비스 객체와 그룹)과 링크 6개, 바인딩을 더함. 기존 Firewall은 바꾸지 않음(ADR-0243 9단계)"
       ]
     }

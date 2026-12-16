@@ -1766,16 +1766,14 @@
           "attr_no": 916,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.security_policy.service_name",
           "attr_no": 917,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -1957,16 +1955,14 @@
           "attr_no": 930,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.security_rule.service_name",
           "attr_no": 931,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -2055,16 +2051,14 @@
           "attr_no": 939,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.nat_rule.service_name",
           "attr_no": 940,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -2157,16 +2151,14 @@
           "attr_no": 944,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.address_object.service_name",
           "attr_no": 945,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -2224,16 +2216,14 @@
           "attr_no": 947,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.address_group.service_name",
           "attr_no": 948,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -2312,16 +2302,14 @@
           "attr_no": 953,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.service_object.service_name",
           "attr_no": 954,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [
@@ -2356,16 +2344,14 @@
           "attr_no": 955,
           "name": "owner_team",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         },
         {
           "id": "pr.service_group.service_name",
           "attr_no": 956,
           "name": "service_name",
           "value_type": "vt.string",
-          "change_class": "slow",
-          "scope_key": true
+          "change_class": "slow"
         }
       ],
       "identity_keys": [

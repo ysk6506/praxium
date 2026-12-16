@@ -23,7 +23,7 @@ updates_docs:
 amends:
   - adr: "0007"
     what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
-decision_hash: 4991eb09871ef32f
+decision_hash: 89578118c2fe91a9
 ---
 # ADR-0243 표준 모델 2판
 
@@ -261,7 +261,7 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 
 **규모와 변동성.** 장비 하나에 규칙이 수만 개일 수 있다. 규칙 순서는 `position`(정책 묶음 안의 위치)이고, 적중 횟수 `hit_count`는 `dynamic`(`volatile`)이라 현재 값만 둔다. 규칙 수집은 소스 정의로 켜고 끈다.
 
-**보안.** 규칙, 주소와 서비스 객체의 내용 속성(`action`, `protocol`, 포트, `value`, 변환 주소, `hit_count`)은 기본 `confidential`이다. `name`과 `rule_id`는 `open`이라 사람이 쓴 설명이 아니라 중립 값이다. 행 범위 권한의 `scope_key`는 `owner_team`, `service_name`이다(정책 묶음, 규칙, NAT 규칙, 주소와 서비스 객체와 그룹).
+**보안.** 규칙, 주소와 서비스 객체의 내용 속성(`action`, `protocol`, 포트, `value`, 변환 주소, `hit_count`)은 기본 `confidential`이다. `name`과 `rule_id`는 `open`이라 사람이 쓴 설명이 아니라 중립 값이다. 행 범위 키로 쓸 속성은 `owner_team`, `service_name`이다(정책 묶음, 규칙, NAT 규칙, 주소와 서비스 객체와 그룹). 표준 모델은 범위 키를 선언하지 않고 조직이 선언한다.
 
 **이번 범위 밖.** 통과 여부 계산, 즉 여러 방화벽을 지나는 경로 판정은 하지 않는다. 나중에 할 길은 이렇다. 장비마다 규칙을 평가하는 순수 함수(`evaluation_mode`와 `position`으로 처음 맞는 규칙을 고른다)를 두고, 경로(`CABLED_TO`와 `NEXT_HOP_VIA`의 끝)에 있는 방화벽의 판정을 차례로 이어 붙인다. 이때 `SecurityZone`과 `Interface`의 소속이 입구와 출구 구역을 준다. 이 일은 별도의 결정으로 한다.
 
@@ -291,7 +291,7 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 
 - 사람이 연결되는 속성(신청자, 작업 제출자, 사용자별 사용 요약)의 기본 민감 등급은 `restricted`이다. 금액(`InvestmentCase.amount`), 에이전트 권한 범위의 상세는 `confidential`이다.
 - `name`은 `open`이어야 하므로 이 종류들의 `name`은 사람이 읽는 이름이 아니라 스케줄러의 작업 번호, 신청 번호 같은 중립 값이다. 사용자가 붙인 작업 이름, 명령, 경로는 별도 속성(`restricted`, 수집 기본 꺼짐)이다.
-- 행 범위 권한의 `scope_key`(타입마다 4개까지)를 이렇게 선언한다: `Job`, `Allocation`, `UsageSummary`, `DemandRequest`는 `project_code`, `service_name`, 소유 팀. `Person`은 `Person`의 소속 팀을 읽는 쪽이 정한다. 사용자별 사용량은 본인과 그 팀 담당자만 본다.
+- 행 범위 권한의 `scope_key`(타입마다 4개까지)로 쓸 속성을 이렇게 둔다(표준 모델이 선언하지는 않는다. "구현에서 달라진 것" 5): `Job`, `Allocation`, `UsageSummary`, `DemandRequest`는 `project_code`, `service_name`, 소유 팀. `Person`은 `Person`의 소속 팀을 읽는 쪽이 정한다. 사용자별 사용량은 본인과 그 팀 담당자만 본다.
 - `Person`은 지금처럼 로그인 시스템의 불투명한 참조만 둔다.
 
 ### F. 구현 순서
@@ -349,10 +349,12 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 2. `tr.deliverable`은 만들지 않았다. 필요가 없어졌다.
 3. `Project`(과제)는 링크 `FOR_PROJECT`가 5단계에서 필요해 그때 더했다.
 4. `ephemeral_ttl`은 만들지 않았다. 끝난 객체의 이력은 ADR-0240의 보존 기간이 지운다.
-5. 행 범위 키(`scope_key`)를 표준 모델이 선언하므로 모든 KG가 행 범위용 질의 스키마를 갖는다. 질의 스키마의 수가 6에서 12가 되고, 이를 가정한 시험(`pgschema`)은 "범위 키가 없는 모델"을 범위 키를 떼어 만들도록 고쳤다.
+5. 행 범위 키(`scope_key`)는 표준 모델이 선언하지 않는다. 표준 모델이 선언하면 모든 KG가 행 범위용 질의 스키마를 하나 더 갖게 되어(6에서 12) 만들기와 지우기가 두 배로 무거워지고, 기존 KG에도 스키마가 늘어난다. 범위 키로 쓸 속성(`project_code`, `service_name`, `owner_team`)만 두고, 선언은 조직이 한다(ADR-0050의 겹침 속성).
+5-1. 종류가 53개 늘어 KG 하나를 지울 때 마지막 단계의 잠금이 한도(5120)를 넘었다. 종류별 표(`t_N`, `s_N`)를 24개씩 먼저 지우는 단계(`types`)를 더했다. 한도는 그대로이다.
+5-2. 표준 모델이 릴리스 사이에 바뀌므로 릴리스 기록(`pgschema/testdata/released`)에 이 판의 기록을 더한다(`praxium version --record`).
 6. 합성 세계의 골든 해시를 한 번 바꿨다(기존 종류에 속성과 키가 더해져 생성기가 채우는 값이 달라졌다). 객체와 링크의 수는 그대로이고, 새 영역은 인자 `gpu_servers`(기본 0)로만 만든다.
 7. 9단계(방화벽과 보안 정책)를 제품 책임자가 더했다(C9).
 
 ## 요구사항
 
-REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값), REQ-1561(방화벽과 보안 정책), REQ-1562(규칙과 객체의 민감 등급과 행 범위). 요구사항 문서(requirements-model-storage.md)에 올렸다. REQ-999(모델 고정)는 풀렸다.
+REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값), REQ-1561(방화벽과 보안 정책), REQ-1562(규칙과 객체의 민감 등급). 요구사항 문서(requirements-model-storage.md)에 올렸다. REQ-999(모델 고정)는 풀렸다.

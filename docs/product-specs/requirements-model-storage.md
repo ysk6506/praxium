@@ -88,6 +88,6 @@ follows:
 | REQ-1557 | **구현(ADR-0243)** 하드웨어 제품 카탈로그(`HardwareProduct`와 하위 종류)를 두고 개별 장비(`INSTANCE_OF`)와 신청과 구매 건(`FOR_PRODUCT`)이 같은 제품을 가리킨다. |
 | REQ-1558 | **구현(ADR-0243)** 종류마다 강한 식별 키를 여럿 두고, 키 정의가 범위(`scope`), 재사용 여부(`reuse`), 빈칸 값(`placeholder_values`)을 갖고, 같은 대상으로 볼 수 있는 키의 묶음표(`identity_equivalence`)가 모델 파일에 있다. (중복 관리가 쓴다.) |
 | REQ-1559 | **구현(ADR-0243)** 타입과 링크는 외부 표준과의 대응표(`crosswalk`: 표준, 판, 항목, 관계, 라이선스 메모)를 모델 파일에 둔다. 대응표는 모델 해시에 들지 않는다. |
-| REQ-1560 | **구현(ADR-0243)** 사람이 연결되는 새 속성의 기본 민감 등급은 `restricted`, 금액과 에이전트 권한 상세는 `confidential`이고, 새 종류의 `name`은 중립 값(`open`)이며, 행 범위 권한의 `scope_key`가 선언된다. |
+| REQ-1560 | **구현(ADR-0243)** 사람이 연결되는 새 속성의 기본 민감 등급은 `restricted`, 금액과 에이전트 권한 상세는 `confidential`이고, 새 종류의 `name`은 중립 값(`open`)이다. 행 범위 키로 쓸 속성(`project_code`, `service_name`, `owner_team`)을 두고, 범위 키의 선언은 조직이 한다. |
 | REQ-1561 | **구현(ADR-0243)** 방화벽과 보안 정책: 장비 방화벽의 규칙 묶음, 클라우드 보안 그룹, 쿠버네티스 네트워크 정책을 한 벌의 공통 종류(`SecurityZone`, `SecurityPolicy`, `SecurityRule`, `NatRule`, `AddressObject`, `AddressGroup`, `ServiceObject`, `ServiceGroup`)로 담고, 규칙의 주소를 기존 `IpAddress`, `Prefix`, `VirtualMachine`, `Workload`에 잇는다. "서비스 A에서 B로 가는 통신을 허용하는 규칙"과 "서버를 없앴을 때 대상이 사라지는 규칙"을 질의로 찾을 수 있다. 통과 여부 계산은 범위 밖이다. |
-| REQ-1562 | **구현(ADR-0243)** 규칙과 주소와 서비스 객체의 내용 속성은 기본 `confidential`이고, 이름과 규칙 번호는 `open`인 중립 값이며, 행 범위 키(`owner_team`, `service_name`)가 선언된다. 적중 횟수는 `dynamic`이라 현재 값만 둔다. |
+| REQ-1562 | **구현(ADR-0243)** 규칙과 주소와 서비스 객체의 내용 속성은 기본 `confidential`이고, 이름과 규칙 번호는 `open`인 중립 값이며, 행 범위 키로 쓸 속성(`owner_team`, `service_name`)을 둔다. 적중 횟수는 `dynamic`이라 현재 값만 둔다. |
