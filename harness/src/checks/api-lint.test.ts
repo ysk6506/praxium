@@ -115,7 +115,7 @@ const MUTATIONS: Array<[code: string, what: string, change: Mutation]> = [
   ],
   ["API008", "no 401", (d) => unset(responses(d, GETS, "get"), "401")],
   ["API008", "no 406", (d) => unset(responses(d, GETS, "get"), "406")],
-  ["API009", "a keyword outside the subset", (d) => put(asObject(schemas(d).Thing), "oneOf", [])],
+  ["API009", "a keyword outside the subset", (d) => put(asObject(schemas(d).Thing), "anyOf", [])],
   [
     "API009",
     "an inline schema with a bad keyword",
@@ -181,6 +181,12 @@ const MUTATIONS: Array<[code: string, what: string, change: Mutation]> = [
     (d) =>
       put(op(d, ASK, "post"), "parameters", [{ $ref: "#/components/parameters/IdempotencyKey" }]),
   ],
+  [
+    "API013",
+    "an Idempotency-Key that is not required on a creating POST (ADR-0241)",
+    (d) =>
+      put(asObject(asObject(asObject(d.components).parameters).IdempotencyKey), "required", false),
+  ],
   ["API013", "a PATCH without If-Match", (d) => put(op(d, PATCHES, "patch"), "parameters", [])],
   ["API014", "a KG resource outside /v1/kgs/{kg}", (d) => clone(d, GETS, "/v1/objects")],
   ["API015", "a verb as a segment", (d) => clone(d, GETS, "/v1/things/approve")],
@@ -211,6 +217,16 @@ const MUTATIONS: Array<[code: string, what: string, change: Mutation]> = [
   ],
   ["API016", "no security scheme", (d) => put(asObject(d.components), "securitySchemes", {})],
   ["API017", "a GET that is not safe", (d) => put(op(d, GETS, "get"), "x-safe", false)],
+  [
+    "API017",
+    "a POST that claims it is safe and is not in safe_posts",
+    (d) => put(op(d, ACTS, "post"), "x-safe", true),
+  ],
+  [
+    "API017",
+    "a POST in safe_posts that says it is not safe",
+    (d) => put(op(d, ASK, "post"), "x-safe", false),
+  ],
   ["API017", "a PATCH that is safe", (d) => put(op(d, PATCHES, "patch"), "x-safe", true)],
   ["API018", "a path outside /v1", (d) => clone(d, GETS, "/things")],
   [
@@ -232,6 +248,14 @@ const MUTATIONS: Array<[code: string, what: string, change: Mutation]> = [
     "API019",
     "a list whose result_complete has no total and no reason",
     (d) => put(asObject(asObject(props(d, "ListMeta").result_complete)), "properties", {}),
+  ],
+  [
+    "API019",
+    "a list whose result_complete has total but not total_relation (ADR-0241)",
+    (d) =>
+      put(asObject(asObject(props(d, "ListMeta").result_complete)), "properties", {
+        total: { type: "integer", description: "How many." },
+      }),
   ],
   [
     "API019",

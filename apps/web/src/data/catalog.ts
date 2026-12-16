@@ -31,14 +31,17 @@ export interface TypeEntry {
   readonly parent: string | null;
   /** How many objects of exactly this type the KG holds. */
   readonly count: number;
+  /** The count is only the most the server counts exactly: more objects of this type exist (count_relation gte). */
+  readonly countIsLowerBound: boolean;
 }
 
 /** The model's types joined with the KG's counts, the types with objects first within each layer. */
 export function joinTypes(
   types: readonly ObjectTypeSummary[],
-  counts: readonly { object_type: string; count: number }[],
+  counts: readonly { object_type: string; count: number; count_relation?: string }[],
 ): TypeEntry[] {
   const byName = new Map(counts.map((c) => [c.object_type, c.count]));
+  const atLeast = new Set(counts.filter((c) => c.count_relation === "gte").map((c) => c.object_type));
   return types
     .map((t) => ({
       name: t.name,
@@ -47,6 +50,7 @@ export function joinTypes(
       description: t.description,
       parent: t.parent,
       count: byName.get(t.name) ?? 0,
+      countIsLowerBound: atLeast.has(t.name),
     }))
     .sort(
       (a, b) =>
@@ -63,7 +67,7 @@ export function useTypeCatalog(kg: string): AsyncResult<readonly TypeEntry[]> {
         listObjectTypes(client, { query: { limit: MAX_PAGE } }),
         askFind(client, { path: { kg }, body: { shape: "summary" } }),
       ]);
-      return joinTypes(types.data, found.data.counts_by_type);
+      return joinTypes(types.data, found.data.counts_by_type ?? []);
     },
     [kg],
   );

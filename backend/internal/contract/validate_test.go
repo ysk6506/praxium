@@ -102,7 +102,8 @@ func TestValidatorRefusesWhatItCannotCheck(t *testing.T) {
 		schemas string
 		want    string
 	}{
-		{"oneOf", `{"X": {"oneOf": [{"type": "string"}]}}`, "oneOf"},
+		{"not", `{"X": {"not": {"type": "string"}}}`, "not"},
+		{"oneOf with one branch", `{"X": {"oneOf": [{"type": "string"}]}}`, "at least two"},
 		{"anyOf nested", `{"X": {"type": "array", "items": {"anyOf": []}}}`, "anyOf"},
 		{"unresolved ref", `{"X": {"$ref": "#/components/schemas/Missing"}}`, "Missing"},
 		{"a schema that is not an object", `{"X": "string"}`, "X"},
@@ -134,7 +135,7 @@ func TestSchemaKeywordsAreClosedAndSorted(t *testing.T) {
 		}
 		seen[w] = true
 	}
-	for _, banned := range []string{"allOf", "oneOf", "anyOf", "not", "if", "patternProperties"} {
+	for _, banned := range []string{"allOf", "anyOf", "not", "if", "patternProperties"} {
 		if seen[banned] {
 			t.Errorf("%s must stay outside the subset", banned)
 		}
@@ -200,5 +201,46 @@ func TestDocumentReadsOperationsAndReferences(t *testing.T) {
 	}
 	if _, err := ParseDocument([]byte(`[`)); err == nil {
 		t.Fatal("not JSON must be refused")
+	}
+}
+
+// [REQ-1525]
+func TestOneOfAcceptsExactlyOneBranch(t *testing.T) {
+	doc := docWith(t, `{"Candidate": {"type": "object", "oneOf": [
+	  {"type": "object", "required": ["items"], "properties": {"items": {"type": "array"}}, "additionalProperties": false},
+	  {"type": "object", "required": ["branch_id"], "properties": {"branch_id": {"type": "string"}}, "additionalProperties": false}
+	]}, "Loose": {"oneOf": [{"type": "string"}, {"type": "string", "minLength": 1}]}}`)
+	v, err := NewValidator(doc, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cand, _ := doc.Schema("Candidate")
+	loose, _ := doc.Schema("Loose")
+	tests := []struct {
+		name   string
+		schema any
+		json   string
+		want   string
+	}{
+		{"first branch", cand, `{"items": []}`, ""},
+		{"second branch", cand, `{"branch_id": "b1"}`, ""},
+		{"neither", cand, `{}`, "fits none"},
+		{"both are not allowed together", cand, `{"items": [], "branch_id": "b1"}`, "fits none"},
+		{"two branches fit", loose, `"abc"`, "more than one"},
+		{"one branch fits", loose, `""`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			errs := v.ValidateJSON(tt.schema, []byte(tt.json))
+			if tt.want == "" {
+				if len(errs) != 0 {
+					t.Fatalf("errs = %v", errs)
+				}
+				return
+			}
+			if len(errs) == 0 || !strings.Contains(strings.Join(errs, "\n"), tt.want) {
+				t.Fatalf("errs = %v, want %q", errs, tt.want)
+			}
+		})
 	}
 }

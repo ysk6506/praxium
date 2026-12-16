@@ -51,3 +51,7 @@ export function shortId(id: string, keep = 12): string {
 
 /** A count with the thousands separated: `12,345`. */
 export const formatCount = (count: number): string => count.toLocaleString("en-US");
+
+/** A count that may be only a lower bound: more than the server counts exactly shows as "10,000+" (total_relation gte, ADR-0241). */
+export const formatTotal = (total: number, relation: string | null | undefined): string =>
+  relation === "gte" ? `${formatCount(total)}+` : formatCount(total);

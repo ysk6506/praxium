@@ -3,6 +3,7 @@
  *
  * API050 the server registers a route the contract does not have, or the other way round
  * API051 the server's routes cannot be listed                      API052 a route needs other roles than the contract says
+ * API053 the server marks a route safe or not differently from x-safe of the contract, or safe_posts names an operation the contract does not have
  */
 import type { Violation } from "../common";
 import { violation } from "../common";
@@ -13,6 +14,8 @@ export interface ServedRoute {
   readonly method: string;
   readonly path: string;
   readonly roles: readonly string[];
+  /** Whether the server treats the route as one that changes nothing, so it asks no Idempotency-Key of it (ADR-0241). */
+  readonly safe: boolean;
 }
 
 /** Runs the routes command and returns what the server registers, or an error text. */
@@ -31,6 +34,7 @@ export function readServed(text: string): ServedRoute[] | null {
         method: asString(r.method),
         path: asString(r.path),
         roles: asArray(r.roles).map(asString),
+        safe: r.safe === true,
       };
     });
   } catch {
@@ -76,6 +80,29 @@ export function checkServer(config: ApiConfig, doc: JsonObject, list: RouteListe
           0,
           `${id} needs [${[...route.roles].join(", ")}] on the server and [${wanted}] in the contract`,
           "Make x-required-role and the server's route table say the same.",
+        ),
+      );
+    if (op.operation["x-safe"] !== route.safe)
+      out.push(
+        violation(
+          "API053",
+          config.openapi,
+          0,
+          `${id} is x-safe ${String(op.operation["x-safe"])} in the contract and safe ${String(route.safe)} on the server`,
+          "Say the same on both sides: list a POST that changes nothing in safe_posts (harness/config/api-contract.yaml) and in the server's safePosts, or in neither.",
+        ),
+      );
+  }
+  for (const listed of Object.values(config.safe_posts ?? {}).flat()) {
+    const id = listed.trim();
+    if (!specified.has(id))
+      out.push(
+        violation(
+          "API053",
+          config.openapi,
+          0,
+          `safe_posts names ${id}, which the contract does not have`,
+          "Take the entry out of safe_posts, or put the operation back in the contract.",
         ),
       );
   }

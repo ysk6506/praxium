@@ -32,6 +32,8 @@ type Route struct {
 	Method string   `json:"method"`
 	Path   string   `json:"path"`
 	Roles  []string `json:"roles"`
+	// Safe says the route changes nothing, so it asks for no Idempotency-Key (ADR-0241).
+	Safe bool `json:"safe"`
 }
 
 // Routes returns the routes a server registers, sorted by path and method.
@@ -41,7 +43,7 @@ func Routes() []Route {
 	specs := s.routeSpecs()
 	out := make([]Route, 0, len(specs))
 	for _, spec := range specs {
-		out = append(out, Route{Method: spec.method, Path: spec.path, Roles: spec.roles})
+		out = append(out, Route{Method: spec.method, Path: spec.path, Roles: spec.roles, Safe: spec.isSafe()})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {

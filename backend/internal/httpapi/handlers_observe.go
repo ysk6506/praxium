@@ -135,7 +135,7 @@ func (c *call) queryMetrics() {
 		next = encodeCursor(cursorBody{Gen: metricsCursorGeneration, Query: fp, ID: at.At.Format(time.RFC3339Nano),
 			Keys: []string{strconv.FormatInt(at.Run, 10), at.Kind, at.ID, at.Metric, at.Detail}})
 	}
-	c.ok(items, map[string]any{"kg": req.KG, "truncated": truncated, "result_complete": pagedComplete(nil, len(items), next, false, nil)})
+	c.ok(items, map[string]any{"kg": req.KG, "truncated": truncated, "result_complete": c.pagedComplete(nil, len(items), next, false, nil)})
 }
 
 // metricsCursorGeneration is the generation the cursor of the points is issued at: the points of the past do not change, so a cursor does not go stale.

@@ -157,6 +157,9 @@ export function git(root: string, ...args: string[]): string | null {
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      // The default limit is 1 MiB; the assembled contract is bigger, and a read that failed on it looked like "no base", so the check
+      // of breaking changes (API030) silently did not run (ADR-0241).
+      maxBuffer: 512 * 1024 * 1024,
     });
   } catch {
     return null;

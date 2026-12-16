@@ -95,6 +95,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "result_complete": {
                       "total": 1,
+                      "total_relation": "eq",
                       "returned": 1,
                       "truncated": false,
                       "reason": null,

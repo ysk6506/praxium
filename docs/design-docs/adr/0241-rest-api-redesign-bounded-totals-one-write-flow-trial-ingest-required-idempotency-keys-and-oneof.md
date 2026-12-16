@@ -3,14 +3,77 @@ title: ADR-0241 REST API를 하나의 설계로 다시 정한다. 큰 목록의 
 kind: decision
 status: active
 enforced_by:
-  - none
-no_enforcement_reason: 초안이다. 구현하면서 요구사항(REQ-1500~1529)마다 시험을 붙이고 이 목록을 채운다.
+  - backend/internal/query/total_cap_test.go
+  - backend/internal/kgsql/total_cap_test.go
+  - backend/internal/contract/validate_test.go
+  - backend/internal/httpapi/idem_required_test.go
+  - harness/src/checks/api-lint.test.ts
+  - harness/src/checks/api-server.test.ts
+  - harness/src/checks/api-breaking.test.ts
+breaks_contract:
+  - POST /v1/alert-rules param header:Idempotency-Key
+  - POST /v1/alerts/{alert_id}:acknowledge param header:Idempotency-Key
+  - POST /v1/alerts/{alert_id}:silence param header:Idempotency-Key
+  - POST /v1/alerts/{alert_id}:unsilence param header:Idempotency-Key
+  - POST /v1/branches param header:Idempotency-Key
+  - POST /v1/branches/{branch_id}/items:batch param header:Idempotency-Key
+  - POST /v1/definition-items:apply param header:Idempotency-Key
+  - POST /v1/definition-sets/{set_no}/restores param header:Idempotency-Key
+  - POST /v1/definitions:reload param header:Idempotency-Key
+  - POST /v1/edge-definitions param header:Idempotency-Key
+  - POST /v1/grants param header:Idempotency-Key
+  - POST /v1/grants/{grant_id}:revoke param header:Idempotency-Key
+  - POST /v1/graph-stores param header:Idempotency-Key
+  - POST /v1/graph-stores/{store_id}:test param header:Idempotency-Key
+  - POST /v1/ingest/envelopes param header:Idempotency-Key
+  - POST /v1/kgs/{kg}/definitions:accept param header:Idempotency-Key
+  - POST /v1/kgs/{kg}/graph-store:rebuild param header:Idempotency-Key
+  - GET /v1/kgs/{kg}/objects#200 /data/counts_by_type
+  - POST /v1/kgs/{kg}/queries:find#200 /data/counts_by_type
+  - POST /v1/kgs/{kg}/raw-record-masks param header:Idempotency-Key
+  - POST /v1/kgs/{kg}/refreshes param header:Idempotency-Key
+  - POST /v1/objectives param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:approve param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:close param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:dry-run param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:merge param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:record-rationale param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:reject param header:Idempotency-Key
+  - POST /v1/proposals/{proposal_id}:request-review param header:Idempotency-Key
+  - POST /v1/query-switches param header:Idempotency-Key
+  - POST /v1/query-switches/{switch_id}:restore param header:Idempotency-Key
+  - POST /v1/saved-queries param header:Idempotency-Key
+  - POST /v1/saved-queries:recheck param header:Idempotency-Key
+  - POST /v1/secrets param header:Idempotency-Key
+  - POST /v1/secrets/{secret_id}/versions param header:Idempotency-Key
+  - POST /v1/secrets/{secret_id}/versions/{version}:retire param header:Idempotency-Key
+  - POST /v1/secrets/{secret_id}:hold-sources param header:Idempotency-Key
+  - POST /v1/secrets/{secret_id}:release-sources param header:Idempotency-Key
+  - POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events param header:Idempotency-Key
+  - POST /v1/sync-runs param header:Idempotency-Key
+  - POST /v1/sync-runs/{run_id}:cancel param header:Idempotency-Key
+  - POST /v1/sync-runs/{run_id}:confirm param header:Idempotency-Key
+  - POST /v1/sync-runs/{run_id}:discard param header:Idempotency-Key
+  - POST /v1/system-accounts param header:Idempotency-Key
+  - POST /v1/system-accounts/{account_id}:disable param header:Idempotency-Key
+  - POST /v1/tokens param header:Idempotency-Key
+  - POST /v1/tokens/{token_id}:revoke param header:Idempotency-Key
+  - POST /v1/type-overlays param header:Idempotency-Key
+  - POST /v1/users param header:Idempotency-Key
+  - POST /v1/users/{user_id}:disable param header:Idempotency-Key
+contract_break_reason: 안전하지 않은 모든 POST의 Idempotency-Key 매개변수를 선택에서 필수로 바꿨다(서버는 일부 길에서 키 없이도 받았으나 이제 모두 400으로 거절한다). find와 객체 목록의 data.counts_by_type은 필수에서 선택으로 바뀌어 shape=summary이거나 counts_by_type=true일 때만 온다. 알파 단계라 지금이 가장 싸다.
 touches_protected:
   - harness/config/api-contract.yaml
   - harness/src/checks/api-lint-operations.ts
   - harness/src/checks/api-lint.test.ts
   - harness/src/checks/api-surface.ts
   - harness/src/checks/api-routes.ts
+  - harness/src/checks/api-config.ts
+  - harness/src/checks/api-lint-writes.ts
+  - harness/src/checks/api-server.ts
+  - harness/src/checks/api-server.test.ts
+  - harness/src/checks/api-breaking.test.ts
+  - harness/src/common.ts
   - docs/design-docs/adr/0024-rest-contract-becomes-a-document-the-machine-keeps.md
   - docs/design-docs/adr/0174-definition-items-rest-save-preview-and-adapters.md
   - docs/design-docs/adr/0222-definition-bodies-in-the-contract-catalogs-validate-writes-etag-and-history-of-every-definition-kind.md
@@ -34,10 +97,11 @@ amends:
     what: 정의 종류 일곱 개가 같은 경로 모양을 쓴다(결정 2)
   - adr: "0223"
     what: 총 개수에 상한과 total_relation을 두고 API019를 바꾼다(결정 1)
+decision_hash: 9fbdc49d2bec5a2c
 ---
 # ADR-0241 REST API를 하나의 설계로 다시 정한다. 큰 목록의 총 개수, 정의를 쓰는 하나의 흐름, 트라이얼 수집, 멱등성 키 필수, oneOf
 
-> 초안이다. 구현하기 전에 검토를 받는다. 봉인(`seal-adr`)과 `amends` 연결(`link-amends`)은 확정한 뒤에 한다.
+> 승인된 설계다. 이 변경은 설계 전체 가운데 일부를 구현한다. 무엇을 했고 무엇이 남았는지는 "이 변경에서 한 것과 뒤로 남긴 것"에 있다.
 > 계약 버전은 지금 `1.0.0-alpha.1`이라 깨는 변경은 지금이 가장 싸다. 깨는 변경은 아래 "깨는 변경 표" 한 곳에 모은다.
 
 ## 맥락
@@ -119,7 +183,7 @@ REST API 점검과 실제 API 수집에서 찾은 결함을 맞춰 보니, 고�
 
 단건 읽기 중 `branches/{id}`, `proposals/{id}`, `sources/{id}`, `sync-runs/{id}` 네 곳에 ETag를 더한다.
 
-**열거형을 정한다.** `SyncRun.apply_mode ∈ {auto, after_review}`, `kind ∈ {full, incremental, stream}`, `trigger ∈ {manual, schedule, push, refresh, stream}`. 저장된 값은 바꾸지 않고(마이그레이션 없음) API 경계에서 옮긴다. 열린 열거형으로 문서화한다: 클라이언트는 모르는 새 값을 견뎌야 한다. `sync-runs/{id}:cancel|confirm|discard`의 202에 `Location`을 더한다.
+**열거형을 정한다.** `SyncRun.apply_mode ∈ {auto, after_review}`, `kind ∈ {full, incremental, stream}`, `trigger ∈ {manual, schedule, push, refresh}`. 저장된 값은 바꾸지 않고(마이그레이션 없음) API 경계에서 옮긴다. 열린 열거형으로 문서화한다: 클라이언트는 모르는 새 값을 견뎌야 한다. `sync-runs/{id}:cancel|confirm|discard`의 202에 `Location`을 더한다.
 
 `:apply`를 없애도 `praxium local`(읽기 전용)에는 영향이 없다. 서버의 `-source-ingestion`도 다른 용도로 남는다.
 
@@ -143,26 +207,29 @@ REST API 점검과 실제 API 수집에서 찾은 결함을 맞춰 보니, 고�
 **결과.** 단계는 기존 `receiving`, `computing`, `succeeded`, `failed`, `canceled`를 쓴다. 보고는 `SyncRunReport`, `SyncRunGuardReason[]`, `SyncRunEnd`(ADR-0238의 `end.cause`와 `datasets[].samples` 포함), `times`를 그대로 쓴다. 트라이얼에만 있는 것은 따로 둔다(공유 보고 스키마의 필드는 ADR-0237/0238이 맡는다):
 
 - `candidate{content_hash, change_class, items}`
+- `possible_overlaps[]`: "다른 소스가 이미 만든 대상과 겹칠 수 있는 후보"를 담을 자리다. 계약에는 넣고 이번에는 늘 빈 목록으로 둔다. 다음 작업인 중복 관리(ADR-0242)가 채운다. 항목의 모양도 ADR-0242가 정하며, 이 ADR은 이름과 "목록이고 선택 값이 아니다"만 약속한다.
 - `used{requests, records, seconds, limit_reached}`
 - `reads[{dataset, mode, because}]`: `because ∈ first_read | declaration_changed | full_requested | cursor`
 
 안전장치 이유는 "`accept` 없이 `after_review`로 실제 실행을 했다면 찾았을 것"이다. 한도에 걸려 잘린 데이터셋은 `seen_only`로 두고 사라짐 판정을 하지 않는다.
 
-**쓰지 않는 것.** KG의 객체·링크·버전, `raw_record`, 소스 상태(커서, `decl_rev`와 선언 지문, 마지막 전체 읽기). 선언 지문은 읽기만 한다("선언이 바뀌었으면 전체를 읽는다"). 작업 공간은 끝나면 비운다.
+**쓰지 않는 것.** KG의 객체·링크·버전, `raw_record`, 소스 상태(커서, `decl_rev`와 선언 지문, 마지막 전체 읽기). 선언 지문은 읽기만 한다("선언이 바뀌었으면 전체를 읽는다").
 
-**한도.** 아래는 가정이며 구현 전에 재서 확정한다.
+**실제 실행의 표를 쓰지 않는다.** 트라이얼은 실제 실행의 `stage_*`, `calc_*` 표를 나눠 쓰지 않는다. 시험마다 따로 만든 임시 스키마(`trial_<id>`, KG 스키마 밖의 전용 작업 공간)에서 돌리고 끝나면(성공, 실패, 중단, 만료 모두) 스키마째 지운다. 같은 표를 나눠 쓰면서 양보 규칙으로 푸는 안은 실제 실행의 상태를 망칠 길이 남아서 기각한다. 그래서 KG마다 하나뿐인 계산 공간이나 소스별 단계 표 때문에 실제 실행과 부딪치는 일이 없다(상대 시스템을 지키려고 같이 돌리지 않는 규칙은 아래에 따로 있다). 서버가 시작할 때와 주기적으로 만료된 임시 스키마를 찾아 지운다. 임시 스키마를 만들 권한이 없으면 트라이얼은 `unavailable.trial_workspace`로 거절한다(실제 실행에는 영향이 없다).
 
-| 항목 | 기본 | 상한 |
-|---|---|---|
-| 요청 수 | 300 | 2,000 |
-| 레코드 수 | 데이터셋마다 1,000 | 전체 20,000 |
-| 시간 | 120초 | 600초 |
-| 소스당 동시 트라이얼 | 1 | 1 |
-| 서버 전체 동시 트라이얼 | 2 | 설정 |
+**한도.** 모두 서버 설정으로 바꿀 수 있다. 아래 숫자는 기본값이며 쓰면서 재서 조정한다. 서버의 설정값은 `capabilities.features`의 한도로 알린다.
+
+| 항목 | 기본 | 상한 | 설정 |
+|---|---|---|---|
+| 요청 수 | 300 | 2,000 | `trial_max_requests`, `trial_max_requests_cap` |
+| 레코드 수 | 데이터셋마다 1,000 | 전체 20,000 | `trial_max_records`, `trial_max_records_cap` |
+| 시간 | 120초 | 600초 | `trial_max_seconds`, `trial_max_seconds_cap` |
+| 소스당 동시 트라이얼 | 1 | 1 | |
+| 서버 전체 동시 트라이얼 | 2 | | `trial_max_concurrent` |
 
 실제 한도는 요청, 서버 상한, 소스 자신의 한도(ADR-0239의 `max_requests`, `max_seconds`) 가운데 가장 작은 값이다. 서버 전체 동시 한도를 넘으면 `rate_limited.concurrency`.
 
-**원격 시스템 보호.** 후보의 `requests_per_second`와 `max_concurrent_requests`를 그대로 따른다. 저장된 값보다 높이는 것은 연결 변경이므로 `run_sources`가 필요하다. 429/503 처리와 느려지기는 ADR-0239를 따른다. 인증 재시도는 토큰 갱신 한 번뿐이고 401/403이면 멈춘다. 소스 하나가 쓰는 요청 예산을 실제 실행과 공유한다. 실제 실행이 먼저다: 소스에 열린 실행이 있으면 트라이얼은 `conflict.ingest_run_open`으로 거절하고, 트라이얼 중에 실제 실행이 시작되면 트라이얼을 `canceled`(끝 코드 `ingest_trial_preempted`)로 끝낸다. 한도에 걸려 끝나면 `ingest_trial_limit`.
+**원격 시스템 보호.** 후보의 `requests_per_second`와 `max_concurrent_requests`를 그대로 따른다. 저장된 값보다 높이는 것은 연결 변경이므로 `run_sources`가 필요하다. 429/503 처리와 느려지기는 ADR-0239를 따른다. 인증 재시도는 토큰 갱신 한 번뿐이고 401/403이면 멈춘다. 나가는 연결 규칙(주소 허용 범위, 프록시, TLS 확인)도 실제 실행과 똑같이 적용한다. 같은 어댑터와 같은 연결 처리를 거치며 트라이얼만의 예외 길을 두지 않는다. 소스 하나가 쓰는 요청 예산은 실제 실행과 같이 쓴다. 상대 시스템 쪽 부담이 합쳐져서 늘지 않게, 소스에 열린 실제 실행이 있으면 트라이얼은 `conflict.ingest_run_open`으로 거절하고 트라이얼 중에 실제 실행이 시작되면 트라이얼을 `canceled`(끝 코드 `ingest_trial_preempted`)로 끝낸다. 이것은 상대 시스템을 지키려는 규칙이지 내부 표를 나누려는 것이 아니다. 한도에 걸려 끝나면 `ingest_trial_limit`.
 
 **권한.** 외부 원본을 건드리므로 정의를 쓰는 것보다 세게 본다.
 
@@ -171,7 +238,7 @@ REST API 점검과 실제 API 수집에서 찾은 결함을 맞춰 보니, 고�
 - 소스가 호출자의 권한 범위 안에 있어야 한다
 - 원인과 표본은 만든 사람이 본다(만들려면 이미 점검 능력이 있어야 한다). 다른 사람은 404.
 
-**남기는 것.** 마이그레이션 0032가 `trial_ingest` 표를 더한다(서버가 여러 대일 때 한 대가 만든 것을 다른 대가 읽으려면 DB가 필요하다). 행은 24시간 뒤 만료한다. 이 만료는 자체 `expires_at`이며 ADR-0240의 보존과 별개다. 사건 `trial_ingest_ended`, 감사 줄 `trial_ingest_started`(누가, 어느 소스, 후보 해시, 변경 종류. 값은 남기지 않는다). `capabilities.features`에 한도와 함께 올린다. 원인과 표본의 값은 기존 가림 처리를 거친다.
+**남기는 것.** 마이그레이션 0032가 `trial_ingest` 표(상태와 결과 보관)를 더한다(서버가 여러 대일 때 한 대가 만든 것을 다른 대가 읽으려면 DB가 필요하다). 임시 스키마는 이 표와 별개로 시험 중에만 있다. 행은 24시간 뒤 만료한다. 이 만료는 자체 `expires_at`이며 ADR-0240의 보존과 별개다. 사건 `trial_ingest_ended`, 감사 줄 `trial_ingest_started`(누가, 어느 소스, 후보 해시, 변경 종류. 값은 남기지 않는다). `capabilities.features`에 한도와 함께 올린다. 원인과 표본의 값은 기존 가림 처리를 거친다.
 
 **결함과의 대응.** 1(식별 실패와 원인), 3(안전장치 판정), 9(조인 보정 임시 공간 실패, 환경 실패로 원인과 함께), 10(요약 두 번 계산).
 
@@ -197,8 +264,8 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 - `harness/config/api-contract.yaml`의 `schema_keywords`(API091과 Go 목록이 같아야 한다)
 - `api-surface.ts`: 가지마다 필드를 훑고, 가지에만 있는 필드는 선택으로 본다
 - 시험: `validate_test.go`(금지 목록에서 `oneOf`를 빼고 "못 검사하는 것" 사례는 `not`/`anyOf`로 바꾼다), `api-lint.test.ts`(밖 키워드의 예시를 `anyOf`로 바꾼다)
-- 웹 생성기(`apps/web/src/api/generator`): 합집합 타입
-- 정의 종류 스키마 생성기: 정확히 하나만 있어야 하는 규칙(ExactlyOne)
+- 웹 생성기(`apps/web/src/api/generator`): 이미 `oneOf`를 합집합 타입으로 읽는다(바꾸지 않는다)
+- 정의 종류 스키마 생성기의 "정확히 하나만 있어야 하는 규칙"(ExactlyOne)은 `oneOf`를 처음 쓰는 정의 종류(ADR-0239의 `path`/`follow`)가 들어올 때 더한다
 
 **정의 본문의 호환 규칙.**
 
@@ -233,24 +300,54 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 - 남은 `alpha-1`/`alpha-2` 항목은 `open-beta`로 옮기고 `phases` 설정에서 두 이름을 뺀다(폐쇄 베타는 이미 그것 없이 나갔다). `rest-api-feature-routes.md`를 같이 맞춘다(API040~045).
 - 용어집: "트라이얼 수집"의 뜻을 넓히고, "드라이 런"의 API 이름을 실제(`:dry-run`)로 고친다.
 
+## 이 변경에서 한 것과 뒤로 남긴 것
+
+| 결정 | 이 변경 | 뒤로 남은 것 |
+|---|---|---|
+| 1 총 개수 | 모두 했다: `total_relation`, `total_cap`(`-total-cap`, `limits.total_cap`), 상한에서 멈추는 세기(`find`, 문제 레코드 목록), `counts_by_type`의 선택화와 `count_relation`, API019 쌍 규칙, MCP, 화면의 "10,000+" 표시 | 다른 DB 세기 목록은 메모리 목록이라 상한만 씌웠다(세는 비용은 그대로) |
+| 2 쓰기 길 | `apply_mode`, `kind`, `trigger`를 열거형으로 했다 | 일곱 종류의 같은 경로 모양(`source-definitions`, `mapping-definitions`, `saved-queries:validate`), `POST /v1/proposals(:validate)`, `:apply`와 `:validate` 제거와 짧은 길 정책, 한 곳의 쓰기 검사, `include=before`, 단건 ETag, 202의 `Location` |
+| 3 트라이얼 수집 | 설계를 확정하고 요구사항(REQ-1513~1520)과 용어집에 적었다 | 구현 전부(`trial-ingests` 경로, 임시 스키마에서 도는 수집 단계, 마이그레이션 0032). 수집 단계가 KG 스키마 이름에 묶여 있어서(읽기는 KG 스키마, 쓰기는 `stage_*`, `calc_*`) 임시 스키마로 돌리려면 읽기와 쓰기의 스키마를 가르는 일이 먼저다 |
+| 4 멱등성 키와 `x-safe` | 키 필수(계약과 서버, 한 곳의 확인), `safe_posts` 허용 목록, `API017`, `API053`, TD-0018의 `x-safe` 부분을 갚음 | 머리글 선언(`Idempotent-Replayed`, `Retry-After`, `RateLimit`), `Problem.params` 키 선언 |
+| 5 `oneOf`와 호환 규칙 | `oneOf`(검사기, 하네스, 표면, 시험) | 정의 본문 호환 규칙의 구현(`notices`, `schema_version`, `readable_versions`) |
+| 6 계획 목록 | 모두 했다(`trial-ingests`와 `POST /v1/proposals`는 구현할 때까지 계획에 남겼다) | |
+
+뒤로 남은 변경이 계약을 더 깰 때(`:apply`와 `:validate` 제거, `saved-queries:check` 이름 변경)는 그 변경에서 새 ADR이 `breaks_contract`를 선언한다. 이 ADR의 선언은 이 변경이 실제로 깨는 것만 담는다(`API032`).
+
+**하네스에서 찾은 결함.** 깨는 변경 검사(`API030`~`API032`)는 기준 쪽 계약을 `git show`로 읽는데, 계약이 1 MiB를 넘으면(지금 1.7 MiB) 읽기가 버퍼 한도에서 실패하고 "기준 없음"으로 처리되어 검사가 말없이 돌지 않았다. `harness/src/common.ts`의 `git()`에 버퍼 한도를 올려 고쳤다. 이 수정으로 검사가 실제로 일하게 되어, 아래 표의 깨는 변경이 처음으로 잡혔다.
+
 ## 깨는 변경 표
 
-계약 버전은 `1.0.0-alpha.1`이다. 하네스(API030~032)가 잡는 것과 잡지 못하는 것을 나눠 한 표에 모았다. `breaks_contract`는 앞 물음의 항목만 쓴다. 지금 front matter에 넣으면 계약이 아직 그대로라 API032가 실패하므로, 계약을 바꾸는 변경에서 봉인할 때 넣는다.
+계약 버전은 `1.0.0-alpha.1`이다. 하네스(API030~032)가 잡는 것과 잡지 못하는 것을 나눠 한 표에 모았다. "이 변경" 열이 "예"이고 "하네스가 잡나"가 "예"인 것만 `breaks_contract`에 넣었다(50개: `counts_by_type` 둘과 `Idempotency-Key` 48개).
 
-| 변경 | 하네스가 잡나 | 바뀌는 쪽 |
-|---|---|---|
-| `POST /v1/definition-items:apply` 제거 | 예 (연산 제거) | `POST /v1/proposals` 또는 종류별 모음 |
-| `POST /v1/definition-items:validate` 제거 | 예 | `POST /v1/proposals:validate` |
-| `POST /v1/saved-queries:check` 제거(이름 변경) | 예 | `POST /v1/saved-queries:validate` |
-| `data.counts_by_type` 필수에서 선택으로 (`queries:find` 200, `objects` 목록 200) | 예 | 요청할 때만 오므로 소비자가 없을 때를 처리한다 |
-| `Idempotency-Key` 선택에서 필수로(안전하지 않은 POST) | 예 | 서버는 이미 거절하고 있었다. 계약만 맞춘다 |
-| `total`의 뜻: 정확한 값에서 상한 위는 "이상" | 아니오 | `total_relation`을 본다 |
-| `apply_mode` 값 이름이 `auto`/`after_review`로 정리 | 아니오 | 안쪽 이름(`automatic`, `after_confirmation`)을 쓰던 소비자 |
-| `:apply`의 검토 건너뛰기가 사라짐 | 아니오 (동작) | 짧은 길은 서버 정책으로만 |
-| 브랜치 `items:batch`가 쓸 때 본문을 검사하고 연결 변경에 `run_sources`를 요구 | 아니오 (동작) | 예전에는 제안 검사에서 알았다 |
-| `x-safe`를 허용 목록으로 계산 | 아니오 | 계약 작성자 |
+| 변경 | 하네스가 잡나 | 이 변경 | 바뀌는 쪽 |
+|---|---|---|---|
+| `POST /v1/definition-items:apply` 제거 | 예 (연산 제거) | 아니오(뒤로) | `POST /v1/proposals` 또는 종류별 모음 |
+| `POST /v1/definition-items:validate` 제거 | 예 | 아니오(뒤로) | `POST /v1/proposals:validate` |
+| `POST /v1/saved-queries:check` 제거(이름 변경) | 예 | 아니오(뒤로) | `POST /v1/saved-queries:validate` |
+| `data.counts_by_type` 필수에서 선택으로 (`queries:find` 200, `objects` 목록 200) | 예 | 예 | 요청할 때만 오므로 소비자가 없을 때를 처리한다 |
+| `Idempotency-Key` 선택에서 필수로(안전하지 않은 POST) | 예 | 예 | 일부 길(스트림 이벤트와 봉투 받기, 시크릿 등)은 서버가 키 없이도 받았다. 이제 모두 거절한다. 밀어 넣는 쪽(수집 클라이언트)이 키를 보내야 한다 |
+| `total`의 뜻: 정확한 값에서 상한 위는 "이상" | 아니오 | 예 | `total_relation`을 본다 |
+| `apply_mode` 값 이름이 `auto`/`after_review`로 정리 | 아니오 | 예 | 안쪽 이름(`automatic`, `after_confirmation`)을 쓰던 소비자(화면은 고쳤다) |
+| `:apply`의 검토 건너뛰기가 사라짐 | 아니오 (동작) | 아니오(뒤로) | 짧은 길은 서버 정책으로만. 업그레이드 안내는 아래 |
+| 브랜치 `items:batch`가 쓸 때 본문을 검사하고 연결 변경에 `run_sources`를 요구 | 아니오 (동작) | 아니오(뒤로) | 예전에는 제안 검사에서 알았다 |
+| `x-safe`를 허용 목록으로 계산 | 아니오 | 예 | 계약 작성자 |
 
 `contract_break_reason` 초안(봉인할 때 옮긴다): "정의를 쓰는 길을 제안 경로 하나로 모으면서 검토를 건너뛰던 definition-items:apply와 validate를 없앴고, saved-queries:check를 validate로 바꿨다. 큰 목록의 총 개수는 상한 위에서 이상 값이 되므로 counts_by_type이 요청할 때만 온다. 서버가 이미 요구하던 멱등성 키를 계약도 필수로 한다. 알파 단계라 지금이 가장 싸다."
+
+### 업그레이드 안내와 릴리스 노트 초안
+
+릴리스 노트에 그대로 옮길 수 있는 문구다. 첫 두 줄(`:apply`와 `:validate` 제거, 새 경로)은 쓰기 길을 합치는 뒤 변경에 속하고, 나머지는 이 변경부터 적용된다.
+
+> **깨지는 변경: `POST /v1/definition-items:apply`와 `:validate`가 없어졌습니다.**
+> 소스와 매핑을 포함한 모든 정의는 이제 같은 흐름(초안, 검사, 제안, 승인, 병합)으로 씁니다. `:apply`는 서버 설정과 상관없이 스스로 승인하고 병합했는데, 이 검토 건너뛰기가 사라졌습니다.
+> - 하나를 바꿀 때: `POST|PUT|DELETE /v1/source-definitions`, `/v1/mapping-definitions`(다른 종류도 각자의 모음). 검사는 같은 경로 끝에 `:validate`.
+> - 여러 개를 한 번에 바꿀 때: `POST /v1/proposals`, 검사는 `POST /v1/proposals:validate`.
+> - `POST /v1/saved-queries:check`는 `POST /v1/saved-queries:validate`로 바뀌었습니다.
+> - 모든 쓰기 POST에 `Idempotency-Key` 머리글(8~128자)이 필수입니다. 서버는 전부터 요구했고 계약만 맞춘 것입니다.
+> - `GET /v1/kgs/{kg}/objects`와 `queries:find`의 `counts_by_type`은 요청할 때만 옵니다(`shape=summary`이거나 `counts_by_type=true`). 총 개수 `total`은 10,000을 넘으면 `total_relation`이 `gte`가 됩니다.
+> - 실행의 `apply_mode`는 `auto`, `after_review` 두 값입니다.
+>
+> **혼자 운영하는 배포**는 승인할 다른 사람이 없어 제안이 검토에서 멈춥니다(202). 서버를 `-solo-approval`로 시작하면(관리자가 서버 설정 `solo_approval`을 켜는 것과 같습니다) 승인 능력이 있는 사람 계정이 쓴 변경은 그 자리에서 승인되고 병합됩니다. `-auto-merge`를 같이 켜면 승인 즉시 병합합니다. 켜져 있는 동안 승인 감사 기록에 `solo_approval`이 표시되고 헬스에 경고가 보입니다. 서비스 계정은 어느 설정에서도 스스로 승인하지 못합니다. 자동화(스크립트, 에이전트)는 제안을 만들고 사람이 승인하는 흐름으로 바꿔야 합니다.
 
 ## 맞물리는 점
 
@@ -261,6 +358,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 | ADR-0239 (HTTP 소스) | 트라이얼 한도는 소스 한도의 상한을 넘지 않고, 요청 예산을 같이 쓴다. `path`/`follow`는 `oneOf`로 쓴다 | 소스 정의 형식, 속도 한도, 재시도 규칙 |
 | ADR-0240 (보존) | 트라이얼 행의 24시간 만료는 자체 `expires_at`이다 | 보존 기간과 `history_floor`, 410 |
 | ADR-0014 결정 7 | 트라이얼 수집의 권한 기준을 그대로 쓴다 | |
+| ADR-0242 (중복 관리, 다음 작업) | 결과의 `possible_overlaps[]` 자리를 비워 둔다 | 항목의 모양과 채우는 방법 |
 
 ## 이번에 하지 않음
 
@@ -278,6 +376,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 | `change-events`의 202에 `Location` | 받아 둔 사건은 따로 읽을 자원이 없다 |
 | 멱등성 키 저장소를 DB로 | 독립된 일이다. 하게 되면 새 마이그레이션을 쓴다 |
 | 저장된 레코드로만 하는 트라이얼 | 원격 부하 0이라 좋지만 범위가 다르다 |
+| 트라이얼 결과의 `possible_overlaps[]`를 채우는 일 | ADR-0242(중복 관리)의 몫이다. 이번에는 빈 목록 |
 | 타입별 정확한 카운터 | 위 기각 표 참고 |
 | 단건 경로의 에이전트 필드 | 여러 정의 경로(`POST /v1/proposals`)에서만 받는다 |
 | 여러 소스가 같은 원격 호스트를 쓸 때 속도 한도 합치기 | ADR-0239의 몫이다 |
@@ -298,7 +397,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 |---|---|
 | 1500~1504 | 총 개수: `total_relation`, `total_cap`, 요청할 때만 오는 `counts_by_type`, API019 쌍 규칙, MCP `kg_find` |
 | 1505~1512 | 정의 쓰기: 일곱 종류가 같은 경로 모양, 여러 정의 제안, 한 곳의 쓰기 검사, `:apply` 제거와 짧은 길 정책, 브랜치 쓰기 검사와 `before`, 연결 변경 능력 통일, 동시 수정 보호 설명과 ETag, 열거형 |
-| 1513~1520 | 트라이얼 수집: 자원과 후보, KG에 쓰지 않음, 한도, 권한, 원격 보호, 배타와 양보, 보고 모양과 요약 두 번 계산, 보관·사건·감사 |
+| 1513~1520 | 트라이얼 수집: 자원과 후보, KG에 쓰지 않음, 한도, 권한, 원격 보호, 임시 스키마와 실제 실행과의 배타, 보고 모양과 요약 두 번 계산, 보관·사건·감사 |
 | 1521~1524 | 멱등성과 안전: 키 필수, 라우터 표시와 감싸는 처리, 허용 목록과 API017/API053, 머리글 선언과 202 `Location` |
 | 1525~1527 | `oneOf`의 세 소비처, 본문 호환 규칙, 카탈로그 `schema_version` |
 | 1528~1529 | 계획 목록 정리, 기능 표 맞춤 |
@@ -317,7 +416,7 @@ ADR-0024 결정 3은 "알파에는 부분집합으로 충분"하다며 `oneOf/al
 ### 알려진 한계와 열린 질문
 
 - 트라이얼 한도 숫자는 가정이다. 구현 전에 대표 소스로 재서 정한다.
-- 계산 공간(`calc_*`, KG마다 하나)과 소스별 `stage_*` 파티션을 실제 실행과 같이 쓰므로 위의 양보 규칙이 필요하다. 별도 임시 스키마를 쓰는 안은 비용이 커서 우선 이 안으로 시작하되, 측정 후 다시 본다.
+- 임시 스키마를 만들고 지우는 비용과 권한이 필요하다(데이터베이스 사용자에게 스키마를 만들 권한). 권한이 없는 배포에서는 트라이얼이 거절된다.
 - `:apply`를 없애면 검토 없이 쓰던 호출자가 `solo_approval` 설정에 기대게 된다. 그 설정이 없는 배포는 승인이 필요해진다(의도한 동작).
 - 키 저장소가 프로세스마다 따로라 서버 여러 대에서는 재생이 공유되지 않는다.
 - 상한 위의 타입별 개수는 "이상"만 알 수 있다.

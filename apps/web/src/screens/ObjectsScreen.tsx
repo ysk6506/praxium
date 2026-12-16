@@ -7,6 +7,7 @@ import {
   type ErrorView,
   type FindItem,
   formatCount,
+  formatTotal,
   formatQuantity,
   type GetData,
   gradeLabel,
@@ -69,10 +70,10 @@ function attributeCell(detail: RowDetail | undefined, name: string) {
   );
 }
 
-function summaryOf(page: number, size: number, returned: number, total: number): string {
-  if (returned === 0) return `0 / ${formatCount(total)}`;
+function summaryOf(page: number, size: number, returned: number, total: string): string {
+  if (returned === 0) return `0 / ${total}`;
   const from = (page - 1) * size + 1;
-  return `${formatCount(from)}–${formatCount(from + returned - 1)} / ${formatCount(total)}`;
+  return `${formatCount(from)}–${formatCount(from + returned - 1)} / ${total}`;
 }
 
 function ColumnPicker(props: {
@@ -207,7 +208,7 @@ function PageBody(props: {
         pageSize={view.size}
         pageSizes={PAGE_SIZES}
         onPageSize={(size) => show({ size, page: 1, cursor: undefined })}
-        summary={summaryOf(view.page, view.size, items.length, info.total)}
+        summary={summaryOf(view.page, view.size, items.length, formatTotal(info.total, info.total_relation))}
       />
       <p className="mt-2 text-xs text-muted">{SUBTYPE_NOTE}</p>
     </>

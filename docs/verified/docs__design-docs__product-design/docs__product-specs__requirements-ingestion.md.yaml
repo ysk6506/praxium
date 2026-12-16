@@ -1,7 +1,7 @@
 doc: "docs/design-docs/product-design.md"
 target: "docs/product-specs/requirements-ingestion.md"
-hash: "0555f99447454d39"
-date: "2026-12-11"
-note: "REQ-645 수정과 REQ-1350~1352(ADR-0234), REQ-1360~1362(ADR-0235)는 증분 계산의 범위를 좁히는 구현 세부다. 개요의 원칙(결과는 정의와 일치, 안전장치)과 어긋나지 않아 고칠 곳 없음"
+hash: "c0ca84170a662887"
+date: "2026-12-15"
+note: "요구사항 REQ-1500~1529 행을 추가했을 뿐이고 개요가 말하는 제품 범위와 맞는지 다시 읽었다. 고칠 곳은 없었다."
 text_changed: false
 doc_hash: "4c3e8149f22111a4"

@@ -139,7 +139,7 @@ func TestAnOwnerSeesAndRevokesOnlyItsOwnTokensAndARevokedTokenIsRefusedAtOnce(t 
 	if got := r.idhSend("GET", "/v1/tokens/current", idhReaderToken, ""); got.status != 401 {
 		t.Fatalf("a revoked token: %d", got.status)
 	}
-	if got := r.idhSend("POST", "/v1/tokens/not-a-verb", idhAdminToken, ""); got.status != 404 {
+	if got := r.idhSend("POST", "/v1/tokens/not-a-verb", idhAdminToken, "", "Idempotency-Key", "idh-key-300001"); got.status != 404 {
 		t.Fatalf("a path without the verb: %d", got.status)
 	}
 }

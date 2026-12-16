@@ -61,7 +61,7 @@ follows:
 | `served_by` | 응답한 역할(`api_sql`, `engine`) |
 | `freshness` | 응답에 사용된 소스 중 가장 나쁜 값: `worst_source_id`, `oldest_age_seconds`, `state` |
 | `evidence` | `min_grade`, `counts`(`fact`, `assumed`, `unknown`), `kinds`, `observation_age_seconds` |
-| `result_complete` | `total`, `returned`, `truncated`, `reason`, `next_cursor`, `has_more` |
+| `result_complete` | `total`, `total_relation`, `returned`, `truncated`, `reason`, `next_cursor`, `has_more` |
 | `hidden` | 숨겨진 객체가 있는지 여부. 범위가 전체인 주체에게는 `hidden_passed_count`(경유한 수)와 `hidden_reached_count`(도달한 수)를 주고, 그 밖의 주체에게는 있음/없음만 줘요(설정으로 수를 공개할 수 있어요). 내용은 없어요 |
 | `health_hint`, `model_limits`, `warnings` | 사용된 것 중 헬스 상태가 나쁜 것(ADR-0013), 이 응답이 알 수 없는 것, 경고 |
 | `allowed_actions` | 자원 응답에서만. 지금 이 주체가 이 자원에 할 수 있는 액션(4절) |
@@ -81,7 +81,7 @@ KG와 무관한 자원(예: 작업)의 `meta`에는 `as_of`와 `freshness` 같�
 ### 3-3. 페이지네이션
 **규칙.** 목록은 키 기반이에요. 요청에 `limit`(기본 100, 상한 1,000은 기본값(설정))과 `cursor`, 응답의 `meta.result_complete.next_cursor`가 다음 페이지의 키예요. 페이지 번호와 건너뛰기(offset)는 없어요. `cursor`는 불투명한 문자열이고 `kg`, `generation`, `change_seq`, 정렬 키(객체는 객체 ID이고 엔진의 내부 번호가 아니에요)를 포함해서, 페이지를 넘기는 도중에 변경이 들어와도 같은 위치에서 이어져요. 세대가 달라진 `cursor`는 `conflict.generation_changed`(409)로 거절해요(3-15). 큰 응답은 건수와 그룹별 요약을 먼저 주고(`shape=summary`가 기본) 개별 항목은 `shape=items`로 받아요.
 
-**모든 목록이 같은 메타를 줘요(ADR-0223).** `meta`는 `trace_id`, `result_complete`, 그리고 범위 때문에 가려진 것이 있을 때의 `hidden`이에요. `has_more`는 다음 페이지가 있을 때만 true이고 `next_cursor`가 있을 때와 같아요. 개수를 세는 데 비용이 드는 목록(동기화 실행, 레코드 문제, 이벤트, 지표 점, 타임라인)은 `total`이 null일 수 있고, `total=true`로 요청한 목록에서만 세어 줘요(계약의 `PageComplete`). 그 밖의 목록은 `total`이 항상 숫자예요(`ResultComplete`). 객체 목록의 `limit`는 목록마다 같은 상한을 쓰고, 한 번에 여러 객체를 읽을 때는 `objects:batch-get`(최대 100개)을 써요.
+**모든 목록이 같은 메타를 줘요(ADR-0223).** `meta`는 `trace_id`, `result_complete`, 그리고 범위 때문에 가려진 것이 있을 때의 `hidden`이에요. `has_more`는 다음 페이지가 있을 때만 true이고 `next_cursor`가 있을 때와 같아요. 개수를 세는 데 비용이 드는 목록(동기화 실행, 레코드 문제, 이벤트, 지표 점, 타임라인)은 `total`이 null일 수 있고, `total=true`로 요청한 목록에서만 세어 줘요(계약의 `PageComplete`). 그 밖의 목록은 `total`이 항상 숫자예요(`ResultComplete`). **`total`은 `total_cap`(서버 설정, 기본 10,000)까지만 정확해요(ADR-0241).** `total_relation`이 `eq`이면 정확한 개수이고, `gte`이면 그 이상이에요(상한까지만 세고 멈춘 값이라서 `total`은 상한과 같아요). 검색 엔진의 "10,000+"와 같은 약속이에요. 상한은 `GET /v1/capabilities`의 `limits.total_cap`으로 알아요. `find`의 `counts_by_type`은 요청할 때만 와요(`shape=summary`이거나 `counts_by_type=true`). 타입별 개수도 각각 상한까지만 세고 `count_relation`이 붙어요. 객체 목록의 `limit`는 목록마다 같은 상한을 쓰고, 한 번에 여러 객체를 읽을 때는 `objects:batch-get`(최대 100개)을 써요.
 **이유.** 변경이 계속 들어오는 KG에서 offset은 항목을 빠뜨리거나 겹쳐요.
 ```
 GET /v1/kgs/main/issues?limit=2&filter[status][in]=open,in_progress
@@ -115,7 +115,7 @@ GET /v1/kgs/main/objects?filter[object_type][equals]=Server&filter[display_name]
 ### 3-6. 쓰기: 브랜치 안에서만, 멱등성 보장, 낙관적 동시성 제어
 **규칙.**
 - 정의를 수정하는 모든 작업은 브랜치 안에서 해요. 메인 브랜치를 직접 수정하는 경로는 없어요(예외 하나. ADR-0058, ADR-0174: 소스와 매핑은 `POST /v1/definition-items:apply`로 직접 적용해요. 직접 적용이 허용된 배포에서만 되고, 같은 본문이 브랜치의 `items:batch`가 돼요. [정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 1절). 생성은 POST, 부분 수정은 PATCH(`application/merge-patch+json`, 보낸 필드만 바꿔요), 삭제는 DELETE예요. 여러 항목을 한 번에 쓰는 경로는 `POST /v1/branches/{branch_id}/items:batch`예요(한 `Idempotency-Key`, 항목마다 `If-Match`. 전부 성공하거나 전부 실패해요. 가정).
-- **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. 키 없는 생성은 거절해요(`invalid_input.idempotency_key_required`).
+- **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. **키는 안전하지 않은 모든 POST에서 필수예요**(계약에서 `required: true`). 서버는 한 곳에서 인증과 능력 확인 뒤, 본문을 읽기 전에 확인하고 키 없는 호출을 거절해요(`invalid_input.idempotency_key_required`, ADR-0241). 안전한 POST는 계약의 허용 목록(`safe_posts`)에 있는 것뿐이에요. `x-safe`는 연산이 스스로 선언하지 않고 이 목록에서 정해져요. 알려진 한계: 키 저장소는 프로세스마다 따로라 서버가 여러 대이면 재생이 공유되지 않아요.
 - **낙관적 동시성 제어.** 항목을 읽으면 `ETag`(그 버전의 식별자, 항목의 버전 해시에서 만들어요)가 와요. PATCH, DELETE, 항목을 바꾸는 액션은 `If-Match`를 보내야 해요. 없으면 428(`invalid_input.precondition_required`), 일치하지 않으면 412(`conflict.version_mismatch`)예요. 412의 본문에 `current_etag`와 바뀐 필드가 있어 화면이 다시 읽고 병합한 결과를 보여 줄 수 있어요.
 **이유.** 네트워크 때문에 같은 요청이 두 번 갈 수 있고, 두 사람이 같은 항목을 동시에 수정할 수 있어요. 조용히 덮어쓰면 "한 일은 모두 기록되고 되돌릴 수 있다"(ADR-0014)가 깨져요.
 
@@ -129,29 +129,19 @@ Content-Type: application/merge-patch+json
 
 `ETag`가 일치하지 않으면 412, 없으면 428로 정했어요(AIP는 409를 쓰지만 이 설계는 HTTP의 일반 규칙을 따라요).
 
-### 3-7. 오래 걸리는 작업: 202와 작업 자원
-**규칙.** 드라이 런, 트라이얼 수집, 내보내기, 대량 읽기, 리플레이, 지정 재수집은 접수했다고 응답하고(202, `Location: /v1/jobs/{job_id}`) 작업 자원을 줘요. 작업은 상태, 진행률, 결과 위치, 취소를 가져요. 소스의 수집은 작업 자원이 아니라 실행 자원(`/v1/sync-runs`)이 진행과 취소와 확인을 겸해요(ADR-0058. 시작·읽기·취소는 ADR-0135로 구현됐고 확인은 예정이에요). 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 이번에는 작업 자원을 열지 않아요.
+### 3-7. 오래 걸리는 작업: 202와 자기 자원
+**규칙.** 오래 걸리는 일은 일을 나타내는 **자기 자원**을 하나 만들고, 접수했다고 응답해요(`202`, `Location: <그 자원의 경로>`). 모든 일을 담는 공통 작업 자원(`/v1/jobs`)은 두지 않아요. 연산에는 `x-long-running`을 달아요. 자원은 상태, 진행, 결과, 취소를 자기 모양으로 가져요.
 
-| 필드 (`job`) | 의미 |
+| 일 | 자원 |
 |---|---|
-| `job_id`, `kind` | `candidate_run`, `trial_ingest`, `definitions_export`, `bulk_read`, `replay`, `refresh` 등 |
-| `scope_ref` | 작업이 속한 자원(`proposal_id`, `kg` 등). 없을 수 있어요 |
-| `state` | `queued` / `running` / `succeeded` / `failed` / `cancel_requested` / `canceled` |
-| `progress` | `stage`, `done`, `total`, `unit`. 전체를 모르면 `total`이 없어요 |
-| `result` | 성공하면 `href`(결과를 받는 경로)와 `expires_at` |
-| `error` | 실패하면 표준 오류 형식(3-9) |
-| `created_by`, `created_at`, `started_at`, `finished_at` | 생성자와 각 시각 |
-| `expires_at` | 이 시각에 작업과 결과가 삭제돼요. 보관 기간은 가정이고 7일부터 측정해서 정해요 |
+| 소스의 수집, 지정 재수집 | 실행 `/v1/sync-runs/{run_id}` (진행, 확인 `:confirm`, 폐기 `:discard`, 취소 `:cancel`) |
+| 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{id}` (ADR-0241) |
+| 제안의 드라이 런 | `POST /v1/proposals/{proposal_id}:dry-run`의 응답 |
+| 대량 읽기, 내보내기 | 그 기능을 설계할 때 자기 자원과 결과를 받는 경로를 함께 정해요 |
 
-```
-queued ─▶ running ─▶ succeeded
-   │         ├─────▶ failed
-   └─▶ cancel_requested ─▶ canceled      (이미 끝난 작업은 취소 요청에 "이미 끝남"으로 응답해요)
-```
+점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 자원을 열지 않아요. `sync-runs/{id}:cancel|confirm|discard`의 `202`에도 `Location`이 있어요.
 
-작업의 상태와 진행률은 생성자, 같은 범위의 `admin`, 그리고 `scope_ref`가 가리키는 제안을 읽을 수 있는 사람이 조회해요(승인자가 드라이 런의 진행률을 봐요). 결과를 받는 경로(`result.href`)는 결과 자원의 읽기 권한을 따라요. 취소는 생성자만 할 수 있어요: `POST /v1/jobs/{job_id}:cancel`이에요. 같은 작업을 두 번 요청해도(멱등성 보장) 같은 작업을 돌려줘요. 결과가 크면 `result.href`가 페이지 단위 스트림이에요(3-13).
-
-예: `POST /v1/proposals/prop_31/candidate-runs`가 `202`와 `Location: /v1/jobs/job_4d2`를 주고, `GET /v1/jobs/job_4d2`가 `state: running`과 `progress`를 줘요.
+예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/ti_4d2`를 주고, `GET /v1/trial-ingests/ti_4d2`가 `stage: receiving`과 `used`를 줘요.
 
 ### 3-8. 상태를 바꾸는 액션
 **규칙.** 상태를 바꾸는 액션은 자원 뒤에 콜론과 액션 이름을 붙여 POST해요(`POST /v1/proposals/{proposal_id}:approve`). **표기는 이것 하나예요.** 슬래시 뒤의 동사(`/approve`)는 쓰지 않아요. 새로 만들어지는 것이 자원이면 슬래시와 복수형 이름이에요(`/reverts`, `/candidate-runs`, `/exports`). 액션은 상태 전이가 허용하는 경우에만 할 수 있어요. 허용하지 않으면 `blocked.*`나 `conflict.state_not_allowed`로 거절하고 차단 사유 목록을 줘요.

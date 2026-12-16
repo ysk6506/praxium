@@ -19,6 +19,11 @@ export interface ApiConfig {
   readonly schema_keywords: readonly string[];
   /** The only operations that may need no login (`METHOD /path`); every other one needs a token (ADR-0024). */
   readonly anonymous_operations: readonly string[];
+  /**
+   * The only POST operations that change nothing (`POST /path`), by why they are safe: a closed question, a check of a draft, a read of a
+   * remote source, a preview. x-safe of a POST is derived from this list and is not the operation's own claim (ADR-0241, TD-0018).
+   */
+  readonly safe_posts: Readonly<Record<string, readonly string[]>>;
   readonly roles: readonly string[];
   readonly phases: readonly string[];
   readonly singular_segments: readonly string[];

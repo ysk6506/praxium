@@ -135,7 +135,7 @@ const run = (id: number, stage: string, patch: Record<string, unknown> = {}) => 
   source_id: "src_a",
   kind: "full",
   trigger: "manual",
-  apply_mode: "automatic",
+  apply_mode: "auto",
   stage,
   started_at: "2030-01-02T03:04:05Z",
   updated_at: "2030-01-02T03:04:06Z",
@@ -668,7 +668,7 @@ describe("[REQ-736] one run", () => {
         run(7, "failed", {
           kind: "mirror",
           trigger: "schedule",
-          apply_mode: "after_confirmation",
+          apply_mode: "after_review",
           ended_at: "2030-01-02T03:06:09Z",
           end: { class: "cosmic", code: "x_failed", reason: null },
         }),
@@ -843,7 +843,7 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
     patch: Record<string, unknown> = {},
   ): Record<string, Handler> => ({
     "GET /v1/sync-runs/7": one(
-      run(7, "awaiting_confirmation", { apply_mode: "after_confirmation", ...patch }),
+      run(7, "awaiting_confirmation", { apply_mode: "after_review", ...patch }),
       true,
       allowed,
     ),
