@@ -10,20 +10,12 @@ enforced_by:
   - backend/cmd/praxium/kmftmp_test.go
   - backend/cmd/praxium/hcp_curl_test.go
   - backend/cmd/praxium/hcp_guide_test.go
+  - harness/src/checks/api-breaking.test.ts
 touches_protected:
+  - harness/src/checks/api-breaking.ts
+  - harness/src/checks/api-breaking.test.ts
   - docs/design-docs/adr/0237-numbers-and-sets-that-guard-a-run-follow-the-declaration-and-the-content-not-the-runs-own-numbers.md
   - docs/design-docs/adr/0239-http-source-definition-language-as-one-chain-of-steps-form-bodies-paths-links-and-transforms.md
-breaks_contract:
-  - POST /v1/source-definitions body application/json /datasets[]/parent/transform/*[]
-  - POST /v1/source-definitions body application/json /datasets[]/steps[]/from/transform/*[]
-  - POST /v1/source-definitions body application/json /reads[]/steps[]/from/transform/*[]
-  - POST /v1/source-definitions:validate body application/json /datasets[]/parent/transform/*[]
-  - POST /v1/source-definitions:validate body application/json /datasets[]/steps[]/from/transform/*[]
-  - POST /v1/source-definitions:validate body application/json /reads[]/steps[]/from/transform/*[]
-  - PUT /v1/source-definitions/{source_id} body application/json /datasets[]/parent/transform/*[]
-  - PUT /v1/source-definitions/{source_id} body application/json /datasets[]/steps[]/from/transform/*[]
-  - PUT /v1/source-definitions/{source_id} body application/json /reads[]/steps[]/from/transform/*[]
-contract_break_reason: 정의 본문(소스 정의 쓰기와 검증)에 선택 필드 transform(단계의 from.transform과 부모 블록의 parent.transform)이 새로 생겼다. 쓰지 않으면 달라지는 것이 없고 지금의 정의는 그대로 유효하다. 검사가 새 배열 필드의 원소를 새 필수 키로 세어 transform의 원소 키 아홉 개가 걸렸을 뿐, 더하는 변경이다.
 updates_docs:
   - docs/design-docs/sources-and-adapters.md
   - docs/design-docs/ingestion-at-scale.md
@@ -34,7 +26,7 @@ amends:
     what: 선언의 지문에 칼럼 변환과 단계의 값을 더한다(결정 3)
   - adr: "0239"
     what: 단계 안의 POST와 앞 단계 값의 변환 `from.transform`을 더한다(결정 1, 2)
-decision_hash: adaf27d3fa16bd19
+decision_hash: b26ac41b4b11c36e
 ---
 # ADR-0251 HTTP 소스 정의 언어의 남은 틈을 닫는다
 
@@ -60,6 +52,7 @@ decision_hash: adaf27d3fa16bd19
    - 서버 매니페스트에 임시 폴더용 쓰기 가능한 디스크 볼륨과 크기 상한이 있고 루트 파일 시스템은 읽기 전용이며, `Containerfile`의 머리 주석이 그것을 말하기.
 5. **능력 표시.** 소스의 `read`를 읽는 데이터셋은 그 `read`의 단계가 POST이거나 `read`가 `post_reads`를 말하면 능력 `post_read`를 가진다(`SourceDatasetCapabilities`). 지금까지는 데이터셋 자신의 `steps`만 보았다.
 6. **안내와 계약.** `ingest import`와 `ingest init`이 알려 주는 첫 실행의 `curl` 예시에 `Idempotency-Key`를 넣는다. 정의 안내서(두 복사본이 같다), 설계 문서, 정의 본문의 계약 스키마(`DefFrom.transform`, `DefParent.transform`: 더하는 선택 필드), 정의 오류 코드의 설명을 고친다. 계약에서 필드만 더하므로 깨는 변경이 아니다.
+7. **깨는 변경을 세는 검사를 고친다.** 새 선택 필드(`transform`) 아래의 필수 키는 깨는 변경이 아니다. 기준 계약을 쓰는 클라이언트는 그 필드를 보내지 않으므로, 그 아래의 키가 필수여도 이미 있는 요청이 거절되지 않는다. 그런데 검사(`api-breaking.ts`)는 새 배열 필드의 원소 키를 "새 필수 키"로 세어 거짓 경고를 냈다. 본문의 새 선택 필드 아래에 새로 생긴 키는 깨는 변경으로 세지 않는다. 필드 자체가 필수이거나 이미 있던 필드 아래의 새 필수 키는 전처럼 센다(`api-breaking.test.ts`가 지킨다). 그래서 이 ADR은 `breaks_contract`를 선언하지 않는다.
 
 ## 이유
 

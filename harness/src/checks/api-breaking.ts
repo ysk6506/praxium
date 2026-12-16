@@ -85,15 +85,20 @@ export function breaksBetween(before: Surface, after: Surface): Break[] {
   }
   const out = all.filter((b) => !explainedBy(b.key, removed));
   for (const [key, now] of after)
-    if (
-      !before.has(key) &&
-      now.required &&
-      (now.kind === "param" || now.kind === "bodyfield") &&
-      !isNewOperation(before, key) &&
-      !underNewOptional(before, after, key)
-    )
+    if (newRequired(before, after, key, now))
       out.push({ key, what: `a new ${now.kind === "param" ? "parameter" : "field"} is required` });
   return out;
+}
+
+/** True when a fact only `after` has is a new required parameter or body field that a client built on `before` cannot meet. */
+function newRequired(before: Surface, after: Surface, key: string, now: Fact): boolean {
+  return (
+    !before.has(key) &&
+    now.required === true &&
+    (now.kind === "param" || now.kind === "bodyfield") &&
+    !isNewOperation(before, key) &&
+    !underNewOptional(before, after, key)
+  );
 }
 
 /** The pointer one level up: `/a/b[]` → `/a/b`, `/a/b` → `/a`, `/a` → `/`; null above the root. */

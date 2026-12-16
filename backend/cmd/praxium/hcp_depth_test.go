@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
@@ -95,7 +94,7 @@ func hcpUp(t *testing.T, api *hcpAPI) *trlServer {
 	r.srkPutToken("sec_api", "src_api", host, srkTok1)
 	dsn := pgstore.NewTestDatabase(t)
 	line := []string{"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion",
-		"-secrets-key-file", r.keyFile, "-instance-name", "hcp-owner-0", "-dev-roles", "viewer,editor,operator"}
+		"-secrets-key-file", r.keyFile, "-instance-name", "hcp-owner-0", "-dev-roles", "viewer,editor,operator", "-mcp-calls-per-minute", "0"}
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -110,10 +109,7 @@ func hcpUp(t *testing.T, api *hcpAPI) *trlServer {
 func TestHcpASourceFiveLinksDeepIsReadByARunAndTriedByATrial(t *testing.T) {
 	api := hcpNewAPI(t)
 	s := hcpUp(t, api)
-	a := s.irwCall(t, http.MethodPost, "/v1/sync-runs", "hcp-key-run-0", `{"kg":"main","source_id":"src_api","accept":["first_apply"]}`)
-	if run := hcpAwait(t, s, "/v1/sync-runs/"+irwRunID(t, a)); irwAt(run.doc, "data", "stage") != "succeeded" {
-		t.Fatalf("the first run: %s", run.text)
-	}
+	s.trlFirstRun(t)
 	for key, want := range map[string]int{"GET /v1/Systems": 1, "GET /v1/Systems/S1": 1, "GET /v1/Systems/S2/Storage": 1, "GET /v1/Systems/S1/Storage/C1": 1, "POST /v1/Drives:query": 4} {
 		if got := api.hcpHits(key); got != want {
 			t.Errorf("%s: %d requests after the run, want %d", key, got, want)
@@ -124,7 +120,7 @@ func TestHcpASourceFiveLinksDeepIsReadByARunAndTriedByATrial(t *testing.T) {
 	if id == "" {
 		t.Fatalf("a start: %d %s", a.status, a.text)
 	}
-	done := hcpAwait(t, s, "/v1/trial-ingests/"+id)
+	done := s.trlAwait(t, id)
 	data := irAtMap(done.doc, "data")
 	if data["stage"] != "succeeded" || irwAt(data, "end", "code") != nil {
 		t.Fatalf("the trial: %s", done.text)
@@ -139,21 +135,4 @@ func TestHcpASourceFiveLinksDeepIsReadByARunAndTriedByATrial(t *testing.T) {
 	if after := s.trlFingerprint(t); after != before {
 		t.Error("the trial changed the KG or the tables of the runs")
 	}
-}
-
-// hcpAwait waits until the run or the trial at path is over. A source of five links takes a few seconds, so it asks once a second: the calls of an
-// account are limited (ADR-0184), and the clock of the test server stands still, so the limit does not fill up again within a test.
-func hcpAwait(t *testing.T, s *trlServer, path string) irwAnswer {
-	t.Helper()
-	var a irwAnswer
-	for i := 0; i < 40; i++ {
-		a = s.irwCall(t, http.MethodGet, path, "", "")
-		stage, _ := irwAt(a.doc, "data", "stage").(string)
-		if a.status == http.StatusOK && (stage == "succeeded" || stage == "failed" || stage == "canceled") {
-			return a
-		}
-		time.Sleep(time.Second)
-	}
-	t.Fatalf("%s is not over: %s", path, a.text)
-	return a
 }
