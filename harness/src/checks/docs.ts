@@ -33,7 +33,6 @@ import {
 } from "../common";
 import { listFiles } from "../files";
 import { checkAdr } from "./doc-adr";
-import { checkUnitTable } from "./doc-units";
 import { audit, auditQueue, formatQueue, reverify } from "./doc-audit";
 import { ClaimContext, checkClaims, proseLines } from "./doc-claims";
 import { type DocsConfig, discoverDocs, loadDocsConfig } from "./doc-config";
@@ -53,6 +52,7 @@ import { migrateAll } from "./doc-legacy";
 import { bodyFingerprint } from "./doc-print";
 import { orphanRecordDirs } from "./doc-records";
 import { DocContext } from "./doc-targets";
+import { checkUnitTable } from "./doc-units";
 
 export { type DocsConfig, discoverDocs, loadDocsConfig, reverify };
 

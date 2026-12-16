@@ -7,8 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { type Violation, violation } from "../common";
 import { listFiles } from "../files";
-import { harnessText } from "./doc-adr";
 import { type JsonObject, operationsOf } from "./api-json";
+import { harnessText } from "./doc-adr";
 import { requirementFiles } from "./requirement-files";
 
 const BUILTIN = new Set([
