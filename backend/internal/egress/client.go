@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -217,7 +216,7 @@ func (g guard) RoundTrip(req *http.Request) (*http.Response, error) {
 	if bad != "" {
 		return nil, refused("", bad)
 	}
-	if len(g.endpoints) > 0 && !slices.Contains(g.endpoints, Endpoint{Host: host, Port: portNumber(u)}) {
+	if len(g.endpoints) > 0 && !hasEndpoint(g.endpoints, Endpoint{Host: host, Port: portNumber(u)}) {
 		return nil, refused(host, "the host and port are not one of the origins of the source")
 	}
 	if req.Host != "" && req.Host != u.Host {
@@ -295,4 +294,13 @@ func redirectPlace(resp *http.Response) string {
 		place = strings.ToValidUTF8(place[:maxLocationBytes], "") + "..."
 	}
 	return place
+}
+
+func hasEndpoint(list []Endpoint, e Endpoint) bool {
+	for _, x := range list {
+		if x == e {
+			return true
+		}
+	}
+	return false
 }
