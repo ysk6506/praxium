@@ -66,7 +66,6 @@ export {
   directionLabel,
   EMPTY_CELL,
   formatCount,
-  formatTotal,
   formatQuantity,
   formatTimestamp,
   formatTotal,
