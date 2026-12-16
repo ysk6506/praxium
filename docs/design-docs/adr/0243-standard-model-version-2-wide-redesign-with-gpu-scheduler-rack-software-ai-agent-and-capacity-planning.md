@@ -10,6 +10,7 @@ enforced_by:
   - backend/internal/model/v2_chain_test.go
   - backend/internal/model/v2_security_test.go
   - backend/internal/pgstore/plan_allotment_test.go
+  - backend/internal/model/v2_scope_test.go
 touches_protected:
   - docs/design-docs/adr/0007-kg-model.md
   - docs/product-specs/requirements-model-storage.md
@@ -23,7 +24,7 @@ updates_docs:
 amends:
   - adr: "0007"
     what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
-decision_hash: 89578118c2fe91a9
+decision_hash: e2c9fc5b7e382128
 ---
 # ADR-0243 표준 모델 2판
 
@@ -291,7 +292,7 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 
 - 사람이 연결되는 속성(신청자, 작업 제출자, 사용자별 사용 요약)의 기본 민감 등급은 `restricted`이다. 금액(`InvestmentCase.amount`), 에이전트 권한 범위의 상세는 `confidential`이다.
 - `name`은 `open`이어야 하므로 이 종류들의 `name`은 사람이 읽는 이름이 아니라 스케줄러의 작업 번호, 신청 번호 같은 중립 값이다. 사용자가 붙인 작업 이름, 명령, 경로는 별도 속성(`restricted`, 수집 기본 꺼짐)이다.
-- 행 범위 권한의 `scope_key`(타입마다 4개까지)로 쓸 속성을 이렇게 둔다(표준 모델이 선언하지는 않는다. "구현에서 달라진 것" 5): `Job`, `Allocation`, `UsageSummary`, `DemandRequest`는 `project_code`, `service_name`, 소유 팀. `Person`은 `Person`의 소속 팀을 읽는 쪽이 정한다. 사용자별 사용량은 본인과 그 팀 담당자만 본다.
+- 행 범위 권한의 `scope_key`(타입마다 4개까지)로 쓸 속성을 이렇게 둔다(표준 모델이 선언하지는 않는다. 조직이 겹침으로 정한다. "구현에서 달라진 것" 5, 5-3): `Job`, `Allocation`, `UsageSummary`, `DemandRequest`는 `project_code`, `service_name`, 소유 팀. `Person`은 `Person`의 소속 팀을 읽는 쪽이 정한다. 사용자별 사용량은 본인과 그 팀 담당자만 본다.
 - `Person`은 지금처럼 로그인 시스템의 불투명한 참조만 둔다.
 
 ### F. 구현 순서
@@ -351,9 +352,24 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 4. `ephemeral_ttl`은 만들지 않았다. 끝난 객체의 이력은 ADR-0240의 보존 기간이 지운다.
 5. 행 범위 키(`scope_key`)는 표준 모델이 선언하지 않는다. 표준 모델이 선언하면 모든 KG가 행 범위용 질의 스키마를 하나 더 갖게 되어(6에서 12) 만들기와 지우기가 두 배로 무거워지고, 기존 KG에도 스키마가 늘어난다. 범위 키로 쓸 속성(`project_code`, `service_name`, `owner_team`)만 두고, 선언은 조직이 한다(ADR-0050의 겹침 속성).
 5-1. 종류가 53개 늘어 KG 하나를 지울 때 마지막 단계의 잠금이 한도(5120)를 넘었다. 종류별 표(`t_N`, `s_N`)를 24개씩 먼저 지우는 단계(`types`)를 더했다. 한도는 그대로이다.
-5-2. 표준 모델이 릴리스 사이에 바뀌므로 릴리스 기록(`pgschema/testdata/released`)에 이 판의 기록을 더한다(`praxium version --record`).
+5-2. 릴리스 기록(`pgschema/testdata/released`)에는 이 판의 기록을 미리 더하지 않는다. 기록은 릴리스 때 마지막 커밋에서 만든다(`praxium version --record`). 기록이 없는 동안 `TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet`(`pgstore/dgr_accept_test.go`)는 "이 빌드의 표준 모델 기록이 없다"며 실패한다. 이 시험은 지금 빌드의 표준 모델 해시가 릴리스 기록 어딘가에 들어 있기를 바란다. 릴리스 때 기록을 더하면 통과한다.
+5-3. 조직이 행 범위 키를 정하는 방법. 겹침(ADR-0050)은 속성을 더하기만 하므로, 표준 모델의 `project_code`를 범위 키로 바꾸지는 못한다. 조직은 겹침으로 `org.`로 시작하는 새 속성(예: `org.project_scope`)을 `scope_key: true`로 `Job`과 `DemandRequest`(또는 공통 특성 `tr.common`)에 더하고, 수집 매핑이 소스의 과제 코드를 이 속성에 채운다. 그다음 권한 부여의 범위에 객체 조건 `org.project_scope = proj-a`를 두면 그 과제의 작업만 보인다. 합성 예시를 시험(`model/v2_scope_test.go`)으로 지킨다: 과제 하나만 받은 사람은 그 과제의 작업과 수요 신청만 보고, 다른 과제의 것과 범위 키가 없는 종류는 보이지 않는다. 표준 속성을 직접 범위 키로 지정하는 길은 지금 없다(겹침은 기존 속성을 바꾸지 못한다). 범위 키가 하나라도 있는 종류가 있으면 그 KG는 행 범위용 질의 스키마를 6개 더 가지므로, 쓰는 조직만 그 비용을 낸다.
 6. 합성 세계의 골든 해시를 한 번 바꿨다(기존 종류에 속성과 키가 더해져 생성기가 채우는 값이 달라졌다). 객체와 링크의 수는 그대로이고, 새 영역은 인자 `gpu_servers`(기본 0)로만 만든다.
 7. 9단계(방화벽과 보안 정책)를 제품 책임자가 더했다(C9).
+
+8. KG 하나를 만드는 비용을 재고, 종류별 표를 처음 쓸 때 만드는 방식(지연 생성)은 하지 않기로 했다. 한 서버에서 SQL을 차례로 실행해 문장 종류별로 쟀다(같은 기계, 기준은 1판 직전 커밋 `511723c7`, 표준 모델 168종과 221종).
+
+   | 문장 | 기준 (문장 수, ms) | 지금 (문장 수, ms) |
+   |---|---|---|
+   | 표 | 265, 267 | 328, 360~400 |
+   | 색인 | 651, 189 | 830, 295~315 |
+   | 통계 | 342, 67 | 440, 83~85 |
+   | 뷰 | 472, 933 | 658, 2060~2190 |
+   | 함수 | 342, 126 | 474, 264~267 |
+   | 권한 | 6, 448 | 6, 854~856 |
+   | 합계 | 약 2530 | 약 4400~4740 |
+
+   KG 하나를 만들고 지우는 시험(`TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable`)은 45.3초에서 62.5초가 되었다. 합계의 약 3분의 2가 질의 스키마(뷰, 함수, 권한)이고, 표와 색인과 통계는 약 15~20%이다. 종류가 1.3배 늘었는데 뷰와 권한의 시간은 2배가 되었다(종류마다 속성이 늘어 뷰의 열이 많아졌다). 지연 생성은 줄일 수 있는 몫이 표, 색인, 통계의 15~20%뿐이고, 뷰는 표가 없어도 있어야 해서 빈 뷰를 두었다가 처음 쓸 때 바꿔야 한다. 그러면 수집, 지우기, 모델 갱신(Diff), 모든 시험이 "표는 있다"를 전제로 하므로 고칠 곳이 많고 이득이 작아 위험이 더 크다. 그래서 하지 않았다. 지우는 쪽은 `types` 단계(5-1)로 이미 잠금 한도 안에 든다. 다음에 줄일 곳은 뷰와 권한이다(예: 권한을 객체마다 주는 대신 스키마의 기본 권한으로 주기, 위쪽 등급의 뷰를 아래 등급과 공유하기). 표준 모델이 더 커지면 그때 재서 정한다. 패키지 시험 시간(`pgstore` 약 994초, `pgingest` 약 958초, 다른 시험과 기계를 나눠 쓴 값)은 기준을 같은 조건으로 재지 못했고, 시험 시간을 줄이는 일은 다른 작업(`fix/small-and-ci`)이 맡는다.
 
 ## 요구사항
 

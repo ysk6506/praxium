@@ -32,6 +32,12 @@ func newSynth(t *testing.T) *synth {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newSynthWith(t, reg)
+}
+
+// newSynthWith is the synthetic world on a given model (the standard model with an organisation's overlays, for example).
+func newSynthWith(t *testing.T, reg *model.Registry) *synth {
+	t.Helper()
 	store := memstore.New()
 	clock := kernel.NewManualClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(7))
