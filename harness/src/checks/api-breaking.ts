@@ -89,10 +89,36 @@ export function breaksBetween(before: Surface, after: Surface): Break[] {
       !before.has(key) &&
       now.required &&
       (now.kind === "param" || now.kind === "bodyfield") &&
-      !isNewOperation(before, key)
+      !isNewOperation(before, key) &&
+      !underNewOptional(before, after, key)
     )
       out.push({ key, what: `a new ${now.kind === "param" ? "parameter" : "field"} is required` });
   return out;
+}
+
+/** The pointer one level up: `/a/b[]` → `/a/b`, `/a/b` → `/a`, `/a` → `/`; null above the root. */
+function parentPointer(pointer: string): string | null {
+  if (pointer === "/" || pointer === "") return null;
+  if (pointer.endsWith("[]")) return pointer.slice(0, -2) || "/";
+  const cut = pointer.lastIndexOf("/");
+  return cut <= 0 ? "/" : pointer.slice(0, cut);
+}
+
+/**
+ * True when a new required body field sits under a field that is itself new and optional: a client built on the
+ * base never sends that optional field, so the keys its new elements require cannot reach it (ADR-0251).
+ */
+function underNewOptional(before: Surface, after: Surface, key: string): boolean {
+  const at = key.indexOf(" /");
+  if (at < 0 || after.get(key)?.kind !== "bodyfield") return false;
+  const base = key.slice(0, at);
+  for (let p = parentPointer(key.slice(at + 1)); p !== null; p = parentPointer(p)) {
+    const up = `${base} ${p}`;
+    if (before.has(up)) return false;
+    const fact = after.get(up);
+    if (fact !== undefined && !fact.required) return true;
+  }
+  return false;
 }
 
 /** True when the operation of a key did not exist before: everything of a new operation is new. */
