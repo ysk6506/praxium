@@ -144,7 +144,7 @@ func quotedList(words []string) string {
 
 // SourceDatasetColumns lists the columns of source_dataset.
 func SourceDatasetColumns() []string {
-	return []string{ColDatasetNo, ColSrcNo, ColDatasetID, "capture_hash", ColDeclRev, "cursor", "captured_at"}
+	return []string{ColDatasetNo, ColSrcNo, ColDatasetID, "capture_hash", ColDeclRev, "cursor", "captured_at", ColDeclHash}
 }
 
 // ColumnsOf lists the columns of a table of the ingestion in the storage schema of a KG, in the order they are
