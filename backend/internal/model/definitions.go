@@ -56,6 +56,38 @@ type Definitions struct {
 	ObjectTypes []ObjectType       `json:"object_types"`
 	LinkTypes   []LinkType         `json:"link_types"`
 	ActionTypes []ActionType       `json:"action_types"`
+	// IdentityEquivalence says, per object type, which identity keys name the same thing seen by another source (ADR-0243 decision D).
+	// It is a table for the duplicate management and stays out of the hash.
+	IdentityEquivalence []IdentityEquivalence `json:"identity_equivalence,omitempty"`
+}
+
+// Crosswalk is one line of the table that maps a definition to an item of an external standard (ADR-0243 decision A5). It stays out of the
+// hash: changing it changes no definition.
+type Crosswalk struct {
+	Standard    string `json:"standard"`
+	Version     string `json:"version,omitempty"`
+	Item        string `json:"item"`
+	Relation    string `json:"relation"`
+	LicenseNote string `json:"license_note,omitempty"`
+}
+
+// The relations of a crosswalk line.
+const (
+	CrosswalkSame     = "same"
+	CrosswalkNarrower = "narrower"
+	CrosswalkBroader  = "broader"
+	CrosswalkRelated  = "related"
+)
+
+// IdentityEquivalence lists, for one object type, the groups of identity keys that may be taken as names of the same thing (a serial
+// number and a system UUID of one server), and the values that must never be taken as the same (ADR-0243 decision D).
+type IdentityEquivalence struct {
+	Type string `json:"type"`
+	// Same are groups of key names: an identifier scheme id ("is.wwn") or a property id ("pr.serialized.serial_number") or the pair
+	// "pr.serialized.manufacturer+pr.serialized.serial_number".
+	Same [][]string `json:"same"`
+	// Never are keys that name something else than the object even when they match (a host name that is reused).
+	Never []string `json:"never,omitempty"`
 }
 
 // Reserved are the numbers that stay out of use. A number of a retired
@@ -171,6 +203,13 @@ type IdentifierScheme struct {
 	Namespace   Namespace          `json:"namespace"`
 	Normalizer  ValueTypeID        `json:"normalizer"`
 	Description string             `json:"description,omitempty"`
+	// Scope is where the identifier is unique: global, source (inside one source system), parent (inside the object it is part of) or
+	// host (inside one machine). Empty is global. Reuse says whether a value may be given again to another thing later (unique, or
+	// reusable). PlaceholderValues are values a maker leaves in a blank field, which never identify anything. All three go in the hash
+	// only when set (ADR-0243 decision D).
+	Scope             string   `json:"scope,omitempty"`
+	Reuse             string   `json:"reuse,omitempty"`
+	PlaceholderValues []string `json:"placeholder_values,omitempty"`
 }
 
 // ObjectType is a kind of object (kg-model.md 3.1).
@@ -190,10 +229,14 @@ type ObjectType struct {
 	TitleProperty PropertyID        `json:"title_property,omitempty"`
 	DisplayNames  map[string]string `json:"display_names,omitempty"`
 	StandardRef   string            `json:"standard_ref,omitempty"`
-	Description   string            `json:"description,omitempty"`
-	Status        Status            `json:"status"`
-	SupersededBy  ObjectTypeID      `json:"superseded_by,omitempty"`
-	Contacts      []string          `json:"contacts,omitempty"`
+	Crosswalk     []Crosswalk       `json:"crosswalk,omitempty"`
+	// RetentionClass is durable (empty) or ephemeral: an ephemeral object is short-lived and many (a job); it is closed when its end
+	// event comes, or when it is no longer seen, and its history is deleted by age (ADR-0243 decision C2). It goes in the hash when set.
+	RetentionClass string       `json:"retention_class,omitempty"`
+	Description    string       `json:"description,omitempty"`
+	Status         Status       `json:"status"`
+	SupersededBy   ObjectTypeID `json:"superseded_by,omitempty"`
+	Contacts       []string     `json:"contacts,omitempty"`
 }
 
 // Endpoint is one end of a binding or one target of an action: a type (with
@@ -234,6 +277,7 @@ type LinkType struct {
 	DelayClass    DelayClass        `json:"delay_class,omitempty"`
 	Properties    []Property        `json:"properties,omitempty"`
 	Bindings      []Binding         `json:"bindings,omitempty"`
+	Crosswalk     []Crosswalk       `json:"crosswalk,omitempty"`
 	Description   string            `json:"description,omitempty"`
 	Status        Status            `json:"status"`
 	SupersededBy  LinkTypeID        `json:"superseded_by,omitempty"`

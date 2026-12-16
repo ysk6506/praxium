@@ -1,0 +1,17 @@
+{
+  "versions": [
+    {
+      "version": 1,
+      "summary": "첫 표준 모델: 9개 분야, 종류 168개, 링크 이름 55개 (1차 클로즈드 베타에서 고정)"
+    },
+    {
+      "version": 2,
+      "summary": "표준 모델 2판(ADR-0243): 더하기만 하는 변경. 새 분야 5개, 랙 규격 속성, 제품 카탈로그, 식별 키 확장, 외부 표준 대응표",
+      "added": [],
+      "compatible_change": [
+        "표준 정의 파일에 identity_equivalence.json, model_changelog.json 추가",
+        "종류와 링크에 crosswalk, 종류에 retention_class, 식별자 방식에 scope, reuse, placeholder_values 필드 추가(모두 선택)"
+      ]
+    }
+  ]
+}
