@@ -68,7 +68,7 @@ func TestFindExpandsSubtypesAndCountsByType(t *testing.T) {
 		return graph.ObjectUpsert{Type: ty.ID, Name: name, Key: keyFor(r.reg, ty, name)}
 	}
 	r.apply(graph.Batch{Kind: graph.BatchSync, SourceID: "t", Objects: []graph.ObjectUpsert{put(parent, "the parent"), put(child, "the child")}})
-	with := r.mustFind(FindInput{ObjectType: parent.Name})
+	with := r.mustFind(FindInput{ObjectType: parent.Name, CountsByType: true})
 	if got := names(with.Data.Items); !reflect.DeepEqual(got, sortedTwo(got, "the child", "the parent")) {
 		t.Fatalf("with subtypes: %v", got)
 	}

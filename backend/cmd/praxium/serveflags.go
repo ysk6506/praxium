@@ -34,6 +34,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 	addEventFlags(fs, &o.events)
 	addSourceFlags(fs, &o.sources)
 	serverSoloFlag(fs, &o.soloApproval)
+	fs.IntVar(&o.totalCap, "total-cap", 0, "how many matches a list counts exactly: a list with more says this number and total_relation gte (the setting total_cap; default 10000)")
 	fs.BoolVar(&o.autoMerge, "auto-merge", false, "the server merges the approved proposals of the merge queue itself, in the order of the queue, each one that is ready (its approvals met, its migration written); "+
 		"the first run of what a change of a high risk grade reaches still waits for its review")
 	addFalkorFlags(fs, &o.falkor)

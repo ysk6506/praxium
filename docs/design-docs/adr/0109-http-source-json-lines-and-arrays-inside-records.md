@@ -173,6 +173,8 @@ decision_hash: 0f1d1ce96be2beb3
 amended_by:
   - adr: "0112"
     what: 알려진 한계 두 문장의 바로잡기와 REQ-909의 파일 쪽 규칙
+  - adr: "0239"
+    what: 글자인 원소를 읽고 `[*]`의 일반 규칙을 `from.values`와 `items`에 쓴다(결정 4)
 ---
 # ADR-0109 HTTP 소스의 줄마다 JSON 응답과 레코드 안의 배열 펼치기
 

@@ -323,10 +323,15 @@
           },
           "count": {
             "type": "integer",
-            "description": "How many objects."
+            "description": "How many objects, counted up to the server's total_cap (GET /v1/capabilities, limits)."
+          },
+          "count_relation": {
+            "type": "string",
+            "enum": ["eq", "gte"],
+            "description": "eq: count is exact. gte: more objects of this type match than count, which is then the total_cap."
           }
         },
-        "required": ["object_type", "count"]
+        "required": ["object_type", "count", "count_relation"]
       },
       "FindItem": {
         "type": "object",
@@ -368,7 +373,7 @@
         "properties": {
           "counts_by_type": {
             "type": "array",
-            "description": "The matches by object type.",
+            "description": "The matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
             "items": {
               "$ref": "#/components/schemas/TypeCount"
             }
@@ -380,8 +385,7 @@
               "$ref": "#/components/schemas/FindItem"
             }
           }
-        },
-        "required": ["counts_by_type"]
+        }
       },
       "FindAnswer": {
         "type": "object",
@@ -840,6 +844,10 @@
           "include_subtypes": {
             "type": "boolean",
             "description": "Whether subtypes match; default true."
+          },
+          "counts_by_type": {
+            "type": "boolean",
+            "description": "Give data.counts_by_type with shape=items too (the summary shape always has it); default false. Each count stops at total_cap."
           },
           "trait": {
             "type": "string",

@@ -82,6 +82,9 @@ type ProblemQuery struct {
 	After *ProblemPlace
 	Limit int
 	Count bool
+	// CountLimit stops the count after that many problems (zero counts them all): a caller that caps the total reads one more than its cap to
+	// tell that more follow (ADR-0241).
+	CountLimit int
 }
 
 // Validate checks the limit, the kinds and the place.

@@ -90,6 +90,33 @@ praxium local -store-dsn-file db.dsn        # 결과를 웹 UI와 API로 본다
 
 선언하지 않은 컬럼이 파일 머리글에 있으면 `undeclared_column` 문제로 센다. 이 문제는 줄로 보이지 않고 수만 나온다("N undeclared_column problems are counted and not listed" 줄이 `ignore_undeclared_columns` 옵션을 알려 준다. 이전 버전은 "N more undeclared_column problems are not listed (M in all)"였다). 쓰지 않을 컬럼도 선언해 두면 문제가 나오지 않는다. 컬럼이 많은 대장에서 일부만 쓸 때는 데이터셋에 `ignore_undeclared_columns: true`를 쓴다. 선언한 컬럼이 파일에서 사라진 것은 이 옵션과 상관없이 `shape_changed`로 계속 보고한다.
 
+### 2.3-1 HTTP 소스에서 값을 다듬기 (ADR-0239)
+HTTP나 PostgreSQL 데이터셋의 컬럼은 읽은 글자를 `transform`으로 다듬을 수 있어요. 인자가 없는 연산은 이름만 쓰고, 있는 연산은 객체로 써요. 세 개까지 차례로 적용해요.
+
+```json
+{"name": "id", "paths": ["[\"@odata.id\"]"], "transform": ["last_segment", "lower"]}
+{"name": "state", "paths": ["status"], "transform": [{"op": "map", "table": {"1": "up", "2": "down"}, "default": "unknown"}]}
+```
+
+연산은 `trim`, `lower`, `upper`, `last_segment`, `prefix`(`text`), `suffix`(`text`), `match`(`pattern`, 첫 묶음), `map`(`table`, 선택으로 `default`), `epoch_seconds`, `epoch_millis`예요. 결과가 없으면 그 컬럼은 값이 없어요(키 컬럼이면 그 줄은 읽을 수 없는 줄이 돼요). 폼 본문을 받는 API는 `request.format: "form"`을 쓰고, 값에 목록을 쓰면 같은 이름이 되풀이돼요. 글자 배열을 행으로 펼칠 때는 컬럼 경로 `.`로 원소 자신을 읽어요.
+
+### 2.3-2 HTTP 소스에서 링크를 따라 여러 단계 읽기 (ADR-0239)
+서버 관리 API처럼 컬렉션에서 링크를 따라 자원으로, 그 자원의 하위 컬렉션으로 내려가야 하는 응답은 소스의 `reads[]`에 단계(`steps`)의 줄(다섯 단계까지)로 쓰고, 데이터셋이 `read`와 `step`으로 그중 한 단계의 레코드를 읽는다. 첫 단계가 아닌 단계는 앞 단계의 레코드마다 한 번씩 읽고, 앞 단계의 값은 `from.values`(이름에서 경로)로 받아 `{from.이름}`으로 쓴다. `follow`는 그 값 하나를 주소로 쓴다.
+
+```json
+{"reads": [{"id": "rd_storage", "steps": [
+  {"id": "systems", "request": {"path": "/Systems"}, "items": "Members"},
+  {"id": "system", "from": {"values": {"href": "[\"@odata.id\"]"}}, "request": {"follow": "{from.href}"}},
+  {"id": "storage", "from": {"values": {"href": "Storage[\"@odata.id\"]"}}, "request": {"follow": "{from.href}"}, "items": "Members"}]}],
+ "datasets": [{"id": "ds_system", "read": "rd_storage", "step": "system", "natural_key": ["id"],
+   "columns": [{"name": "id", "paths": ["Id"]}]}]}
+```
+
+- 링크는 같은 서버(호스트와 포트)의 것만 읽는다. 기본은 `base_url`의 경로 아래이고, `connection.follow_scope: origin`이면 그 서버 전체이다. 다른 서버의 링크는 어떤 설정으로도 읽지 않는다.
+- `from.values`의 경로 끝에 `[*]`를 하나 쓰면 배열의 원소마다 값이 하나씩 나온다(레코드마다 1000개까지). 경로 앞의 `^.`는 앞 단계의 요청이 받은 값, `^.^.`는 그 앞 단계의 값이다. 컬럼의 경로는 `^.`(한 단계)만 읽는다.
+- 단계의 값이 한도를 넘으면 읽기는 `source.step_values_limit`로 끝난다. 앞 단계에서 읽지 못한 값이 5%를 넘고 3개를 넘으면 불완전한 수집이다. `on_not_found: skip`이면 404인 값은 건너뛴다.
+- 같은 `read`를 읽는 데이터셋이 여럿이어도 같은 요청은 한 번만 보낸다.
+
 ### 2.4 파일 종류별 읽는 규칙
 
 - **CSV**: UTF-8만 읽고, 구분자는 `delimiter`로 정한다(기본 쉼표). 앞의 BOM은 있어도 된다. 첫 줄이 머리글이다. 머리글 이름은 글자 그대로(대소문자, 공백 포함) 맞아야 한다. 빈 줄은 건너뛴다. 필드 수가 머리글과 다른 줄은 `wrong_field_count`, 따옴표가 깨진 줄은 `malformed_csv`로 읽을 수 없는 줄이 된다.
@@ -506,7 +533,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/x-n
 ```
 
 - 본문은 JSON 배열이나 줄마다 이벤트 하나인 NDJSON이다. 한 번에 1000개, 4 MiB까지이다. `record`는 그 데이터셋의 한 행이고, 읽는 방법은 배치와 같은 소스 정의와 매핑이다(같은 값을 한 번에 넣은 결과와 나눠 보낸 결과가 같다).
-- `event_id`는 보내는 쪽이 정한다. 같은 `event_id`를 다시 보내도(재시도) 한 번만 반영하고 답의 `duplicate`로 센다. 적용한 뒤에도 1시간은 기억한다.
+- `event_id`는 반드시 있어야 하고 보내는 쪽이 정한다. 이 길은 `Idempotency-Key`를 받지 않는다(`event_id`가 그 일을 한다). 같은 `event_id`를 다시 보내도(재시도) 한 번만 반영하고 답의 `duplicate`로 센다. 적용한 뒤에도 1시간은 기억한다.
 - `observed_at`은 값을 본 때(RFC 3339)이다. 없으면 서버가 받은 때이다. 이벤트는 관측 시각, 받은 순으로 적용한다.
 - 답 202는 이벤트가 데이터베이스에 쓰였다는 뜻이다. 서버가 죽어도 잃지 않는다. 적용은 몇 초 뒤에 한다(기본 2초). 적용한 작은 실행은 소스의 열린 스트림 실행에 쌓이고, 열린 실행이 닫힐 때(10분, 또는 1000번의 적용)에만 실행 목록에 실행 하나가 생긴다(`volatile` 값만 바뀐 스트림은 하나도 남기지 않는다). 입구의 감사는 요청마다가 아니라 호출자, 소스, 데이터셋마다 1분에 한 줄이다. `accepted`는 새로 받은 수, `duplicate`는 이미 있던 수이다.
 - 받아 둘 수 있는 양에 한도가 있다(적용 안 된 이벤트가 전체 20만 개, 소스마다 5만 개). 넘으면 그 요청은 통째로 받지 않고 429 `rate_limited.ingest_stream_full`과 `Retry-After`(초)로 답한다. 기다렸다가 같은 요청을 다시 보내면 된다.

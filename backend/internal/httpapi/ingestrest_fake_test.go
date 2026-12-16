@@ -245,10 +245,7 @@ func irServer(t *testing.T, svc httpapi.IngestService, roles ...access.Role) *ir
 // irPost sends a POST with a body and an Idempotency-Key ("" sends none).
 func (e *irEnv) irPost(target, body, key string) reply {
 	e.t.Helper()
-	headers := []string{}
-	if key != "" {
-		headers = append(headers, "Idempotency-Key", key)
-	}
+	headers := []string{"Idempotency-Key", key} // an empty key is sent as an empty header: the call has none
 	return e.send(sample{method: http.MethodPost, target: target, body: body}, true, headers...)
 }
 

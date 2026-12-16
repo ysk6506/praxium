@@ -10,11 +10,11 @@ import { asObject } from "./api-json";
 import { bodyFingerprint } from "./doc-print";
 
 const SERVED = [
-  { method: "GET", path: "/v1/things", roles: ["read"] },
-  { method: "GET", path: "/v1/health/live", roles: ["anonymous"] },
-  { method: "PATCH", path: "/v1/things/{thing_id}", roles: ["read"] },
-  { method: "POST", path: "/v1/things/{thing_id}:approve", roles: ["read"] },
-  { method: "POST", path: "/v1/kgs/{kg}/questions/{question_name}", roles: ["read"] },
+  { method: "GET", path: "/v1/things", roles: ["read"], safe: true },
+  { method: "GET", path: "/v1/health/live", roles: ["anonymous"], safe: true },
+  { method: "PATCH", path: "/v1/things/{thing_id}", roles: ["read"], safe: false },
+  { method: "POST", path: "/v1/things/{thing_id}:approve", roles: ["read"], safe: false },
+  { method: "POST", path: "/v1/kgs/{kg}/questions/{question_name}", roles: ["read"], safe: true },
 ];
 
 function io(over: Partial<ApiIo> = {}): ApiIo {

@@ -73,10 +73,7 @@ const dgrRoute = "/v1/kgs/{kg}/definitions:accept"
 // dgrAsk posts an acceptance of the KG main with the body and a key ("" sends none), and checks the answer against the contract.
 func dgrAsk(t *testing.T, h *harness, body, key string) reply {
 	t.Helper()
-	headers := []string{}
-	if key != "" {
-		headers = append(headers, "Idempotency-Key", key)
-	}
+	headers := []string{"Idempotency-Key", key} // an empty key is an empty header: the call has none
 	r := h.send(sample{method: http.MethodPost, target: "/v1/kgs/main/definitions:accept", body: body}, true, headers...)
 	if err := contractValidator(t).ValidateResponse(http.MethodPost, dgrRoute, r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
 		t.Errorf("the answer does not fit the contract: %v: %s", err, r.body)

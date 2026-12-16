@@ -62,7 +62,7 @@ func (c *call) listRecordProblems() {
 	if !c.problemsSeen(kg, source) {
 		return
 	}
-	q := ingestsvc.ProblemQuery{Limit: min(lq.limit, ingestsvc.MaxProblemPage), Count: lq.cursor == "" || lq.total}
+	q := ingestsvc.ProblemQuery{Limit: min(lq.limit, ingestsvc.MaxProblemPage), Count: lq.cursor == "" || lq.total, CountLimit: c.s.totalCap + 1}
 	if q.Kinds, ok = c.problemKinds(lq); !ok {
 		return
 	}
@@ -81,7 +81,7 @@ func (c *call) listRecordProblems() {
 		c.ingestError(err, ingestRef{kg: kg, source: source})
 		return
 	}
-	c.listOK(bodyETag, projectItems(problemItems(page.Problems), lq.fields), map[string]any{"result_complete": problemComplete(page, fp, q.Count)})
+	c.listOK(bodyETag, projectItems(problemItems(page.Problems), lq.fields), map[string]any{"result_complete": c.problemComplete(page, fp, q.Count)})
 }
 
 // projectItems keeps the fields asked for in each item.
@@ -135,7 +135,7 @@ func (c *call) sortedProblems(reader IngestProblems, kg, source string, q ingest
 	if pg.next != "" {
 		next = pg.next
 	}
-	c.listOK(bodyETag, items, map[string]any{"result_complete": pagedComplete(pg.total, len(items), next, false, nil)})
+	c.listOK(bodyETag, items, map[string]any{"result_complete": c.pagedComplete(pg.total, len(items), next, false, nil)})
 }
 
 // problemsSeen says whether the caller may read the problems of the source in the KG and answers when it may not. The problems hold values of the source (the
@@ -198,7 +198,7 @@ func problemItems(list []ingestsvc.RecordProblem) []map[string]any {
 
 // problemComplete is the result_complete of a page: how many it holds, the total on the first page, and the cursor of the next page when
 // problems follow (the place the page ends at).
-func problemComplete(page ingestsvc.ProblemPage, fp string, counted bool) map[string]any {
+func (c *call) problemComplete(page ingestsvc.ProblemPage, fp string, counted bool) map[string]any {
 	var next, total any
 	if at := page.Next; at != nil {
 		next = encodeCursor(cursorBody{Gen: problemCursorGeneration, Query: fp, Keys: []string{at.Dataset, at.Key, at.Field, at.Kind}, ID: strconv.Itoa(at.Given)})
@@ -206,5 +206,5 @@ func problemComplete(page ingestsvc.ProblemPage, fp string, counted bool) map[st
 	if counted {
 		total = page.Total
 	}
-	return pagedComplete(total, len(page.Problems), next, false, nil)
+	return c.pagedComplete(total, len(page.Problems), next, false, nil)
 }

@@ -137,7 +137,7 @@ func (rn *run) charge() error {
 // chargeChild counts a request of the child against what a preview (ten) and a check (one) may send, whatever the size of a unit and
 // the number of its pages; the requests of the parent and for a token are not counted. It is called before charge.
 func (rn *run) chargeChild(p plan) error {
-	if rn.unit == nil || p.token || (!rn.keep && !rn.firstOnly) {
+	if rn.unit == nil || rn.inScan || p.token || (!rn.keep && !rn.firstOnly) {
 		return nil
 	}
 	most, what := previewChildRequests, "preview"

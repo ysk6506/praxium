@@ -56,9 +56,10 @@ func (c *call) serveList(def *listDef, generation, etag string, extra map[string
 	if pg.next != "" {
 		next = pg.next
 	}
+	total, relation := c.cappedTotal(pg.total)
 	meta := map[string]any{
 		"result_complete": map[string]any{
-			"total": pg.total, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next, "has_more": next != nil,
+			"total": total, "total_relation": relation, "returned": len(items), "truncated": false, "reason": nil, "next_cursor": next, "has_more": next != nil,
 		},
 	}
 	if def.cut != "" {

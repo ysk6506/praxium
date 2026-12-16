@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -333,6 +334,9 @@ func requestExample(op contract.Operation) (string, bool) {
 	return string(raw), err == nil
 }
 
+// sampleKeys numbers the Idempotency-Keys the samples of the tests send.
+var sampleKeys atomic.Int64
+
 // send sends a sample; withToken adds the fake token.
 func (h *harness) send(smp sample, withToken bool, headers ...string) reply {
 	h.t.Helper()
@@ -345,6 +349,10 @@ func (h *harness) send(smp sample, withToken bool, headers ...string) reply {
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
+	}
+	// A POST has an Idempotency-Key (ADR-0241): a call of a test that does not name one gets a new one; a test that wants no key names it with an empty value.
+	if smp.method == http.MethodPost && len(req.Header.Values("Idempotency-Key")) == 0 {
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("sample-key-%08d", sampleKeys.Add(1)))
 	}
 	rec := httptest.NewRecorder()
 	h.handler.ServeHTTP(rec, req)
