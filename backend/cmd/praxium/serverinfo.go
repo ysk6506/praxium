@@ -72,7 +72,7 @@ func (d serverInfoDesk) Numbers(ctx context.Context) (httpapi.ServerNumbers, err
 	}
 	out.Migrations.Stored, out.StorageFormat.Stored = &got.MigrationsApplied, &got.StorageFormat
 	for _, k := range got.KGs {
-		out.KGs = append(out.KGs, httpapi.KGGenerator{KG: k.KG.String(), Name: k.Name, Generator: k.Generator, State: k.State})
+		out.KGs = append(out.KGs, httpapi.KGGenerator{KG: k.KG.String(), Name: k.Name, Generator: k.Generator, State: k.State, LegacyHashKey: k.LegacyHashKey})
 	}
 	return out, nil
 }

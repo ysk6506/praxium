@@ -21960,6 +21960,37 @@
             ],
             "type": "object"
           },
+          "ingest_hash_key": {
+            "description": "The KGs that are hashed with the fixed key of the first generation, which anyone who has the program can use to check a guess of a confidential value (ADR-0244). A KG that has rows keeps it until an operator moves it with `praxium ingest rekey` (stop the runs of the KG first); a KG that is new, or has been moved, is not listed. Names of KGs only, no key.",
+            "properties": {
+              "legacy_kgs": {
+                "description": "The KGs that have rows and are not moved yet.",
+                "items": {
+                  "description": "One KG that is not moved yet.",
+                  "properties": {
+                    "kg": {
+                      "description": "The identifier of the KG.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The name of the KG.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "legacy_kgs"
+            ],
+            "type": "object"
+          },
           "migrations": {
             "$ref": "#/components/schemas/ServerNumberPair"
           },
@@ -22051,7 +22082,8 @@
           "storage_format",
           "computation_rules",
           "query_schema_generator",
-          "falkordb_schema"
+          "falkordb_schema",
+          "ingest_hash_key"
         ],
         "type": "object"
       },
@@ -47257,7 +47289,7 @@
     },
     "/v1/server-info": {
       "get": {
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only.",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
         "operationId": "getServerInfo",
         "parameters": [],
         "responses": {
@@ -47292,6 +47324,9 @@
                         }
                       ],
                       "light_change_days": 7
+                    },
+                    "ingest_hash_key": {
+                      "legacy_kgs": []
                     },
                     "migrations": {
                       "applied": 22,

@@ -25,19 +25,21 @@ import (
 var _ ingest.Differ = (*Store)(nil)
 
 // The sources the rows phase reads, in order: the objects the run staged (and their identifiers), the objects it retires (and the links at
-// them), the links it staged, the links of the KG that a record of the run made, the links the isolation took out, and the keys it binds.
+// them), the links it staged, the links of the KG that a record of the run made, the links the isolation took out, the links of the source of
+// a run that computes everything of it that no record stands under any more (TD-0020), and the keys it binds.
 const (
 	diffPartObjects = "objects"
 	diffPartRetire  = "retire"
 	diffPartLinks   = "links"
 	diffPartRefs    = "refs"
 	diffPartIso     = "iso"
+	diffPartOrphans = "orphans"
 	diffPartKeys    = "keys"
 )
 
 // diffParts lists the sources in the order they are read.
 func diffParts() []string {
-	return []string{diffPartObjects, diffPartRetire, diffPartLinks, diffPartRefs, diffPartIso, diffPartKeys}
+	return []string{diffPartObjects, diffPartRetire, diffPartLinks, diffPartRefs, diffPartIso, diffPartOrphans, diffPartKeys}
 }
 
 // diffKeyCur is the place in the keys: the last key done.
@@ -77,6 +79,8 @@ type diffRun struct {
 	kgNo int64
 	st   *diffState
 	seen identObserver
+	// fullSrc is the source of the run when it computes everything of it, as for the isolation (isoRun.fullSrc)
+	fullSrc int64
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -96,7 +100,7 @@ func (r *diffRun) q(query string) string {
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
-	return (&isoRun{kgNo: r.kgNo}).q(own)
+	return (&isoRun{kgNo: r.kgNo, fullSrc: r.fullSrc}).q(own)
 }
 
 // exec runs one statement and gives the rows it changed.
@@ -231,7 +235,11 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if in.Diff.Tally == nil {
 		in.Diff.Tally = map[string]int{}
 	}
-	return &diffRun{kgNo: kgNo, st: &in.Diff, seen: s.diffSeen}, true, nil
+	full, err := fullSourceOf(run)
+	if err != nil {
+		return nil, false, err
+	}
+	return &diffRun{kgNo: kgNo, st: &in.Diff, seen: s.diffSeen, fullSrc: full}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.
