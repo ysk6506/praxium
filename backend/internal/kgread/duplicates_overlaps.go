@@ -13,7 +13,7 @@ func (s *Service) ReadableObjects(ctx context.Context, req Request, ids []string
 	out := map[string]string{}
 	for len(ids) > 0 {
 		n := min(len(ids), query.MaxBatchGet)
-		res, p := s.BatchGet(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG}, ObjectIDs: ids[:n], Include: []string{query.IncludeLinkCounts}})
+		res, p := s.BatchGetExact(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG}, ObjectIDs: ids[:n], Include: []string{query.IncludeLinkCounts}})
 		if p != nil {
 			return nil, p
 		}

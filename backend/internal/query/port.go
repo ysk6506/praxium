@@ -78,4 +78,6 @@ type ReachItem struct {
 type ReachData struct {
 	Object ObjectRef   `json:"object"`
 	Items  []ReachItem `json:"items"`
+	// ResolvedFrom is the id that was asked when it is the old id of an object that was merged into the one answered (get has the same field).
+	ResolvedFrom string `json:"resolved_from,omitempty"`
 }

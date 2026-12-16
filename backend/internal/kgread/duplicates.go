@@ -275,7 +275,7 @@ func (s *Service) readDuplicateObjects(ctx context.Context, req Request, cs []du
 	var reads []access.TypeRead
 	for len(ids) > 0 {
 		n := min(len(ids), query.MaxBatchGet)
-		res, p := s.BatchGet(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG}, ObjectIDs: ids[:n], Include: include})
+		res, p := s.BatchGetExact(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG}, ObjectIDs: ids[:n], Include: include})
 		if p != nil {
 			return nil, nil, nil, p
 		}

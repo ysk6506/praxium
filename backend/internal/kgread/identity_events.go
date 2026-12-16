@@ -184,7 +184,7 @@ func (s *Service) readBefore(ctx context.Context, req Request, ev graph.Identity
 		return nil
 	}
 	before := ev.Seq - 1
-	res, p := s.BatchGet(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG, ChangeSeq: &before}, ObjectIDs: []string{ev.Retired.String()}, Include: []string{query.IncludeLinkCounts}})
+	res, p := s.BatchGetExact(ctx, req, query.BatchGetInput{Common: query.Common{KG: req.KG, ChangeSeq: &before}, ObjectIDs: []string{ev.Retired.String()}, Include: []string{query.IncludeLinkCounts}})
 	if p != nil || len(res.Data.Items) != 1 {
 		return nil
 	}

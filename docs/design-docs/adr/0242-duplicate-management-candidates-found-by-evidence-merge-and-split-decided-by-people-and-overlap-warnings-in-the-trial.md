@@ -20,16 +20,18 @@ enforced_by:
   - backend/internal/pgingest/idn_exceptions_test.go
   - backend/internal/httpapi/duplicates_propose_test.go
   - backend/internal/definitions/rebase_test.go
+  - backend/internal/query/resolve_test.go
+  - backend/internal/kgread/resolve_test.go
+  - backend/internal/kgsql/resolve_pg_test.go
 touches_protected:
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-ingestion.md
-  - docs/design-docs/adr/0245-one-write-path-for-seven-definition-kinds-and-the-trial-ingest-in-its-own-schema.md
   - harness/config/architecture.yaml
   - harness/config/api-contract.yaml
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
-decision_hash: 1a1974e1d3fc2b1c
+decision_hash: 54d03129064902fa
 ---
 # ADR-0242 중복 관리
 
@@ -156,7 +158,7 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
   - 후보 읽기: `GET /v1/kgs/{kg}/duplicate-candidates`와 한 건, `duplicate-scan`, `duplicate-scan:rescan`(관리자와 운영자), MCP 도구 `kg_duplicates`. 두 객체를 모두 읽을 수 있는 호출자에게만 보인다. 일부만 읽는 호출자는 한 요청에서 후보 1000개까지 살피고(`scan_window`), 총개수는 살핀 만큼만 알려 `gte`로 답한다. 숨겨진 후보의 수는 어디에도 주지 않는다. 정렬은 점수 내림차순뿐이다.
   - 시험 실행의 `possible_overlaps`(결정 6). 시험 스키마의 새 객체를 KG의 색인으로 찾아 같은 판정으로 견준다.
   - 근거 속성의 색인: 관리 주소(`primary_address`)를 서버 등 8개 타입의 검색 색인 집합에 더했다(`pgschema/searchset.go`). 보조 표는 만들지 않았다.
-- 마이그레이션 번호: 이 브랜치에서 시험 실행의 마이그레이션을 0031에서 0032로 옮겼다(`0032_trial_ingest.sql`, ADR-0245의 본문과 REQ-1520의 번호도 고쳤다). 이 ADR의 것은 0033이다. 번호는 빈틈이 없어야 하므로 main에 병합 요청 #235의 0031(`kg_hash_key`)이 들어온 뒤에야 이 브랜치의 검사가 통과한다.
+- 마이그레이션 번호: 시험 실행의 마이그레이션은 main의 `0032_trial_ingest.sql`이다(ADR-0245). 이 ADR의 것은 0033과 0034이다. main의 0029~0032 뒤로 번호에 빈틈이 없다(마이그레이션은 빈 번호를 허용하지 않는다. `pgconn/migrate.go`).
 - KG를 만드는 비용(ADR-0243 결정 8의 방법: 한 서버에서 SQL을 차례로 실행해 문장 종류별로 쟀고, 같은 기계에서 색인을 더하기 전과 뒤를 번갈아 5번씩 재어 평균을 냈다. 표준 모델 221종, 표·색인·통계 단계만).
 
   | 문장 | 더하기 전 (문장 수, ms) | 더한 뒤 (문장 수, ms) |
@@ -175,6 +177,10 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
   - 읽기: `GET /v1/kgs/{kg}/identity-events`와 한 건. 합쳐진 옛 id로 객체를 읽으면 살아남은 객체가 답하고 `resolved_from`이 옛 id를 말한다. MCP는 읽기만이고 결정 도구는 없다.
   - 감사: `duplicate_decision_proposed`, `duplicate_decision_applied`, `identity_merge_applied`, `identity_split_applied`. 쌍 참조, 평결, 이유의 길이만 남기고 값과 이유 글은 남기지 않는다.
   - 후보 근거의 값 해시는 설치마다 다른 해시 키(ADR-0244, TD-0019)로 만든다(`duplicates.KeyedValueHash`). 키가 없는 시험은 키 없는 해시를 쓴다.
+- 구현함 (4차, REQ-1704, REQ-1705): 결정 4의 1(옛 ID로 읽으면 S를 가리킨다)을 객체 ID를 받는 모든 읽기로 넓혔다. 처음의 구현은 스냅숏을 읽는 엔진의 `get`에만 있었고, PostgreSQL 서버가 쓰는 질의 스키마의 읽기(`kgsql`)는 폐기된 객체가 어느 뷰에도 없어서 옛 ID를 찾지 못했다.
+  - 읽기(`get`, `batch-get`, `neighbors`, 도달 집합)를 묻는 유스케이스(`kgread.Service`)가 먼저 묻고, 그 ID의 객체가 없다는 답이 오면 식별 이력에서 그 ID가 합쳐진 곳을 찾아(`query.MergedInto`, 규칙은 하나) 같은 읽기 도구로 같은 호출자로서 살아남은 객체를 다시 읽는다. 호출자가 살아남은 객체를 읽을 수 없으면 처음의 "없음"이 그대로 답이므로 살아남은 객체가 있다는 사실도 드러나지 않는다. 읽는 시점이 변경 번호로 고정돼 있으면 그 번호까지의 이력만 보고, 봉인한 버전으로 읽을 때와 이력을 갖지 않는 서버에서는 풀지 않는다. `expect`는 스냅숏 엔진이 읽으므로 엔진이 푼다.
+  - 답에는 `resolved_from`이 있다(`get`, `neighbors`, 도달 집합, `expect`, `batch-get`의 각 항목). `batch-get`은 물은 ID마다 항목 하나를 물은 순서대로 주고(옛 ID와 살아남은 객체의 ID를 함께 물으면 같은 객체가 두 번 나온다), 풀린 ID의 항목은 첫 읽기와 같은 변경 번호로 읽는다. 후보 읽기, 겹침 이름 읽기, 합치기 전 객체 읽기는 있는 객체만 읽으므로 풀지 않는 읽기(`BatchGetExact`)를 쓴다.
+  - MCP의 읽기 도구는 같은 유스케이스를 쓰므로 따로 한 일이 없다.
 - ADR이 흐릿하거나 코드와 어긋나 이렇게 골랐다.
   - `merge_value_differs`와 `decision_contradicted`는 소스별 레코드 문제 목록이 아니라 `dup_apply.problems`에 두고 후보 읽기의 `problems`와 `apply_state`로 보인다. 위치와 등급만 담는다.
   - 후보의 `decided` 상태는 작업이 정의의 행을 비추어 쓴 사본이다(`Store.Decide`). 정의가 원본이다.
@@ -184,6 +190,6 @@ ADR-0245의 `possible_overlaps` 자리를 채운다. 시험이 만들 객체(KG�
   - 식별 단계는 식별자 계열 키와 속성 키(속성들을 `+`로 이은 키)를 행의 `keys`로 찾는다. 한 레코드가 두 키를 함께 가질 때만 `different` 행으로 끊고, 다른 키를 거쳐 이어지는 사슬은 끊지 않는다.
   - 분리가 합친 뒤 S가 받은 값 가운데 R의 레코드에서 온 것을 돌려주는 일은 R의 원본 레코드를 다시 계산하는 데 맡긴다(분리 직후가 아니라 다음 계산에서 돌아온다).
   - 해시 키 병합(#235)은 main에 들어와 이 브랜치가 main을 합쳤다. 이 ADR의 마이그레이션 번호는 0033, 0034로 빈틈이 없다.
-  - 합쳐진 옛 id 읽기는 `GET /v1/kgs/{kg}/objects/{id}`(질의 `get`)에만 더했다. 일괄 읽기는 옛 id를 찾지 못한 것으로 답한다.
+  - 합쳐진 옛 id로 읽는 모든 읽기가 살아남은 객체로 답한다(4차, 아래). 처음에는 `GET /v1/kgs/{kg}/objects/{id}`(질의 `get`)에만 있었다.
   - 합치기 승인 뒤 되돌리기 초안은 합쳐진 쪽 객체가 지금 없으므로 합치기 전 변경 번호에서 읽고, 그 번호를 읽을 수 없으면 KG 전체를 읽는 호출자만 되돌릴 수 있다. 이때 행의 키는 지금 읽을 수 있는 객체의 것에 옛 행의 것을 더해 지킨다.
 - 알려진 한계: 식별 단계의 예외는 실행 상태에 실려 한 번에 수천 행까지를 생각했다(행마다 키 두 개의 해시). 더 크면 별도 표로 옮겨야 한다.

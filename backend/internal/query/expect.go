@@ -64,6 +64,8 @@ type ExpectData struct {
 	Verdict string         `json:"verdict"`
 	Counts  map[string]int `json:"counts"`
 	Results []ExpectResult `json:"results"`
+	// ResolvedFrom is the id that was asked when it is the old id of an object that was merged into the one answered (get has the same field).
+	ResolvedFrom string `json:"resolved_from,omitempty"`
 }
 
 // Expect answers expect: for each expected attribute, whether what the sources observed confirms it.
@@ -81,7 +83,7 @@ func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answ
 	if err != nil {
 		return zero, err
 	}
-	v, err := e.object(ctx, r, id)
+	v, asked, err := e.objectOrSurvivor(ctx, r, id)
 	if err != nil {
 		return zero, err
 	}
@@ -101,7 +103,7 @@ func (e *Engine) Expect(ctx context.Context, in ExpectInput, f ReadFilter) (Answ
 	for _, a := range attrs {
 		byName[a.Name] = a
 	}
-	data := ExpectData{Object: e.objectHead(v).Object, Since: in.Since, Counts: map[string]int{}, Results: []ExpectResult{}}
+	data := ExpectData{Object: e.objectHead(v).Object, Since: in.Since, Counts: map[string]int{}, Results: []ExpectResult{}, ResolvedFrom: asked}
 	for _, name := range names {
 		res := judgeExpectation(info.byName[name], in.Expected[name], byName, since)
 		data.Counts[res.Verdict]++

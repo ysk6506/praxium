@@ -445,6 +445,13 @@ func (e *Engine) mergedInto(ctx context.Context, r *read, id graph.ObjectID) (gr
 	if err != nil {
 		return graph.ObjectID{}, false, err
 	}
+	into, found := MergedInto(events, id)
+	return into, found, nil
+}
+
+// MergedInto is the object an id stands for by the merges of the identity history (oldest event first), and false when the history has no merge of it: a split or a
+// revival of the object gives its id back to it. It is the one rule by which an old id is followed to the survivor, for every read that takes an object id.
+func MergedInto(events []graph.IdentityEvent, id graph.ObjectID) (graph.ObjectID, bool) {
 	into := map[graph.ObjectID]graph.ObjectID{}
 	for _, ev := range events {
 		switch ev.Kind {
@@ -462,5 +469,5 @@ func (e *Engine) mergedInto(ctx context.Context, r *read, id graph.ObjectID) (gr
 		}
 		cur, found = next, true
 	}
-	return cur, found, nil
+	return cur, found
 }

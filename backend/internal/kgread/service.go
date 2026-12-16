@@ -200,7 +200,7 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 		return Result[query.GetData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Get(ctx, who, in)
+	ans, err := s.getResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
@@ -219,7 +219,7 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 		return Result[query.NeighborsData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Neighbors(ctx, who, in)
+	ans, err := s.neighborsResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
@@ -244,7 +244,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Reach(ctx, who, in)
+	ans, err := s.reachResolving(ctx, req, rd, who, in)
 	if err != nil {
 		if req.Object == "" {
 			req.Object = in.ObjectID

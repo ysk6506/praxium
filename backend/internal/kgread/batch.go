@@ -8,8 +8,18 @@ import (
 )
 
 // BatchGet asks for many objects at once with the typed input (REQ-1306): the objects the caller may read, each as get gives it, from one state of the KG. The objects
-// it gives count into the objects the account may read in an hour, as those of get do.
+// it gives count into the objects the account may read in an hour, as those of get do. The old id of an object that was merged into another is answered with the
+// survivor, as get answers it (REQ-1704).
 func (s *Service) BatchGet(ctx context.Context, req Request, in query.BatchGetInput) (Result[query.BatchGetData], *Problem) {
+	return s.batchGet(ctx, req, in, true)
+}
+
+// BatchGetExact is BatchGet for the ids of objects that are there: an id that no object has is not found, whatever the history says of it.
+func (s *Service) BatchGetExact(ctx context.Context, req Request, in query.BatchGetInput) (Result[query.BatchGetData], *Problem) {
+	return s.batchGet(ctx, req, in, false)
+}
+
+func (s *Service) batchGet(ctx context.Context, req Request, in query.BatchGetInput, resolve bool) (Result[query.BatchGetData], *Problem) {
 	if p := s.Ready(); p != nil {
 		return Result[query.BatchGetData]{}, p
 	}
@@ -18,12 +28,9 @@ func (s *Service) BatchGet(ctx context.Context, req Request, in query.BatchGetIn
 		return Result[query.BatchGetData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	var ans query.Answer[query.BatchGetData]
-	var err error
-	if br, ok := rd.(BatchReader); ok {
-		ans, err = br.BatchGet(ctx, who, in)
-	} else {
-		ans, err = batchByGet(ctx, rd, who, in)
+	ans, err := askBatch(ctx, rd, who, in)
+	if err == nil && resolve {
+		ans, err = s.batchGetResolving(ctx, req, rd, who, in, ans)
 	}
 	if err != nil {
 		return Result[query.BatchGetData]{}, s.Refuse(req, err)

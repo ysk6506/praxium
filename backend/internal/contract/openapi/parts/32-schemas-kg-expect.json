@@ -125,6 +125,10 @@
             "items": {
               "$ref": "#/components/schemas/ExpectResult"
             }
+          },
+          "resolved_from": {
+            "type": "string",
+            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
           }
         },
         "required": ["object", "verdict", "counts", "results"]
