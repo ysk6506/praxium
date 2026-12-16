@@ -196,6 +196,37 @@ func TestTrsATrialOfASourceTheKGDoesNotHaveYetComputesItAsANewOneAndLeavesTheKGA
 	}
 }
 
+// [REQ-1610] [REQ-1612] [REQ-1518]
+// A trial of a computation of everything closes the links and the objects of its source that no record stands under, as a run does (TD-0020): the rule
+// reads the KG through the views of the trial and writes in its own tables, so the difference shows the closings and the KG is as it was.
+func TestTrsATrialOfAComputationOfEverythingClosesWhatNoRecordStandsUnderAsARunDoesAndLeavesTheKGAlone(t *testing.T) {
+	s, _ := rstSetup(t)
+	v := flwServerOf(s, t, "trial", nil)
+	kg := s.ref.KGNo
+	// what a restore leaves: the references of the records to the links are gone, and the source is computed whole by its next run
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".record_ref WHERE role = 2`, kg))
+	s.e.exec(t, fmt.Sprintf(`UPDATE %s SET full_compute = true`, pgschema.TableSourceState))
+	before := trsFingerprint(t, s)
+	// every server is said to be in the second rack now
+	texts := rclTextsA([]string{"RA,RK1", "RB,RK2", "RC,RK3"}, []string{"SV1,Zorvane,sn1,RK2,1,on", "SV2,Zorvane,sn2,RK2,2,on", "SV3,Zorvane,sn3,RK2,3,on"}, nil)
+	res, lease, ts := trsRun(t, s, v, texts)
+	if res.Left != ingest.LeftAwaiting {
+		t.Fatalf("the trial ended at %+v, not waiting for its review", res)
+	}
+	totals, err := ts.RunTotals(s.e.ctx, lease.No)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if totals.Diff.Of(ingest.DiffLink, ingest.DiffRetired) == 0 {
+		t.Errorf("the links no record stands under are not closed by the trial: %+v", totals.Diff)
+	}
+	for k, b := range before {
+		if got := trsFingerprint(t, s)[k]; got != b {
+			t.Errorf("%s changed: %s -> %s", k, b, got)
+		}
+	}
+}
+
 // trsGuard is the safeguards of the service, which count the live objects of the KG through the store of the trial.
 func trsGuard(t *testing.T, ts *Store) ingest.Guard {
 	t.Helper()

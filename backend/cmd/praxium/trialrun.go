@@ -165,7 +165,7 @@ func (d *trialDesk) flow(ctx context.Context, j trialJob, pages *trialPages, out
 	if err != nil {
 		return err
 	}
-	keys, err := d.keysFor(ctx, j.kg)
+	keys, err := d.keys(ctx, j.kg)
 	if err != nil {
 		return err
 	}

@@ -89,13 +89,13 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
-	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
-	on.trials.set(ctx, runs, owner, kit.trial, keys.For)
-	on.dups.setKeys(keys.For)
 	on.records.set(on.store, runs.StoredRecords)
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
+	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
+	on.trials.set(ctx, runs, owner, kit.trial, keys.ForTrial)
+	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
