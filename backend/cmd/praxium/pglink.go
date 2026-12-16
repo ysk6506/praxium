@@ -16,6 +16,8 @@ import (
 type pgLink struct {
 	dsnFile, readDSNFile                        string
 	writeConns, readConns, queryConns, newConns int
+	// tcp are the settings of the sockets (keepalive, TCP_USER_TIMEOUT); the zero value takes the defaults, so a command that gives none has them too (ADR-0247).
+	tcp tcpSettings
 	// production says that a link to another machine has to check the server's certificate unless allowUnverifiedTLS.
 	production, allowUnverifiedTLS bool
 }
@@ -23,7 +25,7 @@ type pgLink struct {
 // pgLink is the link the flags of the PostgreSQL store give.
 func (o serveOptions) pgLink() pgLink {
 	return pgLink{dsnFile: o.storeDSNFile, readDSNFile: o.storeReadDSNFile, writeConns: o.storeWriteConns, readConns: o.storeReadConns,
-		queryConns: o.storeQueryConns, newConns: o.storeNewConns,
+		queryConns: o.storeQueryConns, newConns: o.storeNewConns, tcp: o.storeTCP,
 		production: strings.ToLower(strings.TrimSpace(o.mode)) == devauth.ModeProduction, allowUnverifiedTLS: o.allowUnverifiedDBTLS}
 }
 
@@ -96,7 +98,7 @@ func openPool(ctx context.Context, l pgLink, d wiring, part connPart) (*pgconn.P
 	}
 	size := d.pools.sizeFor(part, flagSize(l.writeConns, l.readConns, l.queryConns))
 	pool, err := pgconn.Open(ctx, pgconn.Config{DSN: dsn, ReadDSN: readDSN, MaxOpenConns: size.write, ReadConns: size.read,
-		QueryConns: size.query, AuditConns: size.audit, NewConnsPerSecond: l.newConns})
+		QueryConns: size.query, AuditConns: size.audit, NewConnsPerSecond: l.newConns, Dialer: l.tcp.dialer()})
 	if err != nil {
 		return nil, err
 	}

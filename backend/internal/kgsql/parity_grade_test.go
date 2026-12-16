@@ -8,6 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -22,6 +23,7 @@ import (
 
 // [REQ-1238] Find, get and neighbors give the same answer on both engines for a caller of each grade, who reads every type or some of them, on every page.
 func TestTheBuiltInReadsAgreeAtEveryGradeOnSomeTypesAndOnEveryPage(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRigWith(t, 9, 500, markName)
 	ctx := context.Background()
 	common := query.Common{KG: graph.MainAlias}

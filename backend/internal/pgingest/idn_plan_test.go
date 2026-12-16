@@ -27,6 +27,9 @@ var (
 	idnNow  = kernel.SystemClock{}
 )
 
+// idnSetupUnit is how many times larger than the measured unit the unit of the setup run is.
+const idnSetupUnit = 10
+
 // The sizes of the sources of the two plan tests: each statement's reads must not grow with the source, so the smaller source only has to
 // be big enough for the fixed allowances (the +50 rows and the eight times the pairs of a unit) to hold on both.
 const (
@@ -156,7 +159,7 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 	texts := func(rows string) pgiTexts {
 		return pgiTexts{"ds_places": rows, "ds_servers": pgiServers[:strings.Index(pgiServers, "\n")+1], "ds_vms": ""}
 	}
-	run := func(rows string, at time.Time) (ingest.RunLease, ingest.IdentifyCounts) {
+	run := func(rows string, at time.Time, unit int) (ingest.RunLease, ingest.IdentifyCounts) {
 		began := idnNow.Now()
 		l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
 		if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: texts(rows), Plan: s.plan, Options: ingest.PageOptions{MaxRows: 1000}}); err != nil {
@@ -167,7 +170,7 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 		}
 		t.Logf("received and compared: %v", idnNow.Now().Sub(began))
 		keys := ingest.NewPlanKeys(map[int64]*ingest.Plan{s.ref.SrcNo: s.plan})
-		counts, err := ingest.RunIdentify(s.e.ctx, s.e.st, l, idnStart(s, size, 1), keys)
+		counts, err := ingest.RunIdentify(s.e.ctx, s.e.st, l, idnStart(s, unit, 1), keys)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +184,13 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 			t.Log(clock.idnReport())
 		}()
 	}
-	l1, _ := run(rows(n, false, func(i int) string { return "T" + strconv.Itoa(i) }), rdfT0)
+	// the first run only gives the KG the second run changes; what is measured is the second one, so the first identifies in units that are as much
+	// larger as the measure allows (the identified is the same whatever the unit, ADR-0247) and makes the setup of a test of 21,000 records cheaper
+	setup := size
+	if explain {
+		setup = size * idnSetupUnit
+	}
+	l1, _ := run(rows(n, false, func(i int) string { return "T" + strconv.Itoa(i) }), rdfT0, setup)
 	mark := idnNow.Now()
 	idnApply(s, t)
 	t.Logf("apply: %v", idnNow.Now().Sub(mark))
@@ -203,7 +212,7 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 		return "T" + strconv.Itoa(i)
 	}
 	start := idnNow.Now()
-	_, counts := run(rows(n, true, tag), rdfT0.Add(time.Hour))
+	_, counts := run(rows(n, true, tag), rdfT0.Add(time.Hour), size)
 	return plans.most, idnNow.Now().Sub(start), counts
 }
 

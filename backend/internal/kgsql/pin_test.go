@@ -7,6 +7,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -37,6 +38,7 @@ func (r *rig) sealed() graph.Version {
 // A read pins to a change number or to a sealed version, and the answer says so: the point it was read at, the version, the generation. A point that
 // is not there, a version that is not there and a generation that is not the KG's are refused with the codes of the catalogue.
 func TestAReadPinsToAChangeNumberOrASealedVersionAndSaysWhereItRead(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	head := query.Common{KG: graph.MainAlias}
@@ -88,6 +90,7 @@ func ptr[T any](v T) *T { return &v }
 // A page of find goes on from the key of the last object it gave, and a cursor of another question is refused; the pages of a pinned read are of the
 // one point, so they hold the same objects whatever has been written since.
 func TestPagesOfAFindAreOfOnePointAndACursorOfAnotherQuestionIsRefused(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	in := query.FindInput{Common: query.Common{KG: graph.MainAlias, Limit: 7, Shape: "items"}}
@@ -132,6 +135,7 @@ func TestPagesOfAFindAreOfOnePointAndACursorOfAnotherQuestionIsRefused(t *testin
 // [REQ-140] [REQ-589]
 // An agent reads on its own channel: the same answer, with the limits of the agent's.
 func TestAnAgentReadsTheSameAnswerOnItsOwnChannel(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRig(t, 9, 500)
 	ctx := context.Background()
 	in := query.FindInput{Common: query.Common{KG: graph.MainAlias, Limit: 20, Shape: "items"}}
@@ -155,6 +159,7 @@ func TestAnAgentReadsTheSameAnswerOnItsOwnChannel(t *testing.T) {
 // The same records put in in the same order under the same definitions and the same semantic version make the same KG version: two KGs loaded from one
 // world, in two databases, seal to one version id and one graph hash, and a read pinned to that version answers the same in both.
 func TestTheSameInputMakesTheSameKGVersion(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	a, b := newRig(t, 9, 500), newRig(t, 9, 500)
 	if a.dsn == b.dsn {
 		t.Fatal("the two KGs are in one database")

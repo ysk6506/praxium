@@ -15,6 +15,8 @@ type Config struct {
 	Clock  kernel.Clock
 	IDs    kernel.IDGenerator
 	Limits Limits
+	// Auditor is told of every set the service makes and of the exports it is told of (ADR-0247); nil tells nobody.
+	Auditor Auditor
 }
 
 // Service is the definitions: it reads and writes through the Store and keeps the rules above it. It holds no state of
@@ -26,6 +28,8 @@ type Service struct {
 	limits Limits
 	// observer is told what each write did (Observe).
 	observer observerFn
+	// auditor is told who changed what (SetAuditor).
+	auditor auditorPtr
 }
 
 // New makes a Service.
@@ -33,7 +37,9 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Store == nil || cfg.Clock == nil || cfg.IDs == nil {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the definitions need a store, a clock and an ID generator")
 	}
-	return &Service{store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, limits: cfg.Limits.withDefaults()}, nil
+	s := &Service{store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, limits: cfg.Limits.withDefaults()}
+	s.SetAuditor(cfg.Auditor)
+	return s, nil
 }
 
 func (s *Service) now() time.Time { return s.clock.Now().UTC() }

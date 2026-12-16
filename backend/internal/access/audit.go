@@ -45,12 +45,16 @@ const (
 	ActionAlertSilenced     = "alert_silenced"
 	ActionAlertSilenceEnded = "alert_silence_ended"
 	ActionApproveProposal   = "definition_approved"
-	ActionPrincipalCreated  = "principal_created"
-	ActionPrincipalDisabled = "principal_disabled"
-	ActionTokenIssued       = "token_issued"
-	ActionTokenRevoked      = "token_revoked"
-	ActionBootstrap         = "bootstrap"
-	ActionApprovalRefused   = "definition_approval_refused"
+	// The actions on the definitions themselves (ADR-0247): a set that was made, whichever way (a change, a merged proposal, a revert, the command line),
+	// and definitions that were handed out as a document. The detail names the items, their kinds and the fields that changed, never a value.
+	ActionDefinitionChanged  = "definition_changed"
+	ActionDefinitionExported = "definition_exported"
+	ActionPrincipalCreated   = "principal_created"
+	ActionPrincipalDisabled  = "principal_disabled"
+	ActionTokenIssued        = "token_issued"
+	ActionTokenRevoked       = "token_revoked"
+	ActionBootstrap          = "bootstrap"
+	ActionApprovalRefused    = "definition_approval_refused"
 	// The actions on a rejection of a proposal (ADR-0225): the proposal sent back with a reason, and a rejection that was refused (who, why and for which items).
 	ActionRejectProposal      = "definition_proposal_rejected"
 	ActionRejectionRefused    = "definition_rejection_refused"

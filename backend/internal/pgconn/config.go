@@ -92,6 +92,9 @@ type Config struct {
 	// ConnectTimeout is the longest a connection attempt waits (default 5 seconds). The driver waits for ever when
 	// the connection string names none, so a value is always set.
 	ConnectTimeout time.Duration
+	// Dialer opens the TCP connections of every pool (REQ-556, ADR-0247): the server gives one whose sockets have keepalive and TCP_USER_TIMEOUT, so that a
+	// peer that vanished without a word is noticed in seconds. Nil leaves the driver's own dialer, which has the operating system's defaults (hours).
+	Dialer Dialer
 	// NewConnsPerSecond limits how many new connections the pools open together (default 20), so that all the pools
 	// of all the servers do not reconnect at once after a failure (postgres-ha.md, rule 10).
 	NewConnsPerSecond int

@@ -13,6 +13,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
+// Dialer opens the TCP connections of the pools. The composition root gives one that sets TCP keepalive and TCP_USER_TIMEOUT on the socket (REQ-556,
+// ADR-0247); this unit imports neither net nor syscall (ADR-0091), so the socket is the root's to make.
+type Dialer = pq.Dialer
+
 // libpqUnsupportedEnv are the variables the driver refuses to start with (connector.go of lib/pq, fromEnv).
 var libpqUnsupportedEnv = []string{"PGREQUIRESSL", "PGSSLCOMPRESSION", "PGREALM", "PGGSSENCMODE", "PGGSSDELEGATION", "PGGSSLIB",
 	"PGREQUIREAUTH", "PGCHANNELBINDING", "PGSSLCERTMODE", "PGSSLCRL", "PGSSLCRLDIR", "PGREQUIREPEER"}

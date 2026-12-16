@@ -42,6 +42,8 @@ type Config struct {
 	ConnMaxLifetime time.Duration
 	// NewConnsPerSecond limits how fast the pools open new connections (default 20).
 	NewConnsPerSecond int
+	// Dialer opens the TCP connections of the pools (pgconn.Config.Dialer, ADR-0247); nil leaves the driver's own.
+	Dialer pgconn.Dialer
 	// PollInterval is how often WaitReadable looks at the head (default 50 ms). There is no LISTEN/NOTIFY.
 	PollInterval time.Duration
 	// Models gives the model of a KG. Nil means the standard model with its statistics objects.
@@ -63,7 +65,7 @@ func (c Config) GoString() string { return c.String() }
 // conn is the part of the Config that the connection base reads.
 func (c Config) conn() pgconn.Config {
 	return pgconn.Config{DSN: c.DSN, ReadDSN: c.ReadDSN, Limits: c.Limits, MaxOpenConns: c.MaxOpenConns, ReadConns: c.ReadConns,
-		QueryConns: c.QueryConns, AuditConns: c.AuditConns, MaxIdleConns: c.MaxIdleConns, ConnMaxLifetime: c.ConnMaxLifetime, NewConnsPerSecond: c.NewConnsPerSecond}
+		QueryConns: c.QueryConns, AuditConns: c.AuditConns, MaxIdleConns: c.MaxIdleConns, ConnMaxLifetime: c.ConnMaxLifetime, NewConnsPerSecond: c.NewConnsPerSecond, Dialer: c.Dialer}
 }
 
 // poll is the polling interval with its default filled in.
