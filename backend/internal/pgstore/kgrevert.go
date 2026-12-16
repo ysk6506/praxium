@@ -127,9 +127,14 @@ func revertObjects(ctx context.Context, tx *sql.Tx, a *kgAccess, seq int64, t to
 		}
 	}
 	if len(t.addedObjects) > 0 {
-		// An object that was first seen at the number never was; one that came back is retired as it was before.
+		// An object that was first seen at the number never was; one that came back is retired as it was before. When the retention (ADR-0240) has deleted the
+		// history that holds its retirement, the object is retired at the floor of the history, the oldest number that can be read.
+		floor, err := historyFloorOf(ctx, tx, a)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, a.sub(`UPDATE @ o SET retired_seq = COALESCE((SELECT max(h.seq_to) FROM `, pgschema.TableObject)+a.t(pgschema.TableObjectHist)+
-			` h WHERE h.obj_no = o.obj_no AND h.seq_to < $1), $1) WHERE o.obj_no = ANY($2)`, seq, pq.Array(t.addedObjects)); err != nil {
+			` h WHERE h.obj_no = o.obj_no AND h.seq_to < $1), CASE WHEN o.seq_from < $1 THEN $3 ELSE $1 END) WHERE o.obj_no = ANY($2)`, seq, pq.Array(t.addedObjects), floor); err != nil {
 			return dbErr(err, "retire the objects a change added")
 		}
 	}
@@ -178,4 +183,11 @@ func revertLinks(ctx context.Context, tx *sql.Tx, a *kgAccess, seq int64, t touc
 	_, err := tx.ExecContext(ctx, `WITH re AS (DELETE FROM `+hist+` WHERE seq_to = $1 AND link_no = ANY($2) RETURNING `+kgLinkInsertColumns+`)
 		INSERT INTO `+link+` (`+kgLinkInsertColumns+`) SELECT `+kgLinkInsertColumns+` FROM re`, seq, pq.Array(t.backLinks))
 	return dbErr(err, "open the links a change closed")
+}
+
+// historyFloorOf is the history_floor the head says.
+func historyFloorOf(ctx context.Context, tx *sql.Tx, a *kgAccess) (int64, error) {
+	var floor int64
+	err := tx.QueryRowContext(ctx, a.sub(`SELECT history_floor FROM @ WHERE id = 1`, pgschema.TableHead)).Scan(&floor)
+	return floor, dbErr(err, "read the floor of the history")
 }

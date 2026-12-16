@@ -42,6 +42,14 @@
             "type": "integer",
             "description": "The last change number that readers may see. Only a caller that reads the whole KG is told it."
           },
+          "history_floor": {
+            "type": "integer",
+            "description": "The oldest change number a read of the past may ask for: the history under it is deleted (the retention of the history). 0 is from the beginning. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too."
+          },
+          "history_floor_at": {
+            "type": ["string", "null"],
+            "description": "When the change of history_floor was applied, UTC; null while the history is whole. A caller that does not read the whole KG is told this and not the number."
+          },
           "projection_state": {
             "type": "string",
             "description": "The state of the projections of the KG; none while there are none."

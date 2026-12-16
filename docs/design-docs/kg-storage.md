@@ -71,7 +71,7 @@ ADR-0009를 풀어 쓴 설계 문서예요. 구현하는 사람이 이 문서만
 | `kg` | `kg_id`, `name`, `role`(`production`, `candidate`, `test`, `system`), `state`(`building`, `serving`), `base_kg_id`, `definition_set_hash`, `generation`, `created_at` | `kg_id` | 만들 때와 복구 때. 작은 테이블 |
 | `kg_head` | `kg_id`, `applied_seq`, `readable_through`, `applied_through`(수집 변경 로그에서 어디까지 적용했나), `running_graph_hash`, `apply_id`, `next_chunk_no`, `applied_semantic_version` | `kg_id` | **적용기만.** 적용이 이 행을 잠근다 |
 | `kg_apply_lease` | `kg_id`, `lease_owner`, `lease_until`, `attempt`, `semantic_version` | `kg_id` | 리스를 획득한 워커([적용](kg-storage-apply.md) 6절) |
-| `kg_maintenance` | `kg_id`, `sealed_version_no`, `last_sealed_at`, `min_readable_seq`, `last_cleanup_at` | `kg_id` | 확정과 정리. 적용기의 행과 다른 행이라 서로 대기하지 않는다 |
+| `kg_maintenance` | `kg_id`, `light_floor`, `history_floor_at`, `last_started_at`, `last_finished_at`, `last_ok_at`, `last_error`, `removed`, `removed_total` | `kg_id` | 보존(ADR-0240). 가벼운 변경 하한, 이력 하한이 적용된 시각, 마지막 정리 순회가 한 일. 이력 하한 번호 자체는 머리 행의 `history_floor`다. 적용기의 행과 다른 행이라 서로 대기하지 않는다 |
 | `kg_hash_key` | `kg_id`, `key_version`, `wrapped_key` | `(kg_id, key_version)` | KG를 만들 때. 마스터 키로 래핑한 KG별 해시 키(7.3). 값은 아무도 읽지 못한다(ADR-0018). 예정(ADR-0058): 파일 저장소 KG의 해시 키는 이 표가 아니라 데이터 폴더에 두고 마스터 키로 래핑하지 않는다 |
 | `generation_event` | `kg_id`, `generation`, `restored_to_seq`, `at` | `(kg_id, generation)` | 시점 복구 때([적용](kg-storage-apply.md) 7절) |
 
@@ -90,7 +90,7 @@ ADR-0009를 풀어 쓴 설계 문서예요. 구현하는 사람이 이 문서만
 - **소스 커서는 2종이에요.** `source_cursor`는 수집 변경 로그에 쓰는 것과 함께 전진해요. 로그가 PostgreSQL이면 한 트랜잭션이고, 메시지 로그 스토리지이면 기록한 뒤에 전진해서 중복 수신된 것을 `(소스, 오프셋)` 키로 걸러 내요. `applied_through`는 KG에 적용하는 트랜잭션에 묶여요.
 - **순서는 확정 단계에서 정해져요.** KG마다 하나뿐인 적용기가 배치를 읽을 때 `ingest_order`에 기록하고 `ingest_seq`를 매겨요. 재실행할 때는 이 목록을 따르므로, 수집 변경 로그가 어느 어댑터든 순서가 같아요. 목록에 들어가는 이벤트는 `event_kind`의 **고정된 8종**이에요(적용 문서 5절). 원본 변경이 아닌 이벤트는 `log_*` 컬럼이 비어요.
 - `raw_record`의 `to_ingest_seq`는 **열어 둬요**. 같은 레코드를 다시 수집해도 행을 수정하지 않고, 관측되지 않거나 내용이 바뀌었을 때(또는 삭제 이벤트)만 닫아요.
-- **`volatile` 속성만 전달하는 스트림의 데이터셋**은 구간을 쓰지 않고 `raw_log`에 이벤트마다 한 행을 추가만 해요. 초당 수만 건에서 옛 행을 닫고 새 행을 넣는 쓰기를 피해요. 짧게 보관해요(적용 문서 8절). 어느 데이터셋이 이 유형인지는 정의의 계보에서 정해져요(그 데이터셋이 전달하는 속성이 전부 `volatile`).
+- **`volatile` 속성만 전달하는 스트림의 데이터셋**은 구간을 쓰지 않고 `raw_log`에 이벤트마다 한 행을 추가만 해요. 초당 수만 건에서 옛 행을 닫고 새 행을 넣는 쓰기를 피해요. (구현은 이 표를 두지 않고 이벤트 버퍼를 거쳐요. 적용 문서 8절, ADR-0227.) 어느 데이터셋이 이 유형인지는 정의의 계보에서 정해져요(그 데이터셋이 전달하는 속성이 전부 `volatile`).
 - **마스킹 표시.** 원본 레코드에 유출된 값이나 삭제해야 할 값이 있으면 `admin`의 운영 액션으로 `body`를 지우고 `redaction`에 이유와 시각과 감사 로그를 남겨요. `content_hash`와 위치(`natural_key`, 구간)는 남아요. 마스킹한 레코드를 재실행할 때는 남은 해시로 "같은 입력"임을 보이고 값은 마스킹된 것으로 다뤄요. 해시가 그대로라 `input_digest`는 바뀌지 않아요. 이 컬럼은 처음부터 있어요. 나중에 추가하면 이미 쌓인 레코드의 스키마를 수정해야 해요.
 
 ### 3.3 KG: 객체, 링크, 식별
@@ -185,7 +185,7 @@ object_hist 에서   seq_from <= S AND S < seq_to
 ```
 
 - `readable_through`가 `applied_seq`와 같고 `S`가 최신 지점이면 `live`만 보면 돼요(가장 흔한 읽기가 이력을 스캔하지 않아요). 큰 적용이 실행되는 동안은 이 단축 경로를 쓰지 않아요.
-- `S`가 `min_readable_seq`보다 작으면 읽을 수 없어요. "보존 기한이 지났다"라고 응답해요.
+- `S`가 이력 하한(머리 행의 `history_floor`)보다 작으면 읽을 수 없어요. `stale.history_expired`로 답하고 읽을 수 있는 가장 오래된 번호와 시각을 알려요(ADR-0240).
 - 버전 `V`는 `kg_version.sealed_seq`로 `S`가 돼요.
 
 **두 버전 `a`와 `b`의 차이** (`a < b`), 또는 두 `change_seq` 사이:
@@ -319,8 +319,8 @@ object_hist 에서   seq_from <= S AND S < seq_to
 - **수집 변경 로그**는 어댑터를 하나 고르면 기준 데이터가 그 어댑터에만 있어요(11.1). 적용된 변경의 기록은 언제나 PostgreSQL이에요. 그래프 전용 DB는 두지 않아요. 라이선스가 허용 목록에 들지 못해서예요.
 - **복제는 백업이 아니에요.** 잘못 삭제한 것도 복제본에 전파돼요. 복제와 별도로 백업과 시점 복구가 있어야 해요. 백업은 스토리지와 다른 장애 영역에 둬요. 복구 훈련을 정기적으로 해야 백업이 쓸 만한지 알 수 있어요.
 - 시점 복구로 `applied_seq`가 되돌아가면 번호가 겹칠 수 있어요. 엔진은 번호가 아니라 **`kg_version_id`**로 식별해요. 외부 소비자와 `min_seq`를 보유한 에이전트를 위해 복구마다 오르는 **세대**를 두고 `as_of`, 커서, 이벤트 ID에 실어요(적용 7절).
-- **보존 기한**은 `hist`, `change_entry`, 원본 레코드, `light_change`, 스테이징 영역에 있어요. **원본 레코드는 닫힌 구간에만 적용해요**(열린 구간은 나이로 삭제하지 않아요). 기본값은 원본 90일, 과거 이력 1년, 감사 3년이에요([기본값 표](defaults.md), 가정). 규칙 전체는 [적용](kg-storage-apply.md) 8절이에요.
-- 삭제한 구간은 `kg_maintenance.min_readable_seq`로 알려요. 그보다 이른 `S`를 읽으려 하면 이유를 설명해요. 고정(`serving_pin`)된 버전의 이력은 기한이 지나도 삭제하지 않아요.
+- **보존 기한**은 과거 이력(`hist`)과 변경 기록(`change_entry`, `change_batch`, `identity_event`), 가벼운 변경 기록(`light_change`)에 있어요. 기본값은 과거 이력과 변경 기록 365일, 가벼운 변경 기록 7일, 감사 3년이에요([기본값 표](defaults.md)). 원본 레코드(`raw_record`)는 소스마다 키 하나에 행 하나의 현재 상태라서 기간으로 지울 것이 없어요. 규칙 전체는 [적용](kg-storage-apply.md) 8절이에요(ADR-0240).
+- 지운 부분은 머리 행의 `history_floor`(이력 하한)로 알려요. 그보다 이른 `S`를 읽으려 하면 `stale.history_expired`(410)로 답하고 읽을 수 있는 가장 오래된 번호와 시각을 알려 줘요. 고정(`serving_pin`)은 코드에 없어서 하한 아래의 버전은 읽을 수 없어요.
 
 ## 11. 스토리지를 제품이 함께 제공한다는 것
 
@@ -390,7 +390,7 @@ KG마다 선형 이력이 하나씩이라 브랜치끼리 이력이 섞이지 �
 
 ## 15. 미결 사항
 - 테이블의 인덱스, 파티션 키와 크기, 범위 인덱스의 형태(13절의 측정 뒤). 인코딩의 바이트 형식, `input_digest` 체인의 입력.
-- 확정 주기, 변경 배치의 최소 크기와 청크 한도, 짧은 보관(`light_change`, `raw_log`)의 기한 값, 버전 이력을 얼마나 두는지.
+- 확정 주기, 변경 배치의 최소 크기와 청크 한도, 버전 이력을 얼마나 두는지.
 - 해시 키를 교체하는 방법(교체하면 `confidential` 값이 든 모든 행의 해시가 바뀐다)과 후보 KG가 기준 KG의 해시 키를 쓰는지.
 - 확인을 기다리는 동안 접속할 수 없는 소스의 변경이 새 정의 세트로 적용될 때 `kg_version_id`의 입력인 "정의 세트의 해시"가 어느 것인지.
 - 작업 큐와 스케줄에 쓸 라이브러리, 메시지 로그 스토리지와 분석용 스토리지의 제품(구현하는 변경이 측정하고 비교해 정한다). 초기 적재로 만든 KG가 `main`이라는 이름을 얻는 시점.
