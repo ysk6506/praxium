@@ -100,7 +100,11 @@
                 "description": "The KGs that have rows and are not moved yet.",
                 "items": {
                   "type": "object",
-                  "properties": { "kg": { "type": "string" }, "name": { "type": "string" } },
+                  "description": "One KG that is not moved yet.",
+                  "properties": {
+                    "kg": { "type": "string", "description": "The identifier of the KG." },
+                    "name": { "type": "string", "description": "The name of the KG." }
+                  },
                   "required": ["kg", "name"]
                 }
               }

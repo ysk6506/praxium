@@ -21966,11 +21966,14 @@
               "legacy_kgs": {
                 "description": "The KGs that have rows and are not moved yet.",
                 "items": {
+                  "description": "One KG that is not moved yet.",
                   "properties": {
                     "kg": {
+                      "description": "The identifier of the KG.",
                       "type": "string"
                     },
                     "name": {
+                      "description": "The name of the KG.",
                       "type": "string"
                     }
                   },
