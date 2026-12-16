@@ -10,6 +10,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/alert"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -56,6 +57,9 @@ func Kinds() []Kind {
 		{Name: definitions.KindAlertRule, Title: "Alert rule", Schema: "AlertRuleBody", ReadSchema: "AlertRuleBody", Prefix: definitions.AlertRuleItemPrefix, Collection: "/v1/alert-rules",
 			Doc:         reflect.TypeOf(alert.RuleDoc{}),
 			Description: "What kind of trouble raises an alert, how severe it is and the routing key of whoever owns it."},
+		{Name: definitions.KindIdentityExceptions, Title: "Identity exceptions", Schema: "IdentityExceptionsBody", ReadSchema: "IdentityExceptionsBody", Prefix: definitions.IdentityExceptionsItemPrefix, Collection: "/v1/identity-exceptions",
+			Doc:         reflect.TypeOf(duplicates.ExceptionsDoc{}),
+			Description: "The decisions of people about pairs of objects of one type: each row says that two objects are one thing (same) or two (different), with the reason. It is written by deciding a duplicate candidate."},
 	}
 }
 
@@ -172,6 +176,13 @@ func check(kind string, body []byte) ([]Problem, bool) {
 			out[i] = Problem{Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: p.Message}
 		}
 		return out, true
+	case definitions.KindIdentityExceptions:
+		_, ps := duplicates.ParseExceptions(body)
+		out := make([]Problem, len(ps))
+		for i, p := range ps {
+			out[i] = Problem{Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: p.Message}
+		}
+		return out, true
 	case definitions.KindEdgeDefinition:
 		var doc savedquery.EdgeDoc
 		if p := strictDecode("edge_definition", body, &doc); p != nil {
@@ -196,6 +207,9 @@ func CheckItem(kind, name string, body []byte) ([]Problem, bool) {
 	if !ok || len(out) > 0 {
 		return out, ok
 	}
+	if kind == definitions.KindIdentityExceptions {
+		return exceptionsNameProblems(name, body), true
+	}
 	var head struct {
 		ID string `json:"id"`
 	}
@@ -210,6 +224,19 @@ func CheckItem(kind, name string, body []byte) ([]Problem, bool) {
 	}
 	return []Problem{{Pointer: "/id", Code: code, Params: map[string]any{"name": name, "id": head.ID},
 		Message: fmt.Sprintf("the %s is named %s and its document says %s", strings.ReplaceAll(kind, "_", " "), name, head.ID)}}, true
+}
+
+// exceptionsNameProblems says that the type of the document of the exceptions of identity is the name of its item.
+func exceptionsNameProblems(name string, body []byte) []Problem {
+	var head struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(body, &head)
+	if head.Type == name {
+		return nil
+	}
+	return []Problem{{Pointer: "/type", Code: duplicates.CodeTypeName, Params: map[string]any{"name": name, "type": head.Type},
+		Message: fmt.Sprintf("the exceptions are of the type %s and their document says %s", name, head.Type)}}
 }
 
 // The codes of the problems that belong to no one document check.

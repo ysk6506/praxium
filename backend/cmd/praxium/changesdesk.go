@@ -91,6 +91,9 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 		return definitions.Belonging{WholeScopeOnly: true}
 	case definitions.KindAlertRule:
 		return alertRuleBelonging(e.Body)
+	case definitions.KindIdentityExceptions:
+		// the decisions about the objects of a type are of the scope of the type (ADR-0242 decision 3)
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "type", ID: e.Name}}}
 	case definitions.KindObjective:
 		// an objective is about a feed, a type or an attribute and tells nothing of the types it reaches from the entry alone: only the whole scope covers it
 		return definitions.Belonging{WholeScopeOnly: true}

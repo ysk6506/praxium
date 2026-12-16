@@ -3542,6 +3542,76 @@
         ],
         "type": "object"
       },
+      "DefDuplicatesExceptionKey": {
+        "additionalProperties": false,
+        "description": "ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.",
+        "properties": {
+          "object": {
+            "description": "Object is the id of the object of the pair that has the key.",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "Scheme is the name of the identifier scheme of the key (serial_number, hostname).",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is the value of the key, tidied by the scheme.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "scheme",
+          "value"
+        ],
+        "type": "object"
+      },
+      "DefDuplicatesExceptionRow": {
+        "additionalProperties": false,
+        "description": "ExceptionRow is the decision of one pair of objects.",
+        "properties": {
+          "evidence_ref": {
+            "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
+            "type": "string"
+          },
+          "keys": {
+            "description": "Keys are the strong keys of the two objects when the decision was made.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionKey"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "description": "The ids of the two objects, the smaller first; the pair is the key of the row.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason is why the person decided so; it is needed and is never put in an audit line.",
+            "type": "string"
+          },
+          "survivor": {
+            "description": "Survivor is the object that stays when the verdict is same; empty means the one that was made first (the smaller id when both were made at once).",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "Verdict is same (the two are one thing) or different (they are two things).",
+            "enum": [
+              "same",
+              "different"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "verdict",
+          "reason"
+        ],
+        "type": "object"
+      },
       "DefExpectAbsent": {
         "additionalProperties": false,
         "description": "ExpectAbsent names one thing that must not come out: no object of the type, no matched link of the type or no problem of the kind.",
@@ -6599,7 +6669,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -6688,7 +6759,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -6827,7 +6899,8 @@
               "saved_query",
               "edge_definition",
               "objective",
-              "alert_rule"
+              "alert_rule",
+              "identity_exceptions"
             ],
             "type": "string"
           },
@@ -10884,7 +10957,7 @@
             "type": "string"
           },
           "group": {
-            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read.",
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay, identity_exceptions) or definition for what is wrong before the document is read.",
             "type": "string"
           },
           "kind": {
@@ -14157,6 +14230,165 @@
           "namespace",
           "normalizer",
           "description"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsBody": {
+        "additionalProperties": false,
+        "description": "ExceptionsDoc is the document of the item of the exceptions of one object type.",
+        "properties": {
+          "rows": {
+            "description": "Rows are the decisions, sorted by pair.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionRow"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Type is the name of the object type the decisions are about; it is the name of the item.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItem": {
+        "description": "An item of the exceptions of identity as the head of the definitions holds it: its document, the revision and the tag to change it by.",
+        "properties": {
+          "content_hash": {
+            "description": "The hash of the content of the revision.",
+            "type": "string"
+          },
+          "document": {
+            "$ref": "#/components/schemas/IdentityExceptionsBody"
+          },
+          "etag": {
+            "description": "The tag to send as If-Match when the document is changed; it is also the ETag header.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          },
+          "schema_version": {
+            "description": "The version of the form of the document.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag",
+          "content_hash",
+          "schema_version",
+          "document"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItemAnswer": {
+        "description": "One item of the exceptions of identity with its tag.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IdentityExceptionsItem"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsItemSummary": {
+        "description": "An item of the exceptions of identity of the head, without its document.",
+        "properties": {
+          "etag": {
+            "description": "The tag to change it by.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "The id of the item.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of definition.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The id of the target.",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision the head holds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "kind",
+          "name",
+          "revision",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsList": {
+        "description": "The exceptions of identity of the object types the head holds.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityExceptionsItemSummary"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IdentityExceptionsListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "IdentityExceptionsListMeta": {
+        "description": "The meta of the list of the exceptions of identity.",
+        "properties": {
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "set_no": {
+            "description": "The definition set the list is of; 0 when nothing is stored.",
+            "type": "integer"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "result_complete"
         ],
         "type": "object"
       },
@@ -35116,6 +35348,890 @@
         "summary": "Get an identifier scheme",
         "tags": [
           "type-registry"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/identity-exceptions": {
+      "get": {
+        "description": "The items of the exceptions of identity the head of the definitions holds, one for each object type, without their documents.",
+        "operationId": "listIdentityExceptions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. Two filters on one field both apply (and). A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "name": {
+                  "description": "Filter on name.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: etag, item_id, kind, name, revision.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "set_no": 4,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityExceptionsList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Adds an item of the exceptions of identity as a proposal of the definitions (as a saved query is saved): the route checks the document, opens a branch with the change, puts it in review and has its risk graded; where the policy of the server lets the caller approve, it is approved and merged (201), otherwise it waits for another person (202, Location is the proposal). The name of the item is the id of the document; one that exists is refused (409). The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "createIdentityExceptions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "rows": [
+                          {
+                            "evidence_ref": "dc-0123456789abcdef01234567",
+                            "keys": [
+                              {
+                                "object": "obj_00000000000000000000000000000001",
+                                "scheme": "serial_number",
+                                "value": "SN-0001"
+                              }
+                            ],
+                            "pair": [
+                              "obj_00000000000000000000000000000001",
+                              "obj_00000000000000000000000000000002"
+                            ],
+                            "reason": "The two records are the same server; the serial number was missing in one source.",
+                            "survivor": "obj_00000000000000000000000000000001",
+                            "verdict": "same"
+                          }
+                        ],
+                        "type": "PhysicalServer"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was added: the proposal was merged. ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review: the exceptions of identity is stored when it is merged. Location is the proposal.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Add an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/identity-exceptions/{type_name}": {
+      "delete": {
+        "description": "Proposes the removal of the exceptions of identity the way a save is proposed (200 when merged, 202 when it waits in review). Needs If-Match with the ETag as read. For editors.",
+        "operationId": "deleteIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was removed: the proposal was merged.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Remove an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "The exceptions of identity as the head of the definitions holds it, with its revision. ETag is the tag to send as If-Match when it is changed. The item of a type is a list of rows; each row is the decision of one pair of objects, same or different. It is written by deciding a candidate of duplicates (POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose) and not by hand.",
+        "operationId": "getIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "content_hash": "c0ffee0123456789",
+                    "document": {
+                      "rows": [
+                        {
+                          "evidence_ref": "dc-0123456789abcdef01234567",
+                          "keys": [
+                            {
+                              "object": "obj_00000000000000000000000000000001",
+                              "scheme": "serial_number",
+                              "value": "SN-0001"
+                            }
+                          ],
+                          "pair": [
+                            "obj_00000000000000000000000000000001",
+                            "obj_00000000000000000000000000000002"
+                          ],
+                          "reason": "The two records are the same server; the serial number was missing in one source.",
+                          "survivor": "obj_00000000000000000000000000000001",
+                          "verdict": "same"
+                        }
+                      ],
+                      "type": "PhysicalServer"
+                    },
+                    "etag": "\"r1\"",
+                    "item_id": "ix.PhysicalServer",
+                    "kind": "identity_exceptions",
+                    "name": "PhysicalServer",
+                    "revision": 1,
+                    "schema_version": 1
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityExceptionsItemAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity with its document.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "put": {
+        "description": "Proposes the document as a new revision of the exceptions of identity and checks it as adding one does; the proposal is merged or waits in review (202). A document that is the one the head holds makes no proposal (state unchanged). Needs If-Match with the ETag as read (428 without it, 412 when the exceptions of identity changed since). The id of the document may be left out; when it is given it has to be the one in the path. The proposal is graded as every change of the definitions is, and the answer says the grade and the approvals it needs. For editors.",
+        "operationId": "replaceIdentityExceptions",
+        "parameters": [
+          {
+            "description": "The id of the exceptions of identity.",
+            "in": "path",
+            "name": "type_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 1,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": {
+                      "content_hash": "c0ffee0123456789",
+                      "document": {
+                        "rows": [
+                          {
+                            "evidence_ref": "dc-0123456789abcdef01234567",
+                            "keys": [
+                              {
+                                "object": "obj_00000000000000000000000000000001",
+                                "scheme": "serial_number",
+                                "value": "SN-0001"
+                              }
+                            ],
+                            "pair": [
+                              "obj_00000000000000000000000000000001",
+                              "obj_00000000000000000000000000000002"
+                            ],
+                            "reason": "The two records are the same server; the serial number was missing in one source.",
+                            "survivor": "obj_00000000000000000000000000000001",
+                            "verdict": "same"
+                          }
+                        ],
+                        "type": "PhysicalServer"
+                      },
+                      "etag": "\"r1\"",
+                      "item_id": "ix.PhysicalServer",
+                      "kind": "identity_exceptions",
+                      "name": "PhysicalServer",
+                      "revision": 1,
+                      "schema_version": 1
+                    },
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": 4,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The exceptions of identity was saved (merged) or is as it was (unchanged). ETag is its revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "item": null,
+                    "proposal_id": "P-0123456789abcdef",
+                    "risk_grade": "R1",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionChangeAnswer"
+                }
+              }
+            },
+            "description": "The proposal waits in review. Location is the proposal.",
+            "headers": {
+              "Location": {
+                "description": "The address of the resource, or of the proposal when the change waits in review.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Save a new revision of an item of the exceptions of identity",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/identity-exceptions:validate": {
+      "post": {
+        "description": "Checks a document of an item of the exceptions of identity as a write checks it and stores nothing. Every problem is told at the JSON Pointer of its field with a stable code and the values its sentence is made of. The item of a type is a list of rows; each row is the decision of one pair of objects, same or different. It is written by deciding a candidate of duplicates (POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose) and not by hand.",
+        "operationId": "validateIdentityExceptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "rows": [
+                  {
+                    "evidence_ref": "dc-0123456789abcdef01234567",
+                    "keys": [
+                      {
+                        "object": "obj_00000000000000000000000000000001",
+                        "scheme": "serial_number",
+                        "value": "SN-0001"
+                      }
+                    ],
+                    "pair": [
+                      "obj_00000000000000000000000000000001",
+                      "obj_00000000000000000000000000000002"
+                    ],
+                    "reason": "The two records are the same server; the serial number was missing in one source.",
+                    "survivor": "obj_00000000000000000000000000000001",
+                    "verdict": "same"
+                  }
+                ],
+                "type": "PhysicalServer"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/IdentityExceptionsBody"
+              }
+            }
+          },
+          "description": "The document, whole, as a write takes it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "item_id": "ix.PhysicalServer",
+                    "kind": "identity_exceptions",
+                    "name": "PhysicalServer",
+                    "notices": [],
+                    "problems": [],
+                    "valid": true
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionDocumentCheckAnswer"
+                }
+              }
+            },
+            "description": "The check; valid says whether a write would be accepted as far as the document goes.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Check an item of the exceptions of identity",
+        "tags": [
+          "definitions"
         ],
         "x-long-running": false,
         "x-required-role": [

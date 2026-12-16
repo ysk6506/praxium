@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/defkinds"
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -171,6 +172,8 @@ func (c setCheck) queryItemProblems(merged []definitions.ResolvedItem) []definit
 			out = append(out, objectiveProblems(it)...)
 		case definitions.KindAlertRule:
 			out = append(out, alertRuleProblems(it)...)
+		case definitions.KindIdentityExceptions:
+			out = append(out, c.exceptionsProblems(it)...)
 		case definitions.KindEdgeDefinition:
 			ps, ok := edgeDefinitionProblems(it)
 			out = append(out, ps...)
@@ -288,4 +291,18 @@ func objectiveProblems(it definitions.ResolvedItem) []definitions.Problem {
 func alertRuleProblems(it definitions.ResolvedItem) []definitions.Problem {
 	ps, _ := itemProblems(it)
 	return ps
+}
+
+// exceptionsProblems judges the item of the exceptions of identity of a merged set (ADR-0242 decision 3): the document is what a document of the kind must be, its type
+// is the name of the item, and the type is an object type of the model.
+func (c setCheck) exceptionsProblems(it definitions.ResolvedItem) []definitions.Problem {
+	out, ok := itemProblems(it)
+	if !ok || c.st == nil || c.st.std == nil {
+		return out
+	}
+	if _, known := c.st.std.ObjectTypeByName(it.Name); !known {
+		out = append(out, definitions.Problem{ItemID: it.ItemID, Pointer: "/type", Code: duplicates.CodeTypeUnknown, Params: map[string]any{"type": it.Name},
+			Message: "the exceptions of identity are of the type " + it.Name + ", which the model does not have"})
+	}
+	return out
 }

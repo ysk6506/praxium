@@ -362,7 +362,7 @@ func emptyState(d deps) (*modelState, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st.svc, err = definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: d.clock, IDs: d.ids}); err != nil {
+	if st.svc, err = definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: d.clock, IDs: d.ids, Rebase: rebaseKinds}); err != nil {
 		return nil, err
 	}
 	return st, nil

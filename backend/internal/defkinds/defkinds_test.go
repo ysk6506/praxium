@@ -26,11 +26,12 @@ var samples = map[string]string{
 	 "refinements":[{"id":"servers_clean","input":"servers","ops":[{"op":"replace","column":"serial","function":"upper"},{"op":"filter","column":"serial","not_empty":true}]}],
 	 "feeds":[{"id":"feed_servers","dataset":"servers_clean","object_type":"PhysicalServer","basis":"observed","creates_objects":true,
 	   "identity":[{"scheme":"serial_number","column":"serial"}],"attributes":[{"attribute":"name","column":"serial"}]}]}`,
-	"objective":       `{"id":"fresh-servers","target":{"kind":"feed","id":"feed_servers"},"kind":"freshness","threshold":{"within":"36h"},"period":"28d","allowed_miss":0.05,"severity":"warning"}`,
-	"alert_rule":      `{"id":"servers-failing","kind":"run_failed","severity":"critical","route":"default","match":{"resource_kind":"source","resource_id":"src_inventory"}}`,
-	"edge_definition": `{"id":"rack-of","title":"Rack of a server","description":"A server is mounted in a rack.","sql":"SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id"}`,
-	"saved_query":     `{"id":"servers-in-rack","title":"Servers in a rack","description":"Takes the name of a rack and gives the serial of each server mounted in it.","sql":"SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial","params":[{"name":"rack_name","type":"string","description":"The name of the rack.","required":true}]}`,
-	"type_overlay":    `{"type":"PhysicalServer","properties":[{"name":"org.management_department","value_type":"string","display_names":{"ko":"관리 부서"}}]}`,
+	"objective":           `{"id":"fresh-servers","target":{"kind":"feed","id":"feed_servers"},"kind":"freshness","threshold":{"within":"36h"},"period":"28d","allowed_miss":0.05,"severity":"warning"}`,
+	"identity_exceptions": `{"type":"PhysicalServer","rows":[{"pair":["obj_00000000000000000000000000000001","obj_00000000000000000000000000000002"],"verdict":"same","reason":"the same server","keys":[{"object":"obj_00000000000000000000000000000001","scheme":"serial_number","value":"SN-0001"}]}]}`,
+	"alert_rule":          `{"id":"servers-failing","kind":"run_failed","severity":"critical","route":"default","match":{"resource_kind":"source","resource_id":"src_inventory"}}`,
+	"edge_definition":     `{"id":"rack-of","title":"Rack of a server","description":"A server is mounted in a rack.","sql":"SELECT s.id AS src, r.id AS dst FROM machine s JOIN rack r ON r.id = s.rack_id"}`,
+	"saved_query":         `{"id":"servers-in-rack","title":"Servers in a rack","description":"Takes the name of a rack and gives the serial of each server mounted in it.","sql":"SELECT serial, name FROM machine WHERE name = :rack_name ORDER BY serial","params":[{"name":"rack_name","type":"string","description":"The name of the rack.","required":true}]}`,
+	"type_overlay":        `{"type":"PhysicalServer","properties":[{"name":"org.management_department","value_type":"string","display_names":{"ko":"관리 부서"}}]}`,
 }
 
 // [REQ-1270] The schemas in the contract are what the Go types of the documents make: a field that is added to, or taken from, a type that a

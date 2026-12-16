@@ -502,6 +502,65 @@
         "required": ["id", "natural_key", "columns"],
         "type": "object"
       },
+      "DefDuplicatesExceptionKey": {
+        "additionalProperties": false,
+        "description": "ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.",
+        "properties": {
+          "object": {
+            "description": "Object is the id of the object of the pair that has the key.",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "Scheme is the name of the identifier scheme of the key (serial_number, hostname).",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is the value of the key, tidied by the scheme.",
+            "type": "string"
+          }
+        },
+        "required": ["object", "scheme", "value"],
+        "type": "object"
+      },
+      "DefDuplicatesExceptionRow": {
+        "additionalProperties": false,
+        "description": "ExceptionRow is the decision of one pair of objects.",
+        "properties": {
+          "evidence_ref": {
+            "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
+            "type": "string"
+          },
+          "keys": {
+            "description": "Keys are the strong keys of the two objects when the decision was made.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionKey"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "description": "The ids of the two objects, the smaller first; the pair is the key of the row.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason is why the person decided so; it is needed and is never put in an audit line.",
+            "type": "string"
+          },
+          "survivor": {
+            "description": "Survivor is the object that stays when the verdict is same; empty means the one that was made first (the smaller id when both were made at once).",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "Verdict is same (the two are one thing) or different (they are two things).",
+            "enum": ["same", "different"],
+            "type": "string"
+          }
+        },
+        "required": ["pair", "verdict", "reason"],
+        "type": "object"
+      },
       "DefExpectAbsent": {
         "additionalProperties": false,
         "description": "ExpectAbsent names one thing that must not come out: no object of the type, no matched link of the type or no problem of the kind.",
@@ -1942,6 +2001,25 @@
           }
         },
         "required": ["id", "title", "description", "sql"],
+        "type": "object"
+      },
+      "IdentityExceptionsBody": {
+        "additionalProperties": false,
+        "description": "ExceptionsDoc is the document of the item of the exceptions of one object type.",
+        "properties": {
+          "rows": {
+            "description": "Rows are the decisions, sorted by pair.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionRow"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Type is the name of the object type the decisions are about; it is the name of the item.",
+            "type": "string"
+          }
+        },
+        "required": ["type", "rows"],
         "type": "object"
       },
       "MappingBody": {
