@@ -26,3 +26,11 @@ CREATE TABLE trial_ingest (
 );
 CREATE INDEX trial_ingest_open ON trial_ingest (kg_id, source_id) WHERE ended_at IS NULL;
 CREATE INDEX trial_ingest_expires ON trial_ingest (expires_at);
+
+-- A trial reads the tables of a KG through views in its own schema, so that a statement that would write one of them stops. This is the trigger function of those
+-- views (an INSTEAD OF trigger: the view is not updatable by itself then, and a read of it is the read of the table).
+CREATE FUNCTION trial_ingest_refuse_write() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'a trial ingest only reads the tables of a KG (%)', TG_TABLE_NAME USING ERRCODE = '25006';
+END;
+$$;

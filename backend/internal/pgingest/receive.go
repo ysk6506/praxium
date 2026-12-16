@@ -133,9 +133,11 @@ func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
 // loadSource reads the number of the KG and the numbers of the datasets of the source, and checks that every dataset of the plan
 // is one the source was put to the KG with.
 func (s *Store) loadSource(ctx context.Context, tx *sql.Tx, sink *Sink, kgID string, plan *ingest.Plan) error {
-	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&sink.sp); err != nil {
+	var kgNo int64
+	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&kgNo); err != nil {
 		return dbErr(err, "read the number of the KG")
 	}
+	sink.sp = s.space(kgNo)
 	if err := refuseClosed(ctx, tx, kgID); err != nil {
 		return err
 	}
