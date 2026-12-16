@@ -9,7 +9,15 @@ enforced_by:
   - backend/internal/httpsource/hlg_gate_test.go
   - backend/internal/httpsource/hlr_redfish_test.go
   - backend/internal/ingest/steps_test.go
-touches_protected: []
+touches_protected:
+  - docs/design-docs/adr/0091-egress-defence-in-one-unit-adapter-egress.md
+  - docs/design-docs/adr/0092-http-source-adapter-adapter-httpsource.md
+  - docs/design-docs/adr/0109-http-source-json-lines-and-arrays-inside-records.md
+  - docs/design-docs/adr/0111-http-source-child-datasets-values-of-a-parent-in-the-request.md
+  - docs/design-docs/adr/0117-http-source-child-completeness-and-limits-after-review.md
+  - docs/design-docs/adr/0171-http-source-practical-fixes-body-pagination-constants-stage-limit-jsonrpc-auth-and-name-value-lists.md
+  - docs/design-docs/adr/0189-incremental-collection-minimal-stream-and-scale-measurement-tool.md
+  - docs/design-docs/adr/0222-definition-bodies-in-the-contract-catalogs-validate-writes-etag-and-history-of-every-definition-kind.md
 amends:
   - adr: "0091"
     what: 소스의 나가는 연결을 호스트와 포트의 쌍 목록으로 거르고 3xx 오류에 상태와 가린 Location을 담는다(결정 11)
