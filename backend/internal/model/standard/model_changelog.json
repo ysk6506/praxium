@@ -11,19 +11,25 @@
         "ot.battery_shelf",
         "ot.coolant_manifold",
         "ot.equipment_tray",
+        "ot.gpu_cluster",
+        "ot.gpu_fabric",
+        "ot.gpu_fabric_switch",
+        "ot.gpu_partition",
         "ot.gpu_product",
         "ot.hardware_product",
         "ot.network_device_product",
         "ot.quick_connector",
         "ot.rack_busbar",
         "ot.rack_product",
-        "ot.server_product"
+        "ot.server_product",
+        "tr.gpu_device"
       ],
       "compatible_change": [
         "표준 정의 파일에 identity_equivalence.json, model_changelog.json 추가",
         "종류와 링크에 crosswalk, 종류에 retention_class, 식별자 방식에 scope, reuse, placeholder_values 필드 추가(모두 선택)",
         "식별자 방식에 범위(scope), 재사용(reuse), 빈칸 값(placeholder_values)을 적고 새 방식 22개를 더함(ADR-0243 D)",
-        "Rack에 속성 8개(규격, 단위, 단위 높이, 레일 폭, 전원 공급, 냉각, 규격 메모, 제조 번호)와 식별 키 하나를 더함(ADR-0243 C3)"
+        "Rack에 속성 8개(규격, 단위, 단위 높이, 레일 폭, 전원 공급, 냉각, 규격 메모, 제조 번호)와 식별 키 하나를 더함(ADR-0243 C3)",
+        "Accelerator에 특성 tr.gpu_device(GPU 속성 5개)와 식별 키 하나, Fabric과 NetworkInstance와 Interface의 열거 값(roce_ethernet, ultra_ethernet, ib_subnet, gpu_link)을 더함(ADR-0243 C1)"
       ]
     }
   ]

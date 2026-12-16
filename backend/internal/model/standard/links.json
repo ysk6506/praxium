@@ -3615,6 +3615,18 @@
           "ref": "ot.coolant_manifold"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.part_of.gpu_partition.accelerator",
+        "from": {
+          "kind": "type",
+          "ref": "ot.gpu_partition"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.accelerator"
+        },
+        "cardinality": "N:1"
       }
     ]
   },
@@ -4115,6 +4127,54 @@
           "ref": "ot.power_redundancy_group"
         },
         "cardinality": "N:1"
+      },
+      {
+        "id": "bd.member_of.accelerator.gpu_fabric",
+        "from": {
+          "kind": "type",
+          "ref": "ot.accelerator"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.gpu_fabric"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.member_of.gpu_fabric_switch.gpu_fabric",
+        "from": {
+          "kind": "type",
+          "ref": "ot.gpu_fabric_switch"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.gpu_fabric"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.member_of.physical_server.gpu_cluster",
+        "from": {
+          "kind": "type",
+          "ref": "ot.physical_server"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.gpu_cluster"
+        },
+        "cardinality": "N:1"
+      },
+      {
+        "id": "bd.member_of.gpu_fabric.gpu_cluster",
+        "from": {
+          "kind": "type",
+          "ref": "ot.gpu_fabric"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.gpu_cluster"
+        },
+        "cardinality": "N:M"
       }
     ]
   },
@@ -4807,6 +4867,30 @@
         "to": {
           "kind": "type",
           "ref": "ot.ha_pair"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uplinked_via.gpu_cluster.fabric",
+        "from": {
+          "kind": "type",
+          "ref": "ot.gpu_cluster"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.fabric"
+        },
+        "cardinality": "N:M"
+      },
+      {
+        "id": "bd.uplinked_via.network_adapter.fabric",
+        "from": {
+          "kind": "type",
+          "ref": "ot.network_adapter"
+        },
+        "to": {
+          "kind": "type",
+          "ref": "ot.fabric"
         },
         "cardinality": "N:M"
       }

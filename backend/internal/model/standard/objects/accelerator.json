@@ -1,0 +1,226 @@
+{
+  "layer": "accelerator",
+  "types": [
+    {
+      "id": "ot.gpu_partition",
+      "type_no": 179,
+      "name": "GpuPartition",
+      "tier": "extension",
+      "traits": ["tr.common"],
+      "description": "GPU 한 장을 나눈 단위(하드웨어 분할, 시간 분할 등)",
+      "crosswalk": [
+        {
+          "standard": "OpenTelemetry semantic conventions hardware",
+          "item": "gpu",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        }
+      ],
+      "properties": [
+        {
+          "id": "pr.gpu_partition.partition_kind",
+          "attr_no": 748,
+          "name": "partition_kind",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["hardware_partition", "time_slice", "mps", "vgpu", "other"],
+          "required": true
+        },
+        {
+          "id": "pr.gpu_partition.profile",
+          "attr_no": 749,
+          "name": "profile",
+          "value_type": "vt.string",
+          "change_class": "slow"
+        },
+        {
+          "id": "pr.gpu_partition.memory_gib",
+          "attr_no": 750,
+          "name": "memory_gib",
+          "value_type": "vt.quantity",
+          "change_class": "slow",
+          "unit": "GiB"
+        },
+        {
+          "id": "pr.gpu_partition.partition_uuid",
+          "attr_no": 751,
+          "name": "partition_uuid",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.gpu_partition.partition_index",
+          "attr_no": 752,
+          "name": "partition_index",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.gpu_partition.partition_uuid"
+            }
+          ],
+          "scheme": "is.gpu_partition_uuid"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "context": "lt.part_of"
+            },
+            {
+              "property": "pr.gpu_partition.partition_index"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.gpu_fabric",
+      "type_no": 180,
+      "name": "GpuFabric",
+      "tier": "extension",
+      "parent": "ot.logical_group",
+      "traits": [],
+      "description": "GPU 사이 고속 연결 구역(같은 구역의 GPU끼리 서버를 넘어 직접 주고받는 묶음)",
+      "properties": [
+        {
+          "id": "pr.gpu_fabric.link_technology",
+          "attr_no": 753,
+          "name": "link_technology",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["nvlink", "ualink", "infinity_fabric", "other"]
+        },
+        {
+          "id": "pr.gpu_fabric.fabric_id",
+          "attr_no": 754,
+          "name": "fabric_id",
+          "value_type": "vt.string",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.gpu_fabric.bandwidth_gbps_per_gpu",
+          "attr_no": 755,
+          "name": "bandwidth_gbps_per_gpu",
+          "value_type": "vt.quantity",
+          "change_class": "slow",
+          "unit": "Gbps"
+        },
+        {
+          "id": "pr.gpu_fabric.member_count",
+          "attr_no": 756,
+          "name": "member_count",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.gpu_fabric.fabric_id"
+            }
+          ],
+          "scheme": "is.gpu_fabric_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ot.gpu_fabric_switch",
+      "type_no": 181,
+      "name": "GpuFabricSwitch",
+      "tier": "extension",
+      "parent": "ot.network_device",
+      "traits": [],
+      "description": "GPU 사이 고속 연결을 잇는 스위치",
+      "properties": [
+        {
+          "id": "pr.gpu_fabric_switch.radix",
+          "attr_no": 757,
+          "name": "radix",
+          "value_type": "vt.integer",
+          "change_class": "static"
+        },
+        {
+          "id": "pr.gpu_fabric_switch.link_technology",
+          "attr_no": 758,
+          "name": "link_technology",
+          "value_type": "vt.enum",
+          "change_class": "static",
+          "enum_values": ["nvlink", "ualink", "infinity_fabric", "other"]
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.serialized.manufacturer"
+            },
+            {
+              "property": "pr.serialized.serial_number"
+            }
+          ]
+        },
+        {
+          "strength": "strong",
+          "scheme": "is.ib_system_guid"
+        }
+      ]
+    },
+    {
+      "id": "ot.gpu_cluster",
+      "type_no": 182,
+      "name": "GpuCluster",
+      "tier": "extension",
+      "parent": "ot.logical_group",
+      "traits": [],
+      "description": "같은 고속망을 쓰는 GPU 서버의 묶음(학습이나 추론에 한 덩어리로 쓰는 단위)",
+      "properties": [
+        {
+          "id": "pr.gpu_cluster.cluster_purpose",
+          "attr_no": 759,
+          "name": "cluster_purpose",
+          "value_type": "vt.enum",
+          "change_class": "slow",
+          "enum_values": ["training", "inference", "mixed"]
+        },
+        {
+          "id": "pr.gpu_cluster.member_count",
+          "attr_no": 760,
+          "name": "member_count",
+          "value_type": "vt.integer",
+          "change_class": "slow"
+        }
+      ],
+      "identity_keys": [
+        {
+          "strength": "strong",
+          "scheme": "is.cluster_id"
+        },
+        {
+          "strength": "weak",
+          "components": [
+            {
+              "property": "pr.common.name"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

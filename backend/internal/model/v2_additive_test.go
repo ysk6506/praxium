@@ -78,7 +78,7 @@ func TestV2TheChangelogListsWhatTheVersionAdded(t *testing.T) {
 	older := readV1(t)
 	newer, _ := model.StandardDefinitions()
 	for _, c := range model.ClassifyVersions(older, newer) {
-		if c.Class == model.VersionAdded && (c.Kind == "object_type" || c.Kind == "link_type") {
+		if c.Class == model.VersionAdded && (c.Kind == "object_type" || c.Kind == "link_type" || c.Kind == "trait") {
 			if !listed[c.ID] {
 				t.Errorf("%s %s was added but the changelog does not list it", c.Kind, c.ID)
 			}

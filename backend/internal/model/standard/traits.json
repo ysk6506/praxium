@@ -404,5 +404,52 @@
     "id": "tr.network_anchor",
     "name": "NetworkAnchor",
     "description": "망의 바깥이나 중심으로 선언한 객체. 길이 닿아야 하는 곳"
+  },
+  {
+    "id": "tr.gpu_device",
+    "name": "GpuDevice",
+    "description": "GPU로서의 속성(accelerator_kind가 gpu인 가속기가 채운다)",
+    "properties": [
+      {
+        "id": "pr.gpu_device.gpu_uuid",
+        "attr_no": 743,
+        "name": "gpu_uuid",
+        "value_type": "vt.string",
+        "change_class": "static",
+        "description": "관리 라이브러리가 낸 GPU 한 장의 UUID"
+      },
+      {
+        "id": "pr.gpu_device.pcie_bus_id",
+        "attr_no": 744,
+        "name": "pcie_bus_id",
+        "value_type": "vt.string",
+        "change_class": "slow",
+        "description": "서버 안에서만 안정한 버스 번호"
+      },
+      {
+        "id": "pr.gpu_device.slot_index",
+        "attr_no": 745,
+        "name": "slot_index",
+        "value_type": "vt.integer",
+        "change_class": "static",
+        "description": "서버 안의 GPU 순번"
+      },
+      {
+        "id": "pr.gpu_device.partition_mode",
+        "attr_no": 746,
+        "name": "partition_mode",
+        "value_type": "vt.enum",
+        "change_class": "slow",
+        "enum_values": ["none", "mig", "time_slice", "other"],
+        "description": "GPU를 나누어 쓰는 방식"
+      },
+      {
+        "id": "pr.gpu_device.driver_version",
+        "attr_no": 747,
+        "name": "driver_version",
+        "value_type": "vt.string",
+        "change_class": "slow"
+      }
+    ]
   }
 ]

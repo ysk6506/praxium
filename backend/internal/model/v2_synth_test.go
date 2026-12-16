@@ -95,7 +95,10 @@ func (s *synth) propOf(id model.ObjectTypeID, name string) (model.Property, bool
 func (s *synth) keyParts(k model.IdentityKey, name string, ctx map[string]graph.ObjectID) ([]graph.KeyPart, bool) {
 	var parts []graph.KeyPart
 	if len(k.Components) == 0 {
-		return nil, false // a key of a scheme alone has no property to give
+		if k.Scheme.String() == "" {
+			return nil, false
+		}
+		return []graph.KeyPart{{Kind: graph.PartScheme, Ref: k.Scheme.String(), Value: "id-" + name}}, true
 	}
 	for _, c := range k.Components {
 		switch {

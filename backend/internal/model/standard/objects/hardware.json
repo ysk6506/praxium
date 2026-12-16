@@ -693,7 +693,7 @@
       "id": "ot.accelerator",
       "type_no": 52,
       "name": "Accelerator",
-      "traits": ["tr.common", "tr.serialized", "tr.sensed", "tr.has_firmware"],
+      "traits": ["tr.common", "tr.serialized", "tr.sensed", "tr.has_firmware", "tr.gpu_device"],
       "description": "GPU/FPGA/NPU 등 가속기",
       "properties": [
         {
@@ -758,6 +758,37 @@
             }
           ],
           "strength": "weak"
+        },
+        {
+          "strength": "strong",
+          "components": [
+            {
+              "property": "pr.gpu_device.gpu_uuid"
+            }
+          ],
+          "scheme": "is.gpu_uuid"
+        }
+      ],
+      "crosswalk": [
+        {
+          "standard": "Redfish Processor",
+          "version": "2026.1",
+          "item": "Processor (ProcessorType GPU)",
+          "relation": "related",
+          "license_note": "이름만 대응"
+        },
+        {
+          "standard": "OpenTelemetry semantic conventions hardware",
+          "item": "hw.type gpu",
+          "relation": "related",
+          "license_note": "상태가 개발 중이라 이름만 대응"
+        },
+        {
+          "standard": "OCP GPU and accelerator management interfaces",
+          "version": "0.5",
+          "item": "GPU management",
+          "relation": "related",
+          "license_note": "Open Web Foundation"
         }
       ]
     },

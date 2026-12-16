@@ -42,5 +42,10 @@
   {
     "type": "ot.rack",
     "same": [["pr.rack.rack_serial", "pr.rack.asset_tag"]]
+  },
+  {
+    "type": "ot.accelerator",
+    "same": [["pr.serialized.manufacturer+pr.serialized.serial_number", "pr.gpu_device.gpu_uuid"]],
+    "never": ["pr.gpu_device.pcie_bus_id"]
   }
 ]

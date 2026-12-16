@@ -419,7 +419,8 @@
             "loopback",
             "tunnel_endpoint",
             "management",
-            "other"
+            "other",
+            "gpu_link"
           ],
           "required": true
         },
@@ -429,7 +430,7 @@
           "name": "link_layer",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["ethernet", "fibre_channel", "infiniband", "other"]
+          "enum_values": ["ethernet", "fibre_channel", "infiniband", "other", "gpu_link"]
         },
         {
           "id": "pr.interface.if_name",
@@ -926,7 +927,7 @@
           "name": "instance_type",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["default", "l3_vrf", "l2_vsi", "l2_l3", "evpn"]
+          "enum_values": ["default", "l3_vrf", "l2_vsi", "l2_l3", "evpn", "ib_subnet"]
         },
         {
           "id": "pr.network_instance.route_distinguisher",
@@ -1473,7 +1474,17 @@
           "name": "fabric_kind",
           "value_type": "vt.enum",
           "change_class": "slow",
-          "enum_values": ["clos_leaf_spine", "campus", "wan", "fc_san", "ib", "management", "other"]
+          "enum_values": [
+            "clos_leaf_spine",
+            "campus",
+            "wan",
+            "fc_san",
+            "ib",
+            "management",
+            "other",
+            "roce_ethernet",
+            "ultra_ethernet"
+          ]
         },
         {
           "id": "pr.fabric.underlay_protocol",

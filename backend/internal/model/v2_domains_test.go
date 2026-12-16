@@ -95,3 +95,36 @@ func TestV2RacksOfSeveralStandardsInOneKG(t *testing.T) {
 		t.Error("the unit height of the 19-inch rack was not kept")
 	}
 }
+
+// [REQ-1551]
+// A GPU server, its GPUs, a partition of a GPU, the connection zone of the GPUs, a cluster of GPU servers and the high-speed network of the
+// cluster are in one KG and are read by walking the link types that were there. Both GPUs point at one product.
+func TestV2GpuInfrastructureIsReadByWalking(t *testing.T) {
+	s := newSynth(t)
+	srv := s.obj("PhysicalServer", "gpu-srv-01", nil, nil)
+	g0 := s.obj("Accelerator", "gpu-srv-01-g0", nil, map[string]any{"accelerator_kind": "gpu", "gpu_uuid": "GPU-00000000-0000-4000-8000-000000000000", "slot_index": int64(0)})
+	g1 := s.obj("Accelerator", "gpu-srv-01-g1", nil, map[string]any{"accelerator_kind": "gpu", "gpu_uuid": "GPU-00000000-0000-4000-8000-000000000001", "slot_index": int64(1)})
+	part := s.obj("GpuPartition", "gpu-srv-01-g0-p0", map[string]graph.ObjectID{"lt.part_of": g0}, map[string]any{"partition_kind": "hardware_partition", "profile": "1g.10gb"})
+	fabric := s.obj("GpuFabric", "gf-1", nil, map[string]any{"link_technology": "nvlink", "fabric_id": "gf-1"})
+	sw := s.obj("GpuFabricSwitch", "gfs-1", nil, nil)
+	cluster := s.obj("GpuCluster", "gc-1", nil, map[string]any{"cluster_purpose": "training"})
+	ib := s.obj("Fabric", "ib-fabric-1", nil, map[string]any{"fabric_kind": "ib"})
+	prod := s.obj("GpuProduct", "Reference accelerator 80GB", nil, map[string]any{"product_kind": "gpu", "manufacturer": "ACME", "product_name": "Reference accelerator 80GB", "part_number": "RA-80"})
+	s.link("PART_OF", g0, srv)
+	s.link("PART_OF", g1, srv)
+	s.link("PART_OF", part, g0)
+	s.link("MEMBER_OF", g0, fabric)
+	s.link("MEMBER_OF", g1, fabric)
+	s.link("MEMBER_OF", sw, fabric)
+	s.link("MEMBER_OF", srv, cluster)
+	s.link("UPLINKED_VIA", cluster, ib)
+	s.link("INSTANCE_OF", g0, prod)
+	s.link("INSTANCE_OF", g1, prod)
+	s.apply()
+
+	s.want("the GPUs of the zone", sorted(s.walk(fabric, "<MEMBER_OF")), "gfs-1", "gpu-srv-01-g0", "gpu-srv-01-g1")
+	s.want("the server of a partition", s.walk(part, "PART_OF", "PART_OF"), "gpu-srv-01")
+	s.want("the cluster of a GPU", s.walk(g1, "PART_OF", "MEMBER_OF"), "gc-1")
+	s.want("the network of a GPU", s.walk(g0, "PART_OF", "MEMBER_OF", "UPLINKED_VIA"), "ib-fabric-1")
+	s.want("the GPUs of a product", sorted(s.walk(prod, "<INSTANCE_OF")), "gpu-srv-01-g0", "gpu-srv-01-g1")
+}

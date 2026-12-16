@@ -1,4 +1,4 @@
-pairs with more than one binding: 263
+pairs with more than one binding: 266
 winner changed: 20
 IN_FAILURE_DOMAIN ClusterNode -> FailureDomain: bd.in_failure_domain.cluster_node.failure_domain, was bd.in_failure_domain.any.failure_domain
 MANAGED_BY VirtualMachine -> VirtualizationManager: bd.managed_by.virtual_machine.virtualization_manager, was bd.managed_by.trait_manageable.virtualization_manager
