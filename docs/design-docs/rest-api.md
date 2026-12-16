@@ -117,6 +117,15 @@ GET /v1/kgs/main/objects?filter[object_type][equals]=Server&filter[display_name]
 - 정의를 수정하는 모든 작업은 브랜치 안에서 해요. 메인 브랜치를 직접 수정하는 경로는 없어요(ADR-0245: 소스와 매핑도 다른 정의와 같은 흐름으로 써요. 종류마다 `POST|PUT|DELETE /v1/<모음>`이고 여러 개는 `POST /v1/proposals`예요. 검토를 줄이는 길은 서버 정책 `solo_approval`뿐이에요. [정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 1절). 생성은 POST, 부분 수정은 PATCH(`application/merge-patch+json`, 보낸 필드만 바꿔요), 삭제는 DELETE예요. 여러 항목을 한 번에 쓰는 경로는 `POST /v1/branches/{branch_id}/items:batch`예요(한 `Idempotency-Key`, 항목마다 `If-Match`. 전부 성공하거나 전부 실패해요. 가정).
 - **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. **키는 안전하지 않은 모든 POST에서 필수예요**(계약에서 `required: true`). 서버는 한 곳에서 인증과 능력 확인 뒤, 본문을 읽기 전에 확인하고 키 없는 호출을 거절해요(`invalid_input.idempotency_key_required`, ADR-0241). 안전한 POST는 계약의 허용 목록(`safe_posts`)에 있는 것뿐이에요. 본문의 id로 중복을 거르는 수집 입구 둘(봉투 받기는 `capture_id`, 변경 이벤트 받기는 변경마다 `event_id`가 필수)은 키를 받지 않아요(`own_id_posts`). `x-safe`는 연산이 스스로 선언하지 않고 이 목록에서 정해져요. 알려진 한계: 키 저장소는 프로세스마다 따로라 서버가 여러 대이면 재생이 공유되지 않아요.
 - **낙관적 동시성 제어.** 항목을 읽으면 `ETag`(그 버전의 식별자, 항목의 버전 해시에서 만들어요)가 와요. PATCH, DELETE, 항목을 바꾸는 액션은 `If-Match`를 보내야 해요. 없으면 428(`invalid_input.precondition_required`), 일치하지 않으면 412(`conflict.version_mismatch`)예요. 412의 본문에 `current_etag`와 바뀐 필드가 있어 화면이 다시 읽고 병합한 결과를 보여 줄 수 있어요.
+동시 수정을 막는 값은 네 가지이고 각각 맡은 자리가 달라요(ADR-0245).
+
+| 값 | 어디에 | 무엇을 지키나 |
+|---|---|---|
+| `If-Match` 머리글 | 항목 하나를 바꾸는 `PUT`, `PATCH`, `DELETE`와 항목의 액션 | 읽은 항목의 `ETag`와 같을 때만 바꿔요. 다르면 412 |
+| 본문의 `if_match` | `POST /v1/proposals`와 `items:batch`의 항목마다 | 한 요청의 여러 항목을 각각 읽은 리비전에 묶어요. 다르면 412 |
+| `expect_version` | `POST /v1/branches/{id}/items:batch`의 본문 | 브랜치 전체가 읽은 버전 그대로일 때만 고쳐요 |
+| `content_hash` | 제안의 승인과 병합 | 승인한 내용과 병합하는 내용이 같음을 지켜요. 내용이 바뀌면 승인이 무효예요 |
+
 **이유.** 네트워크 때문에 같은 요청이 두 번 갈 수 있고, 두 사람이 같은 항목을 동시에 수정할 수 있어요. 조용히 덮어쓰면 "한 일은 모두 기록되고 되돌릴 수 있다"(ADR-0014)가 깨져요.
 
 ```
@@ -135,13 +144,13 @@ Content-Type: application/merge-patch+json
 | 일 | 자원 |
 |---|---|
 | 소스의 수집, 지정 재수집 | 실행 `/v1/sync-runs/{run_id}` (진행, 확인 `:confirm`, 폐기 `:discard`, 취소 `:cancel`) |
-| 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{id}` (ADR-0241) |
+| 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{trial_id}` (ADR-0245) |
 | 제안의 드라이 런 | `POST /v1/proposals/{proposal_id}:dry-run`의 응답 |
 | 대량 읽기, 내보내기 | 그 기능을 설계할 때 자기 자원과 결과를 받는 경로를 함께 정해요 |
 
 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 자원을 열지 않아요. `sync-runs/{id}:cancel|confirm|discard`의 `202`에도 `Location`이 있어요.
 
-예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/ti_4d2`를 주고, `GET /v1/trial-ingests/ti_4d2`가 `stage: receiving`과 `used`를 줘요.
+예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/3`을 주고, `GET /v1/trial-ingests/3`이 `stage: receiving`과 `used`를 줘요.
 
 ### 3-8. 상태를 바꾸는 액션
 **규칙.** 상태를 바꾸는 액션은 자원 뒤에 콜론과 액션 이름을 붙여 POST해요(`POST /v1/proposals/{proposal_id}:approve`). **표기는 이것 하나예요.** 슬래시 뒤의 동사(`/approve`)는 쓰지 않아요. 새로 만들어지는 것이 자원이면 슬래시와 복수형 이름이에요(`/reverts`, `/candidate-runs`, `/exports`). 액션은 상태 전이가 허용하는 경우에만 할 수 있어요. 허용하지 않으면 `blocked.*`나 `conflict.state_not_allowed`로 거절하고 차단 사유 목록을 줘요.
@@ -232,7 +241,7 @@ data: {"proposal_id": "prop_31", "from": "in_review", "to": "approved", "blocker
 
 ### 3-11. 한도와 헤더
 **규칙.** 호출자(계정)별 한도(초당 요청 수, 동시 요청 수, 계산 예산. ADR-0010)와 남은 양을 모든 응답에 포함해요. `RateLimit-Policy`와 `RateLimit` 헤더(IETF 초안의 형식)를 써요. 초과하면 429와 `Retry-After`(초)로 응답하고 본문에 `rate_limited.*`와 `retry_after_seconds`, 요청 범위를 줄이는 방법을 줘요. 한도 수치는 측정해서 정해요. MCP 호출은 HTTP 429가 아니라 툴 결과(`isError`)로 같은 `rate_limited.*`를 줘요(ADR-0062).
-**이유.** 사전 정의 질의에는 비용 등급이 있어요. 한도를 숨기면 화면이 무엇을 줄여야 하는지 알 수 없어요. 이 헤더는 아직 초안이라 이름이 바뀔 수 있어요(6절).
+**이유.** 사전 정의 질의에는 비용 등급이 있어요. 한도를 숨기면 화면이 무엇을 줄여야 하는지 알 수 없어요. 이 헤더는 아직 초안이라 이름이 바뀔 수 있어요(6절). `Idempotent-Replayed`(같은 `Idempotency-Key`로 다시 보낸 요청의 응답에 `true`), `Retry-After`, `RateLimit`은 계약의 429/503 응답과 2xx 응답에 선언돼 있어요(ADR-0245).
 
 ### 3-12. REST와 MCP는 같은 유스케이스 위의 두 어댑터
 권한 판단과 오류 `code`가 같고, 응답 엔벨로프는 MCP가 줄인 엔벨로프(`{meta, next, data}`)를 써요(ADR-0062). 대응표는 5-6이에요.

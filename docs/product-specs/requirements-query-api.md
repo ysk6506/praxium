@@ -128,10 +128,10 @@ follows:
 | REQ-1504 | **구현(ADR-0241)** MCP `kg_find`는 REST와 같이 `counts_by_type` 인자(기본 false)를 받고, 출력의 `data.counts_by_type`은 필수가 아니다. |
 | REQ-1521 | **구현(ADR-0241)** 안전하지 않은 모든 POST는 `Idempotency-Key`(8~128자)가 필수다. 계약의 `IdempotencyKey` 매개변수는 `required: true`이고, 서버는 한 곳(`routeSpec`을 감싸는 처리)에서 인증과 능력 확인 뒤 본문을 읽기 전에 키를 확인해 없으면 `400 invalid_input.idempotency_key_required`로 거절한다. PUT, PATCH, DELETE는 `If-Match`를 쓰고 키를 받지 않는다. 본문의 id로 중복을 거르는 수집 입구 둘(`POST /v1/ingest/envelopes`의 `capture_id`, `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`의 변경마다 `event_id`)은 그 id가 필수이고 키를 받지 않는다(`own_id_posts`, API053). |
 | REQ-1522 | **구현(ADR-0241)** `x-safe`는 연산이 스스로 선언하지 않고 계산한다: GET과 HEAD는 안전, PUT, PATCH, DELETE는 안전하지 않고, POST는 `harness/config/api-contract.yaml`의 `safe_posts`(이유 종류별 허용 목록)에 있을 때만 안전하다. 서버도 같은 목록으로 `api routes --json`의 `safe`를 낸다. 하네스 규칙 `API017`과 `API053`이 계약, 허용 목록, 서버가 같은 답을 하는지 확인한다. |
-| REQ-1523 | **예정(ADR-0241)** 응답 머리글 `Idempotent-Replayed`, `Retry-After`, `RateLimit`(429/503)를 계약에 선언하고, `Problem.params`의 키로 `blockers`, `conflicts`, `problems`를 선언한다. `sync-runs/{id}:cancel|confirm|discard`의 `202`에 `Location`을 붙인다. |
-| REQ-1524 | **예정(ADR-0241)** 단건 읽기 `branches/{id}`, `proposals/{id}`, `sources/{id}`, `sync-runs/{id}`에 `ETag`를 붙인다. |
+| REQ-1523 | **구현(ADR-0245)** 응답 머리글 `Idempotent-Replayed`, `Retry-After`, `RateLimit`(429/503)를 계약에 선언하고, `Problem.params`의 키로 `blockers`, `conflicts`, `problems`를 선언한다. `sync-runs/{id}:cancel|confirm|discard`의 `202`에 `Location`을 붙인다. |
+| REQ-1524 | **구현(ADR-0245)** 단건 읽기 `branches/{id}`, `proposals/{id}`, `sources/{id}`, `sync-runs/{id}`에 `ETag`를 붙인다. |
 | REQ-1525 | **구현(ADR-0241)** 계약의 스키마 부분집합에 `oneOf`(정확히 한 가지에 맞는다)를 더한다. Go 검사기, 하네스 키워드 목록(`API091`), 하네스의 계약 표면(가지에만 있는 필드는 선택)이 같이 다룬다. `allOf`, `anyOf`는 계속 밖이다. |
-| REQ-1526 | **예정(ADR-0241)** 정의 본문의 호환 규칙: 선택 필드 추가는 같은 `version`, 필수 필드 추가와 제거·이름 변경·뜻 변경은 `version`을 올리고(제거와 이름 변경은 먼저 `deprecated`와 `notices`로 알린다), 모르는 필드는 계속 거절한다. 저장된 리비전은 자기 `schema_version`을 가진다. |
-| REQ-1527 | **예정(ADR-0241)** 카탈로그 `definition-kinds`가 `schema_version`(가장 새 쓰기 버전)과 `readable_versions`를 준다. |
+| REQ-1526 | **구현(ADR-0245)** 정의 본문의 호환 규칙: 선택 필드 추가는 같은 `version`, 필수 필드 추가와 제거·이름 변경·뜻 변경은 `version`을 올리고(제거와 이름 변경은 먼저 `deprecated`와 `notices`로 알린다), 모르는 필드는 계속 거절한다. 저장된 리비전은 자기 `schema_version`을 가진다. |
+| REQ-1527 | **구현(ADR-0245)** 카탈로그 `definition-kinds`가 `schema_version`(가장 새 쓰기 버전)과 `readable_versions`를 준다. |
 | REQ-1528 | **구현(ADR-0241)** 계획 목록(`planned/routes.json`)에는 아직 없는 길만 둔다: 다른 모양으로 이미 구현된 길과 `/v1/jobs*`는 뺐고(오래 걸리는 일은 자기 자원 + `202` + `Location` + `x-long-running`), 잘못된 이름(`:release:discard`, `:approve:reject`, `:rewrap:retire`)은 고쳤고, 지나간 단계 이름(`alpha-1`, `alpha-2`)은 `open-beta`로 옮겼다. |
 | REQ-1529 | **구현(ADR-0241)** 기능별 경로 표(`rest-api-feature-routes.md`)는 계획 목록과 계약에 맞춘다(`API040`~`API045`). |

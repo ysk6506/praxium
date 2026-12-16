@@ -108,6 +108,8 @@ const (
 	KindRunStarted  = "sync_run_started"
 	KindRunStage    = "sync_run_stage_changed"
 	KindRunProgress = "sync_run_progress"
+	// KindTrialEnded is told when a trial ingest is over (ADR-0245): it is told to the person who started it only.
+	KindTrialEnded = "trial_ingest_ended"
 	// KindVersionSealed is told when a KG seals a version (ADR-0224).
 	KindVersionSealed = "kg_version_sealed"
 	// The kinds of the definitions (ADR-0224): a proposal came to a state, and the set of the definitions changed.

@@ -24204,6 +24204,686 @@
         ],
         "type": "object"
       },
+      "TrialCandidate": {
+        "additionalProperties": false,
+        "description": "What the trial was started with.",
+        "properties": {
+          "change_class": {
+            "description": "How far the candidate goes: connection changes how a source is reached, mapping only what a run makes of the rows.",
+            "enum": [
+              "none",
+              "mapping",
+              "connection"
+            ],
+            "type": "string"
+          },
+          "content_hash": {
+            "description": "A hash of the candidate's items, the same for the same candidate.",
+            "type": "string"
+          },
+          "items": {
+            "description": "The items as they are read against the head.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One item of the candidate.",
+              "properties": {
+                "change": {
+                  "description": "The class of the change of the item.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "source or mapping",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The name of the item.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "What the item is against the head.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "name",
+                "status",
+                "change"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content_hash",
+          "change_class",
+          "items"
+        ],
+        "type": "object"
+      },
+      "TrialCandidateInput": {
+        "description": "What the trial reads by: one of the two. A candidate is laid over the head of the definitions; a branch is read as it would be if it were merged now (a branch that conflicts with the head is refused as blocked.proposal).",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Items to lay over the head.",
+            "properties": {
+              "items": {
+                "description": "The sources and mappings to lay over the head, as POST /v1/proposals reads them; nothing is stored.",
+                "items": {
+                  "$ref": "#/components/schemas/DefinitionItemInput"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A branch of the definitions.",
+            "properties": {
+              "branch_id": {
+                "description": "The branch to read as merged.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "branch_id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TrialIngest": {
+        "additionalProperties": false,
+        "description": "One trial ingest: a source read with a definition that is not stored, in a schema of its own. It writes nothing to a KG and nothing to the state of a source.",
+        "properties": {
+          "cancel_asked": {
+            "description": "Whether a person asked to cancel.",
+            "type": "boolean"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/TrialCandidate"
+          },
+          "created_by": {
+            "description": "Who started it.",
+            "type": "string"
+          },
+          "end": {
+            "$ref": "#/components/schemas/SyncRunEnd"
+          },
+          "ended_at": {
+            "description": "When it ended; null while it is not over.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When the trial is let go of: a day after it started.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The number of the trial.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/TrialLimit"
+          },
+          "possible_overlaps": {
+            "description": "Targets the candidate may make that another source already made. Always empty for now; the shape of an item is the work of the next change (ADR-0242). A list, not an optional value.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "read": {
+            "description": "What the request asked.",
+            "enum": [
+              "incremental",
+              "full"
+            ],
+            "type": "string"
+          },
+          "reads": {
+            "description": "How each dataset was read; null before the trial is over.",
+            "items": {
+              "$ref": "#/components/schemas/TrialRead"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "report": {
+            "$ref": "#/components/schemas/TrialReport"
+          },
+          "samples": {
+            "description": "Where the first problems of the rows are; only for the person who started the trial, null for anyone else.",
+            "items": {
+              "$ref": "#/components/schemas/TrialSample"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source_id": {
+            "description": "The source.",
+            "type": "string"
+          },
+          "stage": {
+            "description": "Where the trial stands; the last three are its ends.",
+            "enum": [
+              "receiving",
+              "computing",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
+          "started_at": {
+            "description": "When it started, UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "times": {
+            "description": "How long each step took (receiving, computing).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunTime"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "used": {
+            "$ref": "#/components/schemas/TrialUsed"
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "source_id",
+          "stage",
+          "read",
+          "created_by",
+          "candidate",
+          "limits",
+          "used",
+          "report",
+          "reads",
+          "end",
+          "times",
+          "samples",
+          "possible_overlaps",
+          "cancel_asked",
+          "started_at",
+          "ended_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "TrialIngestAnswer": {
+        "additionalProperties": false,
+        "description": "One trial.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TrialIngest"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/IngestItemMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "TrialIngestList": {
+        "additionalProperties": false,
+        "description": "Trials, newest first.",
+        "properties": {
+          "data": {
+            "description": "The trials of this page.",
+            "items": {
+              "$ref": "#/components/schemas/TrialIngest"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PagedListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "TrialIngestStart": {
+        "additionalProperties": false,
+        "description": "The trial to start.",
+        "properties": {
+          "candidate": {
+            "$ref": "#/components/schemas/TrialCandidateInput"
+          },
+          "kg": {
+            "description": "The KG whose definitions the candidate is laid over: its id, its name or main.",
+            "type": "string"
+          },
+          "limits": {
+            "additionalProperties": false,
+            "description": "What to hold the trial to, at most the caps of the server (capabilities.features trial_ingests).",
+            "properties": {
+              "max_records": {
+                "description": "The most records of each dataset to read.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_requests": {
+                "description": "The most requests (pages) to make; the server's default when left out, never more than its cap.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_seconds": {
+                "description": "The most seconds to read.",
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "read": {
+            "description": "incremental (the default) reads as a run of the source would; a trial has no cursor of its own, so both read each dataset whole, and read says only what the reads list gives as the reason.",
+            "enum": [
+              "incremental",
+              "full"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "description": "The source to read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kg",
+          "source_id",
+          "candidate"
+        ],
+        "type": "object"
+      },
+      "TrialLimit": {
+        "additionalProperties": false,
+        "description": "What the trial is held to.",
+        "properties": {
+          "max_records": {
+            "description": "The most records of each dataset.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_requests": {
+            "description": "The most requests (pages).",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_seconds": {
+            "description": "The most seconds.",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_requests",
+          "max_records",
+          "max_seconds"
+        ],
+        "type": "object"
+      },
+      "TrialRead": {
+        "additionalProperties": false,
+        "description": "How a dataset was read.",
+        "properties": {
+          "because": {
+            "description": "Why: first_read (a trial has no cursor and no kept records) or full_requested. The list may grow.",
+            "enum": [
+              "first_read",
+              "declaration_changed",
+              "full_requested",
+              "cursor"
+            ],
+            "type": "string",
+            "x-open-enum": true
+          },
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "A trial reads each dataset whole.",
+            "enum": [
+              "full"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "mode",
+          "because"
+        ],
+        "type": "object"
+      },
+      "TrialReport": {
+        "additionalProperties": false,
+        "description": "The numbers of a report of a run that the reading and the plan give alone; counts and codes, never a value of the source. Null until the trial has computed.",
+        "properties": {
+          "datasets": {
+            "description": "What the trial read of each dataset.",
+            "items": {
+              "$ref": "#/components/schemas/TrialReportDataset"
+            },
+            "type": "array"
+          },
+          "feeds": {
+            "description": "What each feed identifies.",
+            "items": {
+              "$ref": "#/components/schemas/TrialReportFeed"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "What each link definition makes.",
+            "items": {
+              "$ref": "#/components/schemas/TrialReportLink"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "How many problems of each kind the rows had; only kinds that occurred.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunReportCount"
+            },
+            "type": "array"
+          },
+          "unchecked": {
+            "description": "What a trial does not look at: kg_difference (what the rows would add, change or close in the KG) and safeguards (which judge that difference), besides what the plan cannot tell of rows alone.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "datasets",
+          "feeds",
+          "links",
+          "problems",
+          "unchecked"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "TrialReportDataset": {
+        "additionalProperties": false,
+        "description": "What the trial read of a dataset.",
+        "properties": {
+          "coverage": {
+            "description": "complete: the dataset was read whole. seen_only: a limit cut it. incomplete: the reader could not give it whole.",
+            "enum": [
+              "complete",
+              "seen_only",
+              "incomplete"
+            ],
+            "type": "string"
+          },
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "duplicates": {
+            "description": "Rows whose natural key an earlier row has.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "filtered": {
+            "description": "Rows a refinement dropped.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pages": {
+            "description": "Pages read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "read": {
+            "description": "How it was read.",
+            "enum": [
+              "full"
+            ],
+            "type": "string"
+          },
+          "records": {
+            "description": "Records that became rows by the plan.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "description": "Records read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Lines passed over on purpose.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unreadable": {
+            "description": "Lines that gave no natural key.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "pages",
+          "rows",
+          "records",
+          "unreadable",
+          "skipped",
+          "filtered",
+          "duplicates",
+          "coverage",
+          "read"
+        ],
+        "type": "object"
+      },
+      "TrialReportFeed": {
+        "additionalProperties": false,
+        "description": "What a feed makes of the rows.",
+        "properties": {
+          "claims": {
+            "description": "Identifiers the rows claim.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "distinct": {
+            "description": "Distinct first keys, so the objects the rows show at most.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "feed": {
+            "description": "The feed.",
+            "type": "string"
+          },
+          "keyed": {
+            "description": "Rows that gave an identity key.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "no_identity": {
+            "description": "Rows that gave none.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object_type": {
+            "description": "The type of the objects the feed makes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "feed",
+          "object_type",
+          "keyed",
+          "distinct",
+          "no_identity",
+          "claims"
+        ],
+        "type": "object"
+      },
+      "TrialReportLink": {
+        "additionalProperties": false,
+        "description": "What a link definition makes of the rows.",
+        "properties": {
+          "from_ends": {
+            "description": "Ends of the from side.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "link": {
+            "description": "The link definition.",
+            "type": "string"
+          },
+          "link_type": {
+            "description": "Its type.",
+            "type": "string"
+          },
+          "matched": {
+            "description": "From ends that have the end of the to side among the rows.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "outside_may": {
+            "description": "From ends that may have it outside what was read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "to_ends": {
+            "description": "Ends of the to side among the rows.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "link",
+          "link_type",
+          "from_ends",
+          "to_ends",
+          "matched",
+          "outside_may"
+        ],
+        "type": "object"
+      },
+      "TrialSample": {
+        "additionalProperties": false,
+        "description": "A problem of a row by its place, never by its value.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "feed": {
+            "description": "The feed, empty for a problem of the row as a whole.",
+            "type": "string"
+          },
+          "field": {
+            "description": "The column, empty when it is about none.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of the problem.",
+            "type": "string"
+          },
+          "row": {
+            "description": "The place of the row among those read, from 1; 0 for a problem that is about no row.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "feed",
+          "kind",
+          "field",
+          "row"
+        ],
+        "type": "object"
+      },
+      "TrialUsed": {
+        "additionalProperties": false,
+        "description": "What the trial used of its limits.",
+        "properties": {
+          "limit_reached": {
+            "description": "The first limit the trial reached, null when it reached none. A dataset a limit cut is read as seen only: nothing is counted gone from it.",
+            "enum": [
+              "requests",
+              "records",
+              "seconds",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "description": "Records read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "requests": {
+            "description": "Pages read.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "Seconds the trial took.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "requests",
+          "records",
+          "seconds",
+          "limit_reached"
+        ],
+        "type": "object"
+      },
       "TypeCount": {
         "description": "How many matches an object type holds.",
         "properties": {
@@ -53006,6 +53686,746 @@
           "read"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/trial-ingests": {
+      "get": {
+        "description": "The trials of the caller, newest first; an admin reads every trial. A trial is kept a day. A page holds at most 100 trials. The samples are left out of a list.",
+        "operationId": "listTrialIngests",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown). a value that is no source id or no stage is invalid_input.param_invalid.",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "source_id": {
+                  "description": "Filter on source_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this source.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "stage": {
+                  "description": "Filter on stage.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this stage.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these stages, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: id, started_at, stage, source_id. Newest first (-id) when left out.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: id, kg, source_id, stage, read, created_by, candidate, limits, used, report, reads, end, times, possible_overlaps, cancel_asked, started_at, ended_at, expires_at.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true counts the trials the caller may read as result_complete.total; otherwise total is null.",
+            "in": "query",
+            "name": "total",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "cancel_asked": false,
+                      "candidate": {
+                        "change_class": "mapping",
+                        "content_hash": "sha256:0123456789abcdef",
+                        "items": [
+                          {
+                            "change": "mapping",
+                            "kind": "mapping",
+                            "name": "map_inventory",
+                            "status": "changed"
+                          }
+                        ]
+                      },
+                      "created_by": "u-editor",
+                      "end": {
+                        "class": null,
+                        "code": null,
+                        "reason": null
+                      },
+                      "ended_at": "2030-01-02T03:04:06Z",
+                      "expires_at": "2030-01-03T03:04:05Z",
+                      "id": 3,
+                      "kg": "kg-63033b0ca389c35a",
+                      "limits": {
+                        "max_records": 1000,
+                        "max_requests": 300,
+                        "max_seconds": 120
+                      },
+                      "possible_overlaps": [],
+                      "read": "incremental",
+                      "reads": [
+                        {
+                          "because": "first_read",
+                          "dataset": "servers",
+                          "mode": "full"
+                        }
+                      ],
+                      "report": {
+                        "datasets": [
+                          {
+                            "coverage": "complete",
+                            "dataset": "servers",
+                            "duplicates": 0,
+                            "filtered": 0,
+                            "pages": 1,
+                            "read": "full",
+                            "records": 3,
+                            "rows": 3,
+                            "skipped": 0,
+                            "unreadable": 0
+                          }
+                        ],
+                        "feeds": [
+                          {
+                            "claims": 3,
+                            "dataset": "servers",
+                            "distinct": 3,
+                            "feed": "server",
+                            "keyed": 3,
+                            "no_identity": 0,
+                            "object_type": "server"
+                          }
+                        ],
+                        "links": [],
+                        "problems": [],
+                        "unchecked": [
+                          "kg_difference",
+                          "safeguards"
+                        ]
+                      },
+                      "samples": null,
+                      "source_id": "src_inventory",
+                      "stage": "succeeded",
+                      "started_at": "2030-01-02T03:04:05Z",
+                      "times": [
+                        {
+                          "ms": 120,
+                          "step": "receiving"
+                        },
+                        {
+                          "ms": 8,
+                          "step": "computing"
+                        }
+                      ],
+                      "used": {
+                        "limit_reached": null,
+                        "records": 3,
+                        "requests": 2,
+                        "seconds": 0.4
+                      }
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": null,
+                      "total_relation": null,
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrialIngestList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: the If-None-Match tag is current. No body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the trial ingests",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Reads the source with the candidate (items laid over the head of the definitions, or a branch read as merged) through the reader a run reads with, keeps the rows in a schema of its own, and shows what a run would make of them. Nothing is stored: no object, link or version of a KG, no raw record, no cursor or fingerprint of the source. It needs edit_definitions and inspect_sources, or run_sources when the candidate changes how the source is reached. One trial of a source runs at a time, and the server runs at most trial_max_concurrent (rate_limited.concurrency); a source with a run that is not over is refused with conflict.ingest_run_open, and a trial gives way to a run that starts (it ends canceled with the end code ingest_trial_preempted). A server that cannot make the schema answers server.unavailable with params.reason trial_workspace. The answer is 202 with the address of the trial, which is read there until it is over.",
+        "operationId": "startTrialIngest",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "candidate": {
+                  "items": [
+                    {
+                      "body": {
+                        "id": "map_inventory"
+                      },
+                      "kind": "mapping",
+                      "name": "map_inventory"
+                    }
+                  ]
+                },
+                "kg": "main",
+                "read": "incremental",
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TrialIngestStart"
+              }
+            }
+          },
+          "description": "The KG, the source, the candidate and the limits.",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": false,
+                    "candidate": {
+                      "change_class": "mapping",
+                      "content_hash": "sha256:0123456789abcdef",
+                      "items": [
+                        {
+                          "change": "mapping",
+                          "kind": "mapping",
+                          "name": "map_inventory",
+                          "status": "changed"
+                        }
+                      ]
+                    },
+                    "created_by": "u-editor",
+                    "end": null,
+                    "ended_at": null,
+                    "expires_at": "2030-01-03T03:04:05Z",
+                    "id": 3,
+                    "kg": "kg-63033b0ca389c35a",
+                    "limits": {
+                      "max_records": 1000,
+                      "max_requests": 300,
+                      "max_seconds": 120
+                    },
+                    "possible_overlaps": [],
+                    "read": "incremental",
+                    "reads": null,
+                    "report": null,
+                    "samples": null,
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "times": null,
+                    "used": {
+                      "limit_reached": null,
+                      "records": 0,
+                      "requests": 0,
+                      "seconds": 0
+                    }
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrialIngestAnswer"
+                }
+              }
+            },
+            "description": "The trial is taken and goes on in the background.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the trial.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/IngestBadAccept"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOpen"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read a source with a definition that is not stored",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/trial-ingests/{trial_id}": {
+      "get": {
+        "description": "The state of a trial and, once it is over, what it found. Read by the person who started it and by an admin; a trial of someone else is not found. The samples are for the person who started it only. ETag and If-None-Match as the other single reads.",
+        "operationId": "getTrialIngest",
+        "parameters": [
+          {
+            "description": "The number of the trial.",
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": false,
+                    "candidate": {
+                      "change_class": "mapping",
+                      "content_hash": "sha256:0123456789abcdef",
+                      "items": [
+                        {
+                          "change": "mapping",
+                          "kind": "mapping",
+                          "name": "map_inventory",
+                          "status": "changed"
+                        }
+                      ]
+                    },
+                    "created_by": "u-editor",
+                    "end": {
+                      "class": null,
+                      "code": null,
+                      "reason": null
+                    },
+                    "ended_at": "2030-01-02T03:04:06Z",
+                    "expires_at": "2030-01-03T03:04:05Z",
+                    "id": 3,
+                    "kg": "kg-63033b0ca389c35a",
+                    "limits": {
+                      "max_records": 1000,
+                      "max_requests": 300,
+                      "max_seconds": 120
+                    },
+                    "possible_overlaps": [],
+                    "read": "incremental",
+                    "reads": [
+                      {
+                        "because": "first_read",
+                        "dataset": "servers",
+                        "mode": "full"
+                      }
+                    ],
+                    "report": {
+                      "datasets": [
+                        {
+                          "coverage": "complete",
+                          "dataset": "servers",
+                          "duplicates": 0,
+                          "filtered": 0,
+                          "pages": 1,
+                          "read": "full",
+                          "records": 3,
+                          "rows": 3,
+                          "skipped": 0,
+                          "unreadable": 0
+                        }
+                      ],
+                      "feeds": [
+                        {
+                          "claims": 3,
+                          "dataset": "servers",
+                          "distinct": 3,
+                          "feed": "server",
+                          "keyed": 3,
+                          "no_identity": 0,
+                          "object_type": "server"
+                        }
+                      ],
+                      "links": [],
+                      "problems": [],
+                      "unchecked": [
+                        "kg_difference",
+                        "safeguards"
+                      ]
+                    },
+                    "samples": [],
+                    "source_id": "src_inventory",
+                    "stage": "succeeded",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "times": [
+                      {
+                        "ms": 120,
+                        "step": "receiving"
+                      },
+                      {
+                        "ms": 8,
+                        "step": "computing"
+                      }
+                    ],
+                    "used": {
+                      "limit_reached": null,
+                      "records": 3,
+                      "requests": 2,
+                      "seconds": 0.4
+                    }
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": false,
+                        "reason": "conflict.state"
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrialIngestAnswer"
+                }
+              }
+            },
+            "description": "The run.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Read a trial ingest",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/trial-ingests/{trial_id}:cancel": {
+      "post": {
+        "description": "Asks the trial to stop. The trial ends canceled (the end code ingest_trial_canceled), drops its schema and tells the event trial_ingest_ended. The answer is the trial as it is then, which may still be going; a trial that is over is answered as it is.",
+        "operationId": "cancelTrialIngest",
+        "parameters": [
+          {
+            "description": "The number of the trial.",
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": true,
+                    "candidate": {
+                      "change_class": "mapping",
+                      "content_hash": "sha256:0123456789abcdef",
+                      "items": [
+                        {
+                          "change": "mapping",
+                          "kind": "mapping",
+                          "name": "map_inventory",
+                          "status": "changed"
+                        }
+                      ]
+                    },
+                    "created_by": "u-editor",
+                    "end": null,
+                    "ended_at": null,
+                    "expires_at": "2030-01-03T03:04:05Z",
+                    "id": 3,
+                    "kg": "kg-63033b0ca389c35a",
+                    "limits": {
+                      "max_records": 1000,
+                      "max_requests": 300,
+                      "max_seconds": 120
+                    },
+                    "possible_overlaps": [],
+                    "read": "incremental",
+                    "reads": null,
+                    "report": null,
+                    "samples": null,
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "times": null,
+                    "used": {
+                      "limit_reached": null,
+                      "records": 0,
+                      "requests": 0,
+                      "seconds": 0
+                    }
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TrialIngestAnswer"
+                }
+              }
+            },
+            "description": "The run, with the ask to cancel it kept.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the trial.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/IngestRunOver"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "Cancel a trial ingest",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "editor",
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/type-overlays": {

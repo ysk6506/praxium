@@ -55,6 +55,8 @@ type servedStore struct {
 	jobs *auditJobs
 	// kafka is the consumers of the Kafka sources, which the status of a source and the health read; empty where the server reads no source.
 	kafka *kafkaHolder
+	// trials is where the service of the trial ingests (ADR-0245) is given what the service of the runs has; nil in the tests that make a part alone.
+	trials *trialHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
 }
@@ -80,6 +82,12 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	takeHeld(kit, on)
+	limits, err := p.opts.sources.trial.limits()
+	if err != nil {
+		_ = closeRuns()
+		return func() {}, err
+	}
+	on.trials.set(ctx, runs, owner, limits)
 	on.records.set(on.store, runs.StoredRecords)
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
@@ -116,6 +124,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	stopKafka := startKafka(ctx, kit, service, on, on.holdFunc(), d.clock)
 	return func() {
 		stopKafka()
+		on.trials.close()
 		if err := service.Close(httpapi.DefaultGrace); err != nil {
 			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
 		}
