@@ -1,1 +1,33 @@
-[]
+[
+  {
+    "type": "ot.physical_server",
+    "same": [
+      [
+        "pr.serialized.manufacturer+pr.serialized.serial_number",
+        "pr.physical_server.system_uuid",
+        "is.redfish_system_id",
+        "is.bmc_mac"
+      ]
+    ],
+    "never": ["pr.physical_server.hostname"]
+  },
+  {
+    "type": "ot.chassis",
+    "same": [["pr.serialized.manufacturer+pr.serialized.serial_number", "is.redfish_chassis_uuid"]]
+  },
+  {
+    "type": "ot.network_device",
+    "same": [["pr.serialized.manufacturer+pr.serialized.serial_number", "is.lldp_chassis_id"]],
+    "never": ["pr.network_device.hostname"]
+  },
+  {
+    "type": "ot.bmc",
+    "same": [
+      [
+        "is.bmc_mac",
+        "pr.serialized.manufacturer+pr.serialized.serial_number",
+        "is.redfish_manager_uuid"
+      ]
+    ]
+  }
+]

@@ -10,7 +10,8 @@
       "added": [],
       "compatible_change": [
         "표준 정의 파일에 identity_equivalence.json, model_changelog.json 추가",
-        "종류와 링크에 crosswalk, 종류에 retention_class, 식별자 방식에 scope, reuse, placeholder_values 필드 추가(모두 선택)"
+        "종류와 링크에 crosswalk, 종류에 retention_class, 식별자 방식에 scope, reuse, placeholder_values 필드 추가(모두 선택)",
+        "식별자 방식에 범위(scope), 재사용(reuse), 빈칸 값(placeholder_values)을 적고 새 방식 22개를 더함(ADR-0243 D)"
       ]
     }
   ]

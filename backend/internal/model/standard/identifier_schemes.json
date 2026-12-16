@@ -3,222 +3,492 @@
     "id": "is.redfish_chassis_uuid",
     "name": "redfish_chassis_uuid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.chassis.uuid. 유효한 테두리: bmc"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.chassis.uuid. 유효한 테두리: bmc",
+    "scope": "source",
+    "reuse": "unique",
+    "placeholder_values": [
+      "00000000-0000-0000-0000-000000000000",
+      "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    ]
   },
   {
     "id": "is.bmc_mac",
     "name": "bmc_mac",
     "normalizer": "vt.mac_address",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:bmc.mac"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:bmc.mac",
+    "scope": "global",
+    "reuse": "unique",
+    "placeholder_values": ["00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"]
   },
   {
     "id": "is.redfish_system_id",
     "name": "redfish_system_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.system.id. 유효한 테두리: bmc"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.system.id. 유효한 테두리: bmc",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.redfish_manager_uuid",
     "name": "redfish_manager_uuid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.manager.uuid. 유효한 테두리: bmc"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:redfish.manager.uuid. 유효한 테두리: bmc",
+    "scope": "source",
+    "reuse": "unique",
+    "placeholder_values": [
+      "00000000-0000-0000-0000-000000000000",
+      "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    ]
   },
   {
     "id": "is.lldp_chassis_id",
     "name": "lldp_chassis_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:lldp.chassis_id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:lldp.chassis_id",
+    "scope": "global",
+    "reuse": "reusable"
   },
   {
     "id": "is.wwpn",
     "name": "wwpn",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:wwpn"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:wwpn",
+    "scope": "global",
+    "reuse": "unique"
   },
   {
     "id": "is.fc_fabric_wwn",
     "name": "fc_fabric_wwn",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:fc.fabric_wwn"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:fc.fabric_wwn",
+    "scope": "global",
+    "reuse": "unique"
   },
   {
     "id": "is.array_system_id",
     "name": "array_system_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:array.system_id. 유효한 테두리: mgmt"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:array.system_id. 유효한 테두리: mgmt",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.wwn",
     "name": "wwn",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:wwn"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:wwn",
+    "scope": "global",
+    "reuse": "unique"
   },
   {
     "id": "is.endpoint",
     "name": "endpoint",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:endpoint"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:endpoint",
+    "scope": "source",
+    "reuse": "reusable"
   },
   {
     "id": "is.fc_switch_wwn",
     "name": "fc_switch_wwn",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:fc.switch_wwn"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:fc.switch_wwn",
+    "scope": "global",
+    "reuse": "unique"
   },
   {
     "id": "is.manager_instance_id",
     "name": "manager_instance_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:manager.instance_id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:manager.instance_id",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.cluster_id",
     "name": "cluster_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:cluster.id. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:cluster.id. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.host_id",
     "name": "host_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:host.id. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:host.id. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.vm_instance_uuid",
     "name": "vm_instance_uuid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:vm.instance_uuid. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:vm.instance_uuid. 유효한 테두리: manager",
+    "scope": "global",
+    "reuse": "reusable",
+    "placeholder_values": [
+      "00000000-0000-0000-0000-000000000000",
+      "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    ]
   },
   {
     "id": "is.vm_native_id",
     "name": "vm_native_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:vm.native_id. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:vm.native_id. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "reusable"
   },
   {
     "id": "is.disk_backing_id",
     "name": "disk_backing_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:disk.backing_id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:disk.backing_id",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.vswitch_uuid",
     "name": "vswitch_uuid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:vswitch.uuid"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:vswitch.uuid",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.network_id",
     "name": "network_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:network.id. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:network.id. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.datastore_uuid",
     "name": "datastore_uuid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:datastore.uuid. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:datastore.uuid. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.template_id",
     "name": "template_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:template.id. 유효한 테두리: manager"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:template.id. 유효한 테두리: manager",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_cluster_uid",
     "name": "k8s_cluster_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.cluster.uid"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.cluster.uid",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_node_uid",
     "name": "k8s_node_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.node.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.node.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_workload_uid",
     "name": "k8s_workload_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.workload.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.workload.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_pod_uid",
     "name": "k8s_pod_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.pod.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.pod.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_service_uid",
     "name": "k8s_service_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.service.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.service.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_gateway_uid",
     "name": "k8s_gateway_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.gateway.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.gateway.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_persistentvolume_uid",
     "name": "k8s_persistentvolume_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.persistentvolume.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.persistentvolume.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.k8s_persistentvolumeclaim_uid",
     "name": "k8s_persistentvolumeclaim_uid",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.persistentvolumeclaim.uid. 유효한 테두리: cluster"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:k8s.persistentvolumeclaim.uid. 유효한 테두리: cluster",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.otel_host_id",
     "name": "otel_host_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:otel.host.id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:otel.host.id",
+    "scope": "global",
+    "reuse": "reusable"
   },
   {
     "id": "is.machine_id",
     "name": "machine_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:machine_id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:machine_id",
+    "scope": "global",
+    "reuse": "reusable",
+    "placeholder_values": ["00000000000000000000000000000000"]
   },
   {
     "id": "is.otel_service_instance_id",
     "name": "otel_service_instance_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:otel.service.instance.id"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:otel.service.instance.id",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.dns_zone_id",
     "name": "dns_zone_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:dns.zone_id. 유효한 테두리: provider"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:dns.zone_id. 유효한 테두리: provider",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.tenant_id",
     "name": "tenant_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:tenant.id. 유효한 테두리: platform"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:tenant.id. 유효한 테두리: platform",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.directory_id",
     "name": "directory_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:directory.id. 유효한 테두리: directory"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:directory.id. 유효한 테두리: directory",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.sensor_id",
     "name": "sensor_id",
     "normalizer": "vt.string",
-    "description": "외부 식별자의 방식. 초안의 이름은 ext:sensor.id. 유효한 테두리: source"
+    "description": "외부 식별자의 방식. 초안의 이름은 ext:sensor.id. 유효한 테두리: source",
+    "scope": "source",
+    "reuse": "unique"
   },
   {
     "id": "is.hint_hash",
     "name": "hint_hash",
     "normalizer": "vt.string",
     "description": "식별자를 모르는 객체(UnknownObject)를 알아보는 방식. 값은 받은 단서(기대한 타입, 단서 글, 가리킨 곳)를 다듬어 섞은 해시이고, 같은 단서는 늘 같은 값이 된다."
+  },
+  {
+    "id": "is.smbios_system_uuid",
+    "name": "smbios_system_uuid",
+    "normalizer": "vt.string",
+    "description": "서버의 시스템 UUID(펌웨어가 낸 것)",
+    "scope": "global",
+    "reuse": "reusable",
+    "placeholder_values": [
+      "00000000-0000-0000-0000-000000000000",
+      "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      "03000200-0400-0500-0006-000700080009"
+    ]
+  },
+  {
+    "id": "is.gpu_uuid",
+    "name": "gpu_uuid",
+    "normalizer": "vt.string",
+    "description": "GPU 한 장의 UUID(관리 라이브러리가 낸 것)",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.gpu_partition_uuid",
+    "name": "gpu_partition_uuid",
+    "normalizer": "vt.string",
+    "description": "GPU 분할 단위의 UUID",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.ib_node_guid",
+    "name": "ib_node_guid",
+    "normalizer": "vt.string",
+    "description": "인피니밴드 노드 GUID(카드와 스위치)",
+    "scope": "global",
+    "reuse": "unique",
+    "placeholder_values": ["0000000000000000"]
+  },
+  {
+    "id": "is.ib_port_guid",
+    "name": "ib_port_guid",
+    "normalizer": "vt.string",
+    "description": "인피니밴드 포트 GUID",
+    "scope": "global",
+    "reuse": "unique",
+    "placeholder_values": ["0000000000000000"]
+  },
+  {
+    "id": "is.ib_system_guid",
+    "name": "ib_system_guid",
+    "normalizer": "vt.string",
+    "description": "인피니밴드 시스템 이미지 GUID(장비 하나가 여러 노드를 가질 때)",
+    "scope": "global",
+    "reuse": "unique",
+    "placeholder_values": ["0000000000000000"]
+  },
+  {
+    "id": "is.gpu_fabric_id",
+    "name": "gpu_fabric_id",
+    "normalizer": "vt.string",
+    "description": "GPU 사이 연결 구역의 식별자(소스가 준 것)",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.purl",
+    "name": "purl",
+    "normalizer": "vt.string",
+    "description": "패키지 주소(package-url). 패키지와 판의 범용 식별 문자열",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.git_commit_id",
+    "name": "git_commit_id",
+    "normalizer": "vt.string",
+    "description": "소스 저장소의 커밋 해시",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.repo_clone_url",
+    "name": "repo_clone_url",
+    "normalizer": "vt.string",
+    "description": "소스 저장소의 정규화한 복제 주소",
+    "scope": "global",
+    "reuse": "reusable"
+  },
+  {
+    "id": "is.forge_repo_id",
+    "name": "forge_repo_id",
+    "normalizer": "vt.string",
+    "description": "소스 호스트가 준 저장소 번호(이름이 바뀌어도 유지)",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.content_digest",
+    "name": "content_digest",
+    "normalizer": "vt.string",
+    "description": "내용 해시(예: sha256:...). 산출물과 가중치와 패키지의 식별",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.build_invocation_id",
+    "name": "build_invocation_id",
+    "normalizer": "vt.string",
+    "description": "빌드 실행의 번호(빌더 안에서)",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.slurm_job_key",
+    "name": "slurm_job_key",
+    "normalizer": "vt.string",
+    "description": "HPC 작업의 키: 클러스터, 작업 번호, 제출 시각을 묶은 값(번호는 다시 쓰인다)",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.scheduler_object_uid",
+    "name": "scheduler_object_uid",
+    "normalizer": "vt.string",
+    "description": "스케줄러가 준 객체의 UID(작업, 대기열 등)",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.model_registry_ref",
+    "name": "model_registry_ref",
+    "normalizer": "vt.string",
+    "description": "모델 등록부 안의 모델이나 판의 참조",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.a2a_card_url",
+    "name": "a2a_card_url",
+    "normalizer": "vt.string",
+    "description": "에이전트 카드의 주소",
+    "scope": "global",
+    "reuse": "reusable"
+  },
+  {
+    "id": "is.agent_platform_id",
+    "name": "agent_platform_id",
+    "normalizer": "vt.string",
+    "description": "에이전트 플랫폼이 준 에이전트 번호",
+    "scope": "source",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.mcp_server_url",
+    "name": "mcp_server_url",
+    "normalizer": "vt.string",
+    "description": "MCP 서버의 주소",
+    "scope": "global",
+    "reuse": "reusable"
+  },
+  {
+    "id": "is.hardware_part_number",
+    "name": "hardware_part_number",
+    "normalizer": "vt.string",
+    "description": "제조사의 부품 번호(제품 카탈로그의 키)",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.rack_serial",
+    "name": "rack_serial",
+    "normalizer": "vt.string",
+    "description": "랙의 제조 번호",
+    "scope": "global",
+    "reuse": "unique"
+  },
+  {
+    "id": "is.planning_record_id",
+    "name": "planning_record_id",
+    "normalizer": "vt.string",
+    "description": "계획 기록(신청, 투자 건, 구매 건)을 관리하는 시스템의 번호",
+    "scope": "source",
+    "reuse": "unique"
   }
 ]

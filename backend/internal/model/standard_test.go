@@ -304,8 +304,8 @@ func TestStandardIdentityAndRules(t *testing.T) {
 func TestStandardIdentityKeysResolve(t *testing.T) {
 	// Every key of the standard model names things that exist, and every scheme loads.
 	r := loadStd(t)
-	if len(r.IdentifierSchemes()) != 37 {
-		t.Errorf("%d identifier schemes, want 37", len(r.IdentifierSchemes()))
+	if len(r.IdentifierSchemes()) != 59 {
+		t.Errorf("%d identifier schemes, want 59", len(r.IdentifierSchemes()))
 	}
 	for _, sch := range r.IdentifierSchemes() {
 		if got, ok := r.IdentifierSchemeByName(sch.Name); !ok || got.ID != sch.ID {

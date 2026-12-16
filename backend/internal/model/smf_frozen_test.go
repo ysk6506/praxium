@@ -11,7 +11,7 @@ import (
 // that against the record of version 1). A change of these values goes with a decision record and a new entry in model_changelog.json.
 const (
 	smfModelVersion = 2
-	smfHash         = "b868bc6b760afe0317adbd39be14f65621f9dd9bf8dad7c4dd8cd6356f9218f5"
+	smfHash         = "b063b9fcea737536ddb7e002b211494c8f3d57f051334dfa272861e95f431d08"
 	smfNumbering    = "3b9b3505c4efd21ef3d90bce9ec8be956c87776868e622c9149f046342eb6f1e"
 )
 

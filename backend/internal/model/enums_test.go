@@ -14,7 +14,7 @@ func TestClosedListsHaveTheDocumentedSizes(t *testing.T) {
 	// The closed lists are closed: only a decision record changes their size.
 	sizes := map[string][2]int{
 		"namespaces": {len(model.Namespaces()), 4},
-		"layers": {len(model.Layers()), 15},
+		"layers":     {len(model.Layers()), 15},
 		"channels":   {len(model.Channels()), 6},
 		"meanings":   {len(model.Meanings()), 11},
 		"grades":     {len(model.Grades()), 3},
