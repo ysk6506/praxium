@@ -83,6 +83,21 @@ func (c *checker) checkEquivalence(e IdentityEquivalence) {
 	for _, key := range e.Never {
 		c.checkEquivalenceKey(what, key)
 	}
+	seen := map[string]bool{}
+	for _, ev := range e.Evidence {
+		if ev.ID == "" || seen[ev.ID] {
+			c.fail(CodeSchemeUnknown, "%s has a sign of evidence with no id or with an id used twice", what)
+		}
+		seen[ev.ID] = true
+		if !(ev.Weight > 0 && ev.Weight <= 1) || len(ev.Keys) == 0 {
+			c.fail(CodeSchemeUnknown, "%s has the sign %q with a weight outside (0, 1] or with no key", what, ev.ID)
+		}
+		for _, key := range ev.Keys {
+			if key != EvidenceName {
+				c.checkEquivalenceKey(what, key)
+			}
+		}
+	}
 }
 
 // checkEquivalenceKey checks one key of an equivalence: each part is an identifier scheme or a property of the model.

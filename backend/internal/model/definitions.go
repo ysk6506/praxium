@@ -88,6 +88,9 @@ type IdentityEquivalence struct {
 	Same [][]string `json:"same"`
 	// Never are keys that name something else than the object even when they match (a host name that is reused).
 	Never []string `json:"never,omitempty"`
+	// Evidence are the weak signs that two objects of the type are one although no key is shared (ADR-0242 decision 1.4). They are not in
+	// the hash of the model.
+	Evidence []IdentityEvidence `json:"evidence,omitempty"`
 }
 
 // Reserved are the numbers that stay out of use. A number of a retired
