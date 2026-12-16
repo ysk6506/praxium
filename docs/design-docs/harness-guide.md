@@ -56,7 +56,7 @@ covers:
 - import할 수 있는 단위는 `may_import`(제품 코드와 테스트 파일)와 `test_may_import`(`_test.go`만 추가로)로 구분해 적는다. 제품 코드가 테스트 전용 단위를 import하면 `GOARCH010`이고(`GOARCH005`는 두 목록에 같은 이름이 있을 때, `GOARCH004`는 없는 단위일 때), 새 단위에서 "테스트에서만 쓴다"고 적은 허용은 `test_may_import`에 둔다.
 - `restricted_stdlib`의 항목이 `.go`로 끝나면 그 파일 하나다(없는 파일이나 단위는 `GOARCH006`). `os`는 `cmd.praxium`과 `backend/internal/kernel/entropy.go`만 import한다.
 - import 경로는 보이는 그대로 읽는다: 이스케이프나 사용하지 않는 문자가 포함된 경로는 `GOARCH054`다. 테스트 파일의 빌드 제약(`//go:build`, `// +build`, OS·아키텍처 접미사)은 `GOARCH055`, 커밋될 수 있는 위치의 컴파일된 실행 파일과 `*.test`는 `GOARCH056`이다(`.gitignore`가 차단한다).
-- 테스트의 정적 규칙(TypeScript의 `TEST003`~`TEST005`에 해당): `GOTEST004`는 상수로 결정되는 조건(`if 1+1 != 2`, `if x != x`), `GOTEST005`는 에러 검사 뒤에 실패 처리 없이 `return`·`continue`·`break`하거나 실패할 경로가 없는 `recover()`, `GOTEST006`은 `m.Run`을 호출하지 않는 `TestMain`과 `test.run` 같은 플래그를 설정하는 코드다. 이름으로 참조하는 상수(`const want = 3`)는 해석하지 않는다.
+- 테스트의 정적 규칙(TypeScript의 `TEST003`~`TEST005`에 해당): `GOTEST004`는 상수로 결정되는 조건(`if 1+1 != 2`, `if x != x`), `GOTEST005`는 에러 검사 뒤에 실패 처리 없이 `return`·`continue`·`break`하거나 `_ = err`로 에러를 버리거나 실패할 경로가 없는 `recover()`, `GOTEST006`은 `m.Run`을 호출하지 않는 `TestMain`과 `test.run` 같은 플래그를 설정하는 코드다. 테스트 파일(`_test.go`)이나 테스트 함수 안에서 `const want = 3`처럼 리터럴만으로 선언한 상수는 그 값으로 풀어 조건을 본다(`const got = 3`과 `if got != want`도 `GOTEST004`). 검사 대상 코드의 상수는 풀지 않는다. 그것을 값과 견주는 것은 값을 못 박는 시험이기 때문이다.
 - 요구사항 추적과 품질 등급표도 Go를 읽는다(ADR-0023, 부채 TD-0008을 닫았다). 아래 절에 있다.
 
 ## 웹 UI 검사 (ADR-0035)
