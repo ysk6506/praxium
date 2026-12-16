@@ -27,7 +27,7 @@ func Adapters() []AdapterInfo {
 			Parsers:          []string{ingest.ParserCSV, ingest.ParserJSONLines, ingest.ParserXLSX, ingest.ParserLines},
 			Capabilities:     []string{"full_snapshot"}},
 		{ID: ingest.AdapterHTTP, Name: "HTTP API", RunsOnServer: true,
-			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},
+			ConnectionFields: []string{"base_url", "ca_pem", "tls", "timeout_seconds", "requests_per_second", "max_concurrent_requests", "follow_scope", "headers", "auth", "max_response_bytes", "max_retry_wait_seconds", "max_dataset_bytes", "max_run_seconds"},
 			DatasetFields:    []string{"request", "records_path", "pagination", "post_reads", "response_format", "parent", "natural_key", "columns"},
 			AuthKinds:        []string{ingest.AuthNone, ingest.AuthBearer, ingest.AuthBasic, ingest.AuthHeader, ingest.AuthTokenRequest, ingest.AuthCustom},
 			PaginationKinds:  []string{ingest.PageNone, ingest.PagePage, ingest.PageOffset, ingest.PageCursor, ingest.PageNextURL, ingest.PageLinkHeader},

@@ -156,7 +156,12 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 	}
 	rn.where = rn.destination(p)
 	rn.emit(ingest.Event{Kind: ingest.EventRequest, Method: p.method, Path: p.logPath(), Attempt: attempt + 1})
+	free, err := rn.gate.acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := rn.doerFor(p).Do(ctx, req)
+	free()
 	if err != nil {
 		return nil, rn.ofTokenRequest(p, rn.transportError(ctx, err))
 	}
@@ -167,6 +172,9 @@ func (rn *run) once(ctx context.Context, p plan, attempt int) (*reply, error) {
 		rn.prog.authenticated = true
 	}
 	rep := &reply{status: resp.Status, header: resp.Header, url: p.url, started: started, ended: resp.Ended}
+	if (resp.Status == 429 || resp.Status == 503) && rn.gate.slow(rn.share) {
+		rn.emit(ingest.Event{Kind: ingest.EventRateReduced, Status: resp.Status, Reason: "the source answered that it is limiting or busy; the rest of the read goes slower"})
+	}
 	if resp.Status < 200 || resp.Status > 299 {
 		_ = resp.Body.Close()
 		rn.after(p, rep, 0)

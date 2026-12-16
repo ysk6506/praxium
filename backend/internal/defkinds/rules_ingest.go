@@ -34,6 +34,8 @@ func sourceRules() map[string]rule {
 		"ingest.Connection.base_url": {},
 		// connection
 		"ingest.Connection.requests_per_second":       {Describe: "The most requests a second the reader makes to the source."},
+		"ingest.Connection.max_concurrent_requests":   {Describe: "The most requests that are on their way to the source at once, from 1 to 8; 1 sends them one at a time.", Min: num(1), Max: num(8), Default: 1},
+		"ingest.Connection.follow_scope":              {Describe: "How far a link the source gave may be followed: base_path (the default) is the places under the path of base_url, origin is the whole server of base_url. A link to another server is never followed.", Enum: ingest.FollowScopes(), Default: "base_path"},
 		"ingest.Connection.headers":                   {Describe: "Headers sent with every request, as texts. A header that carries a secret is set in auth, not here."},
 		"ingest.Connection.auth":                      {Describe: "How the source is signed in to."},
 		"ingest.Connection.max_run_seconds":           {Describe: "The longest, in seconds, the reading of one run of the source may take."},

@@ -61,7 +61,7 @@ var changeClasses = map[string]string{
 	// a call is let in, so every change of one is a change of the connection but a limit that is lowered.
 	"Source.Webhooks": classKept,
 
-	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit,
+	"Connection.BaseURL": classKept, "Connection.CAPEM": classKept, "Connection.TLS": classKept, "Connection.TimeoutSeconds": classLimit, "Connection.RequestsPerSecond": classLimit, "Connection.MaxConcurrentRequests": classLimit, "Connection.FollowScope": classKept,
 	"Connection.Headers": classKept, "Connection.Auth": classKept, "Connection.MaxResponseBytes": classLimit, "Connection.MaxRetryWaitSeconds": classLimit,
 	"Connection.Files": classKept, "Connection.MaxDatasetBytes": classLimit, "Connection.MaxRunSeconds": classLimit,
 	"Connection.Host": classKept, "Connection.Port": classKept, "Connection.Database": classKept, "Connection.Credential": classKept, "Connection.SSLMode": classKept,
@@ -103,6 +103,7 @@ var limitCompared = map[string]bool{
 	"Source.Limits":                      true,
 	"Connection.TimeoutSeconds":          true,
 	"Connection.RequestsPerSecond":       true,
+	"Connection.MaxConcurrentRequests":   true,
 	"Connection.MaxResponseBytes":        true,
 	"Connection.MaxRetryWaitSeconds":     true,
 	"Connection.MaxDatasetBytes":         true,
@@ -232,6 +233,7 @@ var connectionLimits = []limit{
 		}
 		return c.RequestsPerSecond
 	}},
+	{name: "max_concurrent_requests", def: DefaultMaxConcurrent, get: func(c *Connection) int { return c.MaxConcurrentRequests }},
 	{name: "max_response_bytes", def: DefaultMaxResponseBytes, get: func(c *Connection) int { return c.MaxResponseBytes }},
 	{name: "max_retry_wait_seconds", def: DefaultMaxRetryWaitSeconds, get: func(c *Connection) int { return c.MaxRetryWaitSeconds }},
 	{name: "max_dataset_bytes", def: DefaultMaxDatasetBytes, get: func(c *Connection) int { return c.MaxDatasetBytes }},

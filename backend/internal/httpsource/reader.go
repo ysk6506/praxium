@@ -55,6 +55,8 @@ type Config struct {
 	// Ceilings are what no definition may pass and the limits of the whole run; a zero field is its starting value (limits.go).
 	// A server setting that fills it is made when the server is put together.
 	Ceilings Ceilings
+	// Gates are the gates of the hosts, which the server shares among all its Readers (HostGates). Nil gives this Reader gates of its own.
+	Gates *HostGates
 }
 
 // Reader reads the datasets of one HTTP source. It implements the read port (ingest.PageReader) and the optional
@@ -91,6 +93,9 @@ func New(cfg Config) (*Reader, error) {
 	}
 	if cfg.Sleep == nil {
 		cfg.Sleep = sleepFor
+	}
+	if cfg.Gates == nil {
+		cfg.Gates = NewHostGates()
 	}
 	return &Reader{cfg: cfg, set: set, ceil: cfg.Ceilings.withDefaults(), bud: &budget{}}, nil
 }

@@ -282,6 +282,12 @@
             "description": "Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with no path (REQ-447). The command line's -input says the file of a dataset by a path of its own and takes the place of the name.",
             "type": "object"
           },
+          "follow_scope": {
+            "default": "base_path",
+            "description": "How far a link the source gave may be followed: base_path (the default) is the places under the path of base_url, origin is the whole server of base_url. A link to another server is never followed.",
+            "enum": ["base_path", "origin"],
+            "type": "string"
+          },
           "headers": {
             "additionalProperties": {
               "type": "string"
@@ -295,6 +301,13 @@
           },
           "lock_timeout_seconds": {
             "description": "How long, in seconds, a statement may wait for a lock.",
+            "type": "integer"
+          },
+          "max_concurrent_requests": {
+            "default": 1,
+            "description": "The most requests that are on their way to the source at once, from 1 to 8; 1 sends them one at a time.",
+            "maximum": 8,
+            "minimum": 1,
             "type": "integer"
           },
           "max_dataset_bytes": {

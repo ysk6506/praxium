@@ -3,6 +3,7 @@ package ingest
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // The formats a body of a request is written in (ADR-0239).
@@ -124,4 +125,25 @@ func (col Column) checkTransform(c *collector, at, where, source, dataset, adapt
 	}
 	c.add(ecAdTransform, at+ptr(step), Params{"source": source, "dataset": dataset, "column": clip(col.Name, idClipAt), "step": step, "reason": reason},
 		"%s: the transform of column %q: %s", where, clip(col.Name, idClipAt), reason)
+}
+
+// The values of connection.follow_scope (ADR-0239).
+const (
+	FollowBasePath = "base_path"
+	FollowOrigin   = "origin"
+)
+
+// FollowScopes lists the values of follow_scope.
+func FollowScopes() []string { return []string{FollowBasePath, FollowOrigin} }
+
+// checkFollowScope checks the scope of the links that may be followed and gives its default.
+func (cn *Connection) checkFollowScope(c *collector, id string) {
+	switch cn.FollowScope {
+	case "":
+		cn.FollowScope = FollowBasePath
+	case FollowBasePath, FollowOrigin:
+	default:
+		c.add(ecAdFollowScope, ptr("connection", "follow_scope"), Params{"source": id, "value": clip(cn.FollowScope, idClipAt), "allowed": FollowScopes()},
+			"source %s: follow_scope %q is not one of %s. The default, base_path, follows links only under the path of base_url; origin follows links anywhere on the same server; a link to another server is never followed", id, clip(cn.FollowScope, idClipAt), strings.Join(FollowScopes(), ", "))
+	}
 }

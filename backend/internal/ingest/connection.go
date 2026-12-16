@@ -62,6 +62,8 @@ const (
 const (
 	DefaultHTTPTimeoutSeconds  = 30
 	DefaultRequestsPerSecond   = 5.0
+	DefaultMaxConcurrent       = 1
+	MaxConcurrentCeiling       = 8
 	DefaultMaxResponseBytes    = 16 << 20
 	DefaultMaxRetryWaitSeconds = 60
 	// DefaultMaxDatasetBytes is the most one dataset may take in over all its responses, after they are unpacked, and DefaultMaxRunSeconds the
@@ -104,10 +106,16 @@ type Connection struct {
 	// (ADR-0105). HTTP and PostgreSQL both have it; it is not given together with CAPEM or without TLS.
 	TLS *ConnectionTLS `json:"tls,omitempty"`
 	// TimeoutSeconds is how long one request may take.
-	TimeoutSeconds    int               `json:"timeout_seconds,omitempty"`
-	RequestsPerSecond float64           `json:"requests_per_second,omitempty"`
-	Headers           map[string]string `json:"headers,omitempty"`
-	Auth              *Auth             `json:"auth,omitempty"`
+	TimeoutSeconds    int     `json:"timeout_seconds,omitempty"`
+	RequestsPerSecond float64 `json:"requests_per_second,omitempty"`
+	// MaxConcurrentRequests is the most requests that are on their way to the source at once: from 1 to 8, and 1 where it is not
+	// given (one request at a time). The requests a second still hold, whatever this is.
+	MaxConcurrentRequests int `json:"max_concurrent_requests,omitempty"`
+	// FollowScope is how far a link the source gave may be followed (ADR-0239): base_path (the default) is the places under the path of
+	// base_url, and origin is the whole server of base_url. A link to another server is never followed, whatever this is.
+	FollowScope string            `json:"follow_scope,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Auth        *Auth             `json:"auth,omitempty"`
 	// MaxResponseBytes is the most one response may have after it is unpacked.
 	MaxResponseBytes int `json:"max_response_bytes,omitempty"`
 	// Files are the files of a file source: the dataset id and the name of its file in the input folder of the server (-source-inbox), a plain name with

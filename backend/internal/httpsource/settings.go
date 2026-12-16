@@ -22,7 +22,10 @@ type settings struct {
 	basePath string
 	timeout  time.Duration
 	interval time.Duration
-	maxBytes int
+	// slots is the most requests at once (max_concurrent_requests), and followScope how far a link may be followed (follow_scope).
+	slots       int
+	followScope string
+	maxBytes    int
 	// maxDataset is the most the responses of one dataset may have all together, and maxRun the longest a run may take to read (REQ-488).
 	maxDataset int
 	maxRun     time.Duration
@@ -79,6 +82,11 @@ func readSettings(def ingest.Source) (settings, error) {
 		rps = ingest.DefaultRequestsPerSecond
 	}
 	s.interval = time.Duration(float64(time.Second) / rps)
+	s.slots = intOr(cn.MaxConcurrentRequests, ingest.DefaultMaxConcurrent)
+	s.followScope = cn.FollowScope
+	if s.followScope == "" {
+		s.followScope = ingest.FollowBasePath
+	}
 	if cn.Auth != nil {
 		s.auth = *cn.Auth
 	}
@@ -206,4 +214,24 @@ func (s settings) notes() []ingest.CheckNote {
 		out = append(out, ingest.CheckNote{Code: ingest.NotePinExpiry, Message: "the certificate of the server is accepted by its public key alone: its dates, its name and its chain are not looked at, so an expired certificate is accepted"})
 	}
 	return out
+}
+
+// endpoints are the origins of the source, as the pairs of a host and a port: the one of base_url, and the one of the token request
+// when it is another. One function says them, and the client of the source (egress.ClientOptions.Endpoints), the check that a link
+// stays on the server and the host the secret is opened for all read this one (ADR-0239).
+func (s settings) endpoints() []egress.Endpoint {
+	out := []egress.Endpoint{{Host: s.host, Port: s.port}}
+	if s.token.url && s.token.cross {
+		out = append(out, egress.Endpoint{Host: s.token.host, Port: s.token.port})
+	}
+	return out
+}
+
+// apiEndpoint is the pair of base_url and tokenEndpoint the pair of the token request when it is another one.
+func (s settings) apiEndpoint() []egress.Endpoint { return s.endpoints()[:1] }
+func (s settings) tokenEndpoint() []egress.Endpoint {
+	if e := s.endpoints(); len(e) > 1 {
+		return e[1:]
+	}
+	return s.apiEndpoint()
 }

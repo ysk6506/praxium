@@ -88,6 +88,8 @@ func adpCases(t *testing.T) []adpCase {
 		{"pins together with ca_pem", h(`"timeout_seconds":30`, `"timeout_seconds":30,"ca_pem":"`+strings.ReplaceAll(adpCert, "\n", "\\n")+`","tls":{"pins":["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]}`), "source.connection.tls_pins_invalid", "/connection/tls/pins"},
 		{"pins for a connection without TLS", p(`"sslmode":"verify-full"`, `"sslmode":"disable","tls":{"pins":["sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]}`), "source.connection.tls_pins_invalid", "/connection/tls/pins"},
 		{"timeout", h(`"timeout_seconds":30`, `"timeout_seconds":99999`), "source.connection.value_out_of_range", "/connection/timeout_seconds"},
+		{"more concurrent requests than eight", h(`"requests_per_second":5`, `"requests_per_second":5,"max_concurrent_requests":9`), "source.connection.value_out_of_range", "/connection/max_concurrent_requests"},
+		{"a follow scope that is not known", h(`"requests_per_second":5`, `"requests_per_second":5,"follow_scope":"anywhere"`), "source.connection.follow_scope_invalid", "/connection/follow_scope"},
 		{"rate", h(`"requests_per_second":5`, `"requests_per_second":-1`), "source.connection.value_out_of_range", "/connection/requests_per_second"},
 		{"statement timeout", p(`"statement_timeout_seconds":60`, `"statement_timeout_seconds":86400`), "source.connection.value_out_of_range", "/connection/statement_timeout_seconds"},
 		{"header Host", h(`"Accept":"application/json"`, `"Host":"evil.example.test"`), "source.connection.header_not_allowed", "/connection/headers/Host"},

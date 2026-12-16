@@ -170,3 +170,15 @@ func TestHttpsourceASecretThatIsNotPutInSaysToPutItIn(t *testing.T) {
 		t.Errorf("a secret that is not for the source: %v", denied)
 	}
 }
+
+// [REQ-1448]
+// A redirect ends the read with an error that says the status and the place, and a value of a secret in the place is taken out.
+func TestHlpARedirectIsToldWithItsStatusAndAMaskedPlace(t *testing.T) {
+	err := &egress.Error{Kind: egress.KindRedirect, Reason: "x", Status: 301, Location: "https://other.example.test/a/b"}
+	g := hsNew(t, hsDoc("", "", "", ""), func(_ int, _ hsRequest) hsReply { return hsReply{hsErr: err} })
+	_, rerr := g.hsRead(ingest.PageOptions{})
+	se, ok := ingest.SourceErrorOf(rerr)
+	if !ok || se.Kind != ingest.SrcRequestRejected || !strings.Contains(se.Message, "(301)") || !strings.Contains(se.Message, "https://other.example.test/a/b") {
+		t.Errorf("%v", rerr)
+	}
+}
