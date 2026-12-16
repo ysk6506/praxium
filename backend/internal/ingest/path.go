@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -15,7 +16,9 @@ import (
 //	labels["app.name"]  the key app.name, a name with a dot in it, under labels (\" and \\ are the escapes)
 //
 //	property[?name=a.b].value  the key value of the one element of the array under property whose key name is the text a.b
-//	                           (the text is bare up to the ], or in quotes: [?name="a]b"]; a name in quotes too: [?"na me"=x])
+//	                           (the text is bare up to the ], or in quotes: [?name="a]b"]; the key is bare, and then a path inside the
+//	                           element: [?info.id=7] is the key id under the key info; or in quotes, and then one key with its dots:
+//	                           [?"na.me"=x])
 //
 // A step that is [*] is a notation that is written down and not yet read; ParsePath refuses it with an error that says so.
 // A step [?name=value] is kept in the path as a text that begins with filterMark (a key that begins with it cannot be named).
@@ -25,7 +28,18 @@ type Path []string
 // a NUL, the text it has to be. A NUL and no other mark, so that no key a person names is taken for it.
 const filterMark = "\x00?"
 
-// filterOf reads a step that picks an element by a key (the second result is the key, the third the text it has to have).
+// filterKeySep joins the steps of the key of a filter ([?a.b=c] is the steps a and b). No other mark is used for it: a name of a
+// step cannot have it (a filter that has it is refused).
+const filterKeySep = "\x01"
+
+// MaxPathSteps is the most steps a path may have, and MaxFilterKeySteps the most steps the key of a [?key=value] may have.
+const (
+	MaxPathSteps      = 32
+	MaxFilterKeySteps = 8
+)
+
+// filterOf reads a step that picks an element by a key (the second result is the key, the third the text it has to have). The key
+// is the steps of a path inside the element, joined with filterKeySep.
 func filterOf(step string) (name, value string, ok bool) {
 	rest, ok := strings.CutPrefix(step, filterMark)
 	if !ok {
@@ -68,6 +82,9 @@ func ParsePath(s string) (Path, error) {
 			return nil, err
 		}
 		steps = append(steps, step)
+		if len(steps) > MaxPathSteps {
+			return nil, &PathError{Reason: "has more than " + strconv.Itoa(MaxPathSteps) + " steps"}
+		}
 		i += n
 		if i < len(s) && s[i] == '.' {
 			i++
@@ -144,6 +161,7 @@ func quotedName(s string) (string, int, error) {
 func filterStep(s string) (string, int, error) {
 	bad := func(reason string) (string, int, error) { return "", 0, &PathError{Reason: reason} }
 	i := 2
+	quoted := i < len(s) && s[i] == '"'
 	name, i, err := filterPart(s, i, '=')
 	if err != nil {
 		return "", 0, err
@@ -161,8 +179,19 @@ func filterStep(s string) (string, int, error) {
 	if name == "" {
 		return bad("has a [?name=value with no name")
 	}
-	if strings.ContainsRune(name, 0) || strings.ContainsRune(value, 0) {
-		return bad("has a NUL character in [?name=value]")
+	if strings.ContainsRune(name, 0) || strings.ContainsRune(value, 0) || strings.Contains(name, filterKeySep) {
+		return bad("has a NUL or a \\x01 character in [?name=value]")
+	}
+	if !quoted {
+		// A bare key is a path inside the element (a.b is the key b under the key a); a key in quotes is one key, with its dots.
+		parts := strings.Split(name, ".")
+		if slices.Contains(parts, "") {
+			return bad("has a key with an empty step in [?name=value]")
+		}
+		if len(parts) > MaxFilterKeySteps {
+			return bad("has a key of more than " + strconv.Itoa(MaxFilterKeySteps) + " steps in [?name=value]")
+		}
+		name = strings.Join(parts, filterKeySep)
 	}
 	return filterMark + name + "\x00" + value, i + 1, nil
 }
@@ -235,13 +264,24 @@ func pickByKey(v any, name, value string) (hit any, found, many bool) {
 	if !isList {
 		return nil, false, false
 	}
+	key := strings.Split(name, filterKeySep)
 	n := 0
 	for _, e := range list {
-		if m, isMap := e.(map[string]any); isMap {
-			if text, isScalar := scalarText(m[name]); isScalar && text == value {
-				hit = e
-				n++
+		if _, isMap := e.(map[string]any); !isMap {
+			continue
+		}
+		at, ok := e, true
+		for _, step := range key {
+			if at, ok = child(at, step); !ok {
+				break
 			}
+		}
+		if !ok {
+			continue
+		}
+		if text, isScalar := scalarText(at); isScalar && text == value {
+			hit = e
+			n++
 		}
 	}
 	return hit, n == 1, n > 1
