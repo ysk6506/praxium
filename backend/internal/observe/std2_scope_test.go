@@ -1,10 +1,11 @@
-package model_test
+package observe_test
 
 import (
 	"context"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -20,8 +21,8 @@ func scopedByOverlay(t *testing.T) *model.Registry {
 	}
 	var overlays []model.Overlay
 	for i, target := range []string{"ot.job", "ot.demand_request"} {
-		p := model.Property{ID: prID("pr.org." + target[3:] + ".project_scope"), AttrNo: model.OrgNumberBase + i, Name: "org.project_scope",
-			ValueType: vtID("vt.string"), ChangeClass: model.ChangeSlow, ScopeKey: true}
+		p := model.Property{ID: mustID[model.PropertyKind](t, "pr.org."+target[3:]+".project_scope"), AttrNo: model.OrgNumberBase + i, Name: "org.project_scope",
+			ValueType: mustID[model.ValueTypeKind](t, "vt.string"), ChangeClass: model.ChangeSlow, ScopeKey: true}
 		overlays = append(overlays, model.NewOverlay(model.TargetObjectType, target, []model.Property{p}))
 	}
 	reg, errs := model.ComposeRegistry(std, overlays)
@@ -78,4 +79,14 @@ func TestV2OrganisationScopesJobsAndDemandRequestsByProjectThroughAnOverlay(t *t
 	if ot, _ := reg.ObjectTypeByName("Job"); rs.Whole(ot.TypeNo) {
 		t.Error("the grant of a project covers the jobs whole")
 	}
+}
+
+// mustID reads an identifier the test writes by hand.
+func mustID[K any](t *testing.T, s string) kernel.ID[K] {
+	t.Helper()
+	id, err := kernel.ParseID[K](s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

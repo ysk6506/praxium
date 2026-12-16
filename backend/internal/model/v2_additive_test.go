@@ -1,17 +1,25 @@
 package model_test
 
 import (
-	"os"
+	"embed"
+	"io/fs"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
+//go:embed testdata/standard_v1
+var standardV1 embed.FS
+
 // readV1 reads the record of the first version of the standard model (testdata/standard_v1, a copy of the files as the closed beta
 // shipped them).
 func readV1(t *testing.T) model.Definitions {
 	t.Helper()
-	defs, err := model.ReadDefinitions(os.DirFS("testdata/standard_v1"))
+	sub, err := fs.Sub(standardV1, "testdata/standard_v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs, err := model.ReadDefinitions(sub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,5 +123,38 @@ func TestV2CrosswalkIsCheckedAndStaysOutOfTheHash(t *testing.T) {
 	bad.ObjectTypes[0].Crosswalk = []model.Crosswalk{{Standard: "Example", Item: "Thing", Relation: "kind_of"}}
 	if err := model.Validate(bad); err == nil {
 		t.Error("a crosswalk relation outside the list was accepted")
+	}
+}
+
+// [REQ-421] [REQ-1550]
+// The answers of the standard model among the types of version 1 are the ones version 1 gave: for every link type and pair of types
+// that version 1 allowed, version 2 allows it with the same cardinality and parameters. (The tables in testdata hold the answers of
+// the whole model and are made again when types are added; this test is what says no old answer moved.)
+func TestV2AnswersAmongTheTypesOfVersionOneAreKept(t *testing.T) {
+	older, err := model.NewRegistry(readV1(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lt := range older.LinkTypes() {
+		nlt, ok := newer.LinkType(lt.ID)
+		if !ok {
+			t.Fatalf("the link type %s is gone", lt.Name)
+		}
+		for _, from := range older.ObjectTypes() {
+			for _, to := range older.ObjectTypes() {
+				ob, okOld := older.BindingFor(from.ID, to.ID, lt.ID)
+				if !okOld {
+					continue
+				}
+				nb, okNew := newer.BindingFor(from.ID, to.ID, nlt.ID)
+				if !okNew || nb.Cardinality != ob.Cardinality || nb.ID != ob.ID {
+					t.Fatalf("%s %s -> %s: version 1 answered %s %s, version 2 %v %s", lt.Name, from.Name, to.Name, ob.ID, ob.Cardinality, okNew, nb.ID)
+				}
+			}
+		}
 	}
 }

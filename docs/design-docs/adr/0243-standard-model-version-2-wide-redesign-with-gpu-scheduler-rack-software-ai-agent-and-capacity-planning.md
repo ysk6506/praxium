@@ -4,27 +4,31 @@ kind: decision
 status: active
 enforced_by:
   - backend/internal/model/v2_additive_test.go
-  - backend/internal/model/v2_domains_test.go
+  - backend/internal/observe/std2_domains_test.go
   - backend/internal/pgstore/v2_follow_test.go
-  - backend/internal/model/v2_scheduler_test.go
-  - backend/internal/model/v2_chain_test.go
-  - backend/internal/model/v2_security_test.go
+  - backend/internal/observe/std2_scheduler_test.go
+  - backend/internal/observe/std2_chain_test.go
+  - backend/internal/observe/std2_security_test.go
   - backend/internal/pgstore/plan_allotment_test.go
-  - backend/internal/model/v2_scope_test.go
+  - backend/internal/observe/std2_scope_test.go
 touches_protected:
   - docs/design-docs/adr/0007-kg-model.md
+  - docs/design-docs/adr/0164-taking-a-kg-back-to-the-definitions-of-an-older-program-and-the-records-of-the-releases.md
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements.md
 amends_tests:
   - backend/internal/model/smf_frozen_test.go
-test_change_reason: 제품 책임자가 모델 고정(REQ-999)을 풀었다. 고정한 값(판, 해시, 번호의 해시)을 2판의 값으로 바꾸고, 더하기만 했는지는 1판 기록과 대조하는 새 시험이 지킨다.
+  - go:backend/internal/pgstore::TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet
+test_change_reason: 제품 책임자가 모델 고정(REQ-999)을 풀었다. 고정한 값(판, 해시, 번호의 해시)을 2판의 값으로 바꾸고, 더하기만 했는지는 1판 기록과 대조하는 새 시험이 지킨다. 앞뒤 판정의 시험(Dgr)은 "지금 빌드의 표준 모델이 릴리스 기록에 있다"는 확인 한 줄만 "지금 빌드가 자기 표준 모델을 안다"로 바꿨다(5-2). 판정의 사례 표와 나머지 단언은 그대로이다.
 updates_docs:
   - docs/design-docs/standard-model.md
   - docs/design-docs/kg-model.md
 amends:
+  - adr: "0164"
+    what: 결정 3의 "이 빌드가 기록을 가진 판"에 이 빌드 자신이 든다(릴리스 기록은 지난 빌드를 알아보는 데만 쓴다)
   - adr: "0007"
     what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
-decision_hash: e2c9fc5b7e382128
+decision_hash: 277ba36bd2519302
 ---
 # ADR-0243 표준 모델 2판
 
@@ -352,8 +356,8 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 4. `ephemeral_ttl`은 만들지 않았다. 끝난 객체의 이력은 ADR-0240의 보존 기간이 지운다.
 5. 행 범위 키(`scope_key`)는 표준 모델이 선언하지 않는다. 표준 모델이 선언하면 모든 KG가 행 범위용 질의 스키마를 하나 더 갖게 되어(6에서 12) 만들기와 지우기가 두 배로 무거워지고, 기존 KG에도 스키마가 늘어난다. 범위 키로 쓸 속성(`project_code`, `service_name`, `owner_team`)만 두고, 선언은 조직이 한다(ADR-0050의 겹침 속성).
 5-1. 종류가 53개 늘어 KG 하나를 지울 때 마지막 단계의 잠금이 한도(5120)를 넘었다. 종류별 표(`t_N`, `s_N`)를 24개씩 먼저 지우는 단계(`types`)를 더했다. 한도는 그대로이다.
-5-2. 릴리스 기록(`pgschema/testdata/released`)에는 이 판의 기록을 미리 더하지 않는다. 기록은 릴리스 때 마지막 커밋에서 만든다(`praxium version --record`). 기록이 없는 동안 `TestDgrTheStandardModelOfTheRowTellsTheOrderOfTwoBuildsWithOneSet`(`pgstore/dgr_accept_test.go`)는 "이 빌드의 표준 모델 기록이 없다"며 실패한다. 이 시험은 지금 빌드의 표준 모델 해시가 릴리스 기록 어딘가에 들어 있기를 바란다. 릴리스 때 기록을 더하면 통과한다.
-5-3. 조직이 행 범위 키를 정하는 방법. 겹침(ADR-0050)은 속성을 더하기만 하므로, 표준 모델의 `project_code`를 범위 키로 바꾸지는 못한다. 조직은 겹침으로 `org.`로 시작하는 새 속성(예: `org.project_scope`)을 `scope_key: true`로 `Job`과 `DemandRequest`(또는 공통 특성 `tr.common`)에 더하고, 수집 매핑이 소스의 과제 코드를 이 속성에 채운다. 그다음 권한 부여의 범위에 객체 조건 `org.project_scope = proj-a`를 두면 그 과제의 작업만 보인다. 합성 예시를 시험(`model/v2_scope_test.go`)으로 지킨다: 과제 하나만 받은 사람은 그 과제의 작업과 수요 신청만 보고, 다른 과제의 것과 범위 키가 없는 종류는 보이지 않는다. 표준 속성을 직접 범위 키로 지정하는 길은 지금 없다(겹침은 기존 속성을 바꾸지 못한다). 범위 키가 하나라도 있는 종류가 있으면 그 KG는 행 범위용 질의 스키마를 6개 더 가지므로, 쓰는 조직만 그 비용을 낸다.
+5-2. 릴리스 기록(`pgschema/testdata/released`)에는 이 판의 기록을 미리 더하지 않는다. 기록은 릴리스 때 마지막 커밋에서 만든다(`praxium version --record`). 처음에는 기록이 없으면 앞뒤 판정의 시험(`pgstore/dgr_accept_test.go`) 셋이 실패했다. 판정이 "이 빌드의 표준 모델이 릴리스 기록에 있다"를 바랐기 때문이다. 이러면 릴리스 사이에 표준 모델을 바꾸는 모든 변경이 깨지고, 기록을 미리 만들어 맞추면 거짓 기록이 된다. 그래서 판정 코드를 고쳤다(`pgstore/defstandard.go`). 빌드는 자기 표준 모델을 실행 파일에 담고 있으므로 자기 자신에 대해서는 기록이 필요 없다. 알아볼 수 있는 표준 모델은 "릴리스 기록 전부와 이 빌드 자신"이고, 이 빌드 자신이 가장 새것이다(빌드는 자기보다 뒤의 릴리스 기록을 담지 못한다). 줄이 말하는 표준 모델이 이 안에 있고 자기 것이 아니면 서버가 앞이고, 이 안에 없으면 더 새 빌드가 쓴 줄이라 서버가 뒤이다. 릴리스 사이의 개발 빌드는 기록이 없으므로 다른 빌드가 앞뒤를 가릴 수 없고 "더 새 빌드"로 본다. 이 판정은 안전한 쪽(서버가 뒤이면 쓰지 않고 읽기만)이다. 시험의 사례 표(두 빌드의 순서, 이름이 바뀐 모델, 승인으로 되돌리기)와 단언은 그대로이고, 첫 줄의 확인만 "기록에 있다"에서 "자기 표준 모델을 안다"로 바꿨다. ADR-0164의 "이 빌드가 기록을 가진 판"(결정 3)에 이 빌드 자신이 든다는 뜻이다.
+5-3. 조직이 행 범위 키를 정하는 방법. 겹침(ADR-0050)은 속성을 더하기만 하므로, 표준 모델의 `project_code`를 범위 키로 바꾸지는 못한다. 조직은 겹침으로 `org.`로 시작하는 새 속성(예: `org.project_scope`)을 `scope_key: true`로 `Job`과 `DemandRequest`(또는 공통 특성 `tr.common`)에 더하고, 수집 매핑이 소스의 과제 코드를 이 속성에 채운다. 그다음 권한 부여의 범위에 객체 조건 `org.project_scope = proj-a`를 두면 그 과제의 작업만 보인다. 합성 예시를 시험(`observe/std2_scope_test.go`)으로 지킨다: 과제 하나만 받은 사람은 그 과제의 작업과 수요 신청만 보고, 다른 과제의 것과 범위 키가 없는 종류는 보이지 않는다. 표준 속성을 직접 범위 키로 지정하는 길은 지금 없다(겹침은 기존 속성을 바꾸지 못한다). 범위 키가 하나라도 있는 종류가 있으면 그 KG는 행 범위용 질의 스키마를 6개 더 가지므로, 쓰는 조직만 그 비용을 낸다.
 6. 합성 세계의 골든 해시를 한 번 바꿨다(기존 종류에 속성과 키가 더해져 생성기가 채우는 값이 달라졌다). 객체와 링크의 수는 그대로이고, 새 영역은 인자 `gpu_servers`(기본 0)로만 만든다.
 7. 9단계(방화벽과 보안 정책)를 제품 책임자가 더했다(C9).
 
@@ -369,7 +373,17 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
    | 권한 | 6, 448 | 6, 854~856 |
    | 합계 | 약 2530 | 약 4400~4740 |
 
-   KG 하나를 만들고 지우는 시험(`TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable`)은 45.3초에서 62.5초가 되었다. 합계의 약 3분의 2가 질의 스키마(뷰, 함수, 권한)이고, 표와 색인과 통계는 약 15~20%이다. 종류가 1.3배 늘었는데 뷰와 권한의 시간은 2배가 되었다(종류마다 속성이 늘어 뷰의 열이 많아졌다). 지연 생성은 줄일 수 있는 몫이 표, 색인, 통계의 15~20%뿐이고, 뷰는 표가 없어도 있어야 해서 빈 뷰를 두었다가 처음 쓸 때 바꿔야 한다. 그러면 수집, 지우기, 모델 갱신(Diff), 모든 시험이 "표는 있다"를 전제로 하므로 고칠 곳이 많고 이득이 작아 위험이 더 크다. 그래서 하지 않았다. 지우는 쪽은 `types` 단계(5-1)로 이미 잠금 한도 안에 든다. 다음에 줄일 곳은 뷰와 권한이다(예: 권한을 객체마다 주는 대신 스키마의 기본 권한으로 주기, 위쪽 등급의 뷰를 아래 등급과 공유하기). 표준 모델이 더 커지면 그때 재서 정한다. 패키지 시험 시간(`pgstore` 약 994초, `pgingest` 약 958초, 다른 시험과 기계를 나눠 쓴 값)은 기준을 같은 조건으로 재지 못했고, 시험 시간을 줄이는 일은 다른 작업(`fix/small-and-ci`)이 맡는다.
+   KG 하나를 만들고 지우는 시험(`TestIngestMakingAndDroppingAKGOfTheStandardModelFitsInTheDefaultLockTable`)은 45.3초에서 62.5초가 되었다. 합계의 약 3분의 2가 질의 스키마(뷰, 함수, 권한)이고, 표와 색인과 통계는 약 15~20%이다. 종류가 1.3배 늘었는데 뷰와 권한의 시간은 2배가 되었다(종류마다 속성이 늘어 뷰의 열이 많아졌다). 지연 생성은 줄일 수 있는 몫이 표, 색인, 통계의 15~20%뿐이고, 뷰는 표가 없어도 있어야 해서 빈 뷰를 두었다가 처음 쓸 때 바꿔야 한다. 그러면 수집, 지우기, 모델 갱신(Diff), 모든 시험이 "표는 있다"를 전제로 하므로 고칠 곳이 많고 이득이 작아 위험이 더 크다. 그래서 하지 않았다. 지우는 쪽은 `types` 단계(5-1)로 이미 잠금 한도 안에 든다. 뷰와 권한이 가장 컸으므로 권한을 줄였다. 질의 스키마를 만든 뒤 뷰와 함수마다 권한을 다시 주던 것(`GRANT ... ON ALL TABLES`)을 스키마의 기본 권한(`ALTER DEFAULT PRIVILEGES`)으로 바꿨다. 객체가 만들어질 때 권한이 같이 붙어 두 번 쓰지 않는다(`pgschema/qplan.go`). 읽는 사람이 받는 권한은 같고(등급별 역할이 자기 등급과 그 아래 스키마의 뷰와 함수를 읽는다), 행 범위와 등급별 접근 시험은 고치지 않고 통과한다. 뷰를 등급 사이에 나눠 쓰는 것은 이미 되어 있다(같은 뷰는 아래 등급의 스키마에서 찾는다: open 311개, restricted 7개, confidential 11개). 남은 두 벌은 워터마크 판(`_w`)이고 본문이 달라 나눌 수 없다.
+
+   | 같은 기계에서 KG 하나의 SQL 합계 | 기준 | 권한 바꾸기 전 | 바꾼 뒤 |
+   |---|---|---|---|
+   | 권한 문장 (ms) | 448 | 855 | 1 |
+   | 뷰 (ms) | 933 | 2060~2190 | 2140~2350 |
+   | 합계 (ms) | 약 2530 | 약 4400~4740 | 약 3260~3580 |
+
+   합계는 약 25% 줄었다. 뷰(약 65%)가 남은 몫이고, 뷰의 열이 늘어난 것이 원인이라 표준 모델 쪽에서 줄일 수 있는 것이 아니다. 전체 `go test ./...`는 58개 패키지가 모두 통과했다(`pgstore` 747초, `pgingest` 842초, `queryexec` 75초. 같은 기계를 다른 작업과 나눠 쓴 값이라 앞의 값과 바로 견주지 않는다). 패키지 시험 시간의 앞 값은 약 994초와 958초였다. 시험 시간을 줄이는 일은 다른 작업(`fix/small-and-ci`)이 맡는다.
+
+9. 합성 세계 시험(`v2_chain`, `v2_domains`, `v2_scheduler`, `v2_scope`, `v2_security`, 시험 도구)은 `model` 단위가 `graph`와 `memstore`를 부를 수 없어서 `observe` 단위로 옮겼다(`observe/std2_*_test.go`). 같은 이유로 1판 기록은 `go:embed`로 읽고(`os`를 쓰지 않는다), `pgstore`는 자기 `testdata`에 1판 기록의 사본을 둔다. 작업 시간 재는 단언은 뺐다(시계를 읽지 않는 규칙).
 
 ## 요구사항
 

@@ -1,4 +1,4 @@
-package model_test
+package observe_test
 
 import (
 	"context"

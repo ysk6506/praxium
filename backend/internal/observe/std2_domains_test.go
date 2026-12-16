@@ -1,49 +1,15 @@
-package model_test
+package observe_test
 
 import (
 	"sort"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 func sorted(in []string) []string {
 	sort.Strings(in)
 	return in
-}
-
-// [REQ-421] [REQ-1550]
-// The answers of the standard model among the types of version 1 are the ones version 1 gave: for every link type and pair of types
-// that version 1 allowed, version 2 allows it with the same cardinality and parameters. (The tables in testdata hold the answers of
-// the whole model and are made again when types are added; this test is what says no old answer moved.)
-func TestV2AnswersAmongTheTypesOfVersionOneAreKept(t *testing.T) {
-	older, err := model.NewRegistry(readV1(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	newer, err := model.LoadStandard()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, lt := range older.LinkTypes() {
-		nlt, ok := newer.LinkType(lt.ID)
-		if !ok {
-			t.Fatalf("the link type %s is gone", lt.Name)
-		}
-		for _, from := range older.ObjectTypes() {
-			for _, to := range older.ObjectTypes() {
-				ob, okOld := older.BindingFor(from.ID, to.ID, lt.ID)
-				if !okOld {
-					continue
-				}
-				nb, okNew := newer.BindingFor(from.ID, to.ID, nlt.ID)
-				if !okNew || nb.Cardinality != ob.Cardinality || nb.ID != ob.ID {
-					t.Fatalf("%s %s -> %s: version 1 answered %s %s, version 2 %v %s", lt.Name, from.Name, to.Name, ob.ID, ob.Cardinality, okNew, nb.ID)
-				}
-			}
-		}
-	}
 }
 
 // [REQ-1553] [REQ-1557]

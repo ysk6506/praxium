@@ -91,7 +91,7 @@ func (b queryBuild) schemas(watermark, scoped bool) ([]Step, error) {
 	for i, g := range b.grades {
 		schema := setSchemaName(b.kgNo, g.grade, watermark, scoped)
 		steps = append(steps, Step{Phase: InTx, What: WhatSchema, Name: schema, SQL: "DROP SCHEMA IF EXISTS " + QuoteIdent(schema) + " CASCADE"},
-			Step{Phase: InTx, What: WhatSchema, Name: schema, SQL: "CREATE SCHEMA " + QuoteIdent(schema)})
+			Step{Phase: InTx, What: WhatSchema, Name: schema, SQL: "CREATE SCHEMA " + QuoteIdent(schema) + ";\n" + b.defaultRights(schema, b.grades[i:])})
 		gen := qGen{qm: b.qm, grade: g, store: b.store, watermark: watermark, kgNo: b.kgNo, scoped: scoped}
 		for _, o := range gen.objects() {
 			if strings.Contains(o.Body, bodyTag) {
@@ -109,17 +109,30 @@ func (b queryBuild) schemas(watermark, scoped bool) ([]Step, error) {
 	return steps, nil
 }
 
-// grants give the roles of a grade and of the grades above it the right to read a schema of the grade: the schema, its views and its
-// functions, and nothing else. So each role reads the schemas of its grade and of the grades below, in both sets. No role has a right
-// on the storage schema, so what a role reads is what the views show it.
+// defaultRights are the rights the roles of a grade and of the grades above it get on what the schema is made of: its views (SELECT)
+// and its functions (EXECUTE). They are the default rights of the schema, set before the first object, so that each object has its
+// rights when it is made. Giving them to the objects of a made schema (GRANT ... ON ALL TABLES) rewrites every one of them a second
+// time, which was a fifth of the time to make a KG with the standard model of 221 types. No role has a right on the storage schema, so
+// what a role reads is what the views show it.
+func (b queryBuild) defaultRights(schema string, readers []gradeView) string {
+	var sql strings.Builder
+	quoted := QuoteIdent(schema)
+	for _, g := range readers {
+		role := QuoteIdent(QueryRoleName(b.token, b.kgNo, g.grade))
+		sql.WriteString("ALTER DEFAULT PRIVILEGES IN SCHEMA " + quoted + " GRANT SELECT ON TABLES TO " + role + ";\n")
+		sql.WriteString("ALTER DEFAULT PRIVILEGES IN SCHEMA " + quoted + " GRANT EXECUTE ON FUNCTIONS TO " + role + ";\n")
+	}
+	return sql.String()
+}
+
+// grants give the roles of a grade and of the grades above it the right to use a schema of the grade. So each role reads the schemas of
+// its grade and of the grades below, in both sets. The rights on its views and functions are the default rights (defaultRights).
 func (b queryBuild) grants(schema string, readers []gradeView) Step {
 	var sql strings.Builder
 	quoted := QuoteIdent(schema)
 	for _, g := range readers {
 		role := QuoteIdent(QueryRoleName(b.token, b.kgNo, g.grade))
 		sql.WriteString("GRANT USAGE ON SCHEMA " + quoted + " TO " + role + ";\n")
-		sql.WriteString("GRANT SELECT ON ALL TABLES IN SCHEMA " + quoted + " TO " + role + ";\n")
-		sql.WriteString("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA " + quoted + " TO " + role + ";\n")
 	}
 	return Step{Phase: InTx, What: WhatGrant, Name: schema, SQL: sql.String()}
 }

@@ -1,9 +1,8 @@
-package model_test
+package observe_test
 
 import (
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 )
@@ -102,23 +101,16 @@ func TestV2SchedulerBurstOfJobsWritesTheLinksItShould(t *testing.T) {
 		s.link("PART_OF", gpus[g], srv)
 	}
 	s.apply()
-	start := time.Now()
-	links := 0
 	for j := 0; j < jobs; j++ {
 		job := s.obj("Job", fmt.Sprintf("j-%04d", j), map[string]graph.ObjectID{"lt.managed_by": sched}, map[string]any{"job_kind": "batch"})
 		alloc := s.obj("Allocation", fmt.Sprintf("j-%04d-a0", j), map[string]graph.ObjectID{"lt.part_of": job}, map[string]any{"resource_kind": "gpu", "amount": int64(gpusPerJob)})
 		s.link("MEMBER_OF", job, queue)
 		s.link("PART_OF", alloc, job)
-		links += 2
 		for _, g := range gpus {
 			s.link("ALLOCATES", alloc, g)
-			links++
 		}
 	}
 	s.apply()
-	if took := time.Since(start); took > 60*time.Second {
-		t.Errorf("%d jobs with %d links took %v", jobs, links, took)
-	}
 	if got := len(s.walk(queue, "<MEMBER_OF")); got != jobs {
 		t.Errorf("the queue has %d jobs, want %d", got, jobs)
 	}

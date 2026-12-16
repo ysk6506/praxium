@@ -2,7 +2,8 @@ package pgstore
 
 import (
 	"context"
-	"os"
+	"embed"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -14,10 +15,15 @@ import (
 // The test of the upgrade of a KG made from the first version of the standard model to the second (ADR-0243 decision B6). Its name starts
 // with v2f so that it never meets a name of the other tests of this unit.
 
+//go:embed testdata/standard_v1
+var v2fStandardOne embed.FS
+
 // v2fVersionOne is the first version of the standard model as the closed beta shipped it (the record of the model unit).
 func v2fVersionOne(t *testing.T) SchemaModel {
 	t.Helper()
-	defs, err := model.ReadDefinitions(os.DirFS("../model/testdata/standard_v1"))
+	sub, err := fs.Sub(v2fStandardOne, "testdata/standard_v1")
+	noErr(t, "the folder of version 1", err)
+	defs, err := model.ReadDefinitions(sub)
 	noErr(t, "the record of version 1", err)
 	reg, err := model.NewRegistry(defs)
 	noErr(t, "the registry of version 1", err)
