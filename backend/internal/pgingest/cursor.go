@@ -86,6 +86,13 @@ func promoteCursors(ctx context.Context, tx *sql.Tx, lease ingest.RunLease) erro
 		at = t
 	}
 	for _, d := range counts.Receive.Datasets {
+		if d.DeclHash != "" {
+			// the fingerprint of the declaration a dataset has none of is kept now that the run is applied (declare.go)
+			if _, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSourceDataset+" SET "+pgschema.ColDeclHash+" = decode($3, 'hex') WHERE "+pgschema.ColSrcNo+" = $1 AND "+
+				pgschema.ColDatasetID+" = $2 AND COALESCE(octet_length("+pgschema.ColDeclHash+"), 0) = 0", srcNo, d.Dataset, d.DeclHash); err != nil {
+				return dbErr(err, "keep the declaration of a dataset")
+			}
+		}
 		if d.Read == "" {
 			continue
 		}

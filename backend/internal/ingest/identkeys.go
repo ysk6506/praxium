@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -102,6 +103,24 @@ func (pr *Preparer) rowOf(key string, cells []string) (Row, error) {
 		row.Fields[c.Name] = cells[i]
 	}
 	return row, nil
+}
+
+// Misfit says whether the cells kept for a record are not the cells the dataset declares now (another number of them: the record was kept
+// under an earlier declaration of the dataset), and gives the problem each feed that reads the dataset has of the record. A record whose
+// cells are not the columns is not read by the declaration of now (ADR-0237): it makes no key and is received again when its dataset is read. A
+// source with no plan and a dataset the plan does not have are not misfits: Rebuild says what is wrong with them.
+func (k *PlanKeys) Misfit(src int64, dataset string, cells int) ([]RebuiltProblem, bool) {
+	pr, err := k.preparer(src, dataset)
+	if err != nil || cells == len(pr.dataset.Columns) {
+		return nil, false
+	}
+	reason := "the cells kept for the record are those of another declaration of the dataset (" + strconv.Itoa(cells) + " cells, " +
+		strconv.Itoa(len(pr.dataset.Columns)) + " columns declared); the record is read again when the dataset is read"
+	out := make([]RebuiltProblem, 0, len(pr.feeds))
+	for _, pf := range pr.feeds {
+		out = append(out, RebuiltProblem{Feed: pf.fp.index, Kind: ProblemShapeChanged, Reason: reason})
+	}
+	return out, true
 }
 
 // Rebuild makes the keys, the ends and the claims of the records from their cells.
