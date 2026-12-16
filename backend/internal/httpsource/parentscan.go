@@ -18,6 +18,8 @@ type scan struct {
 	seen    map[string]struct{}
 	bytes   int
 	invalid int
+	// why says what was wrong with the first value that is not sent (a fixed text, never the value).
+	why string
 	// reason is why the child is not read at all (the parent is not complete, has too many values, or a limit was reached); it is
 	// the reason of a dataset that is not complete. seenNote says that the parent was read as what was seen. partial says that the
 	// parent was read for the first values only (a check or a preview).
@@ -53,6 +55,8 @@ var intText = regexp.MustCompile(`^-?[0-9]+$`)
 type typedVal struct {
 	text    string
 	num, ok bool
+	// why says what is wrong with a value that is not ok, when it is not that the path found nothing.
+	why string
 }
 
 // pickTyped reads the values of a record of the parent: a text that is not empty, or an integer (digits, with a sign). Anything else
@@ -67,22 +71,56 @@ func pickTyped(vp ingest.ValuePath, rec, outer any) []typedVal {
 		case json.Number:
 			out[i] = typedVal{text: x.String(), num: true, ok: intText.MatchString(x.String())}
 		}
+		if out[i].ok && vp.HasTransform() {
+			out[i] = transformed(vp, out[i])
+		}
 	}
 	return out
 }
 
-// validParentText says whether a value of the parent may be sent: printable ASCII only, up to 256 bytes, and nothing that a
-// path, a query or a body could read as more than one value or another place (a step that goes up, a slash, a backslash, an
-// escaped one of those, the separator of a batch).
-func validParentText(s, sep string) bool {
+// transformed passes a value through the transform of its name (from.transform): the result is a text, and no value where the transform gives none.
+func transformed(vp ingest.ValuePath, v typedVal) typedVal {
+	text, ok := vp.Transform(v.text)
+	if !ok || text == "" {
+		return typedVal{why: whyTransform}
+	}
+	return typedVal{text: text, ok: true}
+}
+
+// What is wrong with a value that is not sent. The texts never have the value, which the source gave.
+const (
+	whyNoValue   = "the path found no value, or a value that is neither a text nor an integer"
+	whyTransform = "the transform of the value gave no value"
+	whyLong      = "a value is empty, has a space at its ends, or is longer than 256 bytes"
+	whyUp        = "a value is a step that goes up (. or ..)"
+	whySlash     = "a value has a slash or a backslash, which a step of a path has not: take the last part of a link with the transform last_segment (or the part you need with match)"
+	whyUnprint   = "a value has a character that is not printable ASCII"
+	whyEncoded   = "a value has an encoded slash, dot or backslash"
+	whySeparator = "a value has the separator of the batch"
+)
+
+// whyNotSent says why a value of the parent may not be sent: printable ASCII only, up to 256 bytes, and nothing that a path, a query or a body
+// could read as more than one value or another place (a step that goes up, a slash, a backslash, an escaped one of those, the separator of a
+// batch); "" when it may.
+func whyNotSent(s, sep string) string {
 	if s == "" || len(s) > ingest.ParentValueMax || s != strings.TrimSpace(s) {
-		return false
+		return whyLong
 	}
 	// A step that goes up is not sent however a server reads what is after a ';' (a parameter of the path).
 	if head, _, _ := strings.Cut(s, ";"); head == "." || head == ".." {
-		return false
+		return whyUp
 	}
-	return printableStep(s) && !encodedSeparator(s) && (sep == "" || !strings.Contains(s, sep))
+	switch {
+	case strings.ContainsAny(s, "/\\"):
+		return whySlash
+	case !printableStep(s):
+		return whyUnprint
+	case encodedSeparator(s):
+		return whyEncoded
+	case sep != "" && strings.Contains(s, sep):
+		return whySeparator
+	}
+	return ""
 }
 
 // printableStep tells whether a text is printable ASCII with no slash and no backslash, so that it is one step of a path.

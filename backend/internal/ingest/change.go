@@ -90,7 +90,7 @@ var changeClasses = map[string]string{
 	"Dataset.Collect":     classKept, "Dataset.Steps": classKept, "Dataset.Read": classKept, "Dataset.Step": classKept, "Dataset.Expand": classKept, "Source.Reads": classKept, "Dataset.Parent": classKept, "Dataset.OnNotFound": classKept,
 	"Request.Method": classKept, "Request.Path": classKept, "Request.Query": classKept, "Request.Body": classKept, "Request.Format": classKept, "Request.Follow": classKept, "Request.OnNotFound": classKept,
 	"Step.ID": classKept, "Step.Request": classKept, "Step.From": classKept, "Step.Items": classKept, "Step.Pagination": classKept, "Step.ResponseFormat": classKept,
-	"Step.MissingArray": classKept, "Step.MaxElements": classKept, "From.Values": classKept, "From.Batch": classKept,
+	"Step.MissingArray": classKept, "Step.MaxElements": classKept, "From.Values": classKept, "From.Batch": classKept, "From.Transform": classKept,
 	"Read.ID": classKept, "Read.Steps": classKept, "Read.MaxRequests": classKept, "Read.MaxSeconds": classKept, "Read.PostReads": classKept,
 	"Pagination.Kind": classKept, "Pagination.PageParam": classKept, "Pagination.OffsetParam": classKept, "Pagination.SizeParam": classKept, "Pagination.Size": classLimit,
 	"Pagination.FirstPage": classKept, "Pagination.TotalPath": classKept, "Pagination.CursorParam": classKept, "Pagination.CursorIn": classKept, "Pagination.ParamsIn": classKept,

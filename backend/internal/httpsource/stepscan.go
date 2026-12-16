@@ -31,13 +31,17 @@ func tupleColumns(names []string, paths map[string]ingest.ValuePath, rec, outer 
 	return cols, total, false
 }
 
-// tupleKey joins the values of one tuple with their kinds (a text or an integer), or says that one of them is not sent.
-func tupleKey(names []string, cols [][]typedVal, idx []int, check func(name string, v typedVal) bool) (string, bool) {
+// tupleKey joins the values of one tuple with their kinds (a text or an integer), or says why one of them is not sent (the reason is
+// a fixed text of what is wrong with a value; it never has the value).
+func tupleKey(names []string, cols [][]typedVal, idx []int, check func(name string, v typedVal) string) (key, why string) {
 	tuple := make([]string, len(names))
 	for i := range names {
 		v := cols[i][idx[i]]
-		if !v.ok || !check(names[i], v) {
-			return "", false
+		if !v.ok {
+			return "", firstOf(v.why, whyNoValue)
+		}
+		if why := check(names[i], v); why != "" {
+			return "", why
 		}
 		kind := "s"
 		if v.num {
@@ -45,23 +49,24 @@ func tupleKey(names []string, cols [][]typedVal, idx []int, check func(name stri
 		}
 		tuple[i] = kind + v.text
 	}
-	return strings.Join(tuple, "\x1f"), true
+	return strings.Join(tuple, "\x1f"), ""
 }
 
 // tupleKeys is the values of a record of the parent, each tuple with its kinds joined; a path with [*] gives several tuples. invalid is
-// how many tuples had a value that is not sent. A record with a path that finds nothing is one invalid tuple, except where the path has
-// [*] and the array has no element, which gives no tuple.
-func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any, check func(name string, v typedVal) bool) (keys []string, invalid int, many bool) {
+// how many tuples had a value that is not sent, and why says what was wrong with the first of them. A record with a path that finds nothing
+// is one invalid tuple, except where the path has [*] and the array has no element, which gives no tuple.
+func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any, check func(name string, v typedVal) string) (keys []string, invalid int, why string, many bool) {
 	cols, total, tooMany := tupleColumns(names, paths, rec, outer)
 	if tooMany || total == 0 {
-		return nil, 0, tooMany
+		return nil, 0, "", tooMany
 	}
 	idx := make([]int, len(names))
 	for n := 0; n < total; n++ {
-		if key, ok := tupleKey(names, cols, idx, check); ok {
+		if key, w := tupleKey(names, cols, idx, check); w == "" {
 			keys = append(keys, key)
 		} else {
 			invalid++
+			why = firstOf(why, w)
 		}
 		for i := len(idx) - 1; i >= 0; i-- { // the next tuple
 			if idx[i]++; idx[i] < len(cols[i]) {
@@ -70,7 +75,7 @@ func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any
 			idx[i] = 0
 		}
 	}
-	return keys, invalid, false
+	return keys, invalid, why, false
 }
 
 // scanState is what the reading of one parent keeps while its records come.
@@ -79,7 +84,7 @@ type scanState struct {
 	paths   map[string]ingest.ValuePath
 	names   []string
 	sc      *scan
-	check   func(name string, v typedVal) bool
+	check   func(name string, v typedVal) string
 	need    int
 	caps    int
 	track   bool
@@ -97,12 +102,13 @@ func (st *scanState) add(it item, ctxOf map[string]any) bool {
 	if it.expanded {
 		outer = it.outer
 	}
-	keys, invalid, many := tupleKeys(st.names, st.paths, rec, outer, st.check)
+	keys, invalid, why, many := tupleKeys(st.names, st.paths, rec, outer, st.check)
 	if many {
 		sc.err = rn.fail(ingest.SrcResponseFormat, "a record of the step gave more than "+strconv.Itoa(maxValuesOfRecord)+" values (source.step_values_limit)", nil)
 		return false
 	}
 	sc.invalid += invalid
+	sc.why = firstOf(sc.why, why)
 	for _, key := range keys {
 		if _, dup := sc.seen[key]; dup {
 			continue
@@ -147,22 +153,29 @@ func (st *scanState) tooMany() {
 	sc.reason = "the parent has more distinct values than " + strconv.Itoa(st.caps) + " (parent.max_requests times the size of a batch, at most " + strconv.Itoa(rn.r.ceil.ParentValues) + ") or more than " + strconv.Itoa(rn.r.ceil.ParentBytes) + " bytes of them, so no request of the dataset was made"
 }
 
-// valueCheck says whether a value of the parent may be sent by the request of ds: a follow value is a link of the same server, a value
-// that the request does not send is only carried to a later step, and any other is a text that is one step of a path or a query.
-func (rn *run) valueCheck(ds ingest.Dataset, sep string) func(name string, v typedVal) bool {
+// valueCheck says why a value of the parent may not be sent by the request of ds, or "" when it may: a follow value is a link of the same
+// server, a value that the request does not send is only carried to a later step, and any other is a text that is one step of a path or a query.
+func (rn *run) valueCheck(ds ingest.Dataset, sep string) func(name string, v typedVal) string {
 	followName := ""
 	if ds.Request != nil {
 		followName = followVar(ds.Request.Follow)
 	}
 	sent := requestVars(ds)
-	return func(name string, v typedVal) bool {
+	return func(name string, v typedVal) string {
 		switch {
 		case name == followName:
-			return !v.num && rn.followValid(v.text)
+			if v.num {
+				return "a link to follow is a text, and the value is a number"
+			}
+			_, reason := rn.followURL(v.text)
+			return reason
 		case sent != nil && !sent[name]:
-			return len(v.text) <= maxFollowBytes // carried to a step after this one, and never sent
+			if len(v.text) > maxFollowBytes { // carried to a step after this one, and never sent
+				return "a value is longer than 8 KiB"
+			}
+			return ""
 		}
-		return validParentText(v.text, sep)
+		return whyNotSent(v.text, sep)
 	}
 }
 
@@ -268,12 +281,21 @@ func (rn *run) noteUpstream(sc *scan, ds ingest.Dataset, sub *scan) {
 	sc.notes = append(sc.notes, sub.notes...)
 	sc.over += over
 	sc.total += total
+	sc.why = firstOf(sc.why, sub.why)
 	if sub.seenNote != "" {
 		sc.notes = append(sc.notes, "the step before "+stepName(ds)+" was read as what was seen: "+sub.seenNote)
 	}
 	if over > 3 && over*20 > total && sc.reason == "" {
-		sc.reason = strconv.Itoa(over) + " of " + strconv.Itoa(total) + " distinct values of a step before " + stepName(ds) + " were not read, which is more than 5% and more than 3, so the path or the rights may be wrong"
+		sc.reason = strconv.Itoa(over) + " of " + strconv.Itoa(total) + " distinct values of a step before " + stepName(ds) + " were not read, which is more than 5% and more than 3, so the path or the rights may be wrong" + whyNote(sub.why)
 	}
+}
+
+// whyNote is the sentence that says what was wrong with the first value that was not sent, or nothing.
+func whyNote(why string) string {
+	if why == "" {
+		return ""
+	}
+	return " (the first value that was not sent: " + why + ")"
 }
 
 func firstOf(a, b string) string {

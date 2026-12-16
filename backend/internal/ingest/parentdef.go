@@ -39,6 +39,9 @@ type Parent struct {
 	Values  map[string]string `json:"values"`
 	// Batch puts several values in one request (a query value or a whole value of the body).
 	Batch *Batch `json:"batch,omitempty"`
+	// Transform passes the value of a name through the operations of a column's transform (ADR-0251) before the request uses it: the id
+	// of a link, or the part of a text, that a path or a query holds. It is a list of at most three operations for a name of Values.
+	Transform map[string][]TransformStep `json:"transform,omitempty"`
 	// MaxRequests and MaxSeconds are the most requests and the longest time one read of the dataset may take, parent included.
 	MaxRequests int `json:"max_requests,omitempty"`
 	MaxSeconds  int `json:"max_seconds,omitempty"`
@@ -228,6 +231,9 @@ func (d Dataset) checkParentBlock(c *collector, source, at string) Dataset {
 			"source %s, dataset %s: parent.%s %s", source, d.ID, field, reason)
 	}
 	p.checkNames(bad)
+	if !strings.Contains(p.Dataset, ".") { // a step is checked where it is written (checkFrom)
+		p.checkTransforms(c, source, d, at)
+	}
 	c.rangeOf(&p.MaxRequests, rangeSpec{"max_requests", DefaultChildRequests, MaxChildRequests}, at, d.ID, source)
 	c.rangeOf(&p.MaxSeconds, rangeSpec{"max_seconds", DefaultChildSeconds, MaxChildSeconds}, at, d.ID, source)
 	if d.OnNotFound != "" && d.OnNotFound != OnNotFoundSkip {
@@ -402,6 +408,11 @@ func (d Dataset) ParentValuePaths(parent Dataset) (map[string]ValuePath, error) 
 		cp, err := ParseValuePath(p, parent.OpensArray() || parent.IsChild())
 		if err != nil {
 			return nil, err
+		}
+		if steps := d.Parent.Transform[k]; len(steps) > 0 {
+			if cp.transform, err = compileTransform(steps); err != nil {
+				return nil, err
+			}
 		}
 		out[k] = cp
 	}

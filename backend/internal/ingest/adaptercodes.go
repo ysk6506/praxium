@@ -72,11 +72,11 @@ var (
 	ecAdExpand        = regAdapter("source.dataset.expand_invalid", inv, "missing_array or max_elements of a dataset is not valid or has no [*] in the records_path to belong to, or the natural key reads a place in an array or the outer record only.", "source,dataset,field,reason,value,min,max")
 	ecAdRequest       = regAdapter("source.dataset.request_missing", inv, "A dataset of an http source has no request.", "source,dataset")
 	ecAdMethod        = regAdapter("source.request.method_invalid", inv, "The method of the request is not GET or POST.", "source,dataset,method,supported")
-	ecAdPostRead      = regAdapter("source.request.post_not_declared", inv, "A dataset reads with POST and does not say post_reads.", "source,dataset")
+	ecAdPostRead      = regAdapter("source.request.post_not_declared", inv, "A dataset reads with POST and does not say post_reads; a POST among the steps of a dataset is the dataset's to say, and among the steps of a read the read's.", "source,dataset")
 	ecAdBodyPost      = regAdapter("source.request.body_needs_post", inv, "A body, or a cursor sent in the body, is given for a request that is not a POST.", "source,dataset")
 	ecAdTransform     = regAdapter("source.transform_invalid", inv, "The transform of a column has more than three steps, a step that is none of the operations or has an argument it does not take or lacks one it needs, a pattern that is not a regular expression (RE2), or a column that has a constant value or is not of an http or postgres dataset.", "source,dataset,column,step,reason")
 	ecAdStepsInvalid  = regAdapter("source.steps_invalid", inv, "The steps of a dataset or of a read are not valid: more than five, a step with no id or a repeated one, a step that names none, or steps together with a request, a records_path, a pagination or a parent of the dataset.", "source,dataset,field,reason")
-	ecAdFromInvalid   = regAdapter("source.from_values_invalid", inv, "What a step takes from the step before it is not valid: nothing on a step that needs values, something on the first step, more than 16 names, a name or a path that is not read.", "source,dataset,field,reason")
+	ecAdFromInvalid   = regAdapter("source.from_values_invalid", inv, "What a step takes from the step before it is not valid: nothing on a step that needs values, something on the first step, more than 16 names, a name or a path that is not read, or a transform of a name that has none of the values or has an operation that cannot be used.", "source,dataset,field,reason")
 	ecAdReadInvalid   = regAdapter("source.read_invalid", inv, "A read of the source is not valid, or a dataset names a read the source does not have.", "source,dataset,read,field,reason")
 	ecAdFollowInvalid = regAdapter("source.request.follow_invalid", inv, "The follow of a request is not exactly one value of the step before (\"{from.name}\"), is given with a path, or is on a request that takes no values.", "source,dataset,field,reason")
 	ecAdFollowScope   = regAdapter("source.connection.follow_scope_invalid", inv, "The follow_scope of the connection is neither base_path nor origin.", "source,value,allowed")
@@ -94,7 +94,7 @@ var (
 	ecAdCollation     = regAdapter("source.dataset.key_collation_invalid", inv, "The key_collation is not a name of plain identifiers.", "source,dataset,key_collation")
 
 	// The datasets that ask with the values of another dataset (ADR-0111).
-	ecAdParentInvalid         = regAdapter("source.parent_invalid", inv, "The parent block of a dataset, or on_not_found, is not valid: a field is empty, outside its range or not one of its values.", "source,dataset,field,reason")
+	ecAdParentInvalid         = regAdapter("source.parent_invalid", inv, "The parent block of a dataset, or on_not_found, is not valid: a field is empty, outside its range or not one of its values, or a transform of a name that has none of the values or has an operation that cannot be used.", "source,dataset,field,reason")
 	ecAdParentUnknown         = regAdapter("source.parent_unknown", inv, "The parent of a dataset is no dataset of the same source.", "source,dataset,parent")
 	ecAdParentDepth           = regAdapter("source.parent_depth", inv, "The parent of a dataset has a parent of its own; one level is read.", "source,dataset,parent")
 	ecAdParentCycle           = regAdapter("source.parent_cycle", inv, "A dataset is its own parent, or two datasets are each other's.", "source,dataset,parent")

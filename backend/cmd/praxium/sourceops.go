@@ -195,7 +195,7 @@ func (o *sourceOps) Introspect(ctx context.Context, in httpapi.SourceOpInput) (h
 	out := httpapi.SourceIntrospection{Target: targetOf(src, stored)}
 	pv, canSample := ses.reader.(ingest.Previewer)
 	for _, ds := range sets {
-		s := httpapi.DatasetSample{Dataset: ds.ID, Capabilities: ingestsvc.DatasetCapabilities(src.Adapter, ds), Kind: ingest.CheckOK}
+		s := httpapi.DatasetSample{Dataset: ds.ID, Capabilities: ingestsvc.SourceDatasetCapabilities(src, ds), Kind: ingest.CheckOK}
 		if !canSample {
 			s.Kind, s.Message = ingest.CheckConfig, "the adapter of this source gives no sample"
 		} else {
