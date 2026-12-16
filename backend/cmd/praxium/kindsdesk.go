@@ -253,5 +253,5 @@ func planProblems(p *modelPlan) []httpapi.DocProblem {
 
 // kindsFor is the kinds of the definitions the server serves: the catalogs and the check of a document need no data folder, the writes do (the routes say so).
 func kindsFor(o serveOptions, d wiring) kindsDesk {
-	return kindsDesk{dir: modelFolder(o), d: deps{clock: d.clock, ids: d.ids}}
+	return kindsDesk{dir: modelFolder(o), d: d.deps}
 }

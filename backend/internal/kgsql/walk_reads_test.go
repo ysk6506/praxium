@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/query"
 	"github.com/ysk6506/praxium/backend/internal/queryexec"
@@ -68,6 +69,7 @@ func (r *rig) readsOf(t *testing.T, ctx context.Context, tg Target, who kgread.W
 // of a walk reads is a few times the items it gives, for a caller that reads everything and for one whose rows are cut by conditions, and the statement that was
 // replaced read the whole registry at each step (ADR-0215).
 func TestAWalkAndAReachReadTheRowsTheyReachAndNotTheWholeKG(t *testing.T) {
+	pgconn.TestInParallel(t) // its own database; the tests that time a wait stay alone (ADR-0247)
 	r := newRigWith(t, 9, 500, markName)
 	ctx := context.Background()
 	tg, err := r.rd.cfg.Resolve(ctx, "main")

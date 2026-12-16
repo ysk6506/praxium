@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -62,6 +63,9 @@ func ParseRole(name string) (Role, error) {
 type deps struct {
 	clock kernel.Clock
 	ids   kernel.IDGenerator
+	// audit is told who changed the definitions and who exported them (ADR-0247); nil tells nobody. A server gives the one of its audit record, a
+	// command the one that writes a line of the log.
+	audit definitions.Auditor
 }
 
 func main() {

@@ -159,30 +159,39 @@ func TestPxtAKGIsExtendedToAModelWithOrganisationPropertiesAndAgainIsNothing(t *
 //
 // [REQ-790]
 func TestPxtAnExtensionStoppedAtAnyStepEndsInTheSameShapeWhenItIsCalledAgain(t *testing.T) {
-	st, admin, _ := pxtOpen(t)
+	st, admin, dsn := pxtOpen(t)
 	ctx := context.Background()
 	org := pxtOrgOf(t, 2, 3)
 	ref := pgsrcKG(t, st, admin, 1, 0)
 	noErr(t, "the reference extension", func() error { _, err := st.ExtendStorageSchema(ctx, ref, org); return err }())
 	want := pxtShape(t, admin, ref, org)
 	steps := 1 + len(pgschema.QuerySchemaNames(1))
-	for stop := 1; stop <= steps; stop++ {
-		kg := pgsrcKG(t, st, admin, 1+stop, 0)
-		pxtWatch(st, &pxtSteps{stopAt: stop})
-		if _, err := st.ExtendStorageSchema(ctx, kg, org); !errors.Is(err, errPxtStop) {
-			t.Fatalf("stopped at the transaction %d: %v", stop, err)
+	// each stop is its own KG and its own Store (the one a stop watches is the Store's), so the stops run beside each other (ADR-0247)
+	t.Run("stops", func(t *testing.T) {
+		for stop := 1; stop <= steps; stop++ {
+			t.Run(fmt.Sprintf("at %d", stop), func(t *testing.T) {
+				t.Parallel()
+				so, err := Open(ctx, Config{DSN: dsn})
+				noErr(t, "the server of the stop", err)
+				t.Cleanup(func() { _ = so.Close() })
+				kg := pgsrcKG(t, so, admin, 1+stop, 0)
+				pxtWatch(so, &pxtSteps{stopAt: stop})
+				if _, err := so.ExtendStorageSchema(ctx, kg, org); !errors.Is(err, errPxtStop) {
+					t.Fatalf("stopped at the transaction %d: %v", stop, err)
+				}
+				if stop == 1 && pxtShape(t, admin, kg, org) == want {
+					t.Fatal("an extension stopped in its first transaction left the new shape")
+				}
+				so.schemaSeen = nil
+				if _, err := so.ExtendStorageSchema(ctx, kg, org); err != nil {
+					t.Fatalf("called again after a stop at the transaction %d: %v", stop, err)
+				}
+				if got := pxtShape(t, admin, kg, org); got != want {
+					t.Fatalf("stopped at the transaction %d and called again, the shape differs in: %s", stop, pxtWhere(got, want))
+				}
+			})
 		}
-		if stop == 1 && pxtShape(t, admin, kg, org) == want {
-			t.Fatal("an extension stopped in its first transaction left the new shape")
-		}
-		st.schemaSeen = nil
-		if _, err := st.ExtendStorageSchema(ctx, kg, org); err != nil {
-			t.Fatalf("called again after a stop at the transaction %d: %v", stop, err)
-		}
-		if got := pxtShape(t, admin, kg, org); got != want {
-			t.Fatalf("stopped at the transaction %d and called again, the shape differs in: %s", stop, pxtWhere(got, want))
-		}
-	}
+	})
 }
 
 // Two servers that extend the same KG at once take turns over the lock of its schema work: both succeed, every query schema is made
