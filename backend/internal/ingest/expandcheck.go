@@ -28,7 +28,13 @@ const (
 )
 
 // Records reads the records_path of the dataset.
-func (d Dataset) Records() (RecordsPath, error) { return ParseRecordsPath(d.RecordsPath) }
+func (d Dataset) Records() (RecordsPath, error) {
+	rp, err := ParseRecordsPath(d.RecordsPath)
+	if err == nil && rp.Expand {
+		rp.Scalar = d.ReadsElementItself()
+	}
+	return rp, err
+}
 
 // OpensArray says whether the records_path of the dataset has [*]. A path that cannot be read has none (it is reported elsewhere).
 func (d Dataset) OpensArray() bool {

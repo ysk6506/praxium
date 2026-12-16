@@ -98,7 +98,7 @@ func (a *answer) empty() *walked {
 func (a *answer) read(ctx context.Context, skip int, each func(it item) bool) (*walked, error) {
 	rn := a.rn
 	caps := append(rn.pager.reads(), rpcErrorPaths...)
-	w, err := walkRecords(a.rep.rc, rn.set.maxBytes, recordSpec{path: a.ds.RecordsPath, maxElements: a.ds.ElementLimit(), caps: caps, skip: skip, single: a.ds.IsChild()}, each)
+	w, err := walkRecords(a.rep.rc, rn.set.maxBytes, recordSpec{path: a.ds.RecordsPath, maxElements: a.ds.ElementLimit(), caps: caps, skip: skip, single: a.ds.IsChild(), scalar: a.ds.ReadsElementItself()}, each)
 	if w.valid {
 		rn.prog.responded = true
 	}

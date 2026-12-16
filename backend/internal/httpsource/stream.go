@@ -160,6 +160,8 @@ type recordSpec struct {
 	caps        []ingest.Path
 	skip        int
 	single      bool
+	// scalar lets an element that is no object be a record (a column reads the element itself).
+	scalar bool
 }
 
 // walkRecords is walk with the most elements one record may have (for a records_path that opens an array in each record).
@@ -169,6 +171,7 @@ func walkRecords(body io.Reader, limit int, spec recordSpec, each func(it item) 
 	if err != nil {
 		return &walked{}, errRecordsPath
 	}
+	rp.Scalar = spec.scalar
 	win := &window{src: body, sum: sha256.New(), limit: limit}
 	dec := json.NewDecoder(win)
 	dec.UseNumber()
@@ -449,7 +452,7 @@ func giveElements(rp ingest.RecordsPath, outer any, idx, limit int, out *walked,
 		return false, &formatError{"a record has more than " + strconv.Itoa(limit) + " elements in the array records_path opens (max_elements)"}
 	}
 	for j, el := range elems {
-		if _, ok := el.(map[string]any); !ok {
+		if _, ok := el.(map[string]any); !ok && !rp.Scalar {
 			return false, errElementKind
 		}
 		if !each(item{rec: el, outer: outer, index: idx, elem: j, last: j == len(elems)-1, expanded: true, missing: out.missing, outers: out.outers}) {

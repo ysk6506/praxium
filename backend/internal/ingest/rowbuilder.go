@@ -28,6 +28,8 @@ const ReasonAmbiguousPath = "ambiguous_path"
 type RowBuilder struct {
 	ds   Dataset
 	cols []builderColumn
+	// scalar says that an element that is no object is still read: a column reads the element itself (SelfPath).
+	scalar bool
 }
 
 type builderColumn struct {
@@ -39,7 +41,7 @@ type builderColumn struct {
 
 // NewRowBuilder reads the paths of the dataset's columns. It refuses a path the grammar does not read.
 func NewRowBuilder(ds Dataset) (*RowBuilder, error) {
-	b := &RowBuilder{ds: ds, cols: make([]builderColumn, 0, len(ds.Columns))}
+	b := &RowBuilder{ds: ds, cols: make([]builderColumn, 0, len(ds.Columns)), scalar: ds.ReadsElementItself()}
 	outer := ds.OpensArray()
 	for _, c := range ds.Columns {
 		paths := c.Paths
@@ -74,7 +76,10 @@ func (b *RowBuilder) Record(rec any, line int, where string) Table {
 // record the element is in, which a path that begins with ^ reads.
 func (b *RowBuilder) Element(outer, rec any, line int, where string) Table {
 	var t Table
-	doc, ok := rec.(map[string]any)
+	_, ok := rec.(map[string]any)
+	if !ok && b.scalar {
+		ok = true
+	}
 	if !ok {
 		t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Where: where, Reason: ReasonNotAnObject})
 		return t
@@ -86,7 +91,7 @@ func (b *RowBuilder) Element(outer, rec any, line int, where string) Table {
 			continue
 		}
 		for _, p := range c.paths {
-			v, ok, many := p.PickChecked(doc, outer)
+			v, ok, many := p.PickChecked(rec, outer)
 			if many {
 				t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Where: where, Reason: ReasonAmbiguousPath + ": more than one element of an array has the key that the path of column " + strconv.Quote(c.name) + " asks for with [?name=value]; the source does not say which one is meant"})
 				return t

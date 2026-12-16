@@ -64,3 +64,21 @@ func TestHlpAKeyOfAFilterAndALongPathAreRefused(t *testing.T) {
 		t.Errorf("a path of %d steps is refused: %v", MaxPathSteps, err)
 	}
 }
+
+// [REQ-1445]
+// The path "." is the element itself, where the records are the elements of an array; elsewhere it is no path, as it never was.
+func TestHlpTheDotPathIsTheElementItself(t *testing.T) {
+	cp, err := ParseColumnPath(SelfPath, true)
+	if err != nil || cp.Up || len(cp.Path) != 0 {
+		t.Fatalf("%+v %v", cp, err)
+	}
+	if got, ok := cp.Pick("text", nil); got != "text" || !ok {
+		t.Errorf("the element %q %v", got, ok)
+	}
+	if _, ok := cp.Pick(map[string]any{"a": "b"}, nil); ok {
+		t.Error("an object was taken for a text")
+	}
+	if _, err := ParseColumnPath(SelfPath, false); err == nil {
+		t.Error(". was read where no array is opened")
+	}
+}
