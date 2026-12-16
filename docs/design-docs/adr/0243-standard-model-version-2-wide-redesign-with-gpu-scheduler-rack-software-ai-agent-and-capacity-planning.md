@@ -1,14 +1,27 @@
 ---
-title: ADR-0243 표준 모델 2판 - 확장 원칙, 판 관리, GPU·스케줄러·랙 규격·소프트웨어 공급망·AI와 에이전트·용량 계획 영역, 식별 키 (초안)
+title: ADR-0243 표준 모델 2판 - 확장 원칙, 판 관리, GPU·스케줄러·랙 규격·소프트웨어 공급망·AI와 에이전트·용량 계획 영역, 식별 키
 kind: decision
 status: active
-enforced_by: [none]
-no_enforcement_reason: 초안이다. 채택하면 구현 순서의 단계마다 시험을 이 목록에 잇는다.
-touches_protected: []
-updates_docs: []
-updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-links)는 채택할 때 고친다.
+enforced_by:
+  - backend/internal/model/v2_additive_test.go
+  - backend/internal/model/v2_domains_test.go
+  - backend/internal/pgstore/v2_follow_test.go
+touches_protected:
+  - docs/design-docs/adr/0007-kg-model.md
+  - docs/product-specs/requirements-model-storage.md
+  - docs/product-specs/requirements.md
+amends_tests:
+  - backend/internal/model/smf_frozen_test.go
+test_change_reason: 제품 책임자가 모델 고정(REQ-999)을 풀었다. 고정한 값(판, 해시, 번호의 해시)을 2판의 값으로 바꾸고, 더하기만 했는지는 1판 기록과 대조하는 새 시험이 지킨다.
+updates_docs:
+  - docs/design-docs/standard-model.md
+  - docs/design-docs/kg-model.md
+amends:
+  - adr: "0007"
+    what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
+decision_hash: 701977a2f71112d7
 ---
-# ADR-0243 표준 모델 2판 (초안, 봉인하지 않는다)
+# ADR-0243 표준 모델 2판
 
 업계 표준 조사의 결론(가져옴, 맞춤, 참고만)은 이 ADR의 표와 대응표에 옮겼다. 요구사항은 REQ-1550~1599를 쓴다.
 
@@ -23,7 +36,7 @@ updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-
 
 ### A. 확장 원칙
 
-1. **분야 모듈.** 객체 파일을 분야마다 하나 둔다. 지금 9개에 `accelerator`(GPU 인프라), `scheduling`(작업 스케줄러), `software`(소프트웨어 공급망), `ai`(AI 모델과 에이전트), `planning`(용량 계획) 5개를 더한다. `layer` 값의 고정 목록이 10개에서 15개가 된다(ADR-0007의 목록을 고치는 일. 채택할 때 `amends`로 잇는다). 기존 타입은 `layer`를 바꾸지 않는다(권한의 타입 범위가 `layer`를 쓰므로).
+1. **분야 모듈.** 객체 파일을 분야마다 하나 둔다. 지금 9개에 `accelerator`(GPU 인프라), `scheduling`(작업 스케줄러), `software`(소프트웨어 공급망), `ai`(AI 모델과 에이전트), `planning`(용량 계획) 5개를 더한다. `layer` 값의 고정 목록이 10개에서 15개(14개와 `system`)가 된다(ADR-0007의 목록을 고친다. 앞에 `amends`로 이었다). 기존 타입은 `layer`를 바꾸지 않는다(권한의 타입 범위가 `layer`를 쓰므로).
 2. **종류의 가족과 공통 특성.** 가족은 부모 타입(하나만)으로, 여러 가족에 걸치는 성질은 특성(trait)으로 둔다. 링크 바인딩은 타입이나 특성에 건다(이미 그렇다). 새 특성: `tr.job_host`(작업을 받는 노드, 스케줄러가 보는 상태와 할당 가능 자원), `tr.gpu_device`(GPU로서의 속성), `tr.deliverable`(구매·납품 대상. 제품과 구매 건에 이어짐), `tr.versioned_artifact`(내용 해시, 만든 곳).
 3. **규격은 종류가 아니라 속성.** 랙은 `Rack` 하나이고 규격, 단위, 형태, 전원 공급, 냉각 방식이 속성이다(C3). 서버와 네트워크 장비도 같은 방식으로 제품 카탈로그가 규격을 가진다.
 4. **조직으로 넓히는 길.** 조직은 속성 오버레이(`org.` 속성, ADR-0050)와 `ext` 하위 타입으로 넓힌다. 여러 곳이 쓰면 `org`로 올리고(ID 유지), 대응표를 갖추고 둘 이상의 소스가 쓰면 표준으로 올린다. 표준으로 올릴 때는 이름을 바꾸지 않고 `layer`와 `namespace`만 옮기는 것을 기본으로 한다.
@@ -43,7 +56,7 @@ updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-
 
 #### C1. GPU 인프라 (`accelerator` 모듈, 하드웨어 일부)
 
-`Accelerator`(하드웨어 층)는 그대로 둔다. 하위 타입 `Gpu`를 만들지 않는다. 이유: 기존 KG의 객체를 다른 타입으로 옮기는 길이 정해져 있지 않다(열린 질문 1). 대신 `tr.gpu_device`를 `Accelerator`에 더하고 `accelerator_kind=gpu`일 때 채운다.
+`Accelerator`(하드웨어 층)는 그대로 둔다. 하위 타입 `Gpu`를 만들지 않는다. 이유: 객체 id가 타입이 든 키의 해시라서, 기존 객체를 하위 타입으로 좁히려면 id 대응까지 필요하다. 이번에는 지원하지 않는다. 나중에 할 수 있는 길은 "타입 좁히기" 이전 사건이다: 같은 강한 키로 새 객체를 만들고 `identity_event`에 옛 id와 새 id의 대응을 남기는 방식(병합과 같은 틀, kg-model 10.4). 대신 `tr.gpu_device`를 `Accelerator`에 더하고 `accelerator_kind=gpu`일 때 채운다.
 
 | 종류 | 부모·특성 | 핵심 속성 | 식별 키 |
 |---|---|---|---|
@@ -93,10 +106,10 @@ updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-
 
 **수명이 짧고 수가 많은 작업의 처리.**
 
-1. 종류에 `retention_class`(durable, ephemeral)를 더한다. `Job`, `Allocation`, `BuildRun`이 `ephemeral`이다. 끝난 `ephemeral` 객체는 `ephemeral_ttl`(서버 옵션, 기본 14일) 뒤에 기존 폐기 길로 현재 KG에서 내려가고, 이력은 ADR-0240의 하한이 지운다. 새 삭제 길을 만들지 않는다.
+1. 종류에 `retention_class`(durable, ephemeral)를 더한다. `Job`, `Allocation`, `BuildRun`, `TrainingRun`이 `ephemeral`이다. 끝난 `ephemeral` 객체는 두 길로 닫는다. 소스가 끝 사건(작업 완료, 취소)을 주면 그 즉시 닫고(`job_state`와 `ended_at`), 주지 않으면 기존의 "연속으로 안 보임" 규칙으로 닫는다. 이력은 ADR-0240의 보존 기간이 지운다. 새 삭제 길을 만들지 않는다.
 2. 작업을 수집하는 범위는 소스 정의로 고른다: `summary_only`(`UsageSummary`만), `active`(대기, 실행 중과 보존 기간 안), `all`. 기본은 `active`이다.
 3. 서빙처럼 오래 도는 작업(`job_kind=service`)은 `durable`처럼 오래 남는다(수가 적다).
-4. 상태가 자주 바뀌는 속성은 `dynamic`(`volatile`)이다: `job_state`, `node_state`, 대기열의 개수. 링크는 `volatile`이 될 수 없으므로 `Allocation`을 객체로 둔다. 링크 쓰기 양은 구현 전에 합성 부하로 잰다(구현 순서 5).
+4. 상태가 자주 바뀌는 속성은 `dynamic`(`volatile`)이다: `job_state`, `node_state`, 대기열의 개수. 링크는 `volatile`이 될 수 없으므로 `Allocation`을 객체로 둔다. 링크 쓰기 양은 스케줄러 단계에서 작은 합성 부하 시험(빠른 것)만 넣는다. 큰 측정은 실제 환경에서 하고 그 결과로 `all` 범위의 권장 한도를 정한다.
 5. 수집 길은 이미 있는 스트림 입구(ADR-0227, ADR-0228, ADR-0231)를 쓴다. 작업 시작과 끝 사건이 `Job`과 `Allocation`을 만들고 닫는다. 큰 클러스터는 사건이 수만 건이므로 스트림 버퍼의 한도 안에서 `summary_only`로 시작하는 것을 권한다.
 6. 사용량 숫자의 시계열은 KG에 담지 않는다(지금 규칙). 기간별 합계(`UsageSummary`)만 담는다.
 
@@ -106,10 +119,10 @@ updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-
 
 | 속성 | 값 | 비고 |
 |---|---|---|
-| `rack_standard` | `eia_310_19`, `eia_310_23`, `etsi_300_119`, `ocp_open_rack_v1`, `ocp_open_rack_v2`, `ocp_open_rack_v3`, `open19`, `other`, `unknown` | 새 규격은 열거 값만 더한다 |
+| `rack_standard` | `eia_310_19`, `eia_310_23`, `etsi_300_119`, `ocp_open_rack_v1`, `ocp_open_rack_v2`, `ocp_open_rack_v3`, `other`, `unknown` | 새 규격은 열거 값만 더한다. 공식 규격에서 확인하지 못한 규격(Open19)은 `other`로 받고 이름은 `rack_standard_note`에 적는다 |
 | `unit_kind` | `u`, `ou`, `su`, `other` | `total_u`는 이 단위의 수. 이름은 그대로(별칭 없음) |
-| `unit_height_mm` | 44.45(U), 48(OU), … | 다른 규격의 장비를 섞을 때 환산한다 |
-| `rail_width_mm` | 482.6, 584.2, 600 …  | 기존 `width_mm`은 바깥 폭으로 읽는다 |
+| `unit_height_mm` | 44.45(U), 48(OU, OCP 규격에서 확인), 25(`su`, ETSI의 장착 간격에서 확인) | 다른 규격의 장비를 섞을 때 환산한다 |
+| `rail_width_mm` | 값은 소스가 준다 | 기존 `width_mm`은 바깥 폭으로 읽는다. ETSI의 폭 600mm와 장착 구멍 폭 535mm는 규격에서 확인했다 |
 | `power_delivery` | `pdu_outlet`, `busbar_12v`, `busbar_48v`, `cable`, `other` | 섞어 쓰면 주된 것 하나와 설명 |
 | `cooling_method` | `air`, `rear_door`, `direct_liquid`, `immersion`, `hybrid`, `other` | |
 | `form_factor` | 기존 값 유지 | 형태 |
@@ -147,7 +160,7 @@ updates_docs_reason: 초안이라 설계 문서(standard-model, kg-model, model-
 | McpServer | | `transport`, `endpoint`, `version` | 주소(강), 이름+호스트(약) |
 | McpTool | | `tool_name`, `mutates`, `reversibility`, `description` | 서버+도구 이름(강) |
 
-링크: `AiModelVersion` `PART_OF` `AiModel`, `AiModelVersion` `PRODUCED_BY` `TrainingRun`, `AiModelVersion` `DERIVED_FROM`(새) `AiModelVersion`, `Job` `PART_OF` `TrainingRun`, `ModelEndpoint` `SERVES`(새, `requires`) `AiModelVersion`, `ModelEndpoint` `RUNS_ON` `Job`/`Workload`/`VirtualMachine`, `ApplicationService`/`Application`/`Agent` `USES_MODEL`(새, `requires`) `ModelEndpoint`/`AiModel`, `Agent` `USES_TOOL`(새, `requires`) `McpTool`, `McpTool` `PART_OF` `McpServer`, `Agent` `CALLS`(바인딩 더하기) `Agent`, `Agent` `RUNS_ON`, `Agent` `OWNED_BY` `Team`, `AgentScope` `PART_OF` `Agent`, `AgentScope` `APPLIES_TO` 아무 객체(`any` 바인딩). 대응표: OpenTelemetry 생성형 AI 규약의 `gen_ai.agent.id/name/description/version`, A2A 카드의 이름, 설명, 주소, 기능, MLflow의 등록 모델과 모델 판.
+링크: `AiModelVersion` `PART_OF` `AiModel`, `AiModelVersion` `PRODUCED_BY` `TrainingRun`, `AiModelVersion` `DERIVED_FROM`(새) `AiModelVersion`, `Job` `PART_OF` `TrainingRun`, `ModelEndpoint` `SERVES`(새, `requires`) `AiModelVersion`, `ModelEndpoint` `RUNS_ON` `Job`/`Workload`/`VirtualMachine`, `ApplicationService`/`Application`/`Agent` `USES_MODEL`(새, `requires`) `ModelEndpoint`/`AiModel`, `Agent` `USES_TOOL`(새, `requires`) `McpTool`, `McpTool` `PART_OF` `McpServer`, `Agent` `CALLS`(바인딩 더하기) `Agent`, `Agent` `RUNS_ON`, `Agent` `OWNED_BY` `Team`, `AgentScope` `PART_OF` `Agent`, `AgentScope` `APPLIES_TO` 아무 객체(`any` 바인딩). 대응표: OpenTelemetry 생성형 AI 규약의 `gen_ai.agent.id/name/description/version`("개발 중"이라 맞춤), A2A 카드의 이름, 설명, 주소, 기능(저장소가 Apache-2.0이라 필드 이름과 열거 값은 가져옴), MCP의 서버와 도구(규격과 코드가 Apache-2.0, 문서는 CC-BY-4.0이라 이름과 필드는 가져옴), MLflow의 등록 모델과 모델 판(맞춤).
 
 "어느 에이전트가 어느 시스템에서 무슨 일을 하나"는 `Agent ← AgentScope → 대상`과 `task_kind`, `permission_level`로 답한다. 도구의 `mutates`와 `reversibility`는 액션 타입의 축 이름을 그대로 쓴다.
 
@@ -263,17 +276,17 @@ TrainingRun <--PART_OF-- Job    AiModelVersion --PRODUCED_BY--> TrainingRun
 - 종류는 대략 168에서 213 안팎, 링크 이름은 55에서 71로 는다. 정확한 수는 구현 때 데이터 파일이 확정한다(문서의 수는 `fact` 표시로 집계).
 - 기존 KG, 정의, 식별 키, ID와 번호는 그대로이다. 바뀌는 종류(`Rack`, `Accelerator`, `ContainerImage`, `Fabric`, `NetworkInstance`)는 더하기만 한다.
 - ADR-0242(중복 관리)가 D의 키와 같은 줄 표를 바로 쓸 수 있다.
-- 이 초안은 봉인하지 않는다. 채택할 때 `amends`(ADR-0007 층 목록)와 `updates_docs`를 채운다.
+- 구현은 순서대로 하고 단계마다 합성 예시와 이음 시험을 둔다.
 
-## 열린 질문
+## 정한 것 (제품 책임자, 열린 질문의 답)
 
-1. 기존 객체의 타입을 하위 타입으로 좁히는 길(`Accelerator` → 하위 타입)을 지원할지. 지원하면 `Gpu`를 하위 타입으로 바꾸는 것이 더 자연스럽다.
-2. `retention_class: ephemeral`의 폐기를 지금의 "연속으로 안 보임" 규칙에 얹을지, 끝 사건이 오면 바로 표시할지(ADR-0240과 맞춘다).
-3. 링크 쓰기 양: 하루 작업 수가 얼마까지 `all` 범위로 견디는지는 측정으로만 정한다.
-4. `allotment_status`가 읽기 뷰인지 저장된 파생 객체인지(질의 비용과 이력).
-5. A2A 에이전트 카드와 MCP의 라이선스를 확인해서 "맞춤"을 "가져옴"으로 올릴지.
-6. Open19와 ETSI의 열거 값과 단위 길이를 공식 규격에서 확인한다(이번 조사는 OCP 규격만 읽었다).
+1. 기존 객체의 타입 좁히기는 이번에 지원하지 않는다. GPU는 `Accelerator`와 특성 `tr.gpu_device`로 표현한다(C1).
+2. `ephemeral` 객체는 끝 사건이 있으면 즉시, 없으면 "연속으로 안 보임" 규칙으로 닫는다(C2).
+3. 하루 작업 수는 작은 합성 부하 시험만 넣고, 큰 측정은 실제 환경에서 한다(C2).
+4. `allotment_status`는 저장하지 않는 읽기 뷰(계산)이다. 의도와 관측을 대조하는 기존 방식과 같다(C7).
+5. A2A(저장소 Apache-2.0)와 MCP(규격과 코드 Apache-2.0, 문서 CC-BY-4.0)는 확인했다. 열거 값과 필드 이름을 "가져옴"으로 올린다.
+6. Open19는 공식 규격으로 확인하지 못해 열거에 넣지 않고 `other`로 받는다. ETSI는 폭 600mm, 깊이 300 또는 600mm, 높이 2200mm, 장착 간격 25mm, 장착 폭 535mm를 확인했다(EN 300 119-3).
 
 ## 요구사항
 
-REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값). 요구사항 문서에 올리는 일은 채택할 때 한다.
+REQ-1550(표준 모델 판 번호와 올리기), REQ-1551(GPU 인프라), REQ-1552(작업 스케줄러와 수명), REQ-1553(랙 규격 속성), REQ-1554(소프트웨어 공급망), REQ-1555(AI 모델과 에이전트), REQ-1556(용량 계획과 계획 대 관측), REQ-1557(제품 카탈로그), REQ-1558(여러 식별 키와 같은 대상 표), REQ-1559(외부 표준 대응표), REQ-1560(개인 정보 기본값). 요구사항 문서(requirements-model-storage.md)에 올렸다. REQ-999(모델 고정)는 풀렸다.
