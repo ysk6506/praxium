@@ -189,6 +189,10 @@ spec:
             - name: import
               mountPath: /etc/praxium/import
               readOnly: true
+            # The runs of a source with a join refinement sort their rows in files here. The root file system stays read-only
+            # (ADR-0238).
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: db
           secret:
@@ -203,6 +207,11 @@ spec:
           secret:
             secretName: praxium-master-key
             defaultMode: 0440
+        # A place to write temporary files for the server container: the root file system is read-only, and a run with a join
+        # refinement cannot make its spool directory without one. The size limit evicts the pod if a run fills it.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
         # The copy of the master key, in memory and never on a disk; it is gone with the pod.
         - name: key
           emptyDir:

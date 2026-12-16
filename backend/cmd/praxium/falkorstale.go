@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -130,8 +131,29 @@ func (c *falkorCopy) reconcileOne(ctx context.Context, kg graph.KG) error {
 
 func (c *falkorCopy) warnReconcile(kg string, err error) {
 	if c.log != nil && ctxAlive(c.base) {
-		c.log.Warn("praxium could not compare the graph of a KG with the set copied now", slog.String("kg", kg), slog.String("code", string(kernel.CodeOf(err))))
+		c.log.Warn("praxium could not compare the graph of a KG with the set copied now", slog.String("kg", kg), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))
 	}
 }
 
 func ctxAlive(ctx context.Context) bool { return ctx.Err() == nil }
+
+// setCause keeps the cause of the try that just ended (ingest.CauseText) for the answer about the KG, or forgets it when the try went through.
+func (c *falkorCopy) setCause(kg graph.KGID, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err == nil {
+		delete(c.causes, kg)
+		return
+	}
+	if c.causes == nil {
+		c.causes = map[graph.KGID]string{}
+	}
+	c.causes[kg] = ingest.CauseText(err)
+}
+
+// causeOf is the cause of the last try of a KG when it failed in this process, empty otherwise.
+func (c *falkorCopy) causeOf(kg graph.KGID) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.causes[kg]
+}

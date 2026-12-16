@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -26,11 +27,37 @@ func (s *Service) Resume() {
 		defer s.wg.Done()
 		taken, err := s.TakeOver(s.ctx)
 		if err != nil && s.ctx.Err() == nil {
-			s.cfg.Log.Warn("praxium could not take over every run it may", slog.Int("taken", len(taken)), slog.String("error", err.Error()))
-			return
+			s.cfg.Log.Warn("praxium could not take over every run it may", slog.Int("taken", len(taken)), slog.String("cause", ingest.CauseText(err)))
+		} else {
+			s.cfg.Log.Info("praxium took over the runs it may", slog.Int("taken", len(taken)), slog.String("owner", s.cfg.Owner))
 		}
-		s.cfg.Log.Info("praxium took over the runs it may", slog.Int("taken", len(taken)), slog.String("owner", s.cfg.Owner))
+		s.retake()
 	}()
+}
+
+// retake takes the runs over again every RetakeTick until the service is closed (ADR-0238). A run the runner left where it is (the cleaning or the
+// volatile values failed, the gate did not open in time) is driven by no one after the call that left it, and until now only the next start of the server took
+// it over, while the open run it is stopped the next start of its source. Each try that fails tells its cause to the log, as any run does.
+func (s *Service) retake() {
+	if s.cfg.RetakeTick <= 0 {
+		return
+	}
+	t := time.NewTicker(s.cfg.RetakeTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-t.C:
+		}
+		taken, err := s.TakeOver(s.ctx)
+		switch {
+		case err != nil && s.ctx.Err() == nil:
+			s.cfg.Log.Warn("praxium could not take over again the runs that were left", slog.Int("taken", len(taken)), slog.String("cause", ingest.CauseText(err)))
+		case len(taken) > 0:
+			s.cfg.Log.Info("praxium took over again runs that were left where they were", slog.Int("taken", len(taken)))
+		}
+	}
 }
 
 // TakeOver takes over every run this server may take now and drives each, and gives the ones it took. A run another server took in the
@@ -145,14 +172,14 @@ func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRec
 
 // notResumed ends a run that cannot be driven, when nothing of it is applied; a later one is left where it is.
 func (s *Service) notResumed(ctx context.Context, lease ingest.RunLease, rec ingest.RunRecord, cause error) error {
-	s.cfg.Log.Warn("praxium cannot drive a run it took over", slog.Int64("run", rec.No), slog.String("stage", string(rec.Stage)), slog.String("error", cause.Error()))
+	s.cfg.Log.Warn("praxium cannot drive a run it took over", slog.Int64("run", rec.No), slog.String("stage", string(rec.Stage)), slog.String("error", ingest.CauseText(cause)))
 	if rec.Stage != ingest.RunReceiving && rec.Stage != ingest.RunComputing {
 		s.report(rec.No, ingest.FlowResult{Left: ingest.LeftStuck}, cause)
 		return nil
 	}
 	class := ClassOf(cause)
 	_, code := ingest.ClassifyRunError(cause)
-	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: class, Code: code, Reason: reasonOf(class)}
+	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: class, Code: code, Reason: reasonOf(class), Cause: ingest.CauseText(cause)}
 	if errors.As(cause, new(lostRows)) {
 		// the sender reads this in the state of the run: it is the one place that tells it the rows it was answered for are gone
 		end.Code, end.Reason = string(CodeRowsLost), "the rows of this run are gone (the server that held them went down before they were kept): send them again"
@@ -161,7 +188,9 @@ func (s *Service) notResumed(ctx context.Context, lease ingest.RunLease, rec ing
 		return passOver(err)
 	}
 	s.finishVia(rec.No)
-	s.report(rec.No, ingest.FlowResult{End: end}, cause)
+	shown := end
+	shown.Cause = ""
+	s.report(rec.No, ingest.FlowResult{End: shown, Cause: end.Cause}, cause)
 	return nil
 }
 

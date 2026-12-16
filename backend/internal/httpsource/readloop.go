@@ -313,6 +313,11 @@ func (l *loop) fail(err error) {
 	if se, ok := ingest.SourceErrorOf(err); ok {
 		l.rn.emit(ingest.Event{Kind: ingest.EventFailed, Class: se.Class, ErrorKind: se.Kind})
 	}
+	if _, ok := ingest.SourceErrorOf(err); !ok {
+		if _, hit := l.rn.signer.wide.clean(err.Error()); hit {
+			err = ingest.WithCauseMask(err, l.rn.signer.wide.repl) // the cause a run keeps loses the values of the secret (ADR-0238)
+		}
+	}
 	l.yield(ingest.Page{}, err)
 }
 

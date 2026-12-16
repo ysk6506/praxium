@@ -171,10 +171,13 @@ type RunPlace struct {
 // safeguards that stopped a run (canceled, JSON, ADR-0130), which its counts keep under "guard". Full marks the source of a run that is
 // discarded after its apply so that its next run receives it whole and the next run of its KG computes everything (ADR-0130).
 type RunEnd struct {
-	Stage   RunStage
-	Class   EndClass
-	Code    string
-	Reason  string
+	Stage  RunStage
+	Class  EndClass
+	Code   string
+	Reason string
+	// Cause is the words of the error a run failed with, taken out of the secrets and cut (CauseText, ADR-0238). The run record keeps it apart from
+	// Reason, which is a fixed sentence every reader may see.
+	Cause   string
 	Verdict string
 	Full    bool
 }

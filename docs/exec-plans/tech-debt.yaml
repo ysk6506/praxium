@@ -163,5 +163,6 @@ items:
     cost: "남은 실행을 사람이 끝내는 길(취소를 남은 실행에도 받기)이나, 실행 서비스가 남은 실행을 주기적으로 다시 이어받는 길을 더한다"
     created: "2026-12-02"
     due: "2027-02-01"
-    status: open
+    status: done
+    resolution: "실행 서비스가 5분마다 남은 실행을 다시 이어받는다(`Config.RetakeTick`). 실패하면 원인을 로그에 남긴다(ADR-0238)."
     units: [go:core.ingestsvc]

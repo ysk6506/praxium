@@ -134,6 +134,8 @@ type falkorCopy struct {
 	redo map[graph.KGID]bool
 	// stale is the KGs whose graph holds another set of properties than the one that is copied now; a read of the graph is refused until it is made again.
 	stale map[graph.KGID]bool
+	// causes is the cause of the last try of each KG that failed, kept in this process until a try goes through (ADR-0238).
+	causes map[graph.KGID]string
 	// kicked is when a read last started the copy of a KG again, so that a read that finds a stale graph does not start one at every call.
 	kicked map[graph.KGID]time.Time
 }
@@ -248,6 +250,14 @@ func (c *falkorCopy) lock(kg graph.KGID) func() {
 // sync brings the graph of a KG to it, whole when full. The answer is false when the KG is copied nowhere. A failure that comes before the
 // first query (a secret that cannot be opened, a name that cannot be used) is kept in the state of the KG like any other, with the cursor as it was.
 func (c *falkorCopy) sync(ctx context.Context, kg graph.KG, full bool) (graph.ExportState, bool, error) {
+	out, ok, err := c.syncNow(ctx, kg, full)
+	if ok {
+		c.setCause(kg.ID, err)
+	}
+	return out, ok, err
+}
+
+func (c *falkorCopy) syncNow(ctx context.Context, kg graph.KG, full bool) (graph.ExportState, bool, error) {
 	p, ok, err := c.place(ctx, kg)
 	if !ok && err != nil {
 		return graph.ExportState{}, false, err
@@ -277,7 +287,7 @@ func (c *falkorCopy) keepFailure(ctx context.Context, kg graph.KG, p falkorPlace
 	st, _, _ := c.keeper.ExportState(ctx, kg.ID, p.key)
 	st.OK, st.Code, st.Graph, st.At = false, string(kernel.CodeOf(cause)), p.graph, c.clock.Now().UTC()
 	if err := c.keeper.KeepExport(ctx, kg.ID, p.key, st); err != nil && c.log != nil {
-		c.log.Warn("praxium could not keep that the copy of a KG into FalkorDB failed", slog.String("kg", kg.ID.String()), slog.String("code", string(kernel.CodeOf(err))))
+		c.log.Warn("praxium could not keep that the copy of a KG into FalkorDB failed", slog.String("kg", kg.ID.String()), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))
 	}
 	return st
 }
@@ -308,7 +318,7 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 		out, ok, err = c.sync(ctx, row, false)
 	}
 	if err != nil && c.log != nil {
-		c.log.Warn("praxium could not copy the KG into FalkorDB; the next run catches the graph up", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))))
+		c.log.Warn("praxium could not copy the KG into FalkorDB; the next run catches the graph up", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))
 	}
 	if !ok {
 		return

@@ -228,6 +228,7 @@ kubectl -n praxium exec praxium-0 -- praxium api harden -print -grantee praxium 
 - 새 버전은 1절처럼 새 이미지를 레지스트리에 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄워요(둘이 겹치지 않아요). 그동안 서버는 응답하지 않아요.
 - 새 버전은 시작할 때 저장소를 새 버전에 맞게 업그레이드해요. 그러니 업그레이드하기 전에 PostgreSQL을 백업해 둬요. 업그레이드한 뒤에는 이전 버전이 데이터베이스를 열지 못할 수 있어요.
 - 업그레이드의 순서, 확인(`GET /v1/server-info`), 되돌리기는 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4절 한 곳에 모았어요. 이전 버전으로 다운그레이드할 수 있는지는 새 버전의 `praxium version --compat`이 판정하고, 릴리스 노트에도 이전 버전에 대한 줄이 있어요.
+- **이 버전부터 서버 컨테이너에 쓸 수 있는 임시 폴더가 필요해요.** 루트 파일 시스템은 읽기 전용(`readOnlyRootFilesystem`)으로 두고, 매니페스트는 `/tmp`에 `emptyDir`(크기 상한 1Gi)을 마운트해요. 소스 수집을 켠 서버는 시작할 때 이 폴더에 쓸 수 있는지 보고, 못 쓰면 이유를 알리고 시작하지 않아요. 파생(join refinement)이 있는 실행은 이 폴더에 정렬용 파일을 만들어요. 자기 매니페스트를 쓰는 사람은 서버 컨테이너에 `volumeMounts: [{name: tmp, mountPath: /tmp}]`와 `volumes: [{name: tmp, emptyDir: {sizeLimit: 1Gi}}]`를 더해요(ADR-0238).
 - 소스 사이에서 값을 선택하는 계산 규칙의 번호가 바뀐 버전으로 업그레이드하면, 소스마다 첫 실행이 KG 전체를 다시 계산해요. 서버에서는 이 실행이 안전장치 `computation_rules_changed`로 멈춰요. 확인하고 `accept`에 그 이유를 주어 다시 시작해요. 버전마다 해야 하는 일은 릴리스 노트의 "업그레이드하는 사람이 할 일" 절에 있어요.
 - 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
@@ -245,6 +246,7 @@ kubectl -n praxium exec praxium-0 -- praxium api harden -print -grantee praxium 
 | KG를 만들 때 PostgreSQL이 `permission denied to create role`로 거절한다 | 서버의 역할에 `CREATEROLE`이 없어요. KG마다 민감도 등급의 역할을 만들기 때문에 필요해요(ADR-0113). `select rolcreaterole, rolsuper from pg_roles where rolname = 'praxium'`로 보고, 없으면 PostgreSQL의 관리자가 `ALTER ROLE praxium CREATEROLE`을 해요. 슈퍼유저는 주지 않아요. `with-postgres`는 처음 뜰 때 한 번만 역할을 만들어요(데이터가 있는 PVC에서는 안 돌아요). 그때는 `kubectl -n praxium exec praxium-postgres-0 -- psql -U postgres -c 'ALTER ROLE praxium CREATEROLE'`이에요 |
 | 바깥 PostgreSQL이 18보다 낮다 | 서버가 이유를 알리고 시작하지 않아요. `max_locks_per_transaction`은 128을 권해요(`with-postgres`는 그렇게 띄워요) |
 | 소스가 평문 HTTP나 `sslmode=disable`이라 거절된다 | 암호화 없는 연결은 루프백과 `-source-plaintext-ranges`의 주소에만 가요. 소스의 대역을 서버 인자에 더하는 패치를 만들어요(아래). 클러스터 안의 주소 대역만 적고, 가능하면 소스를 TLS로 바꿔요 |
+| 서버가 "cannot write in its temporary directory"로 시작을 거절한다 | 서버 컨테이너에 쓸 수 있는 `/tmp`가 없어요. 7절의 `emptyDir` 마운트를 더해요. `readOnlyRootFilesystem`을 끄지 마세요 |
 | `ImagePullBackOff` | `images`의 이름과 태그가 레지스트리에 있는지, 레지스트리가 로그인을 요구하는지(1절) 봐요 |
 | 정의 파일이 `/etc/praxium/import`에 없다 | ConfigMap을 만든 뒤 1분쯤 걸려요. 1 MiB가 넘으면 안 올라가요 |
 | 파드가 `restricted` 표준 때문에 거절된다 | 설정을 푸는 대신 어느 항목이 어긋나는지를 `kubectl describe`로 보고 알려 주세요. 네임스페이스의 라벨을 낮추지 마세요 |

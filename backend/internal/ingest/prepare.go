@@ -191,7 +191,7 @@ func (pr *Preparer) pageProblems(sp *StagePage, page Page) {
 			pr.hinted = true
 			reason += noKeyHint
 		}
-		sp.Problems = append(sp.Problems, StageProblem{No: -1, Line: u.Line, Where: u.Where, Kind: ProblemUnreadable, Reason: reason})
+		sp.Problems = append(sp.Problems, StageProblem{No: -1, Line: u.Line, Where: u.Where, Kind: ProblemUnreadable, Reason: reason, Column: u.Column})
 	}
 	if page.Last && !page.End.Complete {
 		sp.Problems = append(sp.Problems, StageProblem{No: -1, Kind: ProblemIncomplete, Reason: page.End.Reason})
