@@ -12,7 +12,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// The record of the trial ingests (ADR-0245, migration 0031) and the schema each trial works in. A trial runs the flow of a run of a source with a definition
+// The record of the trial ingests (ADR-0245, migration 0032) and the schema each trial works in. A trial runs the flow of a run of a source with a definition
 // that is not stored, in a schema of its own, trial_<number> (trial_space.go): the tables of the KG are read through views that refuse a write and the
 // record of runs is a copy of its own, so that nothing a trial does can reach a KG or a real run. The schema is made in the transaction that opens the trial
 // and is dropped in the one that ends it; a schema that is still there after a trial ended or after a server was lost is dropped by SweepTrials.
