@@ -11,7 +11,12 @@
           },
           "store": {
             "type": "string",
-            "enum": ["none", "memory", "file", "postgres"],
+            "enum": [
+              "none",
+              "memory",
+              "file",
+              "postgres"
+            ],
             "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null."
           },
           "migrations": {
@@ -26,11 +31,17 @@
                 "description": "The number in this build of the server."
               },
               "stored": {
-                "type": ["integer", "null"],
+                "type": [
+                  "integer",
+                  "null"
+                ],
                 "description": "The number the database says it has; null without a database."
               }
             },
-            "required": ["build", "stored"]
+            "required": [
+              "build",
+              "stored"
+            ]
           },
           "computation_rules": {
             "type": "object",
@@ -41,7 +52,9 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": ["build"]
+            "required": [
+              "build"
+            ]
           },
           "query_schema_generator": {
             "type": "object",
@@ -73,12 +86,20 @@
                       "description": "The state of the query schema of this KG."
                     }
                   },
-                  "required": ["kg", "name", "generator", "state"]
+                  "required": [
+                    "kg",
+                    "name",
+                    "generator",
+                    "state"
+                  ]
                 },
                 "description": "The generator number of each KG the database holds."
               }
             },
-            "required": ["build", "kgs"]
+            "required": [
+              "build",
+              "kgs"
+            ]
           },
           "falkordb_schema": {
             "type": "object",
@@ -89,7 +110,37 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": ["build"]
+            "required": [
+              "build"
+            ]
+          },
+          "ingest_hash_key": {
+            "type": "object",
+            "description": "The KGs that are hashed with the fixed key of the first generation, which anyone who has the program can use to check a guess of a confidential value (ADR-0244). A KG that has rows keeps it until an operator moves it with `praxium ingest rekey` (stop the runs of the KG first); a KG that is new, or has been moved, is not listed. Names of KGs only, no key.",
+            "properties": {
+              "legacy_kgs": {
+                "type": "array",
+                "description": "The KGs that have rows and are not moved yet.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kg": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kg",
+                    "name"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "legacy_kgs"
+            ]
           }
         },
         "required": [
@@ -99,7 +150,8 @@
           "storage_format",
           "computation_rules",
           "query_schema_generator",
-          "falkordb_schema"
+          "falkordb_schema",
+          "ingest_hash_key"
         ]
       },
       "ServerNumberPair": {
@@ -111,11 +163,17 @@
             "description": "The number in this build of the server."
           },
           "applied": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "The number the database says it has applied; null without a database."
           }
         },
-        "required": ["build", "applied"]
+        "required": [
+          "build",
+          "applied"
+        ]
       },
       "ServerInfoAnswer": {
         "type": "object",
@@ -127,7 +185,10 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       }
     }
   }

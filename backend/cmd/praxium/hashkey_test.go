@@ -223,3 +223,38 @@ func TestTheKeyOfTheInstallationIsInNoLogOrTextOfTheKeyProvider(t *testing.T) {
 		t.Fatalf("the provider is %T", p)
 	}
 }
+
+type hkLister struct{ kgs []graph.KG }
+
+func (l hkLister) ListKGs(context.Context) ([]graph.KG, error) { return l.kgs, nil }
+
+// A server that starts says in one line which KGs that have rows are still hashed with the fixed key and what to do; a KG that was moved, and a KG
+// with no row, are not in it, and nothing is said when there is none.
+//
+// [REQ-1601]
+func TestAServerThatStartsNamesTheKGsStillHashedWithTheFixedKey(t *testing.T) {
+	r := newHKRig(t, 5)
+	r.keys.kgs = hkLister{kgs: []graph.KG{{ID: r.kg, Name: "main"}}}
+	r.keys.tellLegacyKGs(context.Background())
+	out := r.log.String()
+	for _, want := range []string{"level=WARN", "main", "praxium ingest rekey", "stop their runs"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the line lacks %q: %s", want, out)
+		}
+	}
+	if strings.Count(out, "\n") != 1 {
+		t.Errorf("more than one line: %s", out)
+	}
+	r.log.Reset()
+	r.keeper.state[r.kg] = graph.HashKeyState{Gen: graph.HashKeyInstall}
+	r.keys.tellLegacyKGs(context.Background())
+	if r.log.Len() != 0 {
+		t.Errorf("a KG that was moved is told: %s", r.log.String())
+	}
+	empty := newHKRig(t, 0)
+	empty.keys.kgs = hkLister{kgs: []graph.KG{{ID: empty.kg, Name: "main"}}}
+	empty.keys.tellLegacyKGs(context.Background())
+	if empty.log.Len() != 0 {
+		t.Errorf("a KG with no row is told: %s", empty.log.String())
+	}
+}

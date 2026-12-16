@@ -3,8 +3,11 @@ package pgingest
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // rstSetup makes the KG of one source with three servers in racks, then does what a restore leaves: the references of the records to the
@@ -76,5 +79,57 @@ func TestRstARunThatReadsWhatChangedLeavesTheLinkWithNoRecordUnderIt(t *testing.
 	dfiApply(s, t, k, l)
 	if got := rstLinkOf(s, t, "SV1"); !slices.Contains(got, own[0]) {
 		t.Errorf("the link %v is gone: %v", own, got)
+	}
+}
+
+// rstObjectsOf is the ids of the open servers of the KG by name.
+func rstObjectsOf(s *rdfSetup, t *testing.T, names ...string) []string {
+	t.Helper()
+	return expList(s.e, t, fmt.Sprintf(`SELECT ref FROM "s_%d".object WHERE retired_seq IS NULL AND name = ANY(ARRAY['%s']) ORDER BY ref`, s.ref.KGNo, strings.Join(names, "','")))
+}
+
+// After a restore the references of the records to the objects are gone as well. A full computation of the source retires the objects that only
+// that source made and that no record stands under, and leaves alone the ones of another source and the ones no ingestion made.
+//
+// [REQ-1612]
+func TestRstAFullRunRetiresTheObjectsOfItsSourceThatNoRecordStandsUnder(t *testing.T) {
+	s, k := rstSetup(t)
+	kg := s.ref.KGNo
+	all := rstObjectsOf(s, t, "SV1", "SV2", "SV3")
+	if len(all) != 3 {
+		t.Fatalf("the KG has the servers %v", all)
+	}
+	// the records of the servers are gone, and so are their references (the racks keep theirs)
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%[1]d".record_ref WHERE key LIKE 'SV%%'`, kg))
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%[1]d".raw_record WHERE key LIKE 'SV%%'`, kg))
+	servers := pgschema.TableRef(kg, pgschema.TypeTable(45))
+	s.e.exec(t, fmt.Sprintf(`UPDATE %s SET source_refs = '["another_source/ds/k"]' WHERE name = 'SV2'`, servers))
+	s.e.exec(t, fmt.Sprintf(`UPDATE %s SET source_refs = '[]' WHERE name = 'SV3'`, servers))
+	own := rstObjectsOf(s, t, "SV1")
+	// no server is in the source any more
+	l, _ := dfiRunTo(s, t, rclTextsA([]string{"RA,RK1", "RB,RK2", "RC,RK3"}, nil, nil), rdfT0.Add(13*time.Hour), true, 0, 0)
+	got := expList(s.e, t, fmt.Sprintf(`SELECT ref FROM "s_%d".ingest_diff WHERE kind = %d AND change_kind = %d ORDER BY ref COLLATE "C"`, kg, pgschema.DiffKindObject, pgschema.ChangeKindRetired))
+	if !slices.Equal(got, own) {
+		t.Errorf("the difference retires %v, the object of the source with no record under it is %v", got, own)
+	}
+	dfiApply(s, t, k, l)
+	dfiSettle(s, t, l)
+	dfiHead(s, t, k)
+	if left := rstObjectsOf(s, t, "SV1", "SV2", "SV3"); len(left) != 2 || slices.Contains(left, own[0]) {
+		t.Errorf("the servers left are %v, from %v", left, all)
+	}
+}
+
+// An object whose record is still read is not retired though its reference was lost: the record stands under it.
+//
+// [REQ-1612]
+func TestRstAFullRunKeepsTheObjectWhoseRecordStandsAndLostItsReference(t *testing.T) {
+	s, _ := rstSetup(t)
+	kg := s.ref.KGNo
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".record_ref WHERE key LIKE 'SV%%'`, kg))
+	racks := []string{"RA,RK1", "RB,RK2", "RC,RK3"}
+	dfiRunTo(s, t, rclTextsA(racks, []string{"SV1,Zorvane,sn1,RK1,1,on", "SV2,Zorvane,sn2,RK1,2,on", "SV3,Zorvane,sn3,RK1,3,on"}, nil), rdfT0.Add(13*time.Hour), true, 0, 0)
+	if got := expList(s.e, t, fmt.Sprintf(`SELECT ref FROM "s_%d".ingest_diff WHERE kind = %d AND change_kind = %d`, kg, pgschema.DiffKindObject, pgschema.ChangeKindRetired)); len(got) != 0 {
+		t.Errorf("the difference retires %v, whose records are read", got)
 	}
 }

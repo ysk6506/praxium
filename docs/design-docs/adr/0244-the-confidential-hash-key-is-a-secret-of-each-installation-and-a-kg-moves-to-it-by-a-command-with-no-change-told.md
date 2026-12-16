@@ -8,16 +8,22 @@ enforced_by:
   - backend/internal/pgingest/hashkey_test.go
   - backend/cmd/praxium/hashkey_test.go
   - backend/cmd/praxium/ingestrekey_test.go
+  - backend/internal/pgingest/rst_links_test.go
+  - backend/internal/pgstore/numbers_test.go
+  - backend/internal/httpapi/serverinfo_hashkey_test.go
 touches_protected:
   - docs/design-docs/adr/0134-service-of-the-runs-start-read-cancel-take-over-and-shutdown.md
 updates_docs:
   - docs/design-docs/ingestion-service.md
   - docs/design-docs/kg-storage.md
   - docs/product-specs/requirements-access.md
+  - docs/product-specs/requirements-ingestion.md
+  - docs/design-docs/ingestion-at-scale-identity.md
+  - docs/guides/definitions-and-upgrades.md
 amends:
   - adr: "0134"
     what: 결정 10 뒤의 알려진 한계 가운데 "KG 내용 해시의 키는 고정 키다"가 바뀜(새 KG는 설치의 키를 쓴다)
-decision_hash: 7b00187a6e28378e
+decision_hash: b4fa1daf32e9805e
 ---
 # ADR-0244 기밀 값의 해시 키는 설치마다 하나인 비밀이고, KG는 명령으로 그 키로 옮기며 변경은 알리지 않는다
 
@@ -36,6 +42,8 @@ KG의 내용 해시에서 `confidential` 값은 값 그대로가 아니라 키�
 5. **`praxium ingest rekey`가 KG를 2판으로 옮긴다.** 소유권(lease)을 얻고, 다른 실행이 열려 있으면 거절하고, 2판 기록을 먼저 쓰고(이때부터 시작하는 실행은 새 키로 해시한다), 기밀 값이 든 행만 같은 속성에 새 해시로 다시 쓴다. 옛 행은 이력으로 가고, 변경 목록(`ChangeEntry`)과 가벼운 쓰기는 쓰지 않아서 값이 바뀐 것으로 보이지 않고 변경을 따르는 프로그램에도 알리지 않는다. 일은 묶음(`sync`, 사건 `source_change`, 참조 `rekey`)으로 청크마다 변경 번호를 하나 쓰고 마지막에 버전을 봉인한다. 두 번 해도 같고(이미 옮긴 행은 둔다), 중간에 끊겨도 다시 하면 이어서 한다. 행의 해시가 옛 키의 것도 새 키의 것도 아니면 그 행에서 `hash_mismatch`로 멈추고 더 옮기지 않는다.
 6. **키 값은 어디에도 나오지 않는다.** 키 형식은 출력, 로그, JSON, 오류에서 가려진다(마스터 키와 같다). 파일을 읽지 못하거나 형식이 틀린 오류는 파일 경로와 해결 방법만 말한다.
 7. **서비스(서버)와 명령줄이 같은 길을 쓴다.** 수집 서비스는 KG마다 키 제공자를 얻는 함수(`Config.KeysFor`)를 받고, 명령줄(`ingest run`)과 서버(`api serve`)가 같은 구현을 낀다. 개발용 적재와 적합성 시험이 쓰는 시험 키는 그대로 둔다.
+8. **1판으로 남은 KG를 운영자가 모르고 지나가지 않게 한다.** 서버는 시작할 때 적용한 변경이 있고 아직 1판인 KG가 있으면 경고를 한 줄 남긴다(KG 이름들과 "실행을 멈추고 `praxium ingest rekey -kg <이름>`"). `GET /v1/server-info`는 `ingest_hash_key.legacy_kgs`에 그 KG의 id와 이름을 준다(옮겼거나 변경이 없는 KG는 빠지고, 키 값은 없다). 업그레이드 안내(`docs/guides/definitions-and-upgrades.md` 4.2)에 옮기는 순서(실행을 멈춘다, `rekey`, 키 파일 백업, 실행을 켠다)를 적는다.
+9. **복원 뒤 레코드가 없는 객체도 전체 모드가 닫는다(TD-0020).** 확장 단계에 규칙 `orphans`를 더한다. 모든 것을 계산하는 실행에서만, 객체 타입마다 한 번씩 읽어서, (가) `source_refs`가 모두 실행의 한 소스의 것이고, (나) KG와 실행에 그 객체를 가리키는 레코드 참조가 하나도 없고, (다) 그 소스의 열린 레코드 가운데 `source_refs`가 가리키는 것이 없고, (라) 퇴역 표시(`object_retire`)가 있고, 식별에서 풀리지 않은 짝이 없는 객체를 퇴역 후보로 `calc_object`에 더한다. 그 뒤는 다른 후보와 같다(링크는 함께 닫히고, 차이 단계가 퇴역 행을 쓴다). 다른 소스나 여러 소스의 객체, `source_refs`가 없는(수집 아닌 길로 넣은) 객체, 아직 읽는 레코드가 있는 객체, 바뀐 것만 읽는 실행은 그대로다. (다)는 참조를 잃었어도 레코드가 남은 객체를 지우지 않으려는 안전장치다. 링크는 같은 원리로 차이 단계의 `orphans` 단위가 닫는다(REQ-1610~1611).
 
 ## 이유
 
@@ -62,4 +70,4 @@ KG의 내용 해시에서 `confidential` 값은 값 그대로가 아니라 키�
 ## 결과
 
 - 시험: 키 파일의 형식 구분과 가림(`secrets/hashkey_test.go`), 다시 쓰기가 기밀 값이 든 행만 옮기고 변경을 알리지 않는 것과 어느 키의 해시도 아닌 행에서 멈추는 것(`graph/hashkey_test.go`), 판 기록(진짜 PostgreSQL, `pgingest/hashkey_test.go`), 새 KG가 설치 키를 받고 올린 KG가 해시를 바꾸지 않고 키 파일이 없으면 만들지 않는 것(`cmd/praxium/hashkey_test.go`), 올린 KG를 `rekey`로 옮긴 뒤의 실행이 변경이 없는 것(`ingestrekey_test.go`).
-- 요구사항 REQ-1600~1604.
+- 요구사항 REQ-1600~1605, 객체와 링크를 닫는 규칙 REQ-1610~1612.

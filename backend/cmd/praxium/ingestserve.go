@@ -80,7 +80,8 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.records.setFirstApply(runs.RecordFirstApply)
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
-	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log).For,
+	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
+	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
@@ -103,6 +104,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)
 		})
 	}
+	keys.tellLegacyKGs(ctx)
 	on.log.Info("praxium drives the runs of the sources", slog.String("owner", owner), slog.Int("max_running", ingestsvc.MaxRunning))
 	if d.ingestReady != nil {
 		d.ingestReady(service)

@@ -93,6 +93,10 @@ type hashKeys struct {
 	heads  interface {
 		Head(ctx context.Context, kg graph.KGID) (graph.Head, error)
 	}
+	// kgs lists the KGs, for the check at the start of a server (tellLegacyKGs); nil where there is none
+	kgs interface {
+		ListKGs(ctx context.Context) ([]graph.KG, error)
+	}
 	place hashKeyPlace
 	bytes kernel.ByteSource
 	log   *slog.Logger
@@ -137,6 +141,33 @@ func (h *hashKeys) start(ctx context.Context, kg graph.KGID) (graph.HashKeyState
 		return graph.HashKeyState{}, err
 	}
 	return h.keeper.StartHashKey(ctx, kg)
+}
+
+// tellLegacyKGs is said once when a server starts: the KGs that have rows and are still hashed with the fixed key of the first generation, which
+// stay so until an operator moves them, so that nobody goes by it without knowing. One line, with the KGs and what to do.
+func (h *hashKeys) tellLegacyKGs(ctx context.Context) {
+	if h.log == nil || h.kgs == nil {
+		return
+	}
+	kgs, err := h.kgs.ListKGs(ctx)
+	if err != nil {
+		h.log.Warn("praxium could not list the KGs to check their hash key", slog.String("error", err.Error()))
+		return
+	}
+	var names []string
+	for _, kg := range kgs {
+		st, err := h.keeper.HashKeyOf(ctx, kg.ID)
+		if err != nil || st.Gen != graph.HashKeyLegacy {
+			continue
+		}
+		if head, err := h.heads.Head(ctx, kg.ID); err == nil && head.AppliedSeq > 0 {
+			names = append(names, kg.Name)
+		}
+	}
+	if len(names) > 0 {
+		h.log.Warn("KGs are hashed with the fixed key of the first generation, which anyone who has the program can use to check a guess of a confidential value: "+
+			"stop their runs and move each with praxium ingest rekey -kg <name> (no value changes and no run sees a change)", slog.Any("kgs", names))
+	}
 }
 
 func (h *hashKeys) tellLegacy(kg graph.KGID) {
@@ -186,6 +217,6 @@ func (h *hashKeys) load(ctx context.Context, create bool) (*secrets.MasterKey, e
 // newHashKeys makes the key providers of the KGs of a program over the record of runs (which keeps the generation of each KG) and the store of the
 // KGs (which says whether a KG has rows). named is -hash-key-file.
 func newHashKeys(runs *pgingest.Store, kgs graph.Store, named string, w wiring, log *slog.Logger) *hashKeys {
-	return &hashKeys{keeper: runs, heads: kgs, bytes: productBytes(), log: log,
+	return &hashKeys{keeper: runs, heads: kgs, kgs: kgs, bytes: productBytes(), log: log,
 		place: hashKeyPlace{named: named, configDir: w.userConfigDir(), token: runs.InstallToken}}
 }
