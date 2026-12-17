@@ -18,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -42,8 +43,9 @@ type irwAnswer struct {
 	doc    map[string]any
 }
 
-// irwClient is the client of the calls; a call that does not answer fails the test and does not hang it.
-var irwClient = &http.Client{Timeout: 20 * time.Second}
+// irwClient is the client of the calls. A call that does not answer fails the test and does not hang it: the limit is the patience of
+// the call (irwCall), not a fixed time of the client, which a loaded runner passed while the server was only slow (ADR-0258).
+var irwClient = &http.Client{}
 
 // irwServe starts a server with the arguments given after those of the development subject; it is stopped when the test ends.
 func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, nil, args...) }
@@ -51,6 +53,7 @@ func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, 
 // irwServeWith is irwServe with a change of the wiring the server is given (nil changes none).
 func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	if tune != nil {
 		tune(&d)
@@ -74,7 +77,7 @@ func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 		s.base = "http://" + ln.Addr().String()
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	var once sync.Once
@@ -83,7 +86,7 @@ func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 			cancel()
 			select {
 			case <-done:
-			case <-time.After(20 * time.Second):
+			case <-patience(t, 20*time.Second):
 				t.Error("the server did not stop")
 			}
 		})
@@ -99,7 +102,9 @@ func (s *irwServer) irwCall(t *testing.T, method, path, key, body string) irwAns
 	if body != "" {
 		in = strings.NewReader(body)
 	}
-	req, err := http.NewRequest(method, s.base+path, in)
+	ctx, cancel := context.WithTimeout(context.Background(), patienceTime(t, 20*time.Second))
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, s.base+path, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +246,7 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	select {
 	case <-src.entered:
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatal("the run did not read the source")
 	}
 	again := s.irwCall(t, http.MethodPost, "/v1/sync-runs", "irw-key-0002", start)

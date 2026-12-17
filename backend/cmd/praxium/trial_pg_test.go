@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -40,6 +41,7 @@ func trlUp(t *testing.T, hold bool, roles string, args ...string) *trlServer {
 // trlUpWith is trlUp with a change of the wiring the server is given (nil changes none).
 func trlUpWith(t *testing.T, tune func(*wiring), hold bool, roles string, args ...string) *trlServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	src := isvNewSource(t, srkTok1)
 	if !hold {
 		close(src.release)
@@ -270,7 +272,7 @@ func TestTrlATrialIsCanceledAndGivesWayToARunWithoutAffectingIt(t *testing.T) {
 	first := irwRunID(t, run)
 	select {
 	case <-s.src.entered:
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatal("the run did not read the source")
 	}
 	irwWant(t, "a trial of a source with a run open", s.irwCall(t, http.MethodPost, "/v1/trial-ingests", "trl-key-0022", trlBody(trlMapping(), "")), http.StatusConflict,

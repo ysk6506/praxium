@@ -11,6 +11,9 @@ touches_protected:
 updates_docs:
   - docs/design-docs/harness-guide.md
 decision_hash: 66e505c448f95e70
+amended_by:
+  - adr: "0258"
+    what: GOGC와 릴리스 빌드 미리 컴파일이 `test` 잡이 아니라 Go 시험을 도는 조각 잡(`go-test`)으로 옮겨 가고, 한도는 조각마다 적용된다(결정 1, 3, 4)
 ---
 # ADR-0249 main의 CI가 가끔 한도에 걸리는 원인을 잰 대로 적고, Go 시험의 CPU 비용을 줄인다
 

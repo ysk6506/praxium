@@ -13,6 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 	"github.com/ysk6506/praxium/backend/internal/worldgen"
 )
@@ -20,6 +21,7 @@ import (
 // [REQ-150] [REQ-1280] [ADR-0219] the quality of a KG that the database counts is the quality that reading every object and link gives: the same points, each
 // with the same value, over a generated world in PostgreSQL (a world of every kind of type, with links, names that repeat and attributes of every grade).
 func TestTheQualityThePostgresCountsIsTheQualityOfReadingEverything(t *testing.T) {
+	pgconn.TestInParallel(t)
 	ctx := context.Background()
 	store := pgstore.NewTestStore(t)
 	if store == nil {

@@ -7,11 +7,13 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
 // [REQ-554]
 func TestThePoolFlagsReachTheStoreAndTheReadStringHasItsOwnFile(t *testing.T) {
+	pgconn.TestInParallel(t)
 	d, _, stop := apiDeps(nil, nil)
 	defer stop()
 	d.env.ReadFile = os.ReadFile

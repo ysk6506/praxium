@@ -171,7 +171,7 @@ func TestTrsATrialRunsWhileARunOfTheKGHoldsItsGateAndLeavesThatRunAsItWas(t *tes
 	}
 }
 
-// [REQ-1515] [REQ-1520]
+// [REQ-1515] [REQ-1520] [REQ-1940]
 // A trial of a source the KG does not have yet reads it as a source with no record, in tables of the trial alone.
 func TestTrsATrialOfASourceTheKGDoesNotHaveYetComputesItAsANewOneAndLeavesTheKGAlone(t *testing.T) {
 	s, _ := flwBefore(t)
@@ -189,14 +189,15 @@ func TestTrsATrialOfASourceTheKGDoesNotHaveYetComputesItAsANewOneAndLeavesTheKGA
 	if totals, err := ts.RunTotals(s.e.ctx, lease.No); err != nil || totals.Diff.Rows == 0 {
 		t.Errorf("a new source adds to the KG, and the difference shows nothing: %+v %v", totals.Diff, err)
 	}
+	after := trsFingerprint(t, s) // once: it reads every table of the KG, and a read for each table would read them all again for each
 	for k, b := range before {
-		if got := trsFingerprint(t, s)[k]; got != b {
+		if got := after[k]; got != b {
 			t.Errorf("%s changed: %s -> %s", k, b, got)
 		}
 	}
 }
 
-// [REQ-1610] [REQ-1612] [REQ-1518]
+// [REQ-1610] [REQ-1612] [REQ-1518] [REQ-1940]
 // A trial of a computation of everything closes the links and the objects of its source that no record stands under, as a run does (TD-0020): the rule
 // reads the KG through the views of the trial and writes in its own tables, so the difference shows the closings and the KG is as it was.
 func TestTrsATrialOfAComputationOfEverythingClosesWhatNoRecordStandsUnderAsARunDoesAndLeavesTheKGAlone(t *testing.T) {
@@ -220,8 +221,9 @@ func TestTrsATrialOfAComputationOfEverythingClosesWhatNoRecordStandsUnderAsARunD
 	if totals.Diff.Of(ingest.DiffLink, ingest.DiffRetired) == 0 {
 		t.Errorf("the links no record stands under are not closed by the trial: %+v", totals.Diff)
 	}
+	after := trsFingerprint(t, s) // once: it reads every table of the KG, and a read for each table would read them all again for each
 	for k, b := range before {
-		if got := trsFingerprint(t, s)[k]; got != b {
+		if got := after[k]; got != b {
 			t.Errorf("%s changed: %s -> %s", k, b, got)
 		}
 	}

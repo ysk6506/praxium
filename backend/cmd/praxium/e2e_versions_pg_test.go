@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // The end to end test of the versions of a KG on PostgreSQL (REQ-130, ADR-0182): a definition changes, a run writes with it, the KG
@@ -93,13 +96,30 @@ func e2evRun(t *testing.T) (versions []string, diff map[string]any) {
 	return versions, diff
 }
 
-// [REQ-130]
+// [REQ-130] [REQ-1940]
 // A definition change, a run, the version it seals and the difference to the version before, over REST on PostgreSQL: the servers of
 // the ledger lost the two properties of the department and the year and got the rack owner, with the values before and after; the
 // difference was read from versions that carry different definition sets; and the same steps on a second database give the same
 // versions (ids and graph hashes), one by one.
 func TestE2eVersionsADefinitionChangeARunTheNewVersionAndTheDifference(t *testing.T) {
-	versions, diff := e2evRun(t)
+	pgconn.TestInParallel(t)
+	// the sequence is made twice on two databases from nothing: the two sequences share nothing, so they run beside each other (ADR-0257)
+	var runs [2]struct {
+		versions []string
+		diff     map[string]any
+	}
+	t.Run("two databases", func(t *testing.T) {
+		for i := range runs {
+			t.Run(fmt.Sprintf("database %d", i+1), func(t *testing.T) {
+				t.Parallel()
+				runs[i].versions, runs[i].diff = e2evRun(t)
+			})
+		}
+	})
+	if t.Failed() {
+		return
+	}
+	versions, diff := runs[0].versions, runs[0].diff
 	data := diff["data"].(map[string]any)
 	counts := data["counts"].(map[string]any)["objects"].(map[string]any)
 	if counts["changed"].(float64) < 1 || counts["added"] != 0.0 || counts["retired"] != 0.0 {
@@ -126,7 +146,7 @@ func TestE2eVersionsADefinitionChangeARunTheNewVersionAndTheDifference(t *testin
 	if from, to := data["from"].(map[string]any), data["to"].(map[string]any); from["kg_version_id"] == to["kg_version_id"] || from["change_seq"].(float64) >= to["change_seq"].(float64) {
 		t.Errorf("the two sides: %v %v", from, to)
 	}
-	again, _ := e2evRun(t)
+	again := runs[1].versions
 	if strings.Join(again, "\n") != strings.Join(versions, "\n") {
 		t.Errorf("the same steps on a second database give other versions:\n%s\n%s", strings.Join(versions, "\n"), strings.Join(again, "\n"))
 	}

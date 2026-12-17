@@ -16,6 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -31,6 +32,7 @@ const (
 // token it expects, and 401 to any other request.
 func cfvAPI(t *testing.T, token, name string) string {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token || r.URL.Path != "/v1/servers" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -74,7 +76,7 @@ func cfvServe(t *testing.T, dsn string, extra ...string) cfvServed {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(20 * time.Second):
+		case <-patience(t, 20*time.Second):
 		}
 	})
 	out := cfvServed{errs: errText}
@@ -83,12 +85,12 @@ func cfvServe(t *testing.T, dsn string, extra ...string) cfvServed {
 		out.addr = ln.Addr().String()
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	select {
 	case out.svc = <-services:
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server gave no service of the runs: %s", errText())
 	}
 	return out
