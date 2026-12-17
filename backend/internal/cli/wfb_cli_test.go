@@ -56,7 +56,7 @@ func wfbRun(srv *httptest.Server, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-// [REQ-1924]
+// [REQ-1914]
 func TestWfbTheUserCommandsReadTheTagAndSendTheRolesWithTheReason(t *testing.T) {
 	srv, got := wfbFake(t)
 	if code, out, errOut := wfbRun(srv, "admin", "user", "set-roles", "ada", "--role", "viewer", "--role", "editor", "--reason", "joins the team"); code != cli.ExitOK {
@@ -81,7 +81,7 @@ func TestWfbTheUserCommandsReadTheTagAndSendTheRolesWithTheReason(t *testing.T) 
 	}
 }
 
-// [REQ-1913]
+// [REQ-1913] [REQ-1914]
 func TestWfbRotatingATokenSendsTheGraceAndShowsTheNewSecretOnce(t *testing.T) {
 	srv, got := wfbFake(t)
 	code, out, _ := wfbRun(srv, "admin", "account", "rotate-token", "feed", "--token-id", "pxm_old", "--grace-seconds", "600")
@@ -103,7 +103,7 @@ func TestWfbRotatingATokenSendsTheGraceAndShowsTheNewSecretOnce(t *testing.T) {
 	}
 }
 
-// [REQ-1918]
+// [REQ-1919]
 func TestWfbTheWebhookKeyCommandsCallTheRoutesUnderTheSource(t *testing.T) {
 	srv, got := wfbFake(t)
 	for _, c := range []struct {
@@ -134,7 +134,7 @@ func TestWfbTheWebhookKeyCommandsCallTheRoutesUnderTheSource(t *testing.T) {
 	}
 }
 
-// [REQ-1920] [REQ-1921]
+// [REQ-1924]
 func TestWfbRawRecordsAreShownWithTheMaskedValuesAsTheirReasons(t *testing.T) {
 	srv, got := wfbFake(t)
 	code, out, _ := wfbRun(srv, "kg", "raw-records", "crm", "servers")

@@ -14,17 +14,11 @@
             "description": "True when the value is not shown to the caller."
           },
           "value": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The value as it was received; null when masked."
           },
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Why the value is not shown: sensitivity_above_limit, undeclared_column, secret_name or redacted_at_intake; null when it is shown.",
             "enum": [
               "sensitivity_above_limit",
@@ -35,12 +29,7 @@
             ]
           }
         },
-        "required": [
-          "name",
-          "masked",
-          "value",
-          "reason"
-        ]
+        "required": ["name", "masked", "value", "reason"]
       },
       "RawRecord": {
         "type": "object",
@@ -53,28 +42,17 @@
           "fate": {
             "type": "string",
             "description": "What the last run that saw the record made of it.",
-            "enum": [
-              "used",
-              "problem",
-              "filtered",
-              "unused"
-            ]
+            "enum": ["used", "problem", "filtered", "unused"]
           },
           "declaration": {
             "type": "string",
             "description": "current: received with the declaration of the dataset that is current; earlier: with another, so its cells are not named and fields is empty.",
-            "enum": [
-              "current",
-              "earlier"
-            ]
+            "enum": ["current", "earlier"]
           },
           "content": {
             "type": "string",
             "description": "present, or removed when the cells of the record were taken out (REQ-238).",
-            "enum": [
-              "present",
-              "removed"
-            ]
+            "enum": ["present", "removed"]
           },
           "fields": {
             "type": "array",
@@ -84,13 +62,7 @@
             }
           }
         },
-        "required": [
-          "key",
-          "fate",
-          "declaration",
-          "content",
-          "fields"
-        ]
+        "required": ["key", "fate", "declaration", "content", "fields"]
       },
       "RawListMeta": {
         "type": "object",
@@ -105,22 +77,14 @@
             "description": "The id of the KG the records are in."
           },
           "kg_alias": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
           },
           "result_complete": {
             "$ref": "#/components/schemas/PageComplete"
           }
         },
-        "required": [
-          "trace_id",
-          "kg",
-          "kg_alias",
-          "result_complete"
-        ]
+        "required": ["trace_id", "kg", "kg_alias", "result_complete"]
       },
       "RawRecordList": {
         "type": "object",
@@ -137,10 +101,7 @@
             "$ref": "#/components/schemas/RawListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "FieldMask": {
         "type": "object",
@@ -157,37 +118,19 @@
           "sensitivity": {
             "type": "string",
             "description": "The sensitivity the declaration gives the column; open when it gives none.",
-            "enum": [
-              "open",
-              "restricted",
-              "confidential"
-            ]
+            "enum": ["open", "restricted", "confidential"]
           },
           "masked": {
             "type": "boolean",
             "description": "True when the caller does not read its values."
           },
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Why: sensitivity_above_limit, undeclared_column or secret_name; null when it is shown.",
-            "enum": [
-              "sensitivity_above_limit",
-              "undeclared_column",
-              "secret_name",
-              null
-            ]
+            "enum": ["sensitivity_above_limit", "undeclared_column", "secret_name", null]
           }
         },
-        "required": [
-          "name",
-          "position",
-          "sensitivity",
-          "masked",
-          "reason"
-        ]
+        "required": ["name", "position", "sensitivity", "masked", "reason"]
       },
       "FieldMaskMeta": {
         "type": "object",
@@ -202,22 +145,14 @@
             "description": "The id of the KG."
           },
           "kg_alias": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The alias the KG answers to, or null for a KG that has none."
           },
           "result_complete": {
             "$ref": "#/components/schemas/ResultComplete"
           }
         },
-        "required": [
-          "trace_id",
-          "kg",
-          "kg_alias",
-          "result_complete"
-        ]
+        "required": ["trace_id", "kg", "kg_alias", "result_complete"]
       },
       "FieldMaskList": {
         "type": "object",
@@ -234,10 +169,7 @@
             "$ref": "#/components/schemas/FieldMaskMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }

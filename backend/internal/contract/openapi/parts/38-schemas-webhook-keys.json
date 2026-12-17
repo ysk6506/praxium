@@ -16,34 +16,19 @@
           "proof": {
             "type": "string",
             "description": "The proof its calls carry, as its definition says.",
-            "enum": [
-              "hmac",
-              "header_token",
-              "basic",
-              "url_token"
-            ]
+            "enum": ["hmac", "header_token", "basic", "url_token"]
           },
           "profile": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The form of the signature of a webhook of the proof hmac; null for the others."
           },
           "state": {
             "type": "string",
             "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
-            "enum": [
-              "not_issued",
-              "active",
-              "retired"
-            ]
+            "enum": ["not_issued", "active", "retired"]
           },
           "version": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The newest version that is in use; null when none is."
           },
           "versions": {
@@ -54,10 +39,7 @@
             }
           },
           "created_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When the key was first made, UTC.",
             "format": "date-time"
           },
@@ -93,34 +75,19 @@
           "proof": {
             "type": "string",
             "description": "The proof its calls carry, as its definition says.",
-            "enum": [
-              "hmac",
-              "header_token",
-              "basic",
-              "url_token"
-            ]
+            "enum": ["hmac", "header_token", "basic", "url_token"]
           },
           "profile": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The form of the signature of a webhook of the proof hmac; null for the others."
           },
           "state": {
             "type": "string",
             "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
-            "enum": [
-              "not_issued",
-              "active",
-              "retired"
-            ]
+            "enum": ["not_issued", "active", "retired"]
           },
           "version": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The newest version that is in use; null when none is."
           },
           "versions": {
@@ -131,10 +98,7 @@
             }
           },
           "created_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When the key was first made, UTC.",
             "format": "date-time"
           },
@@ -176,10 +140,7 @@
             "$ref": "#/components/schemas/ActionsMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "WebhookKeyIssuedAnswer": {
         "type": "object",
@@ -192,10 +153,7 @@
             "$ref": "#/components/schemas/ActionsMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "WebhookKeyList": {
         "type": "object",
@@ -212,10 +170,7 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "WebhookKeyRequest": {
         "type": "object",
@@ -226,9 +181,7 @@
             "description": "The id of a webhook the definition of the source declares."
           }
         },
-        "required": [
-          "webhook_id"
-        ]
+        "required": ["webhook_id"]
       },
       "WebhookKeyDeleted": {
         "type": "object",
@@ -243,10 +196,7 @@
             "description": "True."
           }
         },
-        "required": [
-          "webhook_id",
-          "deleted"
-        ]
+        "required": ["webhook_id", "deleted"]
       },
       "WebhookKeyDeletedAnswer": {
         "type": "object",
@@ -259,10 +209,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }

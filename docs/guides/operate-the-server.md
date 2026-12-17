@@ -78,7 +78,28 @@ praxium whoami
 - 모든 토큰은 만료해요. 기본 90일이고 1일~365일(API는 1시간부터)이에요.
 - 서비스 계정(수집기 같은 프로그램)은 `praxium admin account create`예요. `admin`은 가질 수 없고 `ingester`는 서비스 계정만 가져요.
 - 토큰이 가진 역할은 토큰의 역할과 소유자의 현재 역할의 교집합이에요.
-- 폐기는 `praxium admin token revoke <토큰 ID>`이고(ID는 `token list`에 있어요) 다음 요청부터 거부해요. 사용자를 비활성화하면 그 사용자의 모든 토큰이 거부되고 되돌릴 수 없어요. 마지막 활성 관리자는 비활성화할 수 없어요.
+- 폐기는 `praxium admin token revoke <토큰 ID>`이고(ID는 `token list`에 있어요) 다음 요청부터 거부해요. 사용자를 비활성화하면 그 사용자의 모든 토큰이 거부돼요. 마지막 활성 관리자는 비활성화할 수 없어요. 다시 켜려면 `praxium admin user enable <이름>`이에요(REST는 `POST /v1/users/{user_id}:enable`). 켤 때 그 사용자의 옛 토큰은 모두 폐기하므로 새 토큰을 만들어야 해요.
+
+### 사용자와 서비스 계정을 REST로 다루기 (ADR-0256)
+
+관리자 토큰으로 사용자 한 명을 읽고 역할을 바꾸고 서비스 계정의 토큰을 교체할 수 있어요. 아래 주소와 이름은 지어낸 것이에요.
+
+```
+# 한 명 읽기(ETag가 와요). 명령줄: praxium admin user show ada
+curl -sSi -H "Authorization: Bearer $TOKEN" "$BASE/v1/users/ada"
+
+# 역할 바꾸기: 읽을 때 받은 ETag를 If-Match로 보내고 이유를 꼭 적어요. 명령줄: praxium admin user set-roles ada --role viewer --role editor --reason "편집 팀에 합류"
+curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Content-Type: application/json" \
+  -d '{"roles":["viewer","editor"],"reason":"편집 팀에 합류"}' "$BASE/v1/users/ada"
+
+# 서비스 계정의 토큰 교체: 새 토큰이 응답에 한 번만 보이고, 옛 토큰은 grace_seconds(기본 86400, 최대 604800) 동안만 더 써요
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: rotate-feed-0001" -H "Content-Type: application/json" \
+  -d '{"token_id":"<옛 토큰 ID>","grace_seconds":3600}' "$BASE/v1/system-accounts/feed:rotate-token"
+```
+
+- 자기 역할은 자기가 바꾸지 못해요(`-solo-approval`로 띄운 서버만 달라요). 마지막 관리자에게서 `admin`을 빼는 변경과, 로그인 제공자(SSO)가 역할을 정하는 사람의 변경은 409예요. 역할이 줄면 그 사용자의 토큰도 같은 순간 줄어요.
+- 교체한 토큰을 쓰는 프로그램에는 새 토큰을 전하고, 옛 토큰이 멈추기 전에 바꿔요. 유예가 0이면 옛 토큰은 바로 멈춰요. 교체한 옛 토큰에는 `replaced_by`와 `rotated_at`이 남아 `GET /v1/tokens`에서 보여요. 새 토큰의 값은 로그와 감사에 남지 않아요.
+- 명령줄은 `praxium admin account rotate-token <계정> --token-id <옛 토큰 ID> --grace-seconds 3600`이에요.
 
 ## 4. 토큰을 잃었을 때
 
@@ -89,6 +110,10 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 ```
 
 감사 로그에 로컬 운영자가 만든 것으로 남아요.
+
+### 되돌릴 수 있는지 서버에게 묻기 (ADR-0256)
+
+이 빌드를 앞 릴리스로 되돌릴 수 있는지는 도는 서버에게도 물어요. `GET /v1/server-info`(`operator`, `admin`)의 `compat` 구역이 `praxium version --compat --json`과 같은 값이에요(`releases[]`마다 되돌릴 수 있는지와 백업이 필요한지, 올라간 번호와 바뀐 것). 명령줄은 빌드만 읽고 REST는 같은 계산을 서버가 해요.
 
 ## 5. 지켜볼 것
 
@@ -540,6 +565,17 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
 ```
 
+### 수집해 둔 원본 레코드 읽기 (ADR-0256)
+
+소스에서 받아 둔 줄을 그대로 읽는 길이에요. 소스를 살펴볼 수 있는 역할(`editor`, `operator`, `admin`)이고 그 KG를 통째로 읽을 수 있는 호출자만 읽어요. 칸마다 값을 보여도 되는지는 소스 정의가 칸에 적은 민감 등급과 호출자의 부여 한도가 정해요. 가려진 칸은 값이 `null`이고 `reason`이 이유예요: `sensitivity_above_limit`(등급이 호출자의 한도보다 높아요), `undeclared_column`(다른 칸은 등급을 적었는데 이 칸은 적지 않았어요), `secret_name`(이름이 비밀번호나 토큰 모양이라 누구에게나 가려요), `redacted_at_intake`(받을 때 내용을 지웠어요). 타입이나 행 조건으로 좁은 부여만 가진 호출자는 일부 줄이 아니라 아무 줄도 받지 못하고 403 `permission.not_in_scope`(`no_whole_read`)예요. 읽을 때마다 감사 기록에 `read_raw_data`가 남고 값은 없어요. 주소와 id는 지어낸 것이에요.
+
+```
+# 칸마다 가려지는지와 이유(값은 없어요). 명령줄: praxium kg raw-records src_inventory ds_servers --masks
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/datasets/ds_servers/field-masks"
+# 원본 줄(키 순서, 쪽마다 최대 200). 명령줄: praxium kg raw-records src_inventory ds_servers --limit 50
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/datasets/ds_servers/raw-records?limit=50"
+```
+
 ### 트라이얼 수집과 정의 쓰기의 짧은 길 (ADR-0245)
 
 **직접 적용이 없어졌어요.** 이전 버전의 `/v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `/v1/source-definitions`와 `/v1/mapping-definitions`(만들기는 `POST`, 항목마다 `PUT`과 `DELETE`)이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 그 두 승인 가운데 하나는 `admin` 역할이 있는 사람이 해야 하는데, `admin`만으로는 승인할 수 없어요(역할은 서로를 포함하지 않아요). 그래서 그 사람은 `approver`도 가져야 해요(`POST /v1/grants`로 줘요). 제안의 응답에 있는 `approval_requirements`가 요건(`required`)과 아직 모자란 것(`missing`)을 문장으로 말하고, 승인할 수 없는 사람이 승인을 보내면 403이 무엇이 모자란지 말해요(ADR-0252). 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요. **같은 변경을 다시 보내도 제안이 늘지 않아요.** 같은 사람이 같은 변경(같은 항목, 같은 기준 위의 같은 내용)을 이미 검토 중이거나 승인된 제안으로 열어 두었다면, 단일 호출(`POST /v1/proposals`, 항목별 `PUT`/`POST`, 저장된 질의, 조직 속성)과 브랜치의 `:request-review`는 새 제안을 열지 않고 그 제안을 돌려주며 응답에 `already_proposed: true`가 붙어요. 새 항목의 번호는 보낼 때마다 달라서 비교에 쓰지 않아요. 다른 사람이 보내거나 내용이 다르거나 그 제안이 이미 닫히고 병합된 뒤라면 새 제안이 열려요.
@@ -583,6 +619,21 @@ praxium secret webhook-delete crm/changed -data-dir /var/lib/praxium
 - **웹훅 키 파일**은 처음 만들 때 사용자 설정 폴더 아래 `praxium/keys/<데이터 폴더의 식별자>.webhook.key`로 만들어요. `-secrets-key-file`로 위치를 정해요. 마스터 키와 별개이고 서로 대신하지 못해요. 따로 백업해 둬요. 잃으면 웹훅의 키를 다시 만들어요. 데이터 폴더 안에는 둘 수 없어요.
 - 서버가 데이터 폴더를 사용하는 동안은 이 명령도 못 써요(마스터 키 명령과 같아요).
 - 웹훅의 비밀은 데이터 폴더의 `webhook-secrets.json`에 있어요. 접속 시크릿의 `secrets.json`에는 들어가지 않아서, 이 기능이 없는 옛 프로그램으로 되돌려도 `secrets.json`은 그대로 열려요. 두 파일과 두 키 파일을 함께 백업해요. `praxium secret list`와 `show`는 접속 시크릿만 보여 줘요.
+
+**REST로 하기 (ADR-0256).** 서버가 `-source-ingestion`으로 떠 있으면 같은 일을 소스 밑의 경로로 해요. `operator`와 `admin`이 바꾸고 `auditor`도 읽어요. 키의 값은 발급과 교체의 응답에 한 번만 있고 목록과 한 건 읽기에는 없어요. 서버는 `-webhook-key-file`로 웹훅 키 파일의 위치를 받아요(주지 않으면 위의 기본 자리). 파일이 없으면 처음 발급할 때 서버가 만들고 응답의 `key_file_created`가 true이니 그때 백업해요. 아래의 소스와 웹훅 id는 지어낸 것이에요.
+
+```
+# 소스 정의에 선언한 웹훅마다 한 줄(키가 없는 웹훅은 state가 not_issued)
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sources/crm/webhook-keys"
+# 발급(값이 secret에 한 번 보여요). 명령줄: praxium admin webhook-key issue crm changed
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-issue-0001" -H "Content-Type: application/json" -d '{"webhook_id":"changed"}' "$BASE/v1/sources/crm/webhook-keys"
+# 새 버전 더하기와 옛 버전 폐기와 없애기(없애기는 읽을 때 받은 ETag를 If-Match로 보내요)
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-rotate-0001" "$BASE/v1/sources/crm/webhook-keys/changed:rotate"
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-retire-0001" "$BASE/v1/sources/crm/webhook-keys/changed/versions/1:retire"
+curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" "$BASE/v1/sources/crm/webhook-keys/changed"
+```
+
+명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 알려진 한계: 받는 웹훅의 입구(`POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`)는 이번 릴리스의 서버가 열지 않아요. 키는 만들고 관리할 수 있지만 그 키를 확인하는 입구는 다음 변경이에요.
 
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 

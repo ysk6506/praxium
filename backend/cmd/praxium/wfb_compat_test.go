@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// [REQ-1915]
+// [REQ-1927]
 // The section compat of the server numbers is the report of `praxium version --compat --json`: the same formats, numbers, standard model hash and one line
 // per release, because one function makes both.
 func TestWfbTheCompatSectionOfTheServerNumbersIsTheReportOfTheVersionCommand(t *testing.T) {

@@ -47,7 +47,7 @@ follows:
 
 SSO 없이도 운영 모드를 쓸 수 있도록 **내장 인증**을 먼저 만들었어요. 비밀번호와 기본 계정이 없고, 신원은 접근 토큰(`pxm_` + ID + 256비트 난수 값)이에요. 서버는 SHA-256 해시만 저장하고 상수 시간으로 비교해요. 이 값이 난수라 느린 해시가 필요 없어요. 토큰은 만료하고 폐기할 수 있어요.
 
-주체는 사용자와 서비스 계정이고 `core.access`의 `Directory` 포트 뒤에 있으며, 저장은 KG와 다른 포트(메모리·파일·PostgreSQL)예요. 첫 관리자는 서버 기계의 `praxium admin bootstrap`으로 만들어요. 토큰의 역할은 소유자의 현재 역할을 넘지 못하고, 거절된 토큰이 쌓인 주소는 그 거절만 429로 답해요(유효한 토큰은 막지 않아요). OIDC 로그인은 ADR-0221로 만들었어요(3-1절). 운영 절차는 [운영 안내서](../guides/operate-the-server.md)에 있어요.
+주체는 사용자와 서비스 계정이고 `core.access`의 `Directory` 포트 뒤에 있으며, 저장은 KG와 다른 포트(메모리·파일·PostgreSQL)예요. 첫 관리자는 서버 기계의 `praxium admin bootstrap`으로 만들어요. 토큰의 역할은 소유자의 현재 역할을 넘지 못하고, 거절된 토큰이 쌓인 주소는 그 거절만 429로 답해요(유효한 토큰은 막지 않아요). OIDC 로그인은 ADR-0221로 만들었어요(3-1절). 운영 절차는 [운영 안내서](../guides/operate-the-server.md)에 있어요. **사용자는 REST로도 한 건 읽고(`GET /v1/users/{user_id}`) 역할을 바꾸고(`PATCH`, `admin`만, `If-Match`와 이유가 필수) 끈 사용자를 다시 켤 수 있어요(`:enable`, 그 사용자의 옛 토큰은 모두 폐기해요).** 역할 변경의 등급은 이 문서가 정한 그대로예요: 부여와 회수는 `admin`만 하고 모두 감사에 남아요. 위험 등급 R0~R3은 정의의 후보 차이에서 계산하는 값이라 여기에 없고, 자기 역할은 자기가 바꾸지 못해요(`solo_approval`을 켠 배포만 달라요). 서비스 계정의 토큰은 교체할 수 있어요(`:rotate-token`, 옛 토큰은 유예 시간만 더 쓰게 하고 새 토큰은 한 번만 보여요. ADR-0256).
 
 ### 3-1. 포트와 OIDC 어댑터
 
@@ -362,7 +362,7 @@ KG, 소스, 타입, 객체(행)를 볼 수 있는지는 입구마다 따로 정�
 
 사람이 아닌 시스템(다른 조직의 도구, 에이전트)이 쓰는 계정이에요. 프락시움이 발급해요. 같은 역할과 범위를 부여받고, 권한 부여의 "누구" 필드에 `system_account`로 들어가요. 푸시하는 서비스 계정은 `ingester`를 부여받아요.
 
-필드: `account_id`, `display_name`, `description`, `contacts`(담당자. 한도 초과나 이상 사용 시 연락할 곳), `token_hash`(토큰 값은 저장하지 않고 생성할 때 한 번만 보여 줘요. 내장 인증은 토큰을 계정과 따로 두고 계정마다 여럿 발급해요), `expires_at`, `rotated_at`(계획: 토큰 교체는 아직 없어요), `rate_limit`(호출자별 한도, ADR-0010), `bound_persons`(이 계정이 `on_behalf_of`로 지정할 수 있는 사람의 목록. 관리자가 연결해 둬요), `status`(`active` / `disabled`), `created_by`, `created_at`.
+필드: `account_id`, `display_name`, `description`, `contacts`(담당자. 한도 초과나 이상 사용 시 연락할 곳), `token_hash`(토큰 값은 저장하지 않고 생성할 때 한 번만 보여 줘요. 내장 인증은 토큰을 계정과 따로 두고 계정마다 여럿 발급해요), `expires_at`, `rotated_at`(토큰 교체: `POST /v1/system-accounts/{account_id}:rotate-token`이 새 토큰을 한 번 보이고 옛 토큰은 유예 시간만 더 쓰게 해요. ADR-0256), `rate_limit`(호출자별 한도, ADR-0010), `bound_persons`(이 계정이 `on_behalf_of`로 지정할 수 있는 사람의 목록. 관리자가 연결해 둬요), `status`(`active` / `disabled`), `created_by`, `created_at`.
 
 - 생성, 토큰 교체, 비활성화, 사람 연결은 `admin`이 해요. 인증은 로그인 포트 뒤에 둬요. SSO가 시스템용 자격 증명을 제공하면 그것을 쓰고, 아니면 프락시움이 발급한 토큰을 써요. 토큰의 해시와 상태는 캐시(3-4)에 들어 있어서 스토리지가 중단돼도 검증돼요.
 - **`on_behalf_of`는 계정이 임의로 지정하는 값이 아니에요.** 요청에 지정한 값은 `bound_persons` 중에서만 고를 수 있고, 아니면 거절해요. "같은 위임자이면 승인할 수 없다"는 규칙의 키이기 때문이에요.
@@ -384,7 +384,7 @@ KG, 소스, 타입, 객체(행)를 볼 수 있는지는 입구마다 따로 정�
 - 정의의 변경이면 `authored_by`(주체와 `actor_kind`), `on_behalf_of`, `agent_run_id`, `agent_build`, 승인 경로(`approval_path`: 사람 또는 정책 버전. 정책이면 버전 번호). 승인은 사람만 하고 같은 주체나 같은 `on_behalf_of`는 승인할 수 없어요(definitions-at-agent-scale.md)
 - 승인이면 `solo_approval`(참이면 9-4를 켠 채 한 승인)
 - 운영 액션이면 `action`에 그 액션의 이름을 그대로 적고(예: `rewrap_master_key`, `pause_sources_by_secret`), 요청자, 승인한 사람, 서비스 계정의 요청이면 `diagnosis_id`. 스토리지가 중단돼 역할의 디스크에 먼저 기록했다가 옮긴 레코드는 `written_late`가 참이에요(kg-operations.md)
-- `action`: 고정 목록의 작업 이름. 예: `edit_definition`, `approve_proposal`, `merge_proposal`, `revert_proposal`, `export_definition`, `grant_created`, `grant_revoked`, `read_sensitive`, `bulk_read`, `read_raw_data`, `admin_resolve`, `secret_used`, `secret_changed`, `secret_hosts_changed`와 운영 액션의 이름
+- `action`: 고정 목록의 작업 이름. 예: `edit_definition`, `approve_proposal`, `merge_proposal`, `revert_proposal`, `export_definition`, `grant_created`, `grant_revoked`, `principal_roles_changed`, `principal_enabled`, `token_rotated`(사용자와 토큰, ADR-0256), `webhook_key_issued`, `webhook_key_rotated`, `webhook_key_version_retired`, `webhook_key_deleted`(받는 웹훅 키, 값은 없음), `read_raw_data`(원본 레코드 읽기: 소스와 데이터셋과 줄 수만), `read_sensitive`, `bulk_read`, `read_raw_data`, `admin_resolve`, `secret_used`, `secret_changed`, `secret_hosts_changed`와 운영 액션의 이름
 - `target_kind`, `target_id`(작업 대상), `grant_ids_used`(어느 권한 부여가 허용했나), `outcome`(`allowed` / `denied`), `admin_override`(`admin`이 차단된 작업을 해소한 것인가)
 - `proposal_id`, `definition_bundle`(정의를 수정한 경우 어느 제안과 정의 세트, `D-142` 같은 번호), `detail`(건수 같은 요약. 값은 넣지 않아요), `request_id`(요청 하나의 식별자)
 

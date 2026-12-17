@@ -5,8 +5,7 @@ status: active
 enforced_by:
   - backend/internal/identity/wfb_access_test.go
   - backend/internal/httpapi/wfb_access_rest_test.go
-  - backend/internal/httpapi/wfb_hooks_rest_test.go
-  - backend/internal/httpapi/wfb_raw_rest_test.go
+  - backend/internal/ingest/wfb_masking_test.go
   - backend/internal/pgingest/wfb_raw_test.go
   - backend/cmd/praxium/wfb_e2e_test.go
   - backend/cmd/praxium/wfb_compat_test.go
@@ -86,7 +85,7 @@ amends:
 - 웹훅 키: 서버의 REST 처리와 `praxium secret webhook-*` 명령이 같은 함수(`hookOps`: 발급, 교체, 폐기, 삭제, 목록)를 부른다. 두 길은 같은 데이터 폴더의 같은 파일과 같은 잠금을 쓴다. 명령줄은 서버가 없는 첫 설치와 서버 기계에서 쓰고, 서버가 도는 동안에도 같은 결과이다. 클라이언트 명령 `praxium admin webhook-key list|issue|rotate|retire|revoke`가 REST를 부른다.
 - 접근 제어: `praxium admin user show|set-roles|enable`과 `praxium admin account rotate-token`이 새 경로를 부른다(`admin user list|create|disable`처럼).
 - 호환: `praxium version --compat`과 REST의 `compat` 구역이 같은 함수를 쓴다.
-- 원본 읽기: 명령줄 `praxium ingest raw-records`가 REST를 부른다.
+- 원본 읽기: 명령줄 `praxium kg raw-records <소스> <데이터셋> [--kg] [--masks] [--limit] [--all]`이 REST를 부른다(`ingest`는 서버를 묻지 않는 로컬 명령이라 서버를 부르는 `kg` 밑에 둔다).
 
 ### 결정 6. 남은 계획 경로를 나눈다
 
@@ -98,7 +97,7 @@ amends:
 - **REST 밖의 예외**는 아래 셋뿐이다.
   1. **첫 관리자**: 서버가 시작하기 전에 서버 기계에서 `praxium admin bootstrap`으로 만든다. 사용자가 하나도 없는 서버를 REST로 부를 방법이 없기 때문이다.
   2. **토큰 복구(ADR-0044)**: 모든 관리자의 토큰을 잃었을 때 서버 기계에서 `praxium admin issue-token`으로 다시 낸다. 서버가 열려 있어도 데이터베이스 저장소는 잠금이 없어 된다.
-  3. **서버를 시작하는 플래그**: 저장소, 주소, 인증 방식, 데이터 폴더, 마스터 키와 웹훅 키 파일의 위치, `-source-ingestion` 같은 기능 켜기. 서버가 시작하기 전에 정해야 하는 것이라 REST로 바꿀 수 없다.
+  3. **서버를 시작하는 플래그**: 저장소, 주소, 인증 방식, 데이터 폴더, 마스터 키 파일(`-secrets-key-file`)과 웹훅 키 파일(`-webhook-key-file`, 이 결정이 더한 플래그)의 위치, `-source-ingestion` 같은 기능 켜기. 서버가 시작하기 전에 정해야 하는 것이라 REST로 바꿀 수 없다.
 
   웹훅 키 파일과 마스터 키 파일을 서버 기계에 두는 일(파일을 백업하고 지키는 일)은 운영자의 일이고, 키의 값을 발급하고 바꾸는 일은 REST로 된다.
 
@@ -111,19 +110,19 @@ amends:
 | 사용자 한 건 읽기 | `GET /v1/users/{user_id}` | `admin user show <id>` | 없음 | 없음 | 사용자 한 건과 ETag |
 | 역할 변경 | `PATCH /v1/users/{user_id}` | `admin user set-roles <id> --role ... --reason ...` | 없음 | 없음 | 역할을 통째로 바꿈(`If-Match`, 이유 필수, 감사) |
 | 다시 켜기 | `POST /v1/users/{user_id}:enable` | `admin user enable <id>` | 없음 | 없음 | 끈 사용자를 켜고 옛 토큰을 모두 폐기 |
-| 서비스 계정 토큰 교체 | `POST /v1/system-accounts/{account_id}:rotate-token` | `admin account rotate-token <id> --token-id ... --grace ...` | 없음 | 없음 | 새 토큰을 한 번 보이고 옛 토큰은 유예 뒤 멈춤 |
+| 서비스 계정 토큰 교체 | `POST /v1/system-accounts/{account_id}:rotate-token` | `admin account rotate-token <id> --token-id ... --grace-seconds ...` | 없음 | 없음 | 새 토큰을 한 번 보이고 옛 토큰은 유예 뒤 멈춤 |
 | 웹훅 키 발급 | `POST /v1/sources/{source_id}/webhook-keys` | `admin webhook-key issue`, 서버 기계: `secret webhook-issue` | 없음 | 없음 | 키 값을 한 번 보임 |
 | 웹훅 키 읽기 | `GET .../webhook-keys`, `GET .../webhook-keys/{webhook_id}` | `admin webhook-key list` | 없음 | 없음 | 값 없는 메타 |
 | 웹훅 키 교체 | `POST .../webhook-keys/{webhook_id}:rotate` | `admin webhook-key rotate`, `secret webhook-rotate` | 없음 | 없음 | 새 버전, 옛 버전은 폐기까지 유효 |
 | 웹훅 키 버전 폐기 | `POST .../versions/{version}:retire` | `admin webhook-key retire`, `secret webhook-retire` | 없음 | 없음 | 한 버전을 쓰지 못하게 함 |
 | 웹훅 키 없애기 | `DELETE .../webhook-keys/{webhook_id}` | `admin webhook-key revoke`, `secret webhook-delete` | 없음 | 없음 | 키 전체를 없앰 |
 | 호환 읽기 | `GET /v1/server-info`의 `compat` | `version --compat [--json]` | 없음 | 없음 | 앞 릴리스로 되돌릴 수 있는가 |
-| 원본 레코드 읽기 | `GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records` | `ingest raw-records` | 없음 | 없음 | 가려진 칸과 함께 원본 줄 |
-| 마스킹 목록 | `GET .../datasets/{dataset_id}/field-masks` | `ingest raw-records --masks` | 없음 | 없음 | 칸마다 가려지는지와 이유 |
+| 원본 레코드 읽기 | `GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records` | `kg raw-records` | 없음 | 없음 | 가려진 칸과 함께 원본 줄 |
+| 마스킹 목록 | `GET .../datasets/{dataset_id}/field-masks` | `kg raw-records --masks` | 없음 | 없음 | 칸마다 가려지는지와 이유 |
 
 ## 완료 시험
 
-모두 `backend/cmd/praxium/wfb_e2e_test.go`에 있고(실제 서버, PostgreSQL, HTTP만, 첫 관리자만 `admin bootstrap`) 각 기능에서 부정 시험 하나 이상을 같이 둔다.
+접근 제어와 호환은 `backend/cmd/praxium/wfb_e2e_test.go`와 `wfb_compat_test.go`에, 웹훅 키와 원본 레코드는 `backend/cmd/praxium/wfb_hooks_test.go`에 있고(실제 서버, PostgreSQL, HTTP만, 첫 관리자만 `admin bootstrap`) 각 기능에서 부정 시험 하나 이상을 같이 둔다.
 
 | 기능 | "REST만으로, 아무것도 없는 데서, 끝에서 끝까지" |
 |---|---|
@@ -131,7 +130,7 @@ amends:
 | 토큰 교체 | 서비스 계정을 만들고 토큰을 내고 → `:rotate-token`(유예 3600) → 새 토큰과 옛 토큰이 둘 다 통하고 → 유예 0으로 다시 교체하면 옛 토큰은 바로 401 → 같은 토큰을 또 교체하면 409 → 감사에 토큰의 값이 없다. 유예 끝(시각 이동)은 신원 단위 시험이 가짜 시계로 본다 |
 | 웹훅 키 | 소스 정의에 웹훅을 선언하고(`POST /v1/source-definitions`) → 목록에 `not_issued` → 발급(값 한 번) → 목록과 한 건에 값이 없다 → 교체 → 옛 버전 폐기 → 없애기 → 다시 `not_issued`. `viewer`는 403, 다른 소스의 `operator`는 읽지 못한다 |
 | 호환 읽기 | `GET /v1/server-info`의 `compat`이 `version --compat --json`과 같다. `viewer`는 403 |
-| 원본 레코드와 마스킹 목록 | 비밀과 소스와 매핑을 REST로 만들고 → 실행(`POST /v1/sync-runs`)이 끝나기를 기다린 뒤 → 원본 줄을 읽고 → 선언한 `restricted` 칸과 비밀 모양 이름의 칸이 모든 호출자에게 가려진다 → `raw-record-masks`로 지운 줄은 `removed` → 마스킹 목록이 같은 칸을 같은 이유로 말한다. 범위가 좁은 `operator`는 다른 소스에서 404, 타입으로 좁은 부여는 `no_whole_read`, `viewer`는 403 |
+| 원본 레코드와 마스킹 목록 | 소스와 매핑을 REST로 만들고(`POST /v1/source-definitions`, `POST /v1/mapping-definitions`) → 실행(`POST /v1/sync-runs`)이 끝나기를 기다린 뒤 → 부여가 없는 `operator`는 열린 칸만 읽고 `restricted`와 `confidential` 칸은 `sensitivity_above_limit`, 비밀 모양 이름의 칸은 `secret_name`, 선언이 없는 칸은 `undeclared_column`으로 가려진다 → `confidential`까지 부여받은 `operator`는 선언한 칸을 읽되 비밀 모양 이름의 칸과 선언 없는 칸은 계속 가려진다 → 마스킹 목록이 같은 칸을 같은 이유로 말한다 → 행 조건이 있는 부여는 `no_whole_read`, `viewer`는 403, 없는 소스와 KG와 데이터셋은 404, 쪽 나누기의 커서, 감사에 `read_raw_data`가 있고 값은 없다. 내용을 지운 줄(`removed`)과 이전 선언의 줄은 저장소 시험(`pgingest`)이 본다 |
 
 ## 알려진 한계 목록 (릴리스 노트용)
 

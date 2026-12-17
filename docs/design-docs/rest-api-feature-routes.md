@@ -85,6 +85,8 @@ follows:
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
 | 실행, 단계별 건수, 샘플, 재실행 | `GET /v1/sync-runs`, `GET /v1/sync-runs/{run_id}/stages`, `GET /v1/sync-runs/{run_id}/samples`, `POST /v1/sync-runs/{run_id}/replays` |
+| 받는 웹훅의 키(소스 정의에 선언한 웹훅마다 하나. 값은 만들 때와 교체할 때 한 번만 보임. 서버 기계의 `praxium secret webhook-*`와 같은 코드. ADR-0256) | `GET, POST /v1/sources/{source_id}/webhook-keys`, `GET, DELETE /v1/sources/{source_id}/webhook-keys/{webhook_id}`, `POST /v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate`, `POST /v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire` |
+| 수집해 둔 원본 레코드 읽기(권한과 마스킹과 행 범위를 지킴)와 칸마다 가려지는지의 목록(ADR-0256) | `GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records`, `GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks` |
 | 소스의 레코드 문제(KG에 지금 남아 있는 것. 종류로 필터링하고 커서로 이어 읽음. KG를 읽는 역할, ADR-0154) | `GET /v1/kgs/{kg}/sources/{source_id}/record-problems` |
 | 보류된 스트림의 해제와 폐기 | `GET /v1/feed-flows`, `POST /v1/feed-flows/{id}:release`, `POST /v1/feed-flows/{id}:discard` |
 | 안전장치가 작동한 적용의 확인 | `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
@@ -137,6 +139,7 @@ follows:
 | 사용 이력에서 도출되는 역량 질문의 제안 | 없음. 클로즈드 베타의 구현이고 계약상 위치도 정하지 않았어요 |
 | 내 토큰과 소유자(내장 인증, ADR-0044) | `GET /v1/tokens/{token_id}` |
 | 사용자, 접근 토큰의 발급·목록·폐기 | `GET, POST /v1/users`, `POST /v1/users/{user_id}:disable`, `GET, POST /v1/tokens`, `POST /v1/tokens/{token_id}:revoke` |
+| 사용자 한 건 읽기와 역할 변경(`If-Match`, 이유 필수, `admin`만. ADR-0256), 끈 사용자 다시 켜기(옛 토큰은 모두 폐기) | `GET, PATCH /v1/users/{user_id}`, `POST /v1/users/{user_id}:enable` |
 | 내 정보, 역할, 사람과 그룹 검색(`GET /v1/me`는 구현했어요. ADR-0224) | `GET /v1/me`, `GET /v1/roles`, `GET /v1/directory/subjects` |
 | 권한 부여(KG, 객체 조건, 범위 한정 위임의 소속)와 회수 | `GET, POST /v1/grants`, `GET /v1/grants/{grant_id}`, `POST /v1/grants/{grant_id}:revoke` |
 | 서비스 계정(`ingester` 포함), 토큰 교체, 비활성화 | `GET, POST /v1/system-accounts`, `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/system-accounts/{account_id}:disable` |
@@ -152,7 +155,7 @@ follows:
 | 기능 | 경로 |
 |---|---|
 | 기동 여부, 요청 수신 가능 여부, 기동 완료 여부(`ready`는 KG를 두는 데이터베이스가 답하지 않으면 503 `server.unavailable`, `params.reason`이 `store_unreachable`이에요. ADR-0252) | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
-| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기)와 이력 보존(`history_retention`: 기간과 KG마다 하한과 마지막 정리. `operator`, `admin`. ADR-0214, ADR-0240) | `GET /v1/server-info` |
+| 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기), 이력 보존(`history_retention`: 기간과 KG마다 하한과 마지막 정리), 이 빌드를 앞 릴리스로 되돌릴 수 있는지(`compat`, `praxium version --compat`과 같은 값. `operator`, `admin`. ADR-0214, ADR-0240, ADR-0256) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |
 | 운영 액션 요청(액션마다 하나) | `POST /v1/ops/actions/{action}/runs` |

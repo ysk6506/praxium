@@ -5,12 +5,8 @@
         "operationId": "getUser",
         "summary": "Read one user",
         "description": "One user with its tag (the ETag header and the field etag), which a change of its roles sends back as If-Match. meta.allowed_actions says which of change_roles, disable and enable the caller may take now: the roles of a user an identity provider manages (external true) are not changed here. For administrators only.",
-        "tags": [
-          "identity"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -46,9 +42,7 @@
                     "kind": "person",
                     "display_name": "Ada Example",
                     "description": "",
-                    "roles": [
-                      "viewer"
-                    ],
+                    "roles": ["viewer"],
                     "state": "active",
                     "created_at": "2030-01-02T03:04:05Z",
                     "created_by": "root",
@@ -110,12 +104,8 @@
         "operationId": "changeUserRoles",
         "summary": "Change the roles of a user",
         "description": "Puts the roles of the body on the user: the roles it holds afterwards are exactly these, and a reason is needed (at most 200 characters), which the audit record keeps with the roles before and after. Needs If-Match with the ETag of the user as read (428 without it, 412 when the user changed since). The tokens the user owns follow at once: a role taken away is taken from every token it owns, and a role added is not on the tokens made before. Refused (409) for the last administrator losing the role admin, for a user an identity provider manages, and for the caller changing its own roles unless the server runs with solo_approval (the audit then marks it). A user holds any role but ingester. For administrators only. The grade of the change: roles are not definitions, so the risk grades R0 to R3 do not apply; the checks above and the audit take their place (ADR-0256).",
-        "tags": [
-          "identity"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -141,10 +131,7 @@
                 "$ref": "#/components/schemas/UserRolesPatch"
               },
               "example": {
-                "roles": [
-                  "viewer",
-                  "editor"
-                ],
+                "roles": ["viewer", "editor"],
                 "reason": "joins the editing team"
               }
             }
@@ -172,10 +159,7 @@
                     "kind": "person",
                     "display_name": "Ada Example",
                     "description": "",
-                    "roles": [
-                      "viewer",
-                      "editor"
-                    ],
+                    "roles": ["viewer", "editor"],
                     "state": "active",
                     "created_at": "2030-01-02T03:04:05Z",
                     "created_by": "root",
@@ -202,9 +186,7 @@
                         "reason_code": null
                       }
                     ],
-                    "roles_before": [
-                      "viewer"
-                    ]
+                    "roles_before": ["viewer"]
                   }
                 }
               }
@@ -260,12 +242,8 @@
         "operationId": "enableUser",
         "summary": "Turn a disabled user on again",
         "description": "Turns a disabled user on again; turning on a user that is active changes nothing and answers 200 as well. Every token the user held before is ended at the same time, so a token from before the disabling does not come back to life: new tokens are issued after this (POST /v1/tokens). meta.tokens_ended is the number of tokens it ended. The Idempotency-Key is needed. For administrators only.",
-        "tags": [
-          "identity"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -307,9 +285,7 @@
                     "kind": "person",
                     "display_name": "Ada Example",
                     "description": "",
-                    "roles": [
-                      "viewer"
-                    ],
+                    "roles": ["viewer"],
                     "state": "active",
                     "created_at": "2030-01-02T03:04:05Z",
                     "created_by": "root",
@@ -383,12 +359,8 @@
         "operationId": "rotateAccountToken",
         "summary": "Rotate a token of a service account",
         "description": "Issues a new token for the service account with the roles of the old one (still limited to the roles the account holds) and lets the old token run out: it stays good for grace_seconds (default 86400, 0 to 604800; 0 ends it at once) and never longer than it would have lived. Both work during the grace period, so a client can be changed without a gap. The new token is in data, its secret is shown this once and never again, and meta.replaced is the old token as it is after the rotation. A token that was rotated, revoked or has run out cannot be rotated (409). The rotation is in the audit record with the ids of both tokens and no secret. The Idempotency-Key is needed; a replay of the same key and body does not make a second token. For administrators only.",
-        "tags": [
-          "identity"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["identity"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -442,9 +414,7 @@
                     "id": "pxm_fedcba9876543210",
                     "owner": "ingest-demo",
                     "owner_kind": "system_account",
-                    "roles": [
-                      "ingester"
-                    ],
+                    "roles": ["ingester"],
                     "description": "the feed",
                     "state": "active",
                     "created_at": "2030-01-02T03:04:05Z",
@@ -463,9 +433,7 @@
                       "id": "pxm_0123456789abcdef",
                       "owner": "ingest-demo",
                       "owner_kind": "system_account",
-                      "roles": [
-                        "ingester"
-                      ],
+                      "roles": ["ingester"],
                       "description": "the feed",
                       "state": "active",
                       "created_at": "2030-01-02T03:04:05Z",

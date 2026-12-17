@@ -5,14 +5,8 @@
         "operationId": "listWebhookKeys",
         "summary": "List the keys of the webhooks of a source",
         "description": "One row for each webhook the definition of the source declares, with the proof its calls carry, whether it has a key (state not_issued, active, or retired when every version is retired) and the versions of the key. Never a value. For operators and administrators; auditors read what there is (never a value).",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator",
-          "auditor"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator", "auditor"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -193,13 +187,8 @@
         "operationId": "issueWebhookKey",
         "summary": "Make the key of a webhook",
         "description": "Makes the first key of a webhook the definition of the source declares, and shows its value once, in secret: it is never given again, so give it to the product that calls the webhook. The kind of the key follows the proof the definition declares (hmac, header_token, basic or url_token). A webhook that has a key is refused (409): rotate it. The key is sealed with the webhook key file, which is made the first time (key_file_created true; keep a copy of it, the keys cannot be checked without it). The same command-line `praxium secret webhook-issue` makes the same key. The Idempotency-Key is needed. For operators and administrators only.",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -339,14 +328,8 @@
         "operationId": "getWebhookKey",
         "summary": "Read the key of a webhook",
         "description": "One webhook of the source with its key's state and versions, and the tag (the ETag header and the field etag) a delete of it sends back as If-Match. Never a value. For operators and administrators; auditors read what there is (never a value).",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator",
-          "auditor"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator", "auditor"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -462,13 +445,8 @@
         "operationId": "deleteWebhookKey",
         "summary": "Delete the key of a webhook",
         "description": "Deletes the key with all its versions: the product that calls the webhook is refused from then on. Needs If-Match with the ETag of the webhook as read (428 without it, 412 when its key changed since). A webhook with no key is not found. For operators and administrators.",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -560,13 +538,8 @@
         "operationId": "rotateWebhookKey",
         "summary": "Rotate the key of a webhook",
         "description": "Makes a new version of the key and shows its value once, in secret. The older versions stay good until they are retired, so the product that calls the webhook can be changed over without a gap. A webhook with no key is not found. The Idempotency-Key is needed. For operators and administrators.",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -706,13 +679,8 @@
         "operationId": "retireWebhookKeyVersion",
         "summary": "Retire a version of the key of a webhook",
         "description": "Retires one version: it proves nothing from then on, and its value is gone from the store. A version that is retired already is refused (409). The Idempotency-Key is needed. For operators and administrators.",
-        "tags": [
-          "webhook-keys"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator"
-        ],
+        "tags": ["webhook-keys"],
+        "x-required-role": ["admin", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [

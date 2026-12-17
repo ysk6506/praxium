@@ -12,10 +12,7 @@
             "$ref": "#/components/schemas/ActionsMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "UserChangedMeta": {
         "type": "object",
@@ -44,10 +41,7 @@
             "description": "Only on the turning on: how many tokens of the user it ended."
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "UserChangedAnswer": {
         "type": "object",
@@ -60,10 +54,7 @@
             "$ref": "#/components/schemas/UserChangedMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "UserRolesPatch": {
         "type": "object",
@@ -81,10 +72,7 @@
             "description": "Why, at most 200 characters; kept in the audit record."
           }
         },
-        "required": [
-          "roles",
-          "reason"
-        ]
+        "required": ["roles", "reason"]
       },
       "RotateTokenRequest": {
         "type": "object",
@@ -111,9 +99,7 @@
             "description": "What the new token is for; left out, the description of the old one."
           }
         },
-        "required": [
-          "token_id"
-        ]
+        "required": ["token_id"]
       },
       "RotatedTokenMeta": {
         "type": "object",
@@ -131,11 +117,7 @@
             "description": "How long the old token stays good from now."
           }
         },
-        "required": [
-          "trace_id",
-          "replaced",
-          "grace_seconds"
-        ]
+        "required": ["trace_id", "replaced", "grace_seconds"]
       },
       "RotatedTokenAnswer": {
         "type": "object",
@@ -148,10 +130,7 @@
             "$ref": "#/components/schemas/RotatedTokenMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }
