@@ -182,3 +182,56 @@ func TestRstRevertOfABatchTakesBackAllItsMembers(t *testing.T) {
 		t.Errorf("after the revert the folder holds %v, want the overlay of the first batch only", held)
 	}
 }
+
+// [REQ-1901]
+// A batch that was written on a base that another proposal changed first is told so at the review and at the approval, not blamed for breaking compatibility: the two sentences say the
+// base is stale and how to go on (propose again from the current base), and the code is the one a stale branch has.
+func TestRstBatchOnAStaleBaseIsToldSoAtReviewAndApproval(t *testing.T) {
+	hs, _ := dseServe(t)
+	rack := func(props ...string) string {
+		list := make([]string, len(props))
+		for i, p := range props {
+			list[i] = `{"name":"` + p + `","value_type":"string"}`
+		}
+		return `{"type":"Rack","properties":[` + strings.Join(list, ",") + `]}`
+	}
+	st, data := dseCall(t, hs, "writer", "POST", "/v1/type-overlays:batch", rstBatch(`{"op":"put","target":"ot.rack","document":`+rack("org.rack_label")+`}`))
+	if st != http.StatusAccepted {
+		t.Fatalf("the first overlay: %d %v", st, data)
+	}
+	if n := dseWalk(t, hs, "proposal "+data["proposal_id"].(string)+" is in review"); n != 1 {
+		t.Fatalf("walk: %d", n)
+	}
+	tag := ""
+	for _, r := range dseRows(t, hs, "/v1/type-overlays?limit=10") {
+		if r["item_id"] == "ov.ot.rack" {
+			tag, _ = r["etag"].(string)
+		}
+	}
+	put := func(who string, props ...string) (int, map[string]any) {
+		return dseCall(t, hs, who, "POST", "/v1/type-overlays:batch", rstBatch(`{"op":"put","target":"ot.rack","if_match":`+strconv.Quote(tag)+`,"document":`+rack(props...)+`}`))
+	}
+	st, mine := put("writer", "org.rack_label", "org.rack_zone")
+	if st != http.StatusAccepted {
+		t.Fatalf("the batch that goes stale: %d %v", st, mine)
+	}
+	st, other := put("writer2", "org.rack_label", "org.rack_row")
+	if st != http.StatusAccepted {
+		t.Fatalf("the batch that goes first: %d %v", st, other)
+	}
+	if n := dseWalk(t, hs, "proposal "+other["proposal_id"].(string)+" is in review"); n != 1 {
+		t.Fatalf("walk: %d", n)
+	}
+	id := mine["proposal_id"].(string)
+	_, read := dseCall(t, hs, "author", "GET", "/v1/proposals/"+id, "")
+	hash, _ := read["content_hash"].(string)
+	for _, step := range []struct{ who, path, body string }{
+		{"writer", "/v1/proposals/" + id + ":request-review", `{}`},
+		{"approver", "/v1/proposals/" + id + ":approve", `{"content_hash":"` + hash + `"}`},
+	} {
+		code, text := rstRaw(t, hs, step.who, http.MethodPost, step.path, step.body)
+		if code != http.StatusConflict || !strings.Contains(text, "stale.branch_behind_trunk") || strings.Contains(text, "breaks compatibility") || !strings.Contains(text, "stale") || !strings.Contains(text, `"fix"`) {
+			t.Errorf("%s of a batch on a stale base: %d %s", step.path, code, text)
+		}
+	}
+}

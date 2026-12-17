@@ -72,12 +72,9 @@ func (p proposedChange) view(saved any) map[string]any { return p.viewAs("saved_
 // viewAs is the answer of a change with the item it made (nil where nothing is stored yet) under the key the kind of the item gives.
 func (p proposedChange) viewAs(key string, saved any) map[string]any {
 	need := p.risk.Need
-	roles := need.Roles
-	if len(roles) == 0 {
-		roles = []string{}
-		if p.proposal.ID != "" {
-			roles = approverRoleNames() // the change names no role of its own: any of the roles that approve a proposal may
-		}
+	roles := []string{}
+	if p.proposal.ID != "" {
+		roles = approverRolesFor(need) // the roles whose approval counts for this proposal: the same ones approval_requirements names for the people
 	}
 	given := 0
 	for _, a := range p.proposal.Approvals {
@@ -190,10 +187,7 @@ func (c *call) gradeProposal(ch *DefinitionChanges, out *proposedChange, actor d
 	}
 	if has {
 		out.risk, out.graded = ans.DryRun.Risk, true
-		if ans.Migration.Required && !ans.Migration.Declared && c.staleBase(ch, out.proposal) {
-			return c.closeFailed(ch, out.proposal.ID, actor, errAnswered)
-		}
-		if !c.migrationGate(ans) {
+		if !c.migrationGate(ch, out.proposal, ans) {
 			return c.closeFailed(ch, out.proposal.ID, actor, errAnswered)
 		}
 	}
@@ -218,7 +212,7 @@ func (c *call) staleBase(ch *DefinitionChanges, p definitions.Proposal) bool {
 	}
 	c.fail("stale.branch_behind_trunk", map[string]any{"base_set_no": rep.BaseSetNo, "head_set_no": rep.HeadSetNo, "items": items,
 		"message": "the base of the change is stale: the items it changes were changed on the main line after it was read (the main line is at D-" + strconv.FormatInt(rep.HeadSetNo, 10) + ", the change was written on D-" + strconv.FormatInt(rep.BaseSetNo, 10) + ")",
-		"fix":     "Read the items again, write the change on what is there now and send it again."})
+		"fix":     "Read the items again and propose the change again from the current base (what the main line holds now)."})
 	return true
 }
 

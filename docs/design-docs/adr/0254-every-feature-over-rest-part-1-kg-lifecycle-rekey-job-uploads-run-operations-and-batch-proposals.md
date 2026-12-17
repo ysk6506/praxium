@@ -15,6 +15,7 @@ enforced_by:
   - backend/internal/httpapi/wording_test.go
   - backend/internal/ingest/flw_end_test.go
   - backend/internal/pgingest/rst_kgadmin_test.go
+  - backend/internal/pgingest/rcl_test.go
   - backend/internal/filesource/pages_scale_test.go
   - apps/web/src/rst-screen.test.tsx
 touches_protected:
@@ -33,7 +34,7 @@ updates_docs:
 amends:
   - adr: "0252"
     what: "`model apply`가 서버로 갈 때 오버레이마다 제안 하나가 아니라 파일 전체가 제안 하나(묶음)이다. 지우기와 만들기가 한 제안에 있어 위험 등급은 가장 높은 것이고 승인은 한 번이다"
-decision_hash: f2b825e69d746bd3
+decision_hash: 31e1929ba45f1fb9
 ---
 # ADR-0254 제품의 기능은 REST만으로 끝까지 된다 (1부)
 
@@ -61,7 +62,7 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 
 `DELETE /v1/kgs/{kg}`는 **지우기 요청**만 만들고 아무것도 지우지 않는다. 요청에는 `If-Match`(호출자가 읽은 KG의 ETag, 없으면 428, 다르면 412)와 질의 문자열 `confirm`(KG의 이름. 다르면 `400 invalid_input.param_invalid`)이 필요하고 `reason`(이유)은 고른다. `admin`만 요청한다. 요청이 만들어지면 `202`, `Location: /v1/kg-deletions/{deletion_id}`이다. 같은 KG에 열린 요청이 있거나 KG에 열린 실행이 있으면 `409`이다(수집이 끝난 뒤에 다시 요청한다).
 
-**요청과 실행이 겹칠 때는 승인하는 때에 다시 본다.** 요청을 만든 뒤에 시작한 실행이 있을 수 있으므로, 요건을 채워 삭제를 시작하게 되는 승인(요건이 모자란 첫 승인은 기록만 하므로 아니다)은 그 KG에 끝나지 않은 실행이 있거나 해시 키 옮기기 작업이 돌고 있으면 `409`이다. 문장이 실행의 번호와 길을 말한다(실행을 취소하거나 끝나기를 기다린 뒤, 옮기기는 끝나기를 기다리거나 멈춘 뒤 다시 승인한다). 삭제가 시작된 뒤(`deleting`)에는 그 KG에 새 실행을 시작하지 않는다(`409`, `params.reason: deleting`). 이 방식을 택한 까닭은 요청에서 승인까지 몇 시간이 걸릴 수 있어 요청 때만 보면 늦게 시작한 실행이 삭제와 부딪치기 때문이고, 승인을 막는 대신 실행을 막는 길(요청이 열린 동안 새 실행 거절)은 승인되지 않을 요청이 KG를 오래 잠그므로 쓰지 않았다. 요청의 읽기는 `approve`를 이 검사까지 따져서 말한다: 요청한 사람, 이미 승인한 사람, 승인 역할이 없는 사람, 승인하면 삭제가 시작되는데 끝나지 않은 실행이나 도는 옮기기 작업이 있는 경우에는 `allowed: false`이다.
+**요청과 실행이 겹칠 때는 승인하는 때에 다시 본다.** 요청을 만든 뒤에 시작한 실행이 있을 수 있으므로, 요건을 채워 삭제를 시작하게 되는 승인(요건이 모자란 첫 승인은 기록만 하므로 아니다)은 그 KG에 끝나지 않은 실행이 있거나 해시 키 옮기기 작업이 돌고 있으면 `409`이다. 문장이 실행의 번호와 길을 말한다(실행을 취소하거나 끝나기를 기다린 뒤, 옮기기는 끝나기를 기다리거나 멈춘 뒤 다시 승인한다). 승인한 뒤에는 그 KG에 새 실행을 시작하지 않는다. 삭제가 KG를 가리기 전, 곧 그래프 저장소의 복사본을 지우는 동안은 `409`(`params.reason: deleting`)이고, 삭제가 KG를 가린 뒤에는 그 KG가 없는 것과 같아서 읽기도 실행 시작도 `404`이다(이때 `deleting`이라는 이유는 나오지 않는다). 이 방식을 택한 까닭은 요청에서 승인까지 몇 시간이 걸릴 수 있어 요청 때만 보면 늦게 시작한 실행이 삭제와 부딪치기 때문이고, 승인을 막는 대신 실행을 막는 길(요청이 열린 동안 새 실행 거절)은 승인되지 않을 요청이 KG를 오래 잠그므로 쓰지 않았다. 요청의 읽기는 `approve`를 이 검사까지 따져서 말한다: 요청한 사람, 이미 승인한 사람, 승인 역할이 없는 사람, 승인하면 삭제가 시작되는데 끝나지 않은 실행이나 도는 옮기기 작업이 있는 경우에는 `allowed: false`이다.
 
 지우기는 **위험 등급 R3**이다(되돌릴 수 없고 모든 소비자에게 닿는다). 승인 요건은 정의의 제안과 같은 규칙표이다(`proposalcheck.NeedOf`): 사람 둘이고 그 가운데 하나는 `admin`과 `approver`를 함께 가진 사람이다(ADR-0252). 요청한 사람은 승인할 수 없고(`solo_approval`을 켠 시험 배포만 한 번의 승인으로 충분하다), 한 사람이 두 번 승인하지도 못한다. 요청의 응답은 제안과 같은 모양의 `approval_requirements`(요건, 채운 것, 모자란 것)를 준다.
 
@@ -158,7 +159,7 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | 데이터베이스 보호 설정(`praxium api harden`) | 서버가 데이터베이스를 쓰기 전에 하는 설치 단계의 일이다. 서버가 쓰는 계정의 권한을 정하므로 그 계정으로 도는 서버가 대신할 수 없다 |
 | 비밀 키 파일 만들기(`praxium secret keygen`) | 서버가 뜨기 전에 있어야 하는 파일(`-secrets-key-file`)을 만든다. 서버가 자기가 읽을 키를 스스로 만들어 두면 키가 서버와 같은 곳에 놓인다 |
 
-웹훅 비밀은 이 ADR에서 REST로 옮기지 않는다. 웹훅 비밀을 REST로 다루는 일은 ADR-0256(2부의 b)에서 한다. 위 표는 서버가 뜨기 전의 설정만 담고, 그 뒤에 하는 일은 모두 REST로 된다.
+웹훅 비밀은 이 ADR에서 REST로 옮기지 않는다. 웹훅 비밀을 REST로 다루는 일은 다음 변경(W5b, ADR-0256)에서 한다. 위 표는 서버가 뜨기 전의 설정만 담고, 그 뒤에 하는 일은 모두 REST로 된다.
 
 그 밖의 기능은 REST로 된다. 명령줄은 같은 서버 코드를 부르는 겉모습이고, 서버가 없을 때(처음 설치, 오프라인)만 데이터베이스나 폴더를 직접 연다.
 
@@ -231,6 +232,7 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 ## 결과
 
 - 계약의 연산이 19개 늘고(KG 수명 11, 적재 취소 1, 올리기 2, 다시 실행 1, 멈춤·풂·차단기 3, 묶음 1), `POST /v1/trial-ingests`의 본문이 느슨해진다(깨지 않는다). 계약을 깨는 변경은 없다. 예정 목록에 있던 올리기, 멈춤, 풂의 세 줄은 구현되어 목록에서 빠진다.
+- 제안의 `approvals_needed.roles`는 모양은 그대로이고 값이 바뀐다. 전에는 등급표의 역할(R3이면 `admin`만, 아니면 비어서 아무나)이어서 조직 표준을 바꾸는 제안에도 `approver`가 나왔는데 `approver`는 그것을 승인하지 못한다. 이제는 `approval_requirements`의 사람 요건이 말하는 역할(`any_of_roles`)과 같다(조직 표준이면 `model_steward`만). R3이 더 요구하는 `admin`의 승인 한 번은 `approval_requirements`의 `role` 요건에만 있다. 이 값을 읽어 "admin이 하나 있어야 한다"를 판단하던 호출자는 `approval_requirements`를 읽어야 한다. 모양이 같아 계약을 깨지는 않는다.
 - 새 능력 `manage_kgs`(`admin`)가 접근 제어 표에 생긴다.
 - 마이그레이션 0036이 두 표를 더한다(`kg_rekey_job`, `kg_deletion_request`). 지우기 요청의 표에는 그래프 저장소의 복사본이 어떻게 되었는지(`graph_copy`, `graph_name`)가 있다.
 - `model apply`가 서버로 갈 때 제안 하나를 만든다(전에는 오버레이마다 하나). 단건 경로는 그대로이다.

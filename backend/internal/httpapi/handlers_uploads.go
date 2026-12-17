@@ -73,6 +73,18 @@ func (e *UploadFormat) Error() string {
 	return "the file is not in the form the dataset reads: " + e.Reason
 }
 
+// Fix says what to send instead: the form the dataset reads, in words of the file and not of the request.
+func (e *UploadFormat) Fix() string {
+	switch e.Expected {
+	case "xlsx":
+		return "Send the workbook itself, a file saved as .xlsx, in the file part. A file saved as another form (a CSV, a renamed text file) is not read as a workbook."
+	case "json_lines":
+		return "Send a text file in UTF-8 with one JSON object on each line, starting with a line that begins with {, and no NUL bytes in it."
+	default:
+		return "Send a text file in UTF-8 whose first line holds the column names, and no NUL bytes in it. If the file is a workbook, save it as CSV first."
+	}
+}
+
 // uploaders are the roles that may put a file in: the roles of the ability upload_files.
 var uploaders = []string{"editor", "operator"}
 
@@ -210,7 +222,7 @@ func (c *call) uploadFailed(err error, source, dataset string) {
 	case errors.As(err, &big), errors.As(err, &tooBig):
 		c.fail("invalid_input.body_too_large", map[string]any{"max_bytes": UploadMaxBytes})
 	case errors.As(err, &form):
-		c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": c.r.Header.Get("Content-Type"), "message": form.Error(), "expected": form.Expected})
+		c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": c.r.Header.Get("Content-Type"), "message": form.Error(), "expected": form.Expected, "fix": form.Fix()})
 	case errors.Is(err, multipart.ErrMessageTooLarge):
 		c.fail("invalid_input.body_too_large", map[string]any{"max_bytes": UploadMaxBytes})
 	default:

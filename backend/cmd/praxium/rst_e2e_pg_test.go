@@ -198,6 +198,8 @@ func TestRstEveryFeatureOfPartOneRunsOverRestFromNothing(t *testing.T) {
 	}
 	if bin := rstUpload(t, s, "src_files", "rst-upload-03", "ds_servers", "x.csv", []byte("PK\x03\x04\x00\x00")); bin.status != http.StatusUnsupportedMediaType {
 		t.Errorf("a file that is no text: %d %s", bin.status, bin.text)
+	} else if fix, _ := bin.doc["fix"].(string); !strings.Contains(fix, "NUL") || strings.Contains(fix, "application/json") {
+		t.Errorf("the fix of a file with NUL bytes names the file and not the request: %q", fix)
 	}
 	if other := rstUpload(t, s, "src_files", "rst-upload-04", "ds_other", "x.csv", []byte(rstCSV)); other.status != http.StatusUnprocessableEntity && other.status != http.StatusBadRequest {
 		t.Errorf("a dataset the source does not have: %d %s", other.status, other.text)

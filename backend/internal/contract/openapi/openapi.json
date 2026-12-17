@@ -6140,7 +6140,7 @@
                 "type": "integer"
               },
               "roles": {
-                "description": "When not empty, one of the approvals is given with one of these roles.",
+                "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                 "items": {
                   "type": "string"
                 },
@@ -8739,7 +8739,7 @@
                     "type": "integer"
                   },
                   "roles": {
-                    "description": "One approval must be given with one of these roles; none means any.",
+                    "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                     "items": {
                       "type": "string"
                     },
@@ -9663,7 +9663,7 @@
                         "type": "integer"
                       },
                       "roles": {
-                        "description": "One approval must be given with one of these roles; none means any.",
+                        "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                         "items": {
                           "type": "string"
                         },
@@ -10373,7 +10373,7 @@
                 "type": "integer"
               },
               "roles": {
-                "description": "One approval must be given with one of these roles; none means any.",
+                "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                 "items": {
                   "type": "string"
                 },
@@ -10868,7 +10868,7 @@
                     "type": "integer"
                   },
                   "roles": {
-                    "description": "The roles that may approve.",
+                    "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                     "items": {
                       "description": "A role.",
                       "type": "string"
@@ -58213,7 +58213,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. A source that is disabled, on hold, paused, outside its windows or cut off by its breaker, and a KG that is being moved to the hash key (reason rekey_running), whose move was stopped halfway (graph_apply_in_progress) or that is being deleted (deleting), is refused with conflict.state_not_allowed: params.reason names the cause, and the sentence and the fix say what to do. A run never waits on such a KG. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. A source that is disabled, on hold, paused, outside its windows or cut off by its breaker, and a KG that is being moved to the hash key (reason rekey_running), whose move was stopped halfway (graph_apply_in_progress) or whose deletion was approved and is still removing the copy in a graph store (deleting), is refused with conflict.state_not_allowed: params.reason names the cause, and the sentence and the fix say what to do. A KG that the deletion has taken away reads as not found, and a start into it is refused with 404. A run never waits on such a KG. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
         "operationId": "startSyncRun",
         "parameters": [
           {

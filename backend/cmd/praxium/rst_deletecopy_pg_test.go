@@ -129,3 +129,52 @@ func rows0(rows []any) string {
 	}
 	return jsonText(rows[0])
 }
+
+// [REQ-1891]
+// While the copy of a KG in a graph store is being removed the KG is still there and a run is refused with the reason deleting; once the deletion has taken the KG away it
+// reads as not found, and so does a start of a run into it.
+func TestRstAKGWhoseDeletionHasStartedRefusesRunsAndThenReadsAsNotFound(t *testing.T) {
+	fd := falkorsink.NewFake(t, "", fkoPassword)
+	pw := putFile(t, t.TempDir(), "falkordb.pw", []byte(fkoPassword+"\n"))
+	s, _ := rstServeTuned(t, "-solo-approval", nil, "-falkordb-addr", fd.Addr(), "-falkordb-password-file", pw)
+	rstOK(t, "make the KG", rstDo(t, s, http.MethodPost, "/v1/kgs", "rst-kg-make", `{"name":"main","role":"production"}`), http.StatusCreated)
+	rstDefine(t, s, "src_files", rstSource, impMapping("src_files", impFeed("f_src_files", "ds_servers")), "servers.csv", "ds_servers", rstCSV)
+	rstReadIn(t, s, "src_files", "src_files")
+	for i := 0; !strings.Contains(strings.Join(fd.Graphs(), " "), "praxium_main"); i++ {
+		if i == 300 {
+			t.Fatalf("the KG was not copied into the graph store: %v %s", fd.Graphs(), s.errs())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	fd.SetFault(func([]string) string {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		<-release
+		return ""
+	})
+	one := rstDo(t, s, http.MethodGet, "/v1/kgs/main", "")
+	rstOK(t, "ask for the deletion", rstDo(t, s, http.MethodDelete, "/v1/kgs/main?confirm=main", "", "", "If-Match", one.header.Get("ETag")), http.StatusAccepted)
+	rstOK(t, "approve", rstDo(t, s, http.MethodPost, "/v1/kg-deletions/KD-000001:approve", "rst-approve", `{}`), http.StatusAccepted)
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the deletion did not reach the graph store: %s", s.errs())
+	}
+	busy := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-busy", `{"kg":"main","source_id":"src_files"}`)
+	if busy.status != http.StatusConflict || irwAt(busy.doc, "params", "reason") != "deleting" {
+		t.Errorf("a run while the copy is removed: %d %s", busy.status, busy.text)
+	}
+	close(release)
+	if gone := rstPoll(t, s, "/v1/kg-deletions/KD-000001", []string{"deleted", "failed"}, "data", "state"); irwAt(gone.doc, "data", "state") != "deleted" {
+		t.Fatalf("the deletion: %s", gone.text)
+	}
+	if kg := rstDo(t, s, http.MethodGet, "/v1/kgs/main", ""); kg.status != http.StatusNotFound {
+		t.Errorf("the KG after its deletion: %d %s", kg.status, kg.text)
+	}
+	if late := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-late", `{"kg":"main","source_id":"src_files"}`); late.status != http.StatusNotFound {
+		t.Errorf("a run into the KG after its deletion: %d %s", late.status, late.text)
+	}
+}

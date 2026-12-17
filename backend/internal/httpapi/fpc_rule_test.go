@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,6 +87,9 @@ func TestFprWhatTheRequirementsSayIsWhatTheApprovalAccepts(t *testing.T) {
 			}
 			if people["capability"] != wantAbility {
 				t.Errorf("%s %s: the ability is %v, want %s", kind, grade, people["capability"], wantAbility)
+			}
+			if need, _ := fpcRisk(dfcData(out))["approvals_needed"].(map[string]any); fmt.Sprint(need["roles"]) != fmt.Sprint(people["any_of_roles"]) || len(people["any_of_roles"].([]any)) == 0 {
+				t.Errorf("%s %s: approvals_needed.roles is %v and the requirement of the people names %v: they say the same roles", kind, grade, need["roles"], people["any_of_roles"])
 			}
 			peopleSets := fprSets(people)
 			var roleSets [][]string
