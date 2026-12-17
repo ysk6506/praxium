@@ -1076,6 +1076,27 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": {
+                        "complete": false,
+                        "required": [
+                          {
+                            "id": "approvals",
+                            "count": 1,
+                            "satisfied": false,
+                            "satisfied_by": [],
+                            "capability": "approve_proposals",
+                            "any_of_roles": ["approver", "model_steward"],
+                            "role_sets": [["approver"], ["model_steward"]]
+                          }
+                        ],
+                        "missing": [
+                          {
+                            "requirement": "approvals",
+                            "count": 1,
+                            "message": "1 more approval(s) by a person who may approve (the role approver, or model_steward for the organization standard), other than the author and the people who approved"
+                          }
+                        ]
+                      },
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -1157,7 +1178,7 @@
       "post": {
         "operationId": "requestDefinitionReview",
         "summary": "Ask for review",
-        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. When the caller has a proposal in review or approved that holds the very same changes (the same items on the same base, the same author), the draft is closed and the answer is that proposal, with already_proposed true: a push that is sent again opens no second proposal. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
         "tags": ["definitions"],
         "x-required-role": ["editor", "admin"],
         "x-safe": false,
@@ -2119,6 +2140,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -2286,6 +2308,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {

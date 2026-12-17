@@ -302,3 +302,18 @@ func (s *Store) Generations(ctx context.Context, id graph.KGID) ([]graph.Generat
 	})
 	return out, err
 }
+
+// Ready says whether the database answers: a statement that reads nothing is run on every shard with the role of the reads, so that a database that is down, a
+// pool that is closed and a role that is refused are all told (ADR-0252). The server asks it of /v1/health/ready.
+func (s *Store) Ready(ctx context.Context) error {
+	for _, sh := range s.rt.all() {
+		err := sh.tx(ctx, RoleAPIRead, true, func(tx *sql.Tx) error {
+			var one int
+			return dbErr(tx.QueryRowContext(ctx, `SELECT 1`).Scan(&one), "ask the database")
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

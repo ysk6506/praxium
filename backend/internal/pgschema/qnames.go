@@ -174,3 +174,13 @@ func LinkViewName(linkName string) string { return strings.ToLower(linkName) }
 
 // AtFunctionName is the name of the function that reads a type as it was at a change number.
 func AtFunctionName(view string) string { return view + suffixAtFunction }
+
+// IsGraphFunction says whether a bare function name is one a query schema has of its own: the object detail, the reachable set, the shortest path, or the function of
+// the past of a type (<type>_at). The screen of the query executor lets such a name through; the database finds the function in the schema of the grade or does not.
+func IsGraphFunction(name string) bool {
+	switch name {
+	case FuncObjectDetail, FuncReachable, FuncShortestPath:
+		return true
+	}
+	return len(name) > len(suffixAtFunction) && strings.HasSuffix(name, suffixAtFunction)
+}

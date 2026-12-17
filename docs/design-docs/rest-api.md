@@ -158,7 +158,7 @@ Content-Type: application/merge-patch+json
 
 | 액션 | 경로 | 동작 |
 |---|---|---|
-| 검토 요청 | `POST /v1/proposals/{id}:request-review` | `draft` → `in_review` |
+| 검토 요청 | `POST /v1/proposals/{id}:request-review` | `draft` → `in_review`. 같은 사람이 같은 변경(같은 항목, 같은 기준 위의 같은 내용)으로 이미 열어 둔 제안(검토 중이거나 승인됨)이 있으면 새로 열지 않고 그 초안을 닫은 뒤 그 제안을 `already_proposed: true`로 답해요(ADR-0252) |
 | 승인 / 거부 | `:approve`, `:reject` | 승인 규칙의 범위 안에서. 자기가 수정한 것은 승인할 수 없어요. 사람만 해요 |
 | 병합 큐에 넣기 / 닫기 | `:enqueue`, `:close` | `approved` → `queued` / `close_reason`을 받아요 |
 | 메인 브랜치 최신화 | `POST /v1/branches/{id}:align` | 충돌이 없으면 자동으로 돼요 |

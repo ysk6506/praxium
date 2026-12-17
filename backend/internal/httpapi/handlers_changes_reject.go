@@ -27,7 +27,7 @@ func (c *call) rejectProposal() {
 			return nil, err
 		}
 		if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
-			return nil, &roleMissing{}
+			return nil, &roleMissing{ability: access.AbilityApprove, required: approverRoleNames()}
 		}
 		pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs, EmergencyApprover: c.subject.Holds(access.RoleAdmin)}
 		if pol.ApproverScopes, err = c.approverScopes(); err != nil {

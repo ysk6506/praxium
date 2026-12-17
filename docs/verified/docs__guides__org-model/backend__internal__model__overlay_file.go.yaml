@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/internal/model/overlay_file.go"
-hash: "be77b5bc4b03a417"
-date: "2026-12-03"
-note: "삭제(쓰인 적 없는 속성)의 분류와 check·apply 출력, 물러난 속성이 보이는 곳, definitions revert 안내를 코드와 직접 돌린 출력에 맞춰 고침"
+hash: "bf684a9f1252131d"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
 text_changed: true
-doc_hash: "99de2ab43b143bf6"
+doc_hash: "9b267221f0a03dd7"

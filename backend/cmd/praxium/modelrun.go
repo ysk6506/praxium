@@ -144,6 +144,9 @@ type applyReport struct {
 
 // modelApply is `praxium model apply`: the checks of "model check", then one atomic write to the definitions.
 func modelApply(f modelFlags, out io.Writer, w wiring) error {
+	if f.dataDir == "" {
+		return applyOverServer(f, out, w) // a server is named and no folder: the overlays go there as proposals (ADR-0252)
+	}
 	data, err := readModelFile(w, f.file)
 	if err != nil {
 		return err
@@ -152,11 +155,12 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := disk.Lock()
+	hold, err := lockForDirectWrite(disk, w, out, directWriteOf{"model apply", serverFix("model apply", "-file <file>"), f.asJSON,
+		func(err error) error { return applyLocked(f.dataDir, err) }})
 	if err != nil {
-		return applyLocked(f.dataDir, err)
+		return err
 	}
-	defer func() { _ = unlock() }()
+	defer hold.release()
 	st, err := openModelState(f.dataDir, false, w.deps)
 	if err != nil {
 		return err
@@ -170,6 +174,9 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	}
 	if err := writeApply(f, out, st, p, w); err != nil {
 		return err
+	}
+	if !f.asJSON && len(p.changed)+len(p.gone) > 0 { // it says it wrote the folder only when it wrote something
+		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, f.asJSON)
 }

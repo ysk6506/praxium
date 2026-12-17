@@ -687,6 +687,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",
@@ -748,6 +749,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",
@@ -809,6 +811,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",
@@ -953,6 +956,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",
@@ -1014,6 +1018,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",
@@ -1075,6 +1080,7 @@
                       "roles": ["approver"]
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "candidate_id": "dc-285d13eaea67703982c7001c",

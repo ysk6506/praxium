@@ -2,6 +2,10 @@ package kgread
 
 import (
 	"context"
+	"slices"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
 // The gate of the approval of a decision that merges two objects (ADR-0242 decision 4, access-control 9-1): the one who approves reads both objects. A merge puts the values
@@ -35,4 +39,42 @@ func (s *Service) DuplicateApprovalGate(ctx context.Context, req Request, typeNa
 		return BlockerScopeWidens, nil
 	}
 	return BlockerCannotReadBoth, nil
+}
+
+// DecisionKG says which KG a row of the exceptions is about, for a judgement that has no KG in its path (the approval of a proposal is a route of the proposal, not of a
+// KG): the KG that keeps the candidate the row was drawn from (its evidence_ref). A row that names no candidate, or one no KG keeps, is about the main KG, which is the KG
+// the decisions are judged on in a server that has one (ADR-0252).
+func (s *Service) DecisionKG(ctx context.Context, evidenceRef string) string {
+	if s.KGs == nil || s.Duplicates == nil || evidenceRef == "" {
+		return graph.MainAlias
+	}
+	kgs, err := s.KGs.ListKGs(ctx)
+	if err != nil {
+		return graph.MainAlias
+	}
+	for _, kg := range kgs {
+		if _, found, err := s.Duplicates.Get(ctx, kg.ID, evidenceRef); err == nil && found {
+			return kg.ID.String()
+		}
+	}
+	return graph.MainAlias
+}
+
+// ReadsType says whether the caller of the request may read the objects of a type in its KG: a grant that covers the type, or all of them. A caller that may not is not told the
+// name of the type (a refusal of an approval says a pair cannot be read and not of what type), and a KG the caller has no grant in reads nothing.
+func (s *Service) ReadsType(ctx context.Context, req Request, typeName string) bool {
+	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
+	if p != nil || !ra.Any() {
+		return false
+	}
+	t, ok := s.Registry.ObjectTypeByName(typeName)
+	if !ok {
+		return false
+	}
+	for _, tr := range ra.Triples {
+		if tr.Types == nil || slices.ContainsFunc(tr.Types, func(m access.Member) bool { return m.ID == t.ID.String() || m.ID == typeName }) {
+			return true
+		}
+	}
+	return false
 }

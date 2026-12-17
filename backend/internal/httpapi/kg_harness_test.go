@@ -78,6 +78,10 @@ type kgOptions struct {
 	changes httpapi.DefinitionChangesSource
 	kinds   httpapi.DefinitionKinds
 	solo    bool
+	// clock is the clock of the world, when the test moves it; nil gives a clock that stays where it is.
+	clock *kernel.ManualClock
+	// authn replaces the one person of the world with the accounts it knows (nil: one token with the roles of the call).
+	authn access.Authenticator
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -123,7 +127,10 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		}
 	}
 	ctx := context.Background()
-	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	clock := opts.clock
+	if clock == nil {
+		clock = kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	}
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
 	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
@@ -191,8 +198,12 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if opts.duplicates != nil {
 		dups = opts.duplicates(kg)
 	}
+	var authn access.Authenticator = fixedAuthenticator{token: testToken, roles: roles}
+	if opts.authn != nil {
+		authn = opts.authn
+	}
 	srv, err := httpapi.New(httpapi.Config{
-		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
+		Registry: fx.Reg, Authenticator: authn, Clock: clock, IDs: kernel.NewSequentialIDs(),
 		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs, Duplicates: dups, TrialIngests: opts.trials, Changes: opts.changes, DefinitionKinds: opts.kinds, SoloApproval: opts.solo,
 	})
 	if err != nil {

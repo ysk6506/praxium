@@ -3,7 +3,6 @@ package queryexec
 import (
 	"regexp"
 	"strconv"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -13,8 +12,10 @@ import (
 // The screen is the second defence of the executor (REQ-666, REQ-581). The first is the database: a read-only transaction, the role of the
 // grade, and the functions whose rights were taken back. The screen reads the text of a query the way the server does (strings, quoted
 // names, comments that nest, dollar quotes) and refuses what no honest query needs: a second statement, a word that starts or changes
-// something, a function that the database also refuses, a schema that is not the current set of the caller's grade. It is a list of
-// refusals and is not complete; the layers below it do not rely on it, and it gives a person who made a plain mistake a clear answer.
+// something, a function or a type that a read of a KG does not need, a schema that is not the current set of the caller's grade. What a
+// query may call and cast to is an allow list (screen_allow.go, ADR-0252), and every name is read in one form (quoted or not, in the case the
+// server reads it) before any list is asked. The layers below the screen do not rely on it, and it gives a person who made a plain mistake a
+// clear answer.
 
 // startWords are the words a query may start with.
 var startWords = map[string]bool{"select": true, "with": true, "values": true, "table": true}
@@ -22,49 +23,19 @@ var startWords = map[string]bool{"select": true, "with": true, "values": true, "
 // forbiddenWords are the bare words that no query that only reads needs. They start or change something, or they are what the wrapper
 // of the executor and the database refuse anyway; the list keeps a person from learning that only from an error of the server. A word
 // that is also a plain name in the data (load, lock, comment, start) is not here: the wrapper and the read-only transaction refuse the
-// statements that use it.
+// statements that use it. RETURNING is here because it is the one place beside a cast where a type is written without a name before it
+// (JSON_OBJECT(... RETURNING type)).
 var forbiddenWords = map[string]bool{
 	"set": true, "reset": true, "do": true, "create": true, "alter": true, "drop": true, "grant": true, "revoke": true,
 	"insert": true, "update": true, "delete": true, "truncate": true, "copy": true, "into": true, "call": true, "execute": true,
 	"listen": true, "notify": true, "unlisten": true, "discard": true, "prepare": true, "declare": true, "vacuum": true, "explain": true,
+	"returning": true,
 }
-
-// forbiddenFunctions are the names of the functions the database takes the right to run from every caller of the executor
-// (query-execution.md 2.2), and of those that run the text of a query they are given. A name is refused when a call is written (it is
-// followed by an opening parenthesis); the relation and the views are refused by name wherever they are written.
-var forbiddenFunctions = map[string]bool{
-	"set_config": true, "pg_notify": true, "pg_logical_emit_message": true, "pg_export_snapshot": true, "pg_reload_conf": true,
-	"pg_log_backend_memory_contexts": true, "pg_terminate_backend": true, "pg_cancel_backend": true, "pg_stat_file": true,
-	"pg_rotate_logfile": true, "pg_switch_wal": true, "pg_create_restore_point": true, "pg_promote": true, "pg_drop_replication_slot": true,
-	"ts_stat": true, "pg_sleep": true,
-}
-
-// forbiddenPrefixes are the families of such names.
-var forbiddenPrefixes = []string{
-	"lo_", "pg_advisory_", "pg_try_advisory_", "pg_sleep", "pg_read_", "pg_ls_", "pg_current_xact_id", "txid_current", "pg_replication_", "pg_backup_",
-	"pg_wal_", "dblink", "query_to_xml", "cursor_to_xml", "table_to_xml", "schema_to_xml", "database_to_xml", "pg_stat_get_activity",
-	"pg_copy_", "pg_create_", "pg_drop_",
-}
-
-// forbiddenRelations are the names that are refused wherever they are written.
-var forbiddenRelations = map[string]bool{"pg_stat_activity": true, "pg_stat_ssl": true, "pg_stat_gssapi": true}
 
 var (
 	setSchemaForm     = regexp.MustCompile(`^q_[0-9]+_(open|restricted|confidential)(_r)?(_w)?$`)
 	storageSchemaForm = regexp.MustCompile(`^s_[0-9]+$`)
 )
-
-func forbiddenFunction(name string) bool {
-	if forbiddenFunctions[name] {
-		return true
-	}
-	for _, p := range forbiddenPrefixes {
-		if strings.HasPrefix(name, p) {
-			return true
-		}
-	}
-	return false
-}
 
 // Screened is a text that passed the first part of the screen: the text without its closing semicolons, and the schemas that it names.
 type Screened struct {
@@ -114,79 +85,23 @@ func trimSemicolons(toks []token, end int) ([]token, int) {
 
 // scan goes over the tokens once: the parentheses must close, a placeholder must have its argument, and a name must be one the screen allows.
 func (s *Screened) scan(toks []token, nargs int) *Error {
-	depth := 0
-	for i, t := range toks {
-		var err *Error
-		switch t.kind {
-		case tPunct:
-			depth, err = checkPunct(t, depth)
-		case tParam:
-			err = checkParam(t, nargs)
-		case tWord, tQuoted:
-			next := token{}
-			if i+1 < len(toks) {
-				next = toks[i+1]
-			}
-			err = s.checkName(t, next)
-		}
+	w := &walker{s: s, toks: toks, nargs: nargs, frames: []frame{{}}, typed: map[int]bool{}}
+	for i := 0; i < len(toks); {
+		next, err := w.step(i)
 		if err != nil {
 			return err
 		}
+		i = next
 	}
-	if depth != 0 {
+	if len(w.frames) != 1 {
 		return refused("a parenthesis is not closed")
 	}
 	return nil
 }
 
-func checkPunct(t token, depth int) (int, *Error) {
-	switch t.text {
-	case ";":
-		return depth, refused("more than one statement")
-	case "(":
-		return depth + 1, nil
-	case ")":
-		if depth == 0 {
-			return depth, refused("a closing parenthesis has no opening one")
-		}
-		return depth - 1, nil
-	}
-	return depth, nil
-}
-
 func checkParam(t token, nargs int) *Error {
 	if k, _ := strconv.Atoi(t.text); k < 1 || k > nargs {
 		return refused("the placeholder $" + t.text + " has no argument")
-	}
-	return nil
-}
-
-// checkName refuses a word or a quoted name that is on the lists, and notes the query schema that a name before a dot is.
-func (s *Screened) checkName(t token, next token) *Error {
-	name := t.text
-	if t.kind == tWord && forbiddenWords[name] {
-		return refused("the word " + strings.ToUpper(name) + " is not allowed")
-	}
-	isCall := next.kind == tPunct && next.text == "("
-	if (isCall && forbiddenFunction(name)) || forbiddenRelations[name] {
-		return refused("the function or view " + name + " is not allowed")
-	}
-	if strings.HasPrefix(name, "pg_temp") {
-		return refused("the temporary schema is not allowed")
-	}
-	if next.kind == tPunct && next.text == "." {
-		return s.checkQualifier(name)
-	}
-	return nil
-}
-
-// checkQualifier looks at a name that stands before a dot: a storage schema is refused, and a query schema is kept for CheckSchemas.
-func (s *Screened) checkQualifier(name string) *Error {
-	if storageSchemaForm.MatchString(name) {
-		return refused("the storage schema " + name + " is not readable")
-	}
-	if setSchemaForm.MatchString(name) {
-		s.schemas = append(s.schemas, name)
 	}
 	return nil
 }

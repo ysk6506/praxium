@@ -20,8 +20,8 @@ import (
 )
 
 // The assembly of what a server reads its sources with (ADR-0133). The server holds no file of the data folder open and
-// no lock of it: each run reads the definition store and the secret store as they are when it starts, so `praxium ingest
-// import`, `praxium secret put` and `praxium model apply` go on while the server runs, and the next run sees them.
+// no lock of it but the mark SERVING (ADR-0252): each run reads the definition store and the secret store as they are when it starts, so `praxium secret
+// put` goes on while the server runs and the next run sees it; the definitions change through the server, as proposals.
 
 // sourceKit is what a server started with -source-ingestion keeps for its runs: where the definitions, the secrets and the
 // key are, and the parts of the egress policy that do not change while it runs.

@@ -793,6 +793,10 @@
             },
             "required": ["count", "roles"]
           },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change."
+          },
           "approvals_given": {
             "type": "integer",
             "description": "How many approvals the proposal holds for its content."
@@ -805,6 +809,9 @@
             "type": ["object", "null"],
             "description": "The saved query after a merge of a save, or when unchanged, with the fields of SavedQuery; null in any other state and after a removal.",
             "additionalProperties": true
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           }
         },
         "required": [
@@ -814,7 +821,8 @@
           "approvals_needed",
           "approvals_given",
           "set_no",
-          "saved_query"
+          "saved_query",
+          "approval_requirements"
         ]
       },
       "SavedQueryChangeAnswer": {

@@ -84,7 +84,7 @@ func (c *call) pushEnvelope() {
 		return
 	}
 	if !c.s.authz.Decide(c.subject, access.AbilityPushData, access.Target{Kind: "source", ID: env.SourceID}).Allowed {
-		c.fail("permission.role_missing", map[string]any{"required": rolesOf(access.AbilityPushData), "ability": string(access.AbilityPushData)})
+		c.failRole(access.AbilityPushData, "push data", nil)
 		return
 	}
 	res, err := ps.Push(c.r.Context(), pushKG, env, "", false)
@@ -161,7 +161,7 @@ func (c *call) pushChanges() {
 	}
 	source, dataset := c.r.PathValue("source_id"), c.r.PathValue("dataset_id")
 	if !c.s.authz.Decide(c.subject, access.AbilityPushData, access.Target{Kind: "source", ID: source}).Allowed {
-		c.fail("permission.role_missing", map[string]any{"required": rolesOf(access.AbilityPushData), "ability": string(access.AbilityPushData)})
+		c.failRole(access.AbilityPushData, "push data", nil)
 		return
 	}
 	body, ok := c.readChanges()

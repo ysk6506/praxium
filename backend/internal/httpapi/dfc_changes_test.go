@@ -75,6 +75,7 @@ func dfcNew(t *testing.T, solo bool, changes func(*httpapi.DefinitionChanges)) *
 		"ed1": person(access.RoleEditor), "ed2": person(access.RoleEditor), "ap1": person(access.RoleApprover),
 		"both": person(access.RoleEditor, access.RoleApprover), "steward": person(access.RoleApprover, access.RoleModelSteward),
 		"admin": person(access.RoleAdmin), "adminap": person(access.RoleApprover, access.RoleAdmin), "viewer": person(access.RoleViewer),
+		"ms": person(access.RoleModelSteward), "adminms": person(access.RoleModelSteward, access.RoleAdmin),
 		"bot": {access.SubjectSystemAccount, []access.Role{access.RoleEditor, access.RoleApprover}},
 	}
 	logs := &bytes.Buffer{}

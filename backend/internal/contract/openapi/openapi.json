@@ -5581,6 +5581,144 @@
         ],
         "type": "object"
       },
+      "DefinitionApprovalRequirements": {
+        "description": "What the approvals of a proposal still lack, taken apart from the risk grade: each requirement with the approvals that satisfy it so far, and what is missing with a sentence that says what to do. Null where nothing is graded or the proposal is over.",
+        "properties": {
+          "complete": {
+            "description": "True when the approvals of the content that is judged are enough to merge.",
+            "type": "boolean"
+          },
+          "missing": {
+            "description": "What is still lacking, empty when complete.",
+            "items": {
+              "description": "One thing that is lacking.",
+              "properties": {
+                "count": {
+                  "description": "How many approvals are lacking.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "message": {
+                  "description": "What a person does about it, in words.",
+                  "type": "string"
+                },
+                "requirement": {
+                  "description": "Which requirement.",
+                  "enum": [
+                    "approvals",
+                    "role"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "requirement",
+                "count",
+                "message"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "required": {
+            "description": "What the grade asks of the approvals. The approval with a role counts among the people, it is not one more.",
+            "items": {
+              "description": "One requirement.",
+              "properties": {
+                "any_of_roles": {
+                  "description": "The roles that hold the ability (for the people), or the roles of which one has to be on the approval (for a role).",
+                  "items": {
+                    "description": "A role.",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "capability": {
+                  "description": "The ability the approval needs: approve_proposals for the people, or approve_org_types when the proposal changes the organization standard (only the model steward approves it); null for a role.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "count": {
+                  "description": "How many approvals it asks for.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "id": {
+                  "description": "approvals: how many people approve. role: one of the approvals is given with one of the roles.",
+                  "enum": [
+                    "approvals",
+                    "role"
+                  ],
+                  "type": "string"
+                },
+                "role_sets": {
+                  "description": "The combinations of roles one person holds to meet the requirement; any one combination is enough. For the people each role that approves is a combination of its own. For a role of the need each combination is that role together with a role that approves, because an approval is given by someone who approves and carries the roles that person holds (the admin alone does not approve).",
+                  "items": {
+                    "description": "The roles one person holds together.",
+                    "items": {
+                      "description": "A role.",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "satisfied": {
+                  "description": "True when the approvals given so far meet it.",
+                  "type": "boolean"
+                },
+                "satisfied_by": {
+                  "description": "The approvals of the content that count towards it.",
+                  "items": {
+                    "description": "One approval that counts.",
+                    "properties": {
+                      "by": {
+                        "$ref": "#/components/schemas/DefinitionActor"
+                      },
+                      "roles": {
+                        "description": "The roles the person approved with.",
+                        "items": {
+                          "description": "A role.",
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "by",
+                      "roles"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "count",
+                "capability",
+                "any_of_roles",
+                "role_sets",
+                "satisfied",
+                "satisfied_by"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "complete",
+          "required",
+          "missing"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "DefinitionBranch": {
         "description": "A draft of changes to the items of a base set. Every edit is saved at once and raises the version.",
         "properties": {
@@ -5925,6 +6063,13 @@
       "DefinitionChange": {
         "description": "How a save or a removal of a definition ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and item is the document as the head holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the document is the one the head holds and no proposal was made (item is then the one of the head). Follow a proposal with GET /v1/proposals/{proposal_id}.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+            "type": "boolean"
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+          },
           "approvals_given": {
             "description": "How many approvals the proposal holds for its content.",
             "type": "integer"
@@ -6014,7 +6159,8 @@
           "approvals_needed",
           "approvals_given",
           "set_no",
-          "item"
+          "item",
+          "approval_requirements"
         ],
         "type": "object"
       },
@@ -7970,6 +8116,10 @@
       "DefinitionProposal": {
         "description": "The request to merge a branch. An edit of the branch takes it back to draft and voids its approvals.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true in the answer to a request for review when the caller had a proposal with the very same changes in review or approved already: the draft was closed, and this is the proposal that holds the changes (POST /v1/proposals/{proposal_id}:request-review).",
+            "type": "boolean"
+          },
           "approvals": {
             "description": "The approvals of the content.",
             "items": {
@@ -8524,6 +8674,9 @@
           "risk": {
             "description": "The risk of an open proposal; null once it is merged or closed. Only in the answer of one proposal and of its steps.",
             "properties": {
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+              },
               "approvals_given": {
                 "description": "The approvals of the content that is judged.",
                 "minimum": 0,
@@ -8663,7 +8816,8 @@
               "reasons",
               "approvals_needed",
               "approvals_given",
-              "human_confirmation"
+              "human_confirmation",
+              "approval_requirements"
             ],
             "type": [
               "object",
@@ -9444,6 +9598,9 @@
               "risk": {
                 "description": "The risk of an open proposal; null once it is merged or closed. Only in the answer of one proposal and of its steps.",
                 "properties": {
+                  "approval_requirements": {
+                    "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+                  },
                   "approvals_given": {
                     "description": "The approvals of the content that is judged.",
                     "minimum": 0,
@@ -9583,7 +9740,8 @@
                   "reasons",
                   "approvals_needed",
                   "approvals_given",
-                  "human_confirmation"
+                  "human_confirmation",
+                  "approval_requirements"
                 ],
                 "type": [
                   "object",
@@ -10150,6 +10308,9 @@
       "DefinitionRisk": {
         "description": "The risk grade of a proposal, computed from the change and not claimed by its author, with what the grade asks of the approvals.",
         "properties": {
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+          },
           "approvals_given": {
             "description": "The approvals of the content that is judged.",
             "minimum": 0,
@@ -10289,7 +10450,8 @@
           "reasons",
           "approvals_needed",
           "approvals_given",
-          "human_confirmation"
+          "human_confirmation",
+          "approval_requirements"
         ],
         "type": "object"
       },
@@ -10639,6 +10801,13 @@
           "data": {
             "description": "Where the proposal stands and what it would do.",
             "properties": {
+              "already_proposed": {
+                "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+                "type": "boolean"
+              },
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+              },
               "approvals_given": {
                 "description": "How many approvals the proposal has.",
                 "type": "integer"
@@ -10757,7 +10926,8 @@
               "pair",
               "verdict",
               "merge_preview",
-              "dry_run"
+              "dry_run",
+              "approval_requirements"
             ],
             "type": "object"
           },
@@ -22293,6 +22463,13 @@
       "SavedQueryChange": {
         "description": "How a save or a removal of a saved query ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and saved_query is the query as the table holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the definition is the one the main line holds and no proposal was made. Nothing of a change that waits is stored or served until it is merged: follow it with GET /v1/proposals/{proposal_id}.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+            "type": "boolean"
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+          },
           "approvals_given": {
             "description": "How many approvals the proposal holds for its content.",
             "type": "integer"
@@ -22372,7 +22549,8 @@
           "approvals_needed",
           "approvals_given",
           "set_no",
-          "saved_query"
+          "saved_query",
+          "approval_requirements"
         ],
         "type": "object"
       },
@@ -24448,6 +24626,32 @@
             "type": "string",
             "x-open-enum": true
           },
+          "apply_mode_reason": {
+            "description": "Why the run is applied after review although it was not started to be: the first run of a source that a definition set of a high risk grade reaches waits for review whatever the start asked, and so does a run of a schedule that asks for review. Null for a run that is applied as it was asked.",
+            "properties": {
+              "code": {
+                "description": "A short stable name of the reason. The list may grow: a client keeps a value it does not know.",
+                "enum": [
+                  "first_run_high_risk",
+                  "schedule_after_review"
+                ],
+                "type": "string",
+                "x-open-enum": true
+              },
+              "message": {
+                "description": "The reason in words, and what a person does about it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "cancel_asked_at": {
             "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
             "format": "date-time",
@@ -24549,6 +24753,7 @@
           "kind",
           "trigger",
           "apply_mode",
+          "apply_mode_reason",
           "stage",
           "started_at",
           "updated_at",
@@ -28248,6 +28453,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -28311,6 +28517,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -28420,6 +28627,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -28452,6 +28660,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -28666,6 +28875,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -28719,6 +28929,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -33689,6 +33900,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -33748,6 +33960,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -33857,6 +34070,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -33889,6 +34103,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -34109,6 +34324,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -34158,6 +34374,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -36497,6 +36714,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -36572,6 +36790,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -36681,6 +36900,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -36713,6 +36933,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -36951,6 +37172,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -37016,6 +37238,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -38373,6 +38596,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -38438,6 +38662,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -38503,6 +38728,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -40339,6 +40565,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -40404,6 +40631,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -40469,6 +40697,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -43221,6 +43450,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -44952,6 +45182,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -45039,6 +45270,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -45148,6 +45380,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -45180,6 +45413,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -45442,6 +45676,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -45519,6 +45754,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -47140,6 +47376,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -47207,6 +47444,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -47316,6 +47554,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -47348,6 +47587,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -47570,6 +47810,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -47627,6 +47868,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -48131,6 +48373,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 0,
@@ -48181,6 +48424,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -48238,6 +48482,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -48417,6 +48662,37 @@
                       "trigger_ref": "PROB-12"
                     },
                     "risk": {
+                      "approval_requirements": {
+                        "complete": false,
+                        "missing": [
+                          {
+                            "count": 1,
+                            "message": "1 more approval(s) by a person who may approve (the role approver, or model_steward for the organization standard), other than the author and the people who approved",
+                            "requirement": "approvals"
+                          }
+                        ],
+                        "required": [
+                          {
+                            "any_of_roles": [
+                              "approver",
+                              "model_steward"
+                            ],
+                            "capability": "approve_proposals",
+                            "count": 1,
+                            "id": "approvals",
+                            "role_sets": [
+                              [
+                                "approver"
+                              ],
+                              [
+                                "model_steward"
+                              ]
+                            ],
+                            "satisfied": false,
+                            "satisfied_by": []
+                          }
+                        ]
+                      },
                       "approvals_given": 0,
                       "approvals_needed": {
                         "count": 1,
@@ -49146,6 +49422,7 @@
                     },
                     "removes": 0,
                     "risk": {
+                      "approval_requirements": null,
                       "approvals_given": 0,
                       "approvals_needed": {
                         "count": 1,
@@ -49488,6 +49765,7 @@
                       "trigger_ref": "PROB-12"
                     },
                     "risk": {
+                      "approval_requirements": null,
                       "approvals_given": 0,
                       "approvals_needed": {
                         "count": 1,
@@ -49802,7 +50080,7 @@
     },
     "/v1/proposals/{proposal_id}:request-review": {
       "post": {
-        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. When the caller has a proposal in review or approved that holds the very same changes (the same items on the same base, the same author), the draft is closed and the answer is that proposal, with already_proposed true: a push that is sent again opens no second proposal. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
         "operationId": "requestDefinitionReview",
         "parameters": [
           {
@@ -50953,6 +51231,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -51044,6 +51323,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -51153,6 +51433,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -51185,6 +51466,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -51440,6 +51722,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -51521,6 +51804,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -53515,6 +53799,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -53602,6 +53887,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -53711,6 +53997,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -53743,6 +54030,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -54005,6 +54293,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -54082,6 +54371,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -55497,7 +55787,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -55526,6 +55816,7 @@
                         "first_apply"
                       ],
                       "apply_mode": "auto",
+                      "apply_mode_reason": null,
                       "cancel_asked_at": null,
                       "end": null,
                       "ended_at": null,
@@ -55713,6 +56004,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -55899,6 +56191,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -56108,6 +56401,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": "2030-01-02T03:04:07Z",
                     "end": null,
                     "ended_at": null,
@@ -56291,6 +56585,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "after_review",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": null,
                     "end": null,
                     "ended_at": null,
@@ -56474,6 +56769,7 @@
                       "first_apply"
                     ],
                     "apply_mode": "after_review",
+                    "apply_mode_reason": null,
                     "cancel_asked_at": null,
                     "end": {
                       "class": null,
@@ -58896,6 +59192,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -58969,6 +59266,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -59078,6 +59376,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -59110,6 +59409,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,
@@ -59336,6 +59636,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 1,
                     "approvals_needed": {
                       "count": 1,
@@ -59399,6 +59700,7 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "approval_requirements": null,
                     "approvals_given": 0,
                     "approvals_needed": {
                       "count": 1,

@@ -77,6 +77,9 @@ type wiring struct {
 	// serverLock is the times of the lock of the server on a PostgreSQL store (ADR-0212); zero is the defaults. The tests that make
 	// two servers on one database give the second its own key, or a short wait.
 	serverLock pgconn.ServerLockOptions
+	// pid gives the number of this process, which the mark of a data folder records (servingmark.go); nil is the system's. The tests that run a server and a
+	// command in one process give the command another number, to make the server look like another process's.
+	pid func() int
 	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
 	pools *poolCount
 }
@@ -341,10 +344,15 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer closeLogged(closeStore, log)
+	// The folder of the definitions is marked as served, so that no command writes it behind the server (ADR-0252).
+	mark, err := holdFolderForServer(p.opts, d, log)
+	if err != nil {
+		return err
+	}
+	defer mark.release()
 	// The definitions are read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
-	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
-	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
-	// seen at the next start.
+	// the definitions can come between the read and the start. A PostgreSQL server follows the head of its folder when it starts: the KGs
+	// are brought to the set it holds before it answers (ADR-0133, ADR-0152), and no command writes the folder while it runs.
 	follow, err := followAtStart(stopCtx, p, d, h, store, log)
 	if err != nil {
 		return err
@@ -358,10 +366,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	defer closeLogged(kit.close, log)
 	var lease addrLease
 	defer lease.release()
-	if p.listenFirst {
-		if err = lease.take(d, p.opts.addr); err != nil {
-			return err
-		}
+	if err = lease.takeEarly(p.listenFirst, d, p.opts.addr); err != nil {
+		return err
 	}
 	rep, err := loadFor(stopCtx, p, store, reg, log)
 	if err != nil {
@@ -394,6 +400,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
 		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections()), slog.Int("db_connections_budget", d.pools.budget()), slog.String("db_connections_by_part", d.pools.shares()), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
+	mark.listening(ln.Addr().String())
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
 	return lockLost(srv.Serve(stopCtx, ln))

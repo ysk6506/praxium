@@ -24,9 +24,8 @@ func (c *call) listProposalChanges() {
 	if !ok {
 		return
 	}
-	p, err := ch.Svc.Proposal(c.r.Context(), c.r.PathValue("proposal_id"))
-	if err != nil {
-		c.changesFailed(err)
+	p, seen := c.visibleProposal(ch, c.r.PathValue("proposal_id"))
+	if !seen {
 		return
 	}
 	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)

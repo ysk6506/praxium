@@ -3,6 +3,7 @@ import {
   ACCEPT_REASONS,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   describeEnd,
   describeRunError,
   EMPTY_CELL,
@@ -209,6 +210,31 @@ function CauseText({ text }: { readonly text: string }) {
   return <span className="break-words">{text}</span>;
 }
 
+/** What a run that is over says of its end: the result, what to do next, and the code, class, reason and cause as the server gave them. */
+function endItems(
+  run: SyncRun,
+  end: NonNullable<ReturnType<typeof describeEnd>>,
+): (readonly [string, ReactNode])[] {
+  const items: (readonly [string, ReactNode])[] = [
+    [
+      "결과",
+      <Badge key="end" tone={end.tone}>
+        {end.title}
+      </Badge>,
+    ],
+    ["다음에 할 일", end.next],
+  ];
+  // The code is kept as it came: it is what a person gives the support to look the run up.
+  if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
+  if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
+  if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
+  const cause = run.end?.cause;
+  if (cause?.shown && cause.text !== null)
+    items.push(["끝 원인", <CauseText key="cause" text={cause.text} />]);
+  else if (cause) items.push(["끝 원인", CAUSE_NOT_SHOWN]);
+  return items;
+}
+
 function RunFacts({ run }: { readonly run: SyncRun }) {
   const end = describeEnd(run);
   const items: (readonly [string, ReactNode])[] = [
@@ -223,28 +249,14 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
     ["걸린 시간", runDuration(run) ?? EMPTY_CELL],
     ["마지막 갱신", formatTimestamp(run.updated_at)],
   ];
+  // A run applied after review although it was not started to be says why, and what a person does (ADR-0252).
+  if (run.apply_mode_reason) {
+    items.splice(5, 0, ["확인을 거치는 이유", applyModeReasonText(run.apply_mode_reason)]);
+  }
   if (run.cancel_asked_at !== null) {
     items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했습니다`]);
   }
-  if (end) {
-    items.push(
-      [
-        "결과",
-        <Badge key="end" tone={end.tone}>
-          {end.title}
-        </Badge>,
-      ],
-      ["다음에 할 일", end.next],
-    );
-    // The code is kept as it came: it is what a person gives the support to look the run up.
-    if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
-    if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
-    if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
-    const cause = run.end?.cause;
-    if (cause?.shown && cause.text !== null)
-      items.push(["끝 원인", <CauseText key="cause" text={cause.text} />]);
-    else if (cause) items.push(["끝 원인", CAUSE_NOT_SHOWN]);
-  }
+  if (end) items.push(...endItems(run, end));
   return <KeyValues items={items} />;
 }
 

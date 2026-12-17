@@ -916,6 +916,23 @@
             "x-open-enum": true,
             "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know."
           },
+          "apply_mode_reason": {
+            "type": ["object", "null"],
+            "description": "Why the run is applied after review although it was not started to be: the first run of a source that a definition set of a high risk grade reaches waits for review whatever the start asked, and so does a run of a schedule that asks for review. Null for a run that is applied as it was asked.",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["first_run_high_risk", "schedule_after_review"],
+                "x-open-enum": true,
+                "description": "A short stable name of the reason. The list may grow: a client keeps a value it does not know."
+              },
+              "message": {
+                "type": "string",
+                "description": "The reason in words, and what a person does about it."
+              }
+            },
+            "required": ["code", "message"]
+          },
           "stage": {
             "$ref": "#/components/schemas/SyncRunStage"
           },
@@ -984,6 +1001,7 @@
           "kind",
           "trigger",
           "apply_mode",
+          "apply_mode_reason",
           "stage",
           "started_at",
           "updated_at",

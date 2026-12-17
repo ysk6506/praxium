@@ -104,3 +104,9 @@ const (
 	ApplyAutomatic         = ingest.ApplyAutomatic
 	ApplyAfterConfirmation = ingest.ApplyAfterConfirmation
 )
+
+// The reasons a run is applied after confirmation although it was started to be applied at once (Run.ApplyReason).
+const (
+	ApplyReasonFirstRun = ingest.ApplyReasonFirstRun
+	ApplyReasonSchedule = ingest.ApplyReasonSchedule
+)

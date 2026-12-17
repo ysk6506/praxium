@@ -92,6 +92,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "items": [
@@ -147,6 +148,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null,
                     "items": [
@@ -202,6 +204,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null,
                     "items": [

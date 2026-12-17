@@ -188,7 +188,7 @@ func (lx *lexer) word(i int) (int, string) {
 	for j < len(lx.sql) && isIdentCont(lx.sql[j]) {
 		j++
 	}
-	word := strings.ToLower(lx.sql[i:j])
+	word := lowerASCII(lx.sql[i:j])
 	if lx.quoteFollows(j) && (word == "e" || word == "b" || word == "x" || word == "n") {
 		end, ok := scanString(lx.sql, j, word == "e")
 		if !ok {
@@ -238,4 +238,16 @@ func scanString(sql string, i int, escape bool) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// lowerASCII folds the letters A to Z, as the server folds a bare name: a letter outside ASCII is not folded, so a bare word is the name the server reads and not a
+// name that a Unicode lower case turns into another.
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
 }

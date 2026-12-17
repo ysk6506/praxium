@@ -111,7 +111,7 @@ dry run: nothing was stored; the revert would make D-5
 
 ### 2.3 서버에 반영하기
 
-리버트는 정의 폴더에 새 세트를 쓰기만 해요. `-store postgres` 서버는 `-definitions-poll`(기본 10초) 안에 최신 정의 세트를 반영해요(3절). `definitions revert`에는 `-endpoint`가 없어요. 바로 반영하려면 `model apply`나 `ingest import`에 붙이는 `-endpoint`(3.2)를 써요. `praxium local`과 `api serve -store file`은 시작할 때 한 번만 읽으므로 재시작해야 해요.
+리버트는 정의 폴더에 새 세트를 쓰기만 해요. 서버가 그 폴더를 맡고 있으면 `definitions revert -data-dir`는 쓰지 않고 거절해요(ADR-0252). 서버에는 REST로 `POST /v1/definition-sets/{N}/restores`를 `editor` 역할의 토큰으로 보내요. 그러면 되돌리는 변경도 제안이 되어 등급을 매기고 승인을 거쳐요. 서버를 멈춘 폴더나 서버가 없는 기계에서는 명령이 폴더에 바로 쓰고, 그렇게 썼다고 말하고 감사 기록에 남겨요. `-store postgres` 서버는 `-definitions-poll`(기본 10초) 안에 최신 정의 세트를 반영해요(3절). `praxium local`과 `api serve -store file`은 시작할 때 한 번만 읽으므로 재시작해야 해요.
 
 ## 3. 서버가 재시작 없이 반영하는 것
 
@@ -125,15 +125,15 @@ dry run: nothing was stored; the revert would make D-5
 
 ### 3.2 반영을 요청하고 상태를 본다
 
-`model apply`와 `ingest import`에 `-endpoint`(와 `-token`)를 주면, 병합한 뒤 서버에 즉시 반영을 요청하고(`operator` 역할) 서버가 쓰고 있는 정의 세트를 출력해요. 요청하지 않아도 주기 안에 반영해요.
+서버가 도는 폴더는 `-data-dir`로 바로 쓸 수 없어요(ADR-0252). `-data-dir` 없이 `-endpoint`(와 `-token`)를 주면 `model apply`와 `ingest import`는 변경을 제안으로 서버에 보내고, 병합되면 서버가 `-definitions-poll` 안에 반영해요. `-data-dir`과 `-endpoint`를 함께 주는 것은 서버가 그 폴더를 맡고 있지 않을 때(서버가 같은 폴더를 다른 기계에서 읽을 때)뿐이에요. 그때는 폴더에 쓴 뒤 서버에 즉시 반영을 요청하고(`operator` 역할) 서버가 쓰고 있는 정의 세트를 출력해요.
 
 ```
 $ praxium definitions status
 the server holds D-5 (1d8eb341), the head of the definitions
 KG main writes with D-5 from change 5: followed
-$ praxium model apply -file org-model-4.json -data-dir data -m "유지보수 계약 번호 추가" -endpoint http://127.0.0.1:36407
-stored D-6 (dffee24a) by proposal P-7cf01ec5d2830249: 1 properties added, 0 changed
-api serve -store postgres follows the definitions while it runs (within its -definitions-poll, or now with -endpoint); praxium local and api serve -store file read them when they start: start them again for the change to show.
+$ praxium model apply -file org-model-4.json -m "유지보수 계약 번호 추가" -endpoint http://127.0.0.1:36407 -token $TOKEN
+PhysicalServer: proposal P-000007 is merged, risk grade R1
+$ praxium definitions status
 the server holds D-6 (dffee24a), the head of the definitions
 KG main writes with D-6 from change 5: followed
 ```
@@ -249,13 +249,12 @@ KG main writes with D-2 from change 5: followed
 
 ## 5. Kubernetes에서
 
-설치 안내서의 서버 파드(`praxium-0`)에서 쓰는 방법이에요. 정의 파일은 설치 안내서 6절처럼 ConfigMap `praxium-import`로 파드의 `/etc/praxium/import`에 올려요.
+설치 안내서의 서버 파드(`praxium-0`)에서 쓰는 방법이에요. 정의를 바꾸는 명령은 서버가 폴더를 맡고 있어서 파드 안에서 `-data-dir`로는 거절되므로, 내 컴퓨터에서 서버에 제안으로 보내요(설치 안내서 6절). 읽기만 하는 `definitions history`는 파드 안에서 돼요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium model apply -data-dir /var/lib/praxium \
-  -file /etc/praxium/import/org-model.json -m "유지보수 계약 번호 추가"
+praxium model apply -file ./org-model.json -m "유지보수 계약 번호 추가"   # 설치 안내서 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
 kubectl -n praxium exec praxium-0 -- praxium definitions history -data-dir /var/lib/praxium
-praxium definitions status   # 설치 안내서 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+praxium definitions status
 ```
 
 서버를 재시작하지 않아도 `-definitions-poll`(10초) 안에 반영돼요. 업그레이드 순서는 설치 안내서 7절과 이 문서의 4절에 있어요.
@@ -269,6 +268,6 @@ kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/p
 
 ## 6. 지금의 한계
 
-- 정의를 바꾸는 방법은 `praxium` 명령(`model apply`, `ingest import`, `definitions revert`)뿐이에요. REST로 쓰거나 다른 사람이 승인하는 흐름, 제안 하나만 되돌리는 기능은 오픈 베타에서 제공할 예정이에요. 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
+- 정의는 서버의 REST(제안, 승인, 병합)나 `praxium` 명령(`model apply`, `ingest import`, `definitions revert`)으로 바꿔요. 서버가 도는 폴더에는 명령이 직접 쓰지 않고 서버에 제안으로 보내요(ADR-0252). 서버 없이 폴더에 바로 쓰는 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
 - 다운그레이드는 PostgreSQL의 KG에서만 돼요. 서버를 여러 대 두었을 때 더 새 버전의 서버가 남아 있는지는 검사하지 않아요.
 - 값이 현재 행에서 빠지는 객체 수는, 행이 200만 개를 넘는 테이블에서는 추정치예요.
