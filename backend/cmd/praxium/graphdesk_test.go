@@ -61,7 +61,7 @@ func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gs
 	services := make(chan *ingestsvc.Service, 1)
 	d.ingestReady = func(s *ingestsvc.Service) { services <- s }
 	errFile, errText := logFile(t)
-	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText}
+	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText, t: t}
 	args := append([]string{"api", "serve", "-addr", "127.0.0.1:0", "-mode", "development", "-dev-token-file", "/dev-token", "-dev-roles", "admin,operator",
 		"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn)}, extra...)
 	go func() { s.done <- execute(args, &bytes.Buffer{}, errFile, d) }()
