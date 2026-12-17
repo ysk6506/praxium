@@ -290,8 +290,8 @@ func (r *cliRun) follow(ctx context.Context, so serveOptions, h *holder, store g
 	if err != nil {
 		return err
 	}
-	f.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
-		return ingestsvc.RunWithOtherSet(ctx, r.runs, kg, set, 0)
+	f.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error) {
+		return ingestsvc.RunBeforeMoveTo(ctx, r.runs, kg, ingestsvc.Definitions{No: setNo, Hash: set}, 0)
 	})
 	if err := f.start(ctx); err != nil {
 		return err

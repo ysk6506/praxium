@@ -48,7 +48,7 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 	case ingestsvc.CodeRunStage:
 		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run}
 	case ingestsvc.CodeKGGateTaken, ingestsvc.CodeRunHeld:
-		return "conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": ref.run, "reason": "kg_busy"}
+		return "conflict.state_not_allowed", gateParams(err, ref)
 	case graph.CodeKGNotFound:
 		return "not_found.resource", map[string]any{"resource": "kg", "id": ref.kg}
 	case kernel.CodeNotFound:
@@ -61,6 +61,26 @@ func ingestProblem(err error, ref ingestRef) (string, map[string]any) {
 		return "server.unavailable", nil
 	}
 	return "server.internal", nil
+}
+
+// gateParams are the params of a move of a run that the gate of its KG refused: the reason (kg_busy, or older_definitions when a run of older definitions goes
+// first) and, when the refusal names the run it waits for, that run and what to do (ADR-0260). A refusal that names none is kg_busy as it always was.
+func gateParams(err error, ref ingestRef) map[string]any {
+	params := map[string]any{"resource": "sync-run", "id": ref.run, "reason": "kg_busy"}
+	wait, ok := ingestsvc.WaitOf(err)
+	if !ok || wait.Run <= 0 {
+		return params
+	}
+	other := kernel.RunRef(wait.Run)
+	params["run_id"], params["reason"] = other, wait.Reason
+	if wait.Reason == ingestsvc.WaitOlderDefinitions {
+		params["message"] = "The run " + other + " of this KG reads by older definitions and is not over: it goes first, and this run is confirmed after it, since it reads by the newest definitions."
+		params["fix"] = "Wait until " + other + " ends (GET /v1/sync-runs/" + other + "), or end it yourself: POST /v1/sync-runs/" + other + ":cancel, or :discard when it waits for review. Then confirm again."
+		return params
+	}
+	params["message"] = "The run " + other + " of this KG is at work, and a KG has one run at work at a time."
+	params["fix"] = "Wait until " + other + " ends (GET /v1/sync-runs/" + other + "), or cancel it with POST /v1/sync-runs/" + other + ":cancel. Then confirm again."
+	return params
 }
 
 // streamProblem is the answer to a push of the changes of a stream that the buffer did not take: how it is full and when to send again (ADR-0227).

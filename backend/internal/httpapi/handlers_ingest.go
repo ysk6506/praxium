@@ -107,7 +107,8 @@ func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
 		// only a run that is applied after its review has a confirm and a discard to offer
 		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation
-		actions = append(actions, c.reviewAction("confirm", id, waiting), c.reviewAction("discard", id, waiting))
+		// a confirm that another run of the KG keeps from going on is refused now, which the entry says (run.Waiting is the run, and the run reads it); the discard is not
+		actions = append(actions, c.reviewAction("confirm", id, waiting && run.Waiting == nil), c.reviewAction("discard", id, waiting))
 	}
 	return c.runOut(c.newSight().shown(run)), map[string]any{"allowed_actions": actions}
 }

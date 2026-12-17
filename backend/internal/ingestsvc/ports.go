@@ -21,7 +21,7 @@ import (
 // collected); AppliedSources gives the ids of the sources a run of which has been applied to the KG (ADR-0218). KeepGuard keeps the reasons of the safeguards of a
 // run they let go on (ADR-0154), and ReadSourceProblems reads a page of the problems the records of a source of a KG have now. KeepRunSet
 // keeps the definition set a run that is taken over reads by now (ADR-0162). ConfirmReview takes a run that waits for its review back to
-// computing for the owner and ReviewsOlderThan lists the runs that waited longer than a time (ADR-0183).
+// computing for the owner, keeping the definition set it takes (ADR-0260), and ReviewsOlderThan lists the runs that waited longer than a time (ADR-0183).
 type Store interface {
 	ingest.FlowStore
 	ingest.GuardKeeper
@@ -37,7 +37,7 @@ type Store interface {
 	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
 	AppliedSources(ctx context.Context, kg graph.KGID) (map[string]bool, error)
 	KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error
-	ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash) (ingest.RunLease, error)
+	ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash, kept ingest.RunSet) (ingest.RunLease, error)
 	ReviewsOlderThan(ctx context.Context, wait time.Duration) ([]int64, error)
 }
 

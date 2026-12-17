@@ -98,8 +98,8 @@ func openRekey(ctx context.Context, f rekeyFlags, w wiring, log *slog.Logger) (*
 	rig := &rekeyRig{store: store, runs: runs, h: h, close: func() { _ = closeRuns(); _ = closeStore() }}
 	fl, err := newFollowing(serverPlan{opts: so}, w, h, store, log)
 	if err == nil {
-		fl.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
-			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)
+		fl.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error) {
+			return ingestsvc.RunBeforeMoveTo(ctx, runs, kg, ingestsvc.Definitions{No: setNo, Hash: set}, 0)
 		})
 		err = fl.start(ctx)
 	}

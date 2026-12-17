@@ -62,6 +62,28 @@ func RunWithOtherSet(ctx context.Context, record RunLister, kg graph.KGID, set k
 	}
 }
 
+// RunBeforeMoveTo is a run of the KG that keeps the KG from moving to the definition set given (ADR-0156, ADR-0260), other than except, or 0 when there is none: a run that is
+// in flight (not over, and not waiting for a person: it takes the newest set when it is confirmed) and keeps no set or another one of a number that is not above the set's. A
+// run of a set above it does not keep the KG: it brings the KG on itself, when it comes to the gate after the runs of the sets before it.
+func RunBeforeMoveTo(ctx context.Context, record RunLister, kg graph.KGID, set Definitions, except RunID) (RunID, error) {
+	f := ingest.RunFilter{KG: kg, Stages: openStages(), Limit: ingest.MaxRunListLimit}
+	for {
+		runs, err := record.ListRuns(ctx, f)
+		if err != nil {
+			return 0, err
+		}
+		for _, r := range runs {
+			if r.No != except && r.Stage != ingest.RunAwaitingConfirmation && r.SetHash != set.Hash && (r.SetHash == (kernel.Hash{}) || r.SetNo <= set.No) {
+				return r.No, nil
+			}
+		}
+		if len(runs) < f.PageLimit() {
+			return 0, nil
+		}
+		f.Before = runs[len(runs)-1].No
+	}
+}
+
 // bringingKGs is the store of the KGs as the writer of a run that holds a set sees it: a lease the store refuses because the KG writes
 // with another set (graph.CodeLeaseDefinitionsDiffer) brings the KG to the set of the run once and is asked for once more. The run holds
 // the gate of its KG then, so no other run of the KG is waited for: a run that is not at work applies after this one, with the set the KG

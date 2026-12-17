@@ -119,12 +119,14 @@ func LockKGDefinitionsSQL(exclusive bool) string {
 	return "SELECT " + fn + "(hashtextextended('" + kgDefinitionsLock + "' || $1, 0))"
 }
 
-// RunOfOtherSetSQL finds a run of the KG $1 that is not over and reads by another definition set than the one of the effective hash $2:
-// the lowest number, or no row. A run that keeps no set (no row of sync_run_definitions) counts as another (ADR-0156).
+// RunOfOtherSetSQL finds a run of the KG $1 that is not over, is not waiting for a person and reads by another definition set than the one of the effective
+// hash $2, the number of which is not above the number $3 the KG moves to: the lowest number, or no row. A run that keeps no set (no row of sync_run_definitions)
+// counts as another (ADR-0156). A run that waits for a person is not one: when it is confirmed it takes the newest set (ADR-0260). A run of a set above the one the KG
+// moves to is not one either: it brings the KG on to its own set when it comes to the gate, which it does after the runs of the sets before it (ADR-0156).
 func RunOfOtherSetSQL() string {
 	return "SELECT r." + ColRunNo + " FROM " + TableSyncRun + " r LEFT JOIN " + TableSyncRunDefinitions + " d ON d." + ColRunNo + " = r." + ColRunNo +
-		" WHERE r." + ColKGID + " = $1 AND r." + ColStage + " NOT IN " + quotedList(RunOver()) + " AND (d." + ColRunNo + " IS NULL OR d." +
-		ColDefSetHash + " <> $2) ORDER BY r." + ColRunNo + " LIMIT 1"
+		" WHERE r." + ColKGID + " = $1 AND r." + ColStage + " NOT IN " + quotedList(RunOver()) + " AND r." + ColStage + " <> '" + RunAwaitingConfirmation + "' AND (d." +
+		ColRunNo + " IS NULL OR d." + ColDefSetHash + " <> $2) AND (d." + ColRunNo + " IS NULL OR d." + ColDefSetNo + " <= $3) ORDER BY r." + ColRunNo + " LIMIT 1"
 }
 
 // KGSetNoSQL reads the number of the definition set the KG $1 writes with: that of the last row of its record of definitions

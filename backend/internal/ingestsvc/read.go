@@ -2,6 +2,7 @@ package ingestsvc
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -48,6 +49,18 @@ func NewOutcomeCause(code, text string, hidden bool) *OutcomeCause {
 	return ingest.NewOutcomeCause(code, ingest.CleanCause(text), hidden)
 }
 
+// RunWait is the other run of its KG a run waits for and why (ADR-0260); WaitOf reads it out of the refusal of a move at the gate.
+type RunWait = ingest.RunWait
+
+// The reasons a run waits for another run of its KG.
+const (
+	WaitKGBusy           = ingest.WaitKGBusy
+	WaitOlderDefinitions = ingest.WaitOlderDefinitions
+)
+
+// WaitOf is the run an error of the gate (ingest.CodeKGGateTaken) says the call waits for, when it says one.
+func WaitOf(err error) (RunWait, bool) { return ingest.WaitOf(err) }
+
 // The reasons of the safeguards that have numbers, and the count of closed objects from which the objects alive of a type are not counted.
 const (
 	GuardMassLoss = ingest.GuardMassLoss
@@ -85,6 +98,8 @@ type Run struct {
 	Definitions Definitions
 	// Review is where the review of a run applied after confirmation stands (ADR-0183).
 	Review Review
+	// Waiting is the other run of the KG this run waits for, read from the record when the run was read (ADR-0260); nil when it waits for none.
+	Waiting *ingest.RunWait
 	// Warnings are what went wrong or was left out after the run ended and did not change how it ended (the copy into FalkorDB), as the record of the run keeps them (ingest.RunWarningKeeper).
 	Warnings []Warning
 }
@@ -119,7 +134,7 @@ type End struct {
 // its datasets that could not be read.
 func (r Run) Outcome() Outcome {
 	return ingest.OutcomeOf(ingest.OutcomeInput{Over: StageOver(r.Stage), Class: r.End.Class, Code: r.End.Code, Reason: r.End.Reason, Cause: r.End.Cause,
-		CauseHidden: r.End.CauseHidden, Report: r.Report, Warnings: r.warningsOf()})
+		CauseHidden: r.End.CauseHidden, Report: r.Report, Warnings: r.warningsOf(), Waiting: r.Waiting})
 }
 
 func (r Run) warningsOf() []ingest.OutcomeWarning {
@@ -153,7 +168,24 @@ func (s *Service) Get(ctx context.Context, no RunID) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	return s.view(rec), nil
+	return s.withWait(ctx, s.view(rec)), nil
+}
+
+// withWait says which other run of its KG a run waits for (ADR-0260): only a run that is receiving, computing or applying, or that waits for a person, has one to
+// wait for. A store that cannot say, or a read that fails, leaves the run as it is read: what a run waits for is told besides it, and never keeps it from being read.
+func (s *Service) withWait(ctx context.Context, r Run) Run {
+	w, ok := s.cfg.Store.(ingest.RunWaiter)
+	if !ok || !slices.Contains([]string{string(ingest.RunReceiving), string(ingest.RunComputing), string(ingest.RunApplying), string(ingest.RunAwaitingConfirmation)}, r.Stage) {
+		return r
+	}
+	var kept ingest.RunSet
+	if s.cfg.DefinitionSet != nil {
+		kept.Hash = s.cfg.DefinitionSet()
+	}
+	if wait, found, err := w.RunWaitOf(ctx, r.ID, kept); err == nil && found {
+		r.Waiting = &wait
+	}
+	return r
 }
 
 // List reads a page of the runs the filter picks. A KG that is not there is graph.CodeKGNotFound and a stage that is not one is
@@ -179,7 +211,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 	}
 	page := Page{Runs: make([]Run, 0, len(recs))}
 	for _, r := range recs {
-		page.Runs = append(page.Runs, s.view(r))
+		page.Runs = append(page.Runs, s.withWait(ctx, s.view(r)))
 	}
 	if len(recs) == rf.PageLimit() {
 		page.Next = recs[len(recs)-1].No
