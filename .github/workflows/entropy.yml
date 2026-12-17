@@ -1,3 +1,4 @@
+# probe: checks whether this session may change workflow files (delete this branch)
 name: entropy
 # Weekly: docs expire by age and debt comes due even when nobody pushes. A red run here is the alarm.
 on:
