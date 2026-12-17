@@ -39,14 +39,14 @@ func serveDev(t *testing.T, extra ...string) (client func(args ...string) (int, 
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	t.Cleanup(func() {
 		stop()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-patience(t, 10*time.Second):
 			t.Error("the server did not stop")
 		}
 	})

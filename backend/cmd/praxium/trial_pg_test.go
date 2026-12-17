@@ -272,7 +272,7 @@ func TestTrlATrialIsCanceledAndGivesWayToARunWithoutAffectingIt(t *testing.T) {
 	first := irwRunID(t, run)
 	select {
 	case <-s.src.entered:
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatal("the run did not read the source")
 	}
 	irwWant(t, "a trial of a source with a run open", s.irwCall(t, http.MethodPost, "/v1/trial-ingests", "trl-key-0022", trlBody(trlMapping(), "")), http.StatusConflict,

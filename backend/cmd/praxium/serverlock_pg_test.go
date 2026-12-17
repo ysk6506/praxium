@@ -60,7 +60,7 @@ func lockServe(t *testing.T, dsnFile string, lock pgconn.ServerLockOptions, extr
 	case code := <-s.done:
 		s.done <- code
 		return s, code
-	case <-time.After(60 * time.Second):
+	case <-patience(t, 60*time.Second):
 		t.Fatalf("the server neither listened nor ended: %s", errText())
 	}
 	return s, -1

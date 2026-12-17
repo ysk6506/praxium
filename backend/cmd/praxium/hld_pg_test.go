@@ -49,7 +49,7 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	stopped := false
@@ -61,7 +61,7 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-patience(t, 10*time.Second):
 			t.Error("the server did not stop")
 		}
 	}

@@ -71,13 +71,13 @@ func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gs
 		out.base = "http://" + ln.Addr().String()
 	case code := <-s.done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	if slices.Contains(extra, "-source-ingestion") {
 		select {
 		case s.svc = <-services:
-		case <-time.After(30 * time.Second):
+		case <-patience(t, 30*time.Second):
 			t.Fatalf("the server gave no service of the runs: %s", errText())
 		}
 	}

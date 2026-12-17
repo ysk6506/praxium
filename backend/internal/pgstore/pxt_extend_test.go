@@ -88,6 +88,28 @@ func (p *pxtSteps) pxtSeen(_ context.Context, step string, _ *sql.Tx) error {
 // pxtWatch makes the store tell p its steps from now on.
 func pxtWatch(st *Store, p *pxtSteps) { st.schemaSeen = p.pxtSeen }
 
+// pxtParts holds the query schemas of the plan of a model for a KG number, by the model, the token and the number (ADR-0258). The
+// shape of a KG is read two or three times in a test and the plan is built each time from the same model for the same number: the
+// generator allocates 250 MB for one plan of the standard model, which was most of the Go time of the tests of this file. The models
+// of this file are the ones of pxtOrgOf, which name their search set by their registry; a model of another kind would need its search
+// set in the key.
+var pxtParts sync.Map // string -> []queryPart
+
+// pxtPartsOf is queryParts(buildPlan(m, no)), made once for the same model, token and number.
+func pxtPartsOf(t *testing.T, m SchemaModel, no int64) []queryPart {
+	t.Helper()
+	key := fmt.Sprintf("%s|%s|%d|%t", m.Registry.Hash(), m.token, no, m.WithStats)
+	if got, ok := pxtParts.Load(key); ok {
+		return got.([]queryPart)
+	}
+	plan, err := buildPlan(m, no)
+	noErr(t, "the plan", err)
+	parts, err := queryParts(plan)
+	noErr(t, "the query schemas of the plan", err)
+	pxtParts.Store(key, parts)
+	return parts
+}
+
 // pxtShape is the physical shape of a KG as one text, with its number taken out so that the shapes of two KGs compare: the
 // relations of its storage schema with their kind, the record (generator, hashes, manifest, state), and for each query schema
 // whether its mark is the one of the plan of the model m for the KG (the marks hold the number of the KG, so they are compared
@@ -100,10 +122,7 @@ func pxtShape(t *testing.T, admin *sql.DB, kg graph.KGID, m SchemaModel) string 
 	rec := sxText(t, admin, `SELECT generator_version || ' ' || registry_hash || ' ' || numbering_hash || ' ' || search_hash || ' ' || state || ' ' ||
 		(manifest - 'kg_no')::text FROM kg_schema_state WHERE kg_id = $1`, kg.String())
 	m.token = sxText(t, admin, `SELECT token FROM install_token`)
-	plan, err := buildPlan(m, no)
-	noErr(t, "the plan", err)
-	parts, err := queryParts(plan)
-	noErr(t, "the query schemas of the plan", err)
+	parts := pxtPartsOf(t, m, no)
 	var marks []string
 	for _, part := range parts {
 		have := sxText(t, admin, `SELECT COALESCE((SELECT obj_description(oid, 'pg_namespace') FROM pg_namespace WHERE nspname = $1), '-')`, part.name)

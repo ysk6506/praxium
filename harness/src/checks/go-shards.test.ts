@@ -175,7 +175,8 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     process.env[RESULTS_ENV] = out;
     const merged = runTests(root, config);
     expect(merged.violations).toEqual([]);
-    expect([...merged.units]).toEqual([...whole.units]);
+    const byName = (m: typeof whole.units) => [...m].sort(([a], [b]) => (a < b ? -1 : 1));
+    expect(byName(merged.units)).toEqual(byName(whole.units));
     expect(merged.notes.join("\n")).toContain("GOTEST007");
   });
 

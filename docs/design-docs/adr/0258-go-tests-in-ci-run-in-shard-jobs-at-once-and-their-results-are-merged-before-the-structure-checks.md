@@ -5,6 +5,9 @@ status: active
 enforced_by:
   - harness/src/checks/go-shards.test.ts
   - harness/src/checks/ci-go-test-cost.test.ts
+  - backend/cmd/praxium/patience_test.go
+  - backend/cmd/praxium/irw_test.go
+  - backend/internal/pgstore/pxt_extend_test.go
 touches_protected:
   - .github/workflows/ci.yml
   - harness/src/checks/go-cover.ts
@@ -22,7 +25,7 @@ amends:
     what: GOGC와 릴리스 빌드 미리 컴파일이 `test` 잡이 아니라 Go 시험을 도는 조각 잡(`go-test`)으로 옮겨 가고, 한도는 조각마다 적용된다(결정 1, 3, 4)
   - adr: "0257"
     what: 모든 패키지가 한 러너에서 함께 돈다는 CI 추정의 전제가 없어지고, 시간은 가장 긴 조각이 정한다(CI에서 어떻게 될 것으로 보는가)
-decision_hash: 9e9c04f2549f04cf
+decision_hash: 8658946e4eb53d12
 ---
 # ADR-0258 CI의 Go 시험을 조각(shard) 여러 개로 나눠 동시에 돌리고, 결과를 합친 뒤 구조 검사를 한다
 
@@ -51,6 +54,13 @@ ADR-0257까지 시험이 하는 일을 줄이고 더 많이 나란히 돌게 했
 7. **`gate`는 모든 조각과 합치는 단계가 통과해야 통과한다.** `gate`의 `needs`에 `go-test`가 있고 `go-test`의 결과는 매트릭스 전체의 결과다(하나라도 실패하면 실패). 조각이 실패하면 `test` 잡은 건너뛰어지고, 건너뛴 것도 통과가 아니므로 `gate`가 실패한다. 문서만 바뀐 변경(가벼운 길)은 `go-test`와 `test` 모두 건너뛴다(`changes`의 `docs_only`). 새로 쓴 외부 액션은 모두 커밋 해시로 고정했다(`actions/upload-artifact` v4.6.2, `actions/download-artifact` v4.3.0).
 8. **시험이 이 구조를 지킨다.** `go-shards.test.ts`는 (가) 계획의 패키지가 한 조각에만 들어가고 이름 없는 패키지는 기본 조각이 돌며, (나) 균형이 긴 것부터 가벼운 조각으로 가고, (다) 두 조각의 결과가 한 번에 돌린 것과 같은 단위별 커버리지를 주며(실제 Go 모듈로 돌린다), (라) 조각이 빠졌거나 실패했거나 커밋이 다르면 `GOTEST001`이고, (마) 합친 커버리지 파일이 같은 블록을 한 번만 세고, (바) 계획 파일이 명령이 쓰는 모양 그대로이고 없어진 패키지가 없으며, (사) `ci.yml`의 매트릭스가 계획에서 오고 `gate`가 `go-test`와 `test`를 요구함을 확인한다. `ci-go-test-cost.test.ts`는 같은 `GOGC`, 미리 컴파일, `jit=off`, 한도 확인을 조각 잡에서 한다.
 9. **하네스의 `src`를 바꿨으므로 원장에 적는다.** `docs/exec-plans/upstream-ledger.yaml`에 이 결정의 항목을 `local`로 적었다(UPS001). Go를 읽는 검사는 이 저장소에만 있다.
+
+10. **시험이 기다리는 시간은 시험이 정한 고정 초가 아니라 기계의 속도를 따른다.** ADR-0257의 변경을 모든 패키지가 한 러너에서 함께 도는 CI(`7a150a48`)에서 돌렸더니, 한 러너(CPU 4개)에서 네 패키지가 동시에 돌고 `cmd/praxium`의 시험도 나란히 돌아 CPU가 몇 배로 모자랐고, `pgingest`, `pgstore`, `kgsql`이 시간 초과로 끊겼다. 끝낸 `cmd/praxium`(543초)에서 시험 셋이 실패했다. 셋 모두 시험이 서버를 기다리는 고정 시간(10~30초)이 부하에서 모자란 것이다.
+    - `TestIrw…` 둘: 시험의 HTTP 클라이언트가 호출마다 20초(`http.Client.Timeout`)로 끊었다. `POST /v1/sync-runs`가 CPU를 못 받는 서버에서 20초 안에 헤더를 못 줬다.
+    - `TestOiaAServerBehindTheKGReadsItThroughRESTSkippingWhatItDoesNotKnow`: "the server did not listen"과 "praxium holds the lock of the server on this database"는 서버 둘이 같은 데이터베이스의 서버 잠금을 다툰 것이 아니다. 이 시험은 데이터베이스를 자기 것으로 만들고(`NewTestDatabase`), 첫 서버(`oia_rest_test.go:22`)가 잠금을 잡은 뒤(그 로그 줄) 표준 모델의 KG와 질의 스키마를 만드느라 30초 안에 듣기 시작하지 못했다. 서버 잠금은 이 데이터베이스의 것이고 다른 시험과 나누지 않는다. 그래서 격리는 되어 있었고, 모자란 것은 CPU였다.
+    - 고친 것: 서버가 듣기 시작하기, 멈추기, 실행이 원본을 읽기를 기다리는 곳 42군데가 고정 초 대신 `patience(t, 기준)`을 쓴다. 기준은 조용한 기계에서 걸리는 시간에 여유를 둔 값(10~60초)이고, 기다림은 기준의 8배, 이다(시험은 시계를 읽지 못하는 규칙이 있어 패키지의 남은 시간으로 줄이지 않는다). 진짜로 멈춘 서버는 여전히 그 시험의 메시지로 실패하고, 기준이 60초인 가장 긴 기다림도 8분이라 패키지 한도(840초) 안에 끝난다. `TestIrw…`의 클라이언트는 고정 `Timeout`을 버리고 호출마다 같은 기다림을 문맥으로 건다. 시험을 직렬로 돌려 감춘 것이 아니다.
+    - 근본 원인은 시험이 아니라 구조다. 한 러너에서 모든 패키지를 함께 돌리면 한 패키지가 CPU를 더 쓸수록 다른 패키지가 느려지고, 느려진 패키지는 한도에 걸린다. 조각 잡(결정 1)은 패키지마다 러너의 CPU를 거의 혼자 쓰게 해 이 간섭을 없앤다. 기다림을 부하에 맞춘 것은 조각 안(한 패키지의 병렬 시험끼리, 그리고 개발자의 작은 기계)에서도 같은 일이 생기지 않게 하는 두 번째 방어다.
+11. **`pgstore`의 `Pxt` 시험은 같은 계획을 여러 번 만들지 않는다.** `TestPxtAnExtensionStoppedAtAnyStepEndsInTheSameShapeWhenItIsCalledAgain`은 멈추는 단계마다 KG를 만들고 확장을 두 번 호출하며 모양(`pxtShape`)을 두세 번 읽는다. 모양을 읽을 때마다 같은 모델과 같은 KG 번호로 스키마 계획 전체(`pgschema.Build`, 표준 모델 한 번에 250MB 할당)를 다시 만들었다. 모델, 토큰, KG 번호로 질의 스키마 목록을 한 번만 만들고 나눠 쓴다(`pxtPartsOf`). 단언은 그대로다. 남은 시간은 단계마다 KG 하나와 확장 하나가 만드는 질의 스키마의 `CREATE VIEW`가 대부분이고 시험의 일 자체라서 줄이지 않았다. 이 시험은 조각 잡에서 `pgstore` 조각이 CPU를 혼자 쓰므로 56초(CI)다.
 
 ## 하지 않은 일
 
