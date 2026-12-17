@@ -3,6 +3,7 @@ package kgread
 import (
 	"context"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
@@ -14,9 +15,14 @@ type KGRef struct {
 	Alias *string
 }
 
+// KGFinder is what finds a KG by any name it goes by: the source of the KGs of a server, or the store of a command that has no server.
+type KGFinder interface {
+	GetKG(ctx context.Context, ref string) (graph.KG, error)
+}
+
 // ResolveKG finds a KG by any name it goes by. A KG that cannot be found (a source that holds no KG, a KG that was removed after a record named it) is given as
 // the reference it came with and no alias: the answer then says what the record says and does not invent a name.
-func ResolveKG(ctx context.Context, src KGSource, ref string) KGRef {
+func ResolveKG(ctx context.Context, src KGFinder, ref string) KGRef {
 	if src == nil || ref == "" {
 		return KGRef{ID: ref}
 	}

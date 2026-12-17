@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
@@ -25,9 +26,11 @@ func writeLine(out io.Writer, format string, args ...any) {
 
 // cliShown is what is shown of a run.
 type cliShown struct {
-	no       int64
-	source   string
-	kg       string
+	no     int64
+	source string
+	kg     string
+	// kgRef is the KG as an answer names it, the id and the alias, whatever the flag called it (the lines of text keep the name of the flag).
+	kgRef    kgread.KGRef
 	res      ingest.FlowResult
 	problems []pgingest.RecordProblem
 	total    int
@@ -224,6 +227,7 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Run           string                  `json:"run"`
 		Source        string                  `json:"source"`
 		KG            string                  `json:"kg"`
+		KGAlias       any                     `json:"kg_alias"`
 		Stage         string                  `json:"stage,omitempty"`
 		Code          string                  `json:"code,omitempty"`
 		Reason        string                  `json:"reason,omitempty"`
@@ -236,9 +240,17 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Problems      []cliJSONProblem        `json:"problems"`
 		ProblemsTotal int                     `json:"problems_total"`
 		FalkorDB      *cliJSONFalkor          `json:"falkordb,omitempty"`
-	}{Run: kernel.RunRef(s.no), Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
+	}{Run: kernel.RunRef(s.no), Source: s.source, KG: s.jsonKG(), KGAlias: s.kgRef.AliasValue(), Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
 		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
+}
+
+// jsonKG is the KG of the JSON answer: its id, as the REST answers give it; the name the flag used when the KG cannot be found.
+func (s cliShown) jsonKG() string {
+	if s.kgRef.ID != "" {
+		return s.kgRef.ID
+	}
+	return s.kg
 }
 
 // cliJSONFalkor is the copy into FalkorDB as -json gives it.

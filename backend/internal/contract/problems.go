@@ -171,7 +171,7 @@ var problemParams = map[string][]string{
 	"permission.not_in_scope":                {"reason", "kg", "items", "graph_max_sensitivity", "required", "ability", "message", "held_roles", "missing"},
 	"permission.self_approval":               {"reason", "items", "required", "ability", "message", "held_roles", "missing"},
 	"permission.hidden_attribute":            {"detail", "missing"},
-	"permission.mcp_not_allowed":             {"reason", "missing"},
+	"permission.mcp_not_allowed":             {"reason", "required", "held_roles", "missing"},
 	"not_found.resource":                     {"resource", "id", "item", "fix"},
 	"invalid_input.field":                    {"message", "reason", "detail", "field", "omitted"},
 	"invalid_input.field_format":             {"expected", "reason", "item", "message"},

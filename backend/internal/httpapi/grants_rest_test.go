@@ -251,6 +251,8 @@ func TestGrantsAreGivenAndTakenBackByAnAdministrator(t *testing.T) {
 	}
 	if st, out = e.call("admin", "POST", "/v1/grants", "", `{"subject_id":"ap1","role":"nonsense"}`); st != 422 {
 		t.Fatalf("an unknown role: %d %v", st, out)
+	} else if errs, _ := out["errors"].([]any); len(errs) != 1 || !strings.HasPrefix(errs[0].(map[string]any)["message"].(string), "The role must be one of the eight roles: ") || !strings.HasSuffix(errs[0].(map[string]any)["message"].(string), ".") {
+		t.Fatalf("the message of an unknown role is a sentence that names the roles: %v", out["errors"])
 	}
 	if st, out = e.call("admin", "POST", "/v1/grants", "", `{"subject_id":"ap1","role":"admin","scope":{"members":[{"kind":"type","id":"x"}]}}`); st != 422 {
 		t.Fatalf("an admin role has no members: %d %v", st, out)

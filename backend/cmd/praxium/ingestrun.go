@@ -14,6 +14,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
@@ -429,7 +430,7 @@ func (r *cliRun) print(ctx context.Context, out io.Writer, d cliDone) (int, erro
 	if perr != nil {
 		list, total = nil, 0
 	}
-	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total, warnings: rec.Totals.Warnings, falkor: r.falkor.outcomeOf(d.no)}
+	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, kgRef: kgread.ResolveKG(ctx, r.store, r.f.kg), res: d.res, problems: list, total: total, warnings: rec.Totals.Warnings, falkor: r.falkor.outcomeOf(d.no)}
 	if r.f.jsonOut {
 		printRunJSON(out, shown)
 	} else {

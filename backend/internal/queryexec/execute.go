@@ -256,7 +256,7 @@ func (a *attempt) readRows(res *Result) error {
 		return err
 	}
 	if res.Truncated {
-		res.Hint = "the answer was cut at " + strconv.Itoa(len(res.Rows)) + " rows; narrow the query with WHERE, or take fewer columns, or add a LIMIT"
+		res.Hint = cutHint(len(res.Rows))
 	}
 	return nil
 }
@@ -354,4 +354,13 @@ func workMem(r Request) int {
 // parallel is the workers one node may start for the call: the number the request asks for inside the bounds, else none.
 func parallel(r Request) int {
 	return max(0, min(r.ParallelWorkers, MaxParallelWorkers))
+}
+
+// cutHint says that the answer was cut at n rows, and what to do about it, in the singular for one row (a max_rows of 1 is allowed).
+func cutHint(n int) string {
+	rows := strconv.Itoa(n) + " rows"
+	if n == 1 {
+		rows = "1 row"
+	}
+	return "The answer was cut at " + rows + "; narrow the query with WHERE, or take fewer columns, or add a LIMIT."
 }

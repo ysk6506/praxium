@@ -3,6 +3,7 @@ package contract
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // ErrorAnswer is the body of every error of the API, whichever door it comes by (the routes, the MCP entrance, the webhooks): a problem document of
@@ -85,7 +86,7 @@ func NewErrorAnswer(code string, params map[string]any, trace string, fields []F
 // FieldMessage says in a sentence why a field is wrong, from the code of the field error and its params.
 func FieldMessage(code string, params map[string]any) string {
 	if m, ok := params["message"].(string); ok && strings.TrimSpace(m) != "" && !isBareToken(m) {
-		return m
+		return asSentence(m)
 	}
 	if m, ok := params["reason"].(string); ok && strings.TrimSpace(m) != "" {
 		return reasonSentence(m)
@@ -187,10 +188,25 @@ var reasonSentences = map[string]string{
 // words apart, so that no answer gives a bare code as the message of a field.
 func reasonSentence(reason string) string {
 	if !isBareToken(reason) {
-		return reason
+		return asSentence(reason)
 	}
 	if m, ok := reasonSentences[reason]; ok {
 		return m
 	}
 	return "The value is not accepted: " + strings.ReplaceAll(strings.ReplaceAll(reason, "_", " "), ".", " ") + "."
+}
+
+// asSentence makes a reason written as a phrase into a sentence: the first letter is a capital and the last character is a full stop, a question mark or the like.
+func asSentence(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return text
+	}
+	if first := []rune(text)[0]; unicode.IsLower(first) {
+		text = string(unicode.ToUpper(first)) + string([]rune(text)[1:])
+	}
+	if last := text[len(text)-1]; !strings.ContainsRune(".!?", rune(last)) {
+		text += "."
+	}
+	return text
 }
