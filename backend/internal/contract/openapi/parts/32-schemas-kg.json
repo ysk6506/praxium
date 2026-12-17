@@ -166,6 +166,36 @@
               "running",
               "stale"
             ]
+          },
+          "hash_key": {
+            "type": ["object", "null"],
+            "description": "The generation of the hash key the KG's confidential values are hashed with (1 the fixed key, 2 the key of the installation) and whether the KG should move to the second (POST /v1/kgs/{kg}/rekeys). null on a server that keeps no record of it.",
+            "properties": {
+              "generation": {
+                "type": "integer",
+                "description": "1 or 2."
+              },
+              "needs_rekey": {
+                "type": "boolean",
+                "description": "True for a KG that has rows and still has the first generation."
+              }
+            },
+            "required": ["generation", "needs_rekey"]
+          },
+          "deletion": {
+            "type": ["object", "null"],
+            "description": "The request to delete the KG that is open (KD-...: awaiting approval or being deleted); null when there is none.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id of the request."
+              },
+              "state": {
+                "type": "string",
+                "description": "awaiting_approval or deleting."
+              }
+            },
+            "required": ["id", "state"]
           }
         },
         "required": [

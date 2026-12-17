@@ -241,3 +241,7 @@ func (s *Service) Suggest(ctx context.Context, sourceID, datasetID, objectType s
 	}
 	return MappingSuggestion{}, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping", sourceID)
 }
+
+// ResetBreaker closes the breaker of a source, so that it is reached again at once; it says whether the source had failures counted against it. The breaker is
+// in the memory of the server that reaches the source, so it is that server that is asked.
+func (s *Service) ResetBreaker(source string) bool { return s.breaker.Reset(source) }

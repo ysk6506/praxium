@@ -1,0 +1,670 @@
+{
+  "components": {
+    "schemas": {
+      "KGCreateRequest": {
+        "type": "object",
+        "description": "The KG to make.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the KG: 1 to 63 characters of a-z, 0-9, _ and -, not main; the production KG is named main."
+          },
+          "role": {
+            "type": "string",
+            "description": "production (the one KG named main), test or candidate.",
+            "enum": ["production", "test", "candidate"]
+          }
+        },
+        "required": ["name", "role"],
+        "additionalProperties": false
+      },
+      "KGDeletion": {
+        "type": "object",
+        "description": "A request to delete a KG. Nothing is deleted until the approvals the grade asks for are given.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the request: KD- and six digits."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG the request is about."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
+          "kg_name": {
+            "type": "string",
+            "description": "The name the KG had when the request was made. The request keeps it after the KG is gone."
+          },
+          "state": {
+            "type": "string",
+            "description": "awaiting_approval, deleting, deleted, canceled or failed.",
+            "enum": ["awaiting_approval", "deleting", "deleted", "canceled", "failed"]
+          },
+          "risk": {
+            "type": "string",
+            "description": "The risk grade of the deletion: R3, the highest."
+          },
+          "requested_by": {
+            "type": "string",
+            "description": "Who asked."
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "The reason the person gave, or null."
+          },
+          "requested_at": {
+            "type": "string",
+            "description": "When it was asked, UTC."
+          },
+          "content_hash": {
+            "type": "string",
+            "description": "What the approvals are given for: a hash of the id and the name of the KG."
+          },
+          "ended_at": {
+            "type": ["string", "null"],
+            "description": "When the request ended, UTC; null while it is open."
+          },
+          "error": {
+            "type": ["object", "null"],
+            "description": "Why a deletion failed; null for any other state.",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The code."
+              },
+              "message": {
+                "type": "string",
+                "description": "The words, taken out of the shapes of a secret."
+              }
+            },
+            "required": ["code", "message"]
+          },
+          "graph_store_copy": {
+            "type": ["object", "null"],
+            "description": "What became of the copy of the KG in a graph store; null while the deletion has not got that far. A copy that could not be removed stops the deletion with the KG still there (state failed, state not_removed); a retry goes on, and a retry that leaves the copy deletes the KG and names the copy that stays, for the operator of the graph store to remove.",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["none", "removed", "left", "not_removed"],
+                "description": "none: the KG was copied nowhere. removed: the copy is gone. left: the KG is deleted and the copy stays. not_removed: the copy could not be removed, so the KG is not deleted."
+              },
+              "name": {
+                "type": ["string", "null"],
+                "description": "The name of the graph that holds the copy; null when there is none."
+              }
+            },
+            "required": ["state", "name"],
+            "additionalProperties": false
+          },
+          "approvals": {
+            "type": "array",
+            "description": "The approvals that were given.",
+            "items": {
+              "type": "object",
+              "description": "One approval.",
+              "properties": {
+                "by": {
+                  "type": "object",
+                  "description": "Who approved.",
+                  "additionalProperties": true
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The roles the approver approved with."
+                },
+                "at": {
+                  "type": "string",
+                  "description": "When, UTC."
+                },
+                "solo": {
+                  "type": "boolean",
+                  "description": "Whether it was the single approval a test deployment allows."
+                }
+              },
+              "required": ["by", "roles", "at", "solo"],
+              "additionalProperties": false
+            }
+          },
+          "approval_requirements": {
+            "type": "object",
+            "description": "What the approvals still lack, as a proposal of the highest risk says it (present while the request awaits approval).",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "kg_alias",
+          "kg_name",
+          "state",
+          "risk",
+          "requested_by",
+          "reason",
+          "requested_at",
+          "content_hash",
+          "ended_at",
+          "error",
+          "approvals",
+          "graph_store_copy"
+        ],
+        "additionalProperties": false
+      },
+      "KGDeletionMeta": {
+        "type": "object",
+        "description": "The meta of one request.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the request now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          }
+        },
+        "required": ["trace_id", "allowed_actions"]
+      },
+      "KGDeletionAnswer": {
+        "type": "object",
+        "description": "One request to delete a KG.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGDeletion"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGDeletionMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "KGDeletionList": {
+        "type": "object",
+        "description": "The requests to delete a KG, the newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/KGDeletion"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "KGRekey": {
+        "type": "object",
+        "description": "A job that moves a KG to the hash key of the installation (ADR-0244). It does the work of praxium ingest rekey.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the job: RK- and six digits."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
+          "state": {
+            "type": "string",
+            "description": "running, succeeded, failed or canceled.",
+            "enum": ["running", "succeeded", "failed", "canceled"]
+          },
+          "requested_by": {
+            "type": "string",
+            "description": "Who started it."
+          },
+          "requested_at": {
+            "type": "string",
+            "description": "When, UTC."
+          },
+          "ended_at": {
+            "type": ["string", "null"],
+            "description": "When it ended, UTC; null while it runs."
+          },
+          "cancel_asked": {
+            "type": "boolean",
+            "description": "Whether a stop was asked."
+          },
+          "result": {
+            "type": ["object", "null"],
+            "description": "What a job that succeeded did; null for any other state.",
+            "properties": {
+              "objects": {
+                "type": "integer",
+                "description": "How many objects with a confidential value were written again."
+              },
+              "links": {
+                "type": "integer",
+                "description": "How many links."
+              },
+              "already": {
+                "type": "boolean",
+                "description": "True when the KG had the key of the installation already and nothing was moved."
+              },
+              "sealed_version": {
+                "type": ["integer", "null"],
+                "description": "The number of the version sealed after the move; null when no row was written."
+              }
+            },
+            "required": ["objects", "links", "already", "sealed_version"]
+          },
+          "error": {
+            "type": ["object", "null"],
+            "description": "Why a job failed; null for any other state.",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The code."
+              },
+              "message": {
+                "type": "string",
+                "description": "The words, taken out of the shapes of a secret."
+              }
+            },
+            "required": ["code", "message"]
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "kg_alias",
+          "state",
+          "requested_by",
+          "requested_at",
+          "ended_at",
+          "cancel_asked",
+          "result",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "KGRekeyMeta": {
+        "type": "object",
+        "description": "The meta of one job.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the job now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          }
+        },
+        "required": ["trace_id", "allowed_actions"]
+      },
+      "KGRekeyAnswer": {
+        "type": "object",
+        "description": "One hash key move.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGRekey"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGRekeyMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "KGRekeyList": {
+        "type": "object",
+        "description": "The hash key moves of a KG, the newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/KGRekey"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SourceUpload": {
+        "type": "object",
+        "description": "A file that was put into the input folder.",
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "description": "The source."
+          },
+          "dataset": {
+            "type": "string",
+            "description": "The dataset the file is for."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the file has in the input folder: the one connection.files gives the dataset, never the name the upload had."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "The SHA-256 of the file, hex."
+          },
+          "format": {
+            "type": "string",
+            "description": "csv, json_lines or xlsx.",
+            "enum": ["csv", "json_lines", "xlsx"]
+          },
+          "replaced": {
+            "type": "boolean",
+            "description": "Whether the file took the place of one that was there."
+          }
+        },
+        "required": ["source_id", "dataset", "name", "size", "sha256", "format", "replaced"],
+        "additionalProperties": false
+      },
+      "SourceUploadAnswer": {
+        "type": "object",
+        "description": "One uploaded file.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceUpload"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SourceFile": {
+        "type": "object",
+        "description": "A file the datasets of a source name, and whether the input folder holds it.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The dataset."
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name in the input folder."
+          },
+          "present": {
+            "type": "boolean",
+            "description": "Whether the folder holds the file."
+          },
+          "size": {
+            "type": ["integer", "null"],
+            "description": "Bytes; null when the file is not there."
+          },
+          "modified_at": {
+            "type": ["string", "null"],
+            "description": "When the file was last written, UTC; null when it is not there."
+          }
+        },
+        "required": ["dataset", "name", "present", "size", "modified_at"],
+        "additionalProperties": false
+      },
+      "SourceFileList": {
+        "type": "object",
+        "description": "The files of a source.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "OverlayBatchChange": {
+        "type": "object",
+        "description": "One change of a batch.",
+        "properties": {
+          "op": {
+            "type": "string",
+            "description": "put (add or change the overlay of the target) or remove.",
+            "enum": ["put", "remove"]
+          },
+          "target": {
+            "type": "string",
+            "description": "The id of the type or trait the overlay is of, as the routes of one overlay name it."
+          },
+          "document": {
+            "type": "object",
+            "description": "The overlay, as POST /v1/type-overlays takes it. Needed for put, left out for remove.",
+            "additionalProperties": true
+          },
+          "if_match": {
+            "type": "string",
+            "description": "The ETag of the overlay as it was read: needed when the overlay is there already, left out when it is not."
+          }
+        },
+        "required": ["op", "target"],
+        "additionalProperties": false
+      },
+      "OverlayBatchRequest": {
+        "type": "object",
+        "description": "Several changes of type overlays that are one proposal.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The title of the proposal; the server makes one when it is left out."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "True checks every change and stores nothing."
+          },
+          "changes": {
+            "type": "array",
+            "description": "The changes, 1 to 100, no target twice.",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/OverlayBatchChange"
+            }
+          }
+        },
+        "required": ["changes"],
+        "additionalProperties": false
+      },
+      "OverlayBatchResult": {
+        "type": "object",
+        "description": "How a batch of overlay changes ended. It goes as one proposal of the definitions: state merged says it is in the main line now (one new definition set), in_review that it waits for approvals, approved that it waits behind another proposal that changes the same items, unchanged that no change was a change, checked that it was a dry run.",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "Where the batch stands.",
+            "enum": ["merged", "in_review", "approved", "unchanged", "checked"]
+          },
+          "proposal_id": {
+            "type": ["string", "null"],
+            "description": "The proposal that carries the batch; null when nothing was proposed."
+          },
+          "risk_grade": {
+            "type": ["string", "null"],
+            "enum": ["R0", "R1", "R2", "R3", null],
+            "description": "The highest risk of the changes of the batch: it decides how many approvals the proposal needs."
+          },
+          "approvals_needed": {
+            "type": "object",
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "How many people approve."
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "When not empty, one of the approvals is given with one of these roles."
+              }
+            },
+            "required": ["count", "roles"]
+          },
+          "approvals_given": {
+            "type": "integer",
+            "description": "How many approvals the proposal holds for its content."
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+          },
+          "set_no": {
+            "type": ["integer", "null"],
+            "description": "The number of the definition set the merge made; null while the batch is not merged. POST /v1/definition-sets/{set_no}/restores takes the whole batch back."
+          },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true when the caller had the very same batch open already: no new proposal was opened."
+          },
+          "changes": {
+            "type": "array",
+            "description": "What each change is, in the order of the request.",
+            "items": {
+              "type": "object",
+              "description": "One change.",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "description": "put or remove."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The target."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "added, changed, removed or unchanged.",
+                  "enum": ["added", "changed", "removed", "unchanged"]
+                }
+              },
+              "required": ["op", "target", "status"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "approval_requirements",
+          "changes"
+        ]
+      },
+      "OverlayBatchAnswer": {
+        "type": "object",
+        "description": "How a batch ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OverlayBatchResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SourceControlMeta": {
+        "type": "object",
+        "description": "The meta of the answer of an action on a source.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the source now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          },
+          "runs_cancel_asked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "pause only: the runs of the source that were asked to stop."
+          },
+          "breaker_was_open": {
+            "type": "boolean",
+            "description": "reset-breaker only: whether the breaker had cut the source off."
+          }
+        },
+        "required": ["trace_id", "allowed_actions"]
+      },
+      "SourceControlAnswer": {
+        "type": "object",
+        "description": "The source after an action on it.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestSource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SourceControlMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "SyncRunRerunMeta": {
+        "type": "object",
+        "description": "The meta of a run that repeats another.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the run now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          },
+          "rerun_of": {
+            "type": "string",
+            "description": "The id of the run that was repeated."
+          }
+        },
+        "required": ["trace_id", "allowed_actions", "rerun_of"]
+      },
+      "SyncRunRerunAnswer": {
+        "type": "object",
+        "description": "The new run.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunRerunMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

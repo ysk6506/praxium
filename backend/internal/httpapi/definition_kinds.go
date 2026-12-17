@@ -49,6 +49,20 @@ type DefinitionPlan struct {
 	Title string
 }
 
+// OverlayPlanItem is one change of a batch of overlays: the target (the id of the type or trait), the document of a put, or a removal.
+type OverlayPlanItem struct {
+	Target string
+	Body   json.RawMessage
+	Remove bool
+}
+
+// OverlayBatchPlanner is the optional port of DefinitionKinds that plans several overlay changes as one: the new properties of all of them are numbered one after
+// the other and the set they make together is checked once, which planning each change alone against the head cannot do. It gives one plan for each item, in the
+// order of the items; the problems of the set as a whole are on the first plan.
+type OverlayBatchPlanner interface {
+	PlanOverlays(ctx context.Context, items []OverlayPlanItem) ([]DefinitionPlan, error)
+}
+
 // DefinitionCatalog is one list of what a document may hold (GET /v1/catalog/{catalog_name}).
 type DefinitionCatalog struct {
 	Name, Description string

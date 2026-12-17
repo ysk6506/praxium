@@ -134,6 +134,9 @@ type Config struct {
 	// Hold says whether an operator put a source on hold (REQ-217): a source on hold starts no run, whatever its definition says. It is asked at every
 	// start, so it must be quick; nil holds no source.
 	Hold func(source string) (held bool)
+	// KGBusy says whether an administrator is working on a KG so that no run may be written into it: BusyRekey while a move to a new hash key goes on, BusyDeleting while
+	// the KG is deleted, empty otherwise. It is asked at every start, so it must be quick; nil says empty.
+	KGBusy func(ctx context.Context, kg graph.KGID) (reason string, err error)
 	// Log is told what happens to the runs; nil tells nobody.
 	Log *slog.Logger
 	// Ended is called when a run this service drove has come out of the runner, with the KG of the run, before Done. It is for work that

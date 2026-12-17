@@ -147,6 +147,8 @@ Content-Type: application/merge-patch+json
 |---|---|
 | 소스의 수집, 지정 재수집 | 실행 `/v1/sync-runs/{run_id}` (진행, 확인 `:confirm`, 폐기 `:discard`, 취소 `:cancel`) |
 | 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{trial_id}` (ADR-0245) |
+| KG의 해시 키 옮기기 | `/v1/kgs/{kg}/rekeys/{rekey_id}` (ADR-0254) |
+| KG 지우기(승인을 기다리는 요청이고, 승인되면 곧바로 지워요) | `/v1/kg-deletions/{deletion_id}` (ADR-0254) |
 | 제안의 드라이 런 | `POST /v1/proposals/{proposal_id}:dry-run`의 응답 |
 | 대량 읽기, 내보내기 | 그 기능을 설계할 때 자기 자원과 결과를 받는 경로를 함께 정해요 |
 

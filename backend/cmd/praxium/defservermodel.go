@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/cli"
@@ -14,11 +15,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// applyOverServer sends what a file of organization properties says to a server as proposals, one for each target (the route of the type overlays, which gives the new
-// properties their numbers): an overlay of the file is created or replaced, and a stored overlay the file leaves out is removed, as a direct apply does it, each with the
-// grade and the approvals of its own. The file is read and checked first, as "model check" does, and the server checks every overlay of it (:validate) before anything
-// is sent, so that a file the server refuses sends nothing. The removals go first, so that a removal that is refused stops the command before any other proposal is made;
-// the changes are separate proposals, not one atomic set, and an apply run again sends what is not stored yet and no more.
+// applyOverServer sends what a file of organization properties says to a server as one proposal (the batch route of the type overlays, ADR-0254): an overlay of the file
+// is created or replaced, and a stored overlay the file leaves out is removed, as a direct apply does it, all in one proposal with one grade (the highest of them) and one
+// approval. The file is read and checked first, as "model check" does, and the server checks every overlay of it (:validate) before anything is sent, so that a file the
+// server refuses sends nothing. The server numbers the new properties of the batch one after the other, and an apply run again sends what is not stored yet and no more.
 func applyOverServer(f modelFlags, out io.Writer, w wiring) error {
 	data, err := readModelFile(w, f.file)
 	if err != nil {
@@ -45,21 +45,46 @@ func applyOverServer(f modelFlags, out io.Writer, w wiring) error {
 	if err := validateOverlays(ctx, c, file.Overlays, out); err != nil {
 		return err
 	}
-	gone, err := leftOutOverlays(ctx, c, st.base, file.Overlays)
+	changes, err := batchOf(ctx, c, st.base, file.Overlays)
 	if err != nil {
 		return err
 	}
-	for _, g := range gone {
-		if err := removeOverlay(ctx, c, g, out); err != nil {
-			return err
-		}
+	if len(changes) == 0 {
+		fmt.Fprintln(out, "nothing to send: the file has no overlay and the server holds none")
+		return nil
 	}
-	for _, raw := range inTargetOrder(st.base, file.Overlays) {
-		if err := sendOverlay(ctx, c, st.base, raw, out); err != nil {
-			return err
-		}
+	answer, err := c.Change(ctx, "/v1/type-overlays:batch", map[string]any{"title": "model apply: " + strconv.Itoa(len(changes)) + " overlay changes", "changes": changes})
+	if err != nil {
+		return err
 	}
+	var p serverProposal
+	if err := json.Unmarshal(answer.Data, &p); err != nil || p.ID == "" {
+		fmt.Fprintln(out, "the overlays: nothing changed, or stored at once")
+		return nil
+	}
+	p.say(out, "the overlays of the file (one proposal)")
 	return nil
+}
+
+// batchOf is the changes of the batch a file makes: the removal of each stored overlay the file leaves out, and the put of each overlay of the file in the order of the ids of
+// its targets.
+func batchOf(ctx context.Context, c *cli.Client, base model.Definitions, overlays []json.RawMessage) ([]map[string]any, error) {
+	gone, err := leftOutOverlays(ctx, c, base, overlays)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]map[string]any, 0, len(gone)+len(overlays))
+	for _, g := range gone {
+		changes = append(changes, map[string]any{"op": "remove", "target": g.target(), "if_match": g.ETag})
+	}
+	for _, raw := range inTargetOrder(base, overlays) {
+		change, err := overlayChange(ctx, c, base, raw)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, change)
+	}
+	return changes, nil
 }
 
 // inTargetOrder puts the overlays in the order of the ids of their targets, which is the order a direct apply gives the numbers of new properties in, so that the same
@@ -157,22 +182,6 @@ func leftOutOverlays(ctx context.Context, c *cli.Client, base model.Definitions,
 	}
 }
 
-// removeOverlay proposes the removal of the properties of a target the file leaves out (a property no mapping used goes, one that was used stays and is marked
-// deprecated, as in a direct apply), and says what became of the proposal.
-func removeOverlay(ctx context.Context, c *cli.Client, o storedOverlay, out io.Writer) error {
-	answer, err := c.Remove(ctx, "/v1/type-overlays/"+o.target(), o.ETag)
-	if err != nil {
-		return err
-	}
-	var p serverProposal
-	if err := json.Unmarshal(answer.Data, &p); err != nil || p.ID == "" {
-		fmt.Fprintf(out, "%s: removed at once\n", o.target())
-		return nil
-	}
-	p.say(out, "removal of the overlay of "+o.target())
-	return nil
-}
-
 // fileOverlayTarget is the id of the target an overlay of the file names, and its name.
 func fileOverlayTarget(base model.Definitions, entry model.OrgModelOverlay) (id, name string) {
 	if entry.Trait != "" {
@@ -191,42 +200,29 @@ func fileOverlayTarget(base model.Definitions, entry model.OrgModelOverlay) (id,
 	return "", entry.Type
 }
 
-// sendOverlay creates the overlay of a target, or replaces the one the server holds by its tag, and says what became of the proposal.
-func sendOverlay(ctx context.Context, c *cli.Client, base model.Definitions, raw json.RawMessage, out io.Writer) error {
+// overlayChange is the change of the batch that puts the overlay of a target: with the tag of the overlay the server holds, or with none when it holds none.
+func overlayChange(ctx context.Context, c *cli.Client, base model.Definitions, raw json.RawMessage) (map[string]any, error) {
 	var entry model.OrgModelOverlay
 	if err := json.Unmarshal(raw, &entry); err != nil {
-		return kernel.Wrap(kernel.CodeInvalidValue, err, "the file is not valid")
+		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, "the file is not valid")
 	}
 	id, name := fileOverlayTarget(base, entry)
 	if id == "" {
-		return kernel.Errorf(kernel.CodeInvalidValue, "the file names %q, which the model has no type or trait of", name)
+		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the file names %q, which the model has no type or trait of", name)
 	}
+	change := map[string]any{"op": "put", "target": id, "document": raw}
 	have, err := c.Get(ctx, "/v1/type-overlays/"+id, nil)
-	var answer *cli.Envelope
 	switch {
 	case err == nil:
 		var it struct {
 			ETag string `json:"etag"`
 		}
 		if err := json.Unmarshal(have.Data, &it); err != nil {
-			return kernel.Wrap(kernel.CodeInternal, err, "the answer of the server is not what this program reads")
+			return nil, kernel.Wrap(kernel.CodeInternal, err, "the answer of the server is not what this program reads")
 		}
-		answer, err = c.Replace(ctx, "/v1/type-overlays/"+id, raw, it.ETag)
-		if err != nil {
-			return err
-		}
-	case notFound(err):
-		if answer, err = c.Change(ctx, "/v1/type-overlays", raw); err != nil {
-			return err
-		}
-	default:
-		return err
+		change["if_match"] = it.ETag
+	case !notFound(err):
+		return nil, err
 	}
-	var p serverProposal
-	if err := json.Unmarshal(answer.Data, &p); err != nil || p.ID == "" {
-		fmt.Fprintf(out, "%s: nothing changed, or stored at once\n", name)
-		return nil
-	}
-	p.say(out, name)
-	return nil
+	return change, nil
 }

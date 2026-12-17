@@ -385,7 +385,7 @@ func (s *Service) signalBlocked(ctx context.Context, source string) error {
 			continue
 		}
 		if src.Disabled {
-			return errSourceDisabled(source)
+			return disabledError(source)
 		}
 		return s.mayReach(src)
 	}
@@ -454,9 +454,4 @@ func (s *Service) signalOf(ctx context.Context, src ingest.Source) (*SourceSigna
 		out.Pending, out.Since, out.Ref = true, try.since, try.ref
 	}
 	return out, nil
-}
-
-// errSourceDisabled is the refusal of a start of a source that its definition disables.
-func errSourceDisabled(source string) error {
-	return kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
 }

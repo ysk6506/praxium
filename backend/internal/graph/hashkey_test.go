@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -148,5 +149,66 @@ func TestRekeyStopsAtARowThatIsNeitherOfTheTwoKeysAndMovesNothing(t *testing.T) 
 	wantCode(t, "a row whose hash is of no key", err, CodeHashMismatch)
 	if !strings.Contains(err.Error(), id.String()) || len(u.store.writes) != writes {
 		t.Errorf("the error names the row and nothing is written: %v, %d writes after", err, len(u.store.writes)-writes)
+	}
+}
+
+// chunkCutOff is a store that refuses the chunk after the n-th it was given, as a server that stops between two chunks does.
+type chunkCutOff struct {
+	Store
+	left int
+}
+
+func (s *chunkCutOff) ApplyChunk(ctx context.Context, w ChunkWrite) error {
+	if s.left == 0 {
+		return kernel.Errorf(kernel.CodeInternal, "the server stopped")
+	}
+	s.left--
+	return s.Store.ApplyChunk(ctx, w)
+}
+
+// [REQ-1893]
+// A rekey that is cut off between two chunks leaves its apply half done, which no reader sees, and the rekey run again takes it up: it writes the rows that are left as
+// the chunks after the written ones, closes the apply and leaves every row on the new key.
+func TestRekeyThatWasCutOffBetweenTwoChunksIsTakenUpAgain(t *testing.T) {
+	u := newUnit(t, rekeyRegistry(t), Options{ChunkRows: 1})
+	legacy := NewLegacyKeyProvider()
+	first, err := NewApplier(u.store, u.fx.Reg, legacy, u.a.clock, u.a.ids, Options{Semantic: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := first.Acquire(u.ctx, u.kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Apply(u.ctx, u.kg.ID, lease, secretServers(u, []string{"S1", "S2", "S3"}, nil)); err != nil {
+		t.Fatal(err)
+	}
+	readable := u.store.head.ReadableThrough
+	cut, err := NewApplier(&chunkCutOff{Store: u.store, left: 1}, u.fx.Reg, NewTestKeyProvider("installation key"), u.a.clock, u.a.ids, Options{Semantic: 1, ChunkRows: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cut.Rekey(u.ctx, u.kg.ID, lease, legacy); err == nil {
+		t.Fatal("the cut-off rekey did not fail")
+	}
+	if h := u.store.head; !h.Open() || !strings.HasPrefix(h.ApplyID, rekeyApplyPrefix+"-") || h.ReadableThrough != readable {
+		t.Fatalf("the head after the cut-off: %+v", h)
+	}
+	moving, err := NewApplier(u.store, u.fx.Reg, NewTestKeyProvider("installation key"), u.a.clock, u.a.ids, Options{Semantic: 1, ChunkRows: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := moving.Rekey(u.ctx, u.kg.ID, lease, legacy)
+	if err != nil || res.Objects != 2 || !res.Changed() {
+		t.Fatalf("the rekey taken up again = %+v, %v", res, err)
+	}
+	if h := u.store.head; h.Open() || h.ReadableThrough != h.AppliedSeq {
+		t.Errorf("the head after the rekey that was taken up: %+v", h)
+	}
+	if err := moving.Verify(u.ctx, u.kg.ID); err != nil {
+		t.Errorf("the rows are not all on the new key: %v", err)
+	}
+	if again, err := moving.Rekey(u.ctx, u.kg.ID, lease, legacy); err != nil || again.Objects != 0 {
+		t.Errorf("a rekey run once more moves nothing: %+v %v", again, err)
 	}
 }

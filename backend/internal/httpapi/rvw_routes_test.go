@@ -74,7 +74,7 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 		t.Fatalf("a start after the review: %d %s %v", r.status, r.body, fake.applies)
 	}
 	actions := r.json(t)["meta"].(map[string]any)["allowed_actions"].([]any)
-	if len(actions) != 3 || actions[1].(map[string]any)["action"] != "confirm" || actions[1].(map[string]any)["allowed"] != true || actions[2].(map[string]any)["action"] != "discard" {
+	if len(actions) != 4 || actions[2].(map[string]any)["action"] != "confirm" || actions[2].(map[string]any)["allowed"] != true || actions[3].(map[string]any)["action"] != "discard" {
 		t.Errorf("the actions of a run that waits: %v", actions)
 	}
 	r = e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"sometimes"}`, "key-rvw-0002")

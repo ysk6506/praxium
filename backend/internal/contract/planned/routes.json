@@ -619,32 +619,8 @@
     },
     {
       "method": "POST",
-      "path": "/v1/sources/{source_id}/uploads",
-      "feature": "엑셀·CSV 올리기와 칸 샘플",
-      "adr": "ADR-0008",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources/{source_id}:pause",
-      "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
-      "adr": "ADR-0008",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/sources/{source_id}:push",
       "feature": "푸시 수집(`ingester`)",
-      "adr": "ADR-0008",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources/{source_id}:resume",
-      "feature": "소스 일시 정지와 다시 켜기, 지금 한 번",
       "adr": "ADR-0008",
       "phase": "open-beta",
       "status": "planned"

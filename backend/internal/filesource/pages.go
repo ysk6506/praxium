@@ -49,3 +49,29 @@ func (s PageSource) ReadPages(ctx context.Context, _ string, ds ingest.Dataset, 
 func (s PageSource) Check(ctx context.Context, source string, ds ingest.Dataset) ingest.CheckResult {
 	return ingest.CheckFirstPage(ctx, s, source, ds)
 }
+
+var _ ingest.Previewer = PageSource{}
+
+// Preview reads the first rows of the file of a dataset for a person to look at, with the values of the columns that have a sensitive name left out
+// (ingest.MaskPage). It reads the file as a run does and stops when it has the rows asked for, so that a large file is not read to its end.
+func (s PageSource) Preview(ctx context.Context, source string, ds ingest.Dataset, opts ingest.PreviewOptions) (ingest.Preview, error) {
+	opts = opts.WithDefaults()
+	var out ingest.Preview
+	rows := 0
+	for page, err := range s.ReadPages(ctx, source, ds, ingest.PageOptions{MaxRows: opts.MaxRows}) {
+		if err != nil {
+			return ingest.Preview{}, err
+		}
+		if room := opts.MaxRows - rows; len(page.Rows) > room {
+			page.Rows, page.Unreadable = page.Rows[:room], nil
+		}
+		rows += page.Received()
+		masked, was := ingest.MaskPage(page)
+		out.Pages = append(out.Pages, masked)
+		out.Masked = out.Masked || was
+		if len(out.Pages) >= opts.MaxPages || rows >= opts.MaxRows {
+			break
+		}
+	}
+	return out, nil
+}

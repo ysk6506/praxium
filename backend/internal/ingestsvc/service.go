@@ -271,16 +271,11 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
 	}
 	if plan.Source.Disabled {
-		return nil, errSourceDisabled(source)
+		return nil, disabledError(source)
 	}
 	reaches := via.reaches()
-	if err := refuseReadOfStreamOnly(plan.Source, reaches); err != nil {
+	if err := s.readRefusal(plan.Source, reaches); err != nil {
 		return nil, err
-	}
-	if reaches {
-		if err := s.mayReach(plan.Source); err != nil {
-			return nil, err
-		}
 	}
 	reader, err := via.readerOf(setup, source)
 	if err != nil {
@@ -289,6 +284,9 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 	held, set := s.setOf(setup)
 	kg, err := s.kgFor(ctx, kgRef, set.Hash)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.kgRefusal(ctx, kg); err != nil {
 		return nil, err
 	}
 	if err := s.bringAtOpen(ctx, kg, held, setup, set); err != nil {
@@ -302,6 +300,15 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		j.source = source
 	}
 	return j, err
+}
+
+// readRefusal is why a start that reads the source (reaches it) is refused for the source's own sake: it is read by the server all the time (a stream), or it is on hold, outside
+// its windows or cut off by its breaker.
+func (s *Service) readRefusal(src ingest.Source, reaches bool) error {
+	if err := refuseReadOfStreamOnly(src, reaches); err != nil || !reaches {
+		return err
+	}
+	return s.mayReach(src)
 }
 
 // setOf is the definition set of a run: the one of its setup (ADR-0156), or, for sources that hold none, no number and the hash a KG the

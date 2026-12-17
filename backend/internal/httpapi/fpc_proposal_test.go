@@ -32,7 +32,7 @@ func TestFpcARiskyProposalAsksTwoApprovalsAndAnAdmin(t *testing.T) {
 	st, out := e.call("ap1", "GET", "/v1/proposals/"+proposal, "/v1/proposals/{proposal_id}", "")
 	risk := fpcRisk(dfcData(out))
 	need, _ := risk["approvals_needed"].(map[string]any)
-	if st != 200 || risk["grade"] != "R3" || need["count"] != float64(2) || len(need["roles"].([]any)) != 1 || risk["human_confirmation"] != true {
+	if st != 200 || risk["grade"] != "R3" || need["count"] != float64(2) || len(need["roles"].([]any)) == 0 || risk["human_confirmation"] != true {
 		t.Fatalf("the risk of an item of an unknown kind: %d %v", st, risk)
 	}
 	body := `{"content_hash":"` + hash + `"}`

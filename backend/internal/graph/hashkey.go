@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -44,6 +45,10 @@ type HashKeyKeeper interface {
 	MoveHashKey(ctx context.Context, kg KGID, fromSeq int64) error
 }
 
+// rekeyApplyPrefix is what the id of the apply of a rekey starts with: a rekey that is cut off between two chunks leaves its apply half done, and the next rekey takes
+// it up only when the id says it is a rekey's.
+const rekeyApplyPrefix = "rekey"
+
 // RekeyResult says what a Rekey rewrote.
 type RekeyResult struct {
 	Result
@@ -65,7 +70,9 @@ func (a *Applier) Rekey(ctx context.Context, kg KGID, lease Lease, from KeyProvi
 	if err != nil {
 		return RekeyResult{}, err
 	}
-	if head.Open() {
+	// the apply of a rekey that was cut off is gone on with; any other apply that is half done is not the rekey's to end
+	resume := head.Open()
+	if resume && !strings.HasPrefix(head.ApplyID, rekeyApplyPrefix+"-") {
 		return RekeyResult{}, kernel.Errorf(CodeApplyInProgress, "apply %s is half done: resume it or abandon it before the KG is rekeyed", head.ApplyID)
 	}
 	snap, err := a.store.Snapshot(ctx, ReadPoint{KG: kg, Kind: ReadApplied})
@@ -78,17 +85,25 @@ func (a *Applier) Rekey(ctx context.Context, kg KGID, lease Lease, from KeyProvi
 	}
 	out := RekeyResult{Objects: len(objects), Links: len(links)}
 	if len(objects)+len(links) == 0 {
+		if resume {
+			return out, kernel.Errorf(CodeApplyInProgress, "apply %s is half done and has no row left to move: abandon it before the KG is rekeyed", head.ApplyID)
+		}
 		return out, nil
 	}
 	digest, err := kernel.ContentHash([]any{"praxium.rekey.v1", kg.String(), len(objects) + len(links)})
 	if err != nil {
 		return out, err
 	}
-	p := &plan{batch: Batch{Kind: BatchSync, Event: OrderSourceChange, EventRef: "rekey", ApplyID: a.ids.Next("apply")}, digest: digest}
+	applyID, first := a.ids.Next(rekeyApplyPrefix), 0
+	if resume {
+		// the rows that were written are seen as moved by the applier's snapshot, so the rows that are left are the ones to write, as the chunks after the written ones
+		applyID, first = head.ApplyID, head.NextChunkNo
+	}
+	p := &plan{batch: Batch{Kind: BatchSync, Event: OrderSourceChange, EventRef: "rekey", ApplyID: applyID}, digest: digest}
 	size := a.opts.ChunkRows
-	count := (len(objects) + len(links) + size - 1) / size
-	run := &Run{a: a, kg: kgRow, lease: lease, plan: p, count: count, ingest: head.IngestSeq + 1, res: Result{ApplyID: p.batch.ApplyID}}
-	if err := run.rekeyChunks(ctx, snap, objects, links); err != nil {
+	count := first + (len(objects)+len(links)+size-1)/size
+	run := &Run{a: a, kg: kgRow, lease: lease, plan: p, chunk: first, count: count, ingest: head.IngestSeq + 1, res: Result{ApplyID: applyID}}
+	if err := run.rekeyChunks(ctx, snap, objects, links, first); err != nil {
 		return out, err
 	}
 	out.Result = run.Result()
@@ -96,7 +111,7 @@ func (a *Applier) Rekey(ctx context.Context, kg KGID, lease Lease, from KeyProvi
 }
 
 // rekeyChunks writes the moved rows, one chunk (one change number) at a time.
-func (run *Run) rekeyChunks(ctx context.Context, snap Snapshot, objects []ObjectChange, links []LinkChange) error {
+func (run *Run) rekeyChunks(ctx context.Context, snap Snapshot, objects []ObjectChange, links []LinkChange, first int) error {
 	kg, size, total := run.kg.ID, run.a.opts.ChunkRows, len(objects)+len(links)
 	for run.chunk < run.count {
 		cur, err := run.a.store.Head(ctx, kg)
@@ -108,7 +123,8 @@ func (run *Run) rekeyChunks(ctx context.Context, snap Snapshot, objects []Object
 		}
 		last := run.chunk == run.count-1
 		cb := newChunkBuilder(run.a, kg, snap, cur.Hash)
-		if err := cb.moveRows(objects, links, run.chunk*size, min((run.chunk+1)*size, total)); err != nil {
+		at := run.chunk - first
+		if err := cb.moveRows(objects, links, at*size, min((at+1)*size, total)); err != nil {
 			return err
 		}
 		w, err := run.write(cur, cb, last)

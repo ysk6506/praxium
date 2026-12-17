@@ -388,7 +388,7 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-d
 - 켜진 서버는 실행을 서버 전체에서 4개까지 동시에 돌려요. 넘친 실행은 앞의 실행이 끝날 때까지 기다려요. 서버를 멈추면(종료 신호) 돌던 실행은 끝나지 않고 그 상태로 남아요(ADR-0134).
 - 서버는 자기가 맡은 실행을 `-instance-name`의 이름으로 표시해요. 같은 이름으로 다시 뜬 서버는 남은 실행을 곧바로 이어받아요. 다른 이름의 서버는 그 실행의 임대(lease, 60초)가 끝난 뒤에 이어받아요. 실행을 이어받는 일은 서버가 요청 처리를 시작한 뒤 백그라운드에서 하므로 준비 상태(readiness)를 막지 않아요. 기본 이름은 이 기계의 호스트 이름과 리슨 포트예요. 쿠버네티스에서는 파드 이름을 넘겨요(예: `-instance-name=$(POD_NAME)`, 파드의 `metadata.name`을 환경 변수로). 한 기계에 서버 둘을 같은 포트로 띄우지는 않지만, 이름을 직접 줄 때는 서버마다 다르게 줘요. 같은 이름의 두 서버는 서로의 실행을 가져가요.
 - 어느 소스도 서버가 리슨하는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 접속하지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 항상 차단하는 주소는 어느 목록으로도 열리지 않아요.
-- 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요.
+- 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요. 입력 폴더에 직접 복사하지 않아도 `POST /v1/sources/{source_id}/uploads`로 파일을 올릴 수 있어요(아래 11절).
 
 
 ### 서버가 맡은 폴더는 명령이 쓰지 않아요 (ADR-0252)
@@ -932,3 +932,32 @@ curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADM
 - **누가 무엇을 읽나(소비 이력)**: KG를 읽는 호출(MCP와 REST의 찾기·객체·이웃)은 성공할 때마다 감사 기록에 한 줄이 남아요(`mcp_read`, `rest_read`. 읽은 타입과 속성의 이름만 있고 값은 없어요). `GET /v1/usage-records`(관리자, 감사자)가 기간(`days`, 기본 30)마다 누가 어느 타입·속성·저장한 질의를 몇 번, 언제 읽었는지 합산해요. `GET /v1/unread-items`는 기간 안에 아무도 읽지 않은 타입·속성·피드를, `GET /v1/kgs/{kg}/flapping-states`는 상태가 자주 뒤집힌 것을 보여 줘요. 소비 이력은 감사 기록의 보존 기간(`-audit-retention-days`)까지만 거슬러 가고, 읽기가 많은 서버는 읽기 줄만큼 기록이 늘어요. 데이터를 돌려주는 읽기(찾기, 객체, 이웃, 도달 집합, 값 검사, 두 버전의 차이)는 성공할 때마다 한 줄이에요. 질의 실행기가 내장 읽기마다 만드는 문장의 기록은 로그에만 남아요. 보존 기간이 지난 줄은 하루에 한 번 1만 줄씩 나눠 지우고, 쌓인 양이 많으면 그날 안에 이어서 지워요(`audit_purged` 줄이 지운 줄 수를 말해요). 줄 종류(`mcp_read`, `rest_read`, `query_audit`)마다 20만 줄까지 읽고, 넘으면 응답의 `truncated_records`가 어느 종류가 잘렸는지 말해요. 잘렸을 때 `unread-items`는 "안 읽힘"으로 판정하지 않고 `undetermined`에 담아요. 기간(`days`)을 줄이면 다시 판정할 수 있어요. 자유 형식 문장은 타입을 가리키지 않아서 개수로만 잡혀요. 영향 분석(`POST /v1/definitions-lineage/what-depends`)은 같은 이력으로 영향받는 소비 주체와 저장한 질의를 함께 답해요(관리자와 감사자에게만).
 - **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.
 - **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요. 서버는 5초마다 저장소의 목록을 다시 읽어 저장소에 쓴 끄기와 켜기를 재시작 없이 반영해요(서버 한 대에서는 서버 자신의 경로로 끈 것이 바로 적용되고, 이 읽기는 다른 곳에서 쓴 것을 따라와요). 읽지 못하면 끈 것은 계속 꺼져 있어요. `-mode development`는 목록이 메모리라서 재시작하면 사라져요.
+
+## 11. REST만으로 KG와 파일 소스를 다루기 (ADR-0254)
+
+서버를 띄우는 일(플래그, 서버가 읽는 데이터 폴더와 입력 폴더와 키 파일), 첫 관리자 만들기, 토큰 복구는 서버 기계에서 하는 일이에요. 그 밖의 KG와 실행에 관한 일은 REST로 끝까지 돼요.
+
+```
+# 빈 KG 만들기(관리자). 만들자마자 트라이얼에 쓸 수 있어요
+curl -sS -X POST $API/v1/kgs -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"name":"scratch","role":"test"}'
+# 파일 소스의 파일 올리기(편집자, 운영자). 이름은 소스 정의의 connection.files가 정해요. 20 MB까지예요
+curl -sS -X POST $API/v1/sources/src_files/uploads -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -F dataset=ds_servers -F file=@servers.csv
+# 저장된 소스를 정의를 싣지 않고 시험해 보기
+curl -sS -X POST $API/v1/trial-ingests -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"kg":"scratch","source_id":"src_files"}'
+# 끝난 실행을 같은 설정으로 다시 하기, 소스 멈추기와 켜기, 열린 차단기 풀기(운영자)
+curl -sS -X POST $API/v1/sync-runs/R-000007:rerun -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS -X POST $API/v1/sources/src_files:pause -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"reason":"점검"}'
+curl -sS -X POST $API/v1/sources/src_files:resume -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS -X POST $API/v1/sources/src_files:reset-breaker -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+# 그래프 저장소의 복사본을 못 지워 멈춘 KG 삭제를 다시 하기(관리자). 복사본을 두고 KG만 지우려면 본문에 {"leave_graph_copy":true}
+curl -sS -X POST $API/v1/kg-deletions/KD-000001:retry -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+# 해시 키 옮기기는 작업이에요: 만들고 읽고 취소해요(관리자)
+curl -sS -X POST $API/v1/kgs/main/rekeys -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS $API/v1/kgs/main/rekeys/RK-000001 -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+- **KG 지우기는 요청과 승인이에요.** `DELETE /v1/kgs/{kg}`는 아무것도 지우지 않고 요청(`KD-000001`)만 만들어요. 읽은 ETag를 `If-Match`로, KG의 이름을 질의 `confirm`으로 보내야 해요(없으면 428, 이름이 다르면 400). 요청은 위험 등급 R3라서 사람 둘의 승인이 필요하고 그 가운데 하나는 `admin`과 `approver`를 함께 가진 사람이에요. 요청한 사람은 승인하지 못해요(`-solo-approval`로 띄운 시험 서버만 한 번의 승인으로 충분해요). `POST /v1/kg-deletions/{id}:approve`가 요건을 채우면 곧바로 지워요. 보존 기간은 없고, 보존이 필요하면 데이터베이스의 백업과 시점 복구가 해요. 승인 전에는 `:cancel`로 거둘 수 있어요. 열린 실행이 있는 KG는 요청이 거절돼요. 승인한 뒤에는 그 KG에 새 실행을 시작하지 않아요. 복사본을 지우는 동안은 `409`(`params.reason: deleting`)이고, 삭제가 KG를 가린 뒤에는 KG를 읽는 호출도 실행을 시작하는 호출도 `404`예요. 그래프 저장소에 복사본이 있으면 KG보다 먼저 지워요. 복사본을 못 지우면 KG는 그대로 두고 요청이 `failed`(`graph_store.copy_not_removed`)가 되고, 요청의 `error.message`와 `graph_store_copy`(`not_removed`와 복사본의 이름)와 감사 기록의 `kg_deletion_ended`가 같은 사실을 비밀 없이 말해요. 저장소가 다시 답하면 `POST /v1/kg-deletions/{id}:retry`가 받은 승인으로 이어 하고, 기다릴 수 없으면 본문 `{"leave_graph_copy": true}`로 복사본을 두고 KG만 지워요. 그러면 `graph_store_copy.state`가 `left`이고 복사본의 이름이 있으니 그래프 저장소에서 그 이름의 그래프를 직접 지우세요.
+- **파일 올리기의 규칙**: 크기는 20 MB까지(넘으면 413), 데이터셋의 파서가 읽는 형식인지를 내용으로 확인해요(CSV와 JSON 줄은 글, `.xlsx`는 통합 문서이고 아니면 415). 파일 이름은 올린 이름이 아니라 정의의 `connection.files`가 정해요. 같은 이름이 있으면 덮어쓰고 `replaced: true`로 말해요. 입력 폴더 없이 뜬 서버는 `server.feature_disabled`로 답해요. 올린 파일은 소스 탐색(`:introspect`)이 표본으로 보이고, 트라이얼과 실행이 읽어요.
+- **해시 키 옮기기**: 한 KG에 작업은 하나만 돌고 열린 실행이 있으면 거절해요. 이미 설치의 키인 KG는 `result.already: true`로 끝나요. 취소는 작업을 돌리는 서버에서 조각 사이에 멈춰요. 명령줄 `praxium ingest rekey`는 같은 함수를 부르고 서버가 없을 때의 길이에요. 중간에 취소하거나 실패한 작업 뒤에는 KG의 `hash_key.needs_rekey`가 `true`이고, 작업을 다시 만들면 반쯤 쓴 적용을 이어서 나머지 행만 옮겨요. 옮기기가 도는 동안과 멈춘 채인 동안에는 그 KG에 새 실행을 시작하지 못해요(`409`, `params.reason`이 `rekey_running` 또는 `graph_apply_in_progress`이고 `fix`가 길을 말해요). 그러니 `needs_rekey`가 `true`이면 작업을 바로 다시 만들고 `succeeded`까지 따라가세요. 적용 중에 오류가 난 실행은 `applying`에 남지 않고 원인과 함께 `failed`로 끝나요. 지우기 요청을 승인할 때 그 KG에 끝나지 않은 실행이 있으면 `409`이니 실행을 취소하고 다시 승인하세요.
+- **서버를 다시 띄우면**: 열린 차단기는 모두 닫혀요(차단기는 서버의 메모리에 있어요. 소스가 계속 실패하면 다섯 번 뒤에 다시 열려요. 서버가 여럿이면 서버마다 따로예요). 직접 멈춘 소스(`:pause`)는 저장되어 있어 멈춘 채이고, 도는 해시 키 옮기기는 `failed`(`server_stopped`)로 끝나요. 소스의 읽기(`GET /v1/sources/{id}`)는 지금 서버가 아는 상태만 말해요: `breaker_open_until`은 차단기가 지금 열려 있을 때만 시각이 있어요. 실행의 `meta.allowed_actions`는 지금 할 수 있는 동작(`rerun`, `pause`, `resume`, `reset-breaker`)을 서버가 받는 조건과 같은 검사로 말해요: 멈췄거나 차단기가 열린 소스의 `start`는 허용이 아니에요. 이미 멈춘 소스를 멈추거나 멈추지 않은 소스를 풀거나 닫힌 차단기를 닫으라고 하면 `409`예요.
+- **그래프 저장소 다시 적재를 멈추기**: `POST /v1/kgs/{kg}/graph-store:cancel`(관리자, 운영자)이 도는 전체 복사를 멈춰요. 돌지 않으면 409이고, 멈춘 복사는 `falkordb_canceled`로 남아 다음 적재가 처음부터 해요.

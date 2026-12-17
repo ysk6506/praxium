@@ -123,3 +123,30 @@ func TestPageSourceChecksTheFirstPage(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// [REQ-1896]
+func TestPageSourcePreviewGivesTheFirstRowsAndLeavesSensitiveValuesOut(t *testing.T) {
+	closed := 0
+	src := psSource("id,name,password\n1,a,hunter2\n2,b,x\n3,c,y\n", &closed)
+	ds := ingest.Dataset{ID: "ds", Parser: "csv", NaturalKey: []string{"id"},
+		Columns: []ingest.Column{{Name: "id", Paths: []string{"id"}}, {Name: "name", Paths: []string{"name"}}, {Name: "password", Paths: []string{"password"}}}}
+	pre, err := src.Preview(context.Background(), "src", ds, ingest.PreviewOptions{MaxRows: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := 0
+	for _, p := range pre.Pages {
+		for _, r := range p.Rows {
+			rows++
+			if r.Fields["password"] == "hunter2" || r.Fields["password"] == "x" {
+				t.Errorf("a sensitive value is in the sample: %v", r.Fields)
+			}
+		}
+	}
+	if rows != 2 || !pre.Masked || closed != 1 {
+		t.Errorf("rows %d masked %v closed %d", rows, pre.Masked, closed)
+	}
+	if _, err := (PageSource{Open: src.Open, Files: map[string]string{}}).Preview(context.Background(), "src", ds, ingest.PreviewOptions{}); err == nil {
+		t.Error("a dataset without a file gave a sample")
+	}
+}

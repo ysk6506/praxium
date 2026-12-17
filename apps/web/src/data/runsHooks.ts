@@ -16,6 +16,7 @@ import {
   listSyncRuns,
   type PageComplete,
   type Requester,
+  rerunSyncRun,
   type SyncRun,
   type SyncRunStart,
   startSyncRun,
@@ -150,6 +151,25 @@ export function useCancelRun(options: RunWriteOptions = {}): Mutation<string, Sy
       ).data,
     newKey: options.newKey,
     invalidates: [TOPIC_RUNS],
+  });
+}
+
+/** A run that is over, run again with the same KG, source and way of applying: the answer is the new run (202). */
+export function useRerunRun(
+  options: RunWriteOptions & { readonly onStarted?: (run: SyncRun) => void } = {},
+): Mutation<string, SyncRun> {
+  return useMutation<string, SyncRun>({
+    run: async (client, runId, context) =>
+      (
+        await rerunSyncRun(client, {
+          path: { run_id: runId },
+          headers: { "Idempotency-Key": context.idempotencyKey },
+          body: {},
+        })
+      ).data,
+    newKey: options.newKey,
+    invalidates: [TOPIC_RUNS],
+    onSuccess: (run) => options.onStarted?.(run),
   });
 }
 
