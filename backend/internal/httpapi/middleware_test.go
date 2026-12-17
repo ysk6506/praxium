@@ -88,9 +88,9 @@ func TestPanicInAHandlerBecomesAProblemAndIsLogged(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "secret detail") {
 		t.Fatal("the panic text reached the caller")
 	}
-	var p problem
-	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Code != "server.internal" || p.TraceID == "" {
-		t.Fatalf("problem = %+v (%v)", p, err)
+	p := problemOf(rec.Body.Bytes())
+	if p.Code != "server.internal" || p.TraceID == "" {
+		t.Fatalf("problem = %+v", p)
 	}
 	if !strings.Contains(logs.String(), "secret detail") || !strings.Contains(logs.String(), p.TraceID) {
 		t.Fatalf("the log lacks the panic or the trace id: %s", logs.String())
@@ -153,8 +153,7 @@ func TestBodyLimitAndMediaType(t *testing.T) {
 			if rec.Code != tt.status {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
-			var p problem
-			_ = json.Unmarshal(rec.Body.Bytes(), &p)
+			p := problemOf(rec.Body.Bytes())
 			if p.Code != tt.code {
 				t.Fatalf("code %q, want %q", p.Code, tt.code)
 			}

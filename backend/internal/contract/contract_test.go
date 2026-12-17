@@ -146,6 +146,10 @@ func TestErrorExamplesUseOnlyCataloguedCodes(t *testing.T) {
 			return
 		}
 		example, _ := entry["example"].(map[string]any)
+		example, _ = example["error"].(map[string]any)
+		if example == nil {
+			return
+		}
 		code, _ := example["code"].(string)
 		problem, ok := LookupProblem(code)
 		if !ok {
@@ -156,8 +160,8 @@ func TestErrorExamplesUseOnlyCataloguedCodes(t *testing.T) {
 		if status != fmt.Sprint(problem.Status) {
 			t.Errorf("%s: example status %s, catalogue %d", where, status, problem.Status)
 		}
-		if example["type"] != "/v1/problems/"+code {
-			t.Errorf("%s: type %v does not point at the code", where, example["type"])
+		if example["message"] == nil || example["fix"] == nil {
+			t.Errorf("%s: the example of %s has no message or no fix", where, code)
 		}
 		seen[code] = true
 	}

@@ -19,7 +19,7 @@ import (
 // dgrAcceptAnswer is what the fake server answers to an acceptance of KG kg asked with the body.
 func dgrAcceptAnswer(kg, body string) (int, string) {
 	if kg == "busy" {
-		return http.StatusConflict, `{"code":"conflict.state_not_allowed","status":409,"title":"Conflict","params":{"resource":"kg","id":"busy","reason":"lease_held"},"trace_id":"tr-1"}`
+		return http.StatusConflict, `{"error":{"code":"conflict.state_not_allowed","status":409,"title":"Conflict","params":{"resource":"kg","id":"busy","reason":"lease_held"},"trace_id":"tr-1"}}`
 	}
 	side := `{"definition_set_no":3,"definition_set_hash":"` + strings.Repeat("a", 64) + `","model_hash":"` + strings.Repeat("b", 64) + `","standard_model_hash":%s}`
 	from, to := fmt.Sprintf(side, `"`+strings.Repeat("c", 64)+`"`), fmt.Sprintf(side, "null")

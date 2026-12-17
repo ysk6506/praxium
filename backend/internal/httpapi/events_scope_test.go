@@ -74,7 +74,7 @@ func TestRunEventsAreOfTheSourcesTheCallerMayRead(t *testing.T) {
 // reads some types or some rows the word is a sign of what it may not read.
 func TestAChangeOfAKGWithNoCountIsForTheReadersOfTheWholeKG(t *testing.T) {
 	change := func(r *evRig) events.Event {
-		ev, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{"generation": 1, "run_id": int64(1)})
+		ev, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{"generation": 1, "run_id": kernel.RunRef(1)})
 		if err != nil {
 			t.Fatal(err)
 		}

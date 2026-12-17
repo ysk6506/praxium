@@ -33,9 +33,31 @@ type readMeta struct {
 	// Pinned says the read was held to a version or a change number the call named; KGVersionID is the version when it named one (ADR-0198).
 	Pinned      bool    `json:"pinned,omitempty"`
 	KGVersionID *string `json:"kg_version_id,omitempty"`
+	// Extra is what rides beside the rows of a list (the counts per type of a search, the object a walk starts from, the groups of links, the ids a batch did
+	// not find): the same meta keys REST gives (ADR-0253). It is written among the keys above.
+	Extra map[string]any `json:"-"`
 	// HealthHint says whether what the answer read has an input that is not healthy, and which, at most three of them (ADR-0203, REQ-187). It is not there when
 	// the server judges no health.
 	HealthHint map[string]any `json:"health_hint,omitempty"`
+}
+
+// MarshalJSON writes the keys of the short meta and the extra keys of a list beside them.
+func (m readMeta) MarshalJSON() ([]byte, error) {
+	type plain readMeta
+	raw, err := json.Marshal(plain(m))
+	if err != nil || len(m.Extra) == 0 {
+		return raw, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	for k, v := range m.Extra {
+		if _, taken := out[k]; !taken {
+			out[k] = v
+		}
+	}
+	return json.Marshal(out)
 }
 
 type envelope struct {
@@ -127,24 +149,35 @@ func safeValue(v any, cut *bool) any {
 	return v
 }
 
-// itemCount is how many items an answer holds: the length of its list of items, or 1 for an answer that is one thing.
+// itemCount is how many items an answer holds: the length of its list, or 1 for an answer that is one thing.
 func itemCount(data any) int {
-	if m, ok := data.(map[string]any); ok {
-		if items, ok := m["items"].([]any); ok {
-			return len(items)
-		}
+	if rows, ok := data.([]any); ok {
+		return len(rows)
 	}
 	return 1
 }
 
 // answerOf builds the structured value of an answer from what the use case read.
+// A list is given as REST gives it: its rows are the data, and what rode beside them is in meta (kgread.ListShape).
 func answerOf(full map[string]any, data any, next string, extra func(*readMeta)) (envelope, int, bool, error) {
+	rows, beside, isList := kgread.ListShape(data)
+	if isList {
+		data = rows
+	}
 	safe, cut, err := safeData(data)
 	if err != nil {
 		return envelope{}, 0, false, err
 	}
 	count := itemCount(safe)
 	meta := metaOf(full, count)
+	if len(beside) > 0 {
+		safeBeside, cutBeside, err := safeData(beside)
+		if err != nil {
+			return envelope{}, 0, false, err
+		}
+		meta.Extra, _ = safeBeside.(map[string]any)
+		cut = cut || cutBeside
+	}
 	meta.ValuesTruncated = cut
 	if extra != nil {
 		extra(&meta)

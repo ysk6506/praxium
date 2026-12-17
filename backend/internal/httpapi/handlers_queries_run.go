@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -37,62 +39,66 @@ func (c *call) pin(b pinBody) (QueryPin, bool) {
 }
 
 type callBody struct {
-	KG      string         `json:"kg"`
 	Params  map[string]any `json:"params"`
 	MaxRows int            `json:"max_rows"`
 	pinBody
+	pageBody
 }
 
-func (c *call) savedCall(verb string) (QueryService, QueryCall, bool) {
+func (c *call) savedCall(verb string) (QueryService, QueryCall, pageBody, bool) {
 	svc, ok := c.queryService()
 	if !ok {
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
 	id, ok := c.actionID("query_action", verb)
 	if !ok {
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
 	var body callBody
 	if !c.readBody(&body) {
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
 	if body.MaxRows < 0 {
 		c.fail("invalid_input.field", nil, field("/max_rows", "invalid_input.field_format", map[string]any{"expected": "a whole number, 1 or more"}))
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
 	pin, ok := c.pin(body.pinBody)
 	if !ok {
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
-	kg := body.KG
-	if named := c.r.PathValue("kg"); named != "" {
-		kg = named
-	}
+	kg := c.r.PathValue("kg")
 	who, ok := c.queryCaller(false, kg)
 	if !ok {
-		return nil, QueryCall{}, false
+		return nil, QueryCall{}, pageBody{}, false
 	}
-	return svc, QueryCall{ID: id, KG: kg, Params: body.Params, MaxRows: body.MaxRows, Caller: who, Pin: pin}, true
+	return svc, QueryCall{ID: id, KG: kg, Params: body.Params, MaxRows: body.MaxRows, Caller: who, Pin: pin}, body.pageBody, true
 }
 
-// runSavedQuery serves POST /v1/saved-queries/{query_id}:run. The query runs in the role of the grade of the caller.
+// runSavedQuery serves POST /v1/kgs/{kg}/saved-queries/{query_id}:run. The query runs in the role of the grade of the caller; its rows come in pages.
 func (c *call) runSavedQuery() {
-	svc, q, ok := c.savedCall("run")
+	svc, q, pb, ok := c.savedCall("run")
 	if !ok {
 		return
 	}
+	params, _ := json.Marshal(q.Params)
+	page, ok := c.startPage(pb, fingerprint("saved", q.KG, q.ID, string(params), q.Pin.KGVersionID, strconv.FormatInt(q.Pin.ChangeSeq, 10)), q.Pin, q.MaxRows)
+	if !ok {
+		return
+	}
+	q.Pin, q.MaxRows = page.pin, page.maxRows
 	ans, err := svc.RunSavedQuery(c.r.Context(), q)
 	if err != nil {
 		c.queryError(err, "saved-query", q.ID)
 		return
 	}
-	c.audit("saved_query_run", "query_id", q.ID, "rows", len(ans.Rows))
-	c.answerQuery(ans, q.KG)
+	rows, next, truncated := page.cut(ans)
+	c.audit("saved_query_run", "query_id", q.ID, "rows", len(rows))
+	c.answerRows(ans, q.KG, page, rows, next, truncated)
 }
 
 // explainSavedQuery serves POST /v1/saved-queries/{query_id}:explain: the plan of a call, which runs nothing.
 func (c *call) explainSavedQuery() {
-	svc, q, ok := c.savedCall("explain")
+	svc, q, _, ok := c.savedCall("explain")
 	if !ok {
 		return
 	}
@@ -110,16 +116,17 @@ type adHocBody struct {
 	MaxRows   int    `json:"max_rows"`
 	TimeoutMS int    `json:"timeout_ms"`
 	pinBody
+	pageBody
 }
 
-func (c *call) adHocCall() (QueryService, AdHocCall, bool) {
+func (c *call) adHocCall() (QueryService, AdHocCall, pageBody, bool) {
 	svc, ok := c.queryService()
 	if !ok {
-		return nil, AdHocCall{}, false
+		return nil, AdHocCall{}, pageBody{}, false
 	}
 	var body adHocBody
 	if !c.readBody(&body) {
-		return nil, AdHocCall{}, false
+		return nil, AdHocCall{}, pageBody{}, false
 	}
 	var errs []fieldError
 	if strings.TrimSpace(body.SQL) == "" {
@@ -133,37 +140,45 @@ func (c *call) adHocCall() (QueryService, AdHocCall, bool) {
 	}
 	if len(errs) > 0 {
 		c.fail("invalid_input.field", nil, errs...)
-		return nil, AdHocCall{}, false
+		return nil, AdHocCall{}, pageBody{}, false
 	}
 	pin, ok := c.pin(body.pinBody)
 	if !ok {
-		return nil, AdHocCall{}, false
+		return nil, AdHocCall{}, pageBody{}, false
 	}
 	who, ok := c.queryCaller(true, c.r.PathValue("kg"))
 	if !ok {
-		return nil, AdHocCall{}, false
+		return nil, AdHocCall{}, pageBody{}, false
 	}
-	return svc, AdHocCall{KG: c.r.PathValue("kg"), SQL: body.SQL, Args: body.Args, MaxRows: body.MaxRows, TimeoutMS: body.TimeoutMS, Caller: who, Pin: pin}, true
+	return svc, AdHocCall{KG: c.r.PathValue("kg"), SQL: body.SQL, Args: body.Args, MaxRows: body.MaxRows, TimeoutMS: body.TimeoutMS, Caller: who, Pin: pin}, body.pageBody, true
 }
 
-// runQuery serves POST /v1/kgs/{kg}/queries:run: a free-form query of a person who has the ability. A service account is refused whatever role it has.
+// runQuery serves POST /v1/kgs/{kg}/queries:run: a free-form query of a person who has the ability. A service account is refused whatever role it has. The rows
+// come in pages, as those of a saved query do.
 func (c *call) runQuery() {
-	svc, q, ok := c.adHocCall()
+	svc, q, pb, ok := c.adHocCall()
 	if !ok {
 		return
 	}
+	args, _ := json.Marshal(q.Args)
+	page, ok := c.startPage(pb, fingerprint("sql", q.KG, q.SQL, string(args), q.Pin.KGVersionID, strconv.FormatInt(q.Pin.ChangeSeq, 10)), q.Pin, q.MaxRows)
+	if !ok {
+		return
+	}
+	q.Pin, q.MaxRows = page.pin, page.maxRows
 	ans, err := svc.RunQuery(c.r.Context(), q)
 	if err != nil {
 		c.queryError(err, "kg", q.KG)
 		return
 	}
-	c.audit("query_run", "kg", q.KG, "rows", len(ans.Rows))
-	c.answerQuery(ans, q.KG)
+	rows, next, truncated := page.cut(ans)
+	c.audit("query_run", "kg", q.KG, "rows", len(rows))
+	c.answerRows(ans, q.KG, page, rows, next, truncated)
 }
 
 // explainQuery serves POST /v1/kgs/{kg}/queries:explain: the plan of a free-form query, which runs nothing.
 func (c *call) explainQuery() {
-	svc, q, ok := c.adHocCall()
+	svc, q, _, ok := c.adHocCall()
 	if !ok {
 		return
 	}
@@ -173,28 +188,4 @@ func (c *call) explainQuery() {
 		return
 	}
 	c.ok(map[string]any{"plan": plan}, nil)
-}
-
-// answerQuery writes the rows of a query: the columns, the rows and whether the answer was cut, and in meta the KG it was read from.
-func (c *call) answerQuery(a QueryAnswer, kg string) {
-	if kg == "" {
-		kg = "main"
-	}
-	// as_of says the id of the KG, and not the name the caller wrote (REQ-231)
-	if c.s.kgs != nil {
-		if rec, err := c.s.kgs.GetKG(c.r.Context(), kg); err == nil {
-			kg = rec.ID.String()
-		}
-	}
-	rows := a.Rows
-	if rows == nil {
-		rows = [][]any{}
-	}
-	c.s.readLimits.Read(c.subject.ID, len(rows))
-	data := map[string]any{"columns": queryColumnViews(a.Columns), "rows": rows, "truncated": a.Truncated, "hint": textOrNil(a.Hint), "elapsed_ms": a.ElapsedMS}
-	meta := map[string]any{
-		"as_of":           map[string]any{"kg": kg, "generation": a.Generation, "change_seq": a.ChangeSeq, "watermark": a.Watermark, "pinned": a.Pinned},
-		"result_complete": map[string]any{"returned": len(rows), "truncated": a.Truncated, "reason": textOrNil(a.Hint), "next_cursor": nil},
-	}
-	c.ok(data, meta)
 }

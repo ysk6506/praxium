@@ -3,10 +3,10 @@ package httpapi
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The routes of the sources of the definitions and of the runs that read them (ADR-0135). They are the transport of the service of the
@@ -84,10 +84,10 @@ func (c *call) ingestAction(action, kind, id string, stateAllows bool) allowedAc
 	return c.abilityHint(action, access.AbilityRunSources, kind, id, stateAllows)
 }
 
-// runNumber reads the number of a run from the path. A word that is no number names no run.
+// runNumber reads the number of a run from its id in the path (R-000007, ADR-0253). A word that is no id of a run names no run, a bare number among them.
 func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
-	no, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || no < 1 {
+	no, ok := kernel.ParseRunRef(text)
+	if !ok {
 		c.notFound("sync-run", text)
 		return 0, false
 	}
@@ -96,7 +96,7 @@ func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
 
 // runAnswer is the data and the meta of one run, as the caller may act on it.
 func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
-	id := strconv.FormatInt(run.ID, 10)
+	id := kernel.RunRef(run.ID)
 	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !ingestsvc.StageOver(run.Stage))}
 	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
 		// only a run that is applied after its review has a confirm and a discard to offer
@@ -195,13 +195,13 @@ func (c *call) startSyncRun() {
 		c.ingestError(err, ingestRef{kg: body.KG, source: body.Source})
 		return
 	}
-	c.audit("sync_run_started", "run_id", no, "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply], "read", body.Read)
+	c.audit("sync_run_started", "run_id", kernel.RunRef(no), "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply], "read", body.Read)
 	run, err := svc.Get(c.r.Context(), no)
 	if err != nil {
-		c.ingestError(err, ingestRef{run: strconv.FormatInt(no, 10)})
+		c.ingestError(err, ingestRef{run: kernel.RunRef(no)})
 		return
 	}
-	c.w.Header().Set("Location", "/v1/sync-runs/"+strconv.FormatInt(no, 10))
+	c.w.Header().Set("Location", "/v1/sync-runs/"+kernel.RunRef(no))
 	data, meta := c.runAnswer(run)
 	c.accepted(data, meta)
 }
@@ -268,7 +268,7 @@ func (c *call) cancelSyncRun() {
 		c.ingestError(err, ref)
 		return
 	}
-	c.audit("sync_run_cancel_asked", "run_id", no, "kg", run.KG, "source_id", run.Source)
+	c.audit("sync_run_cancel_asked", "run_id", kernel.RunRef(no), "kg", run.KG, "source_id", run.Source)
 	if run, err = svc.Get(c.r.Context(), no); err != nil {
 		c.ingestError(err, ref)
 		return
@@ -326,7 +326,7 @@ func (c *call) reviewVerb(verb, event string, do func(RunReviewService, ingestsv
 		c.ingestError(err, ref)
 		return
 	}
-	c.audit(event, "run_id", no, "kg", run.KG, "source_id", run.Source)
+	c.audit(event, "run_id", kernel.RunRef(no), "kg", run.KG, "source_id", run.Source)
 	if run, err = svc.Get(c.r.Context(), no); err != nil {
 		c.ingestError(err, ref)
 		return

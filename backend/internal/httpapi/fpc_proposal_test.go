@@ -53,7 +53,7 @@ func TestFpcARiskyProposalAsksTwoApprovalsAndAnAdmin(t *testing.T) {
 		t.Fatalf("the admin completes it: %d %v", st, out)
 	}
 	st, out = e.call("ed1", "GET", "/v1/merge-queue", "/v1/merge-queue", "")
-	q, _ := dfcData(out)["queue"].([]any)
+	q := dfcList(out)
 	if st != 200 || len(q) != 1 || q[0].(map[string]any)["ready"] != true || q[0].(map[string]any)["proposal_id"] != proposal {
 		t.Fatalf("the queue: %d %v", st, out)
 	}

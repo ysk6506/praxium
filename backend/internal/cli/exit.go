@@ -29,20 +29,24 @@ var groupExit = map[string]int{
 	"blocked": ExitBlocked, "stale": ExitStale, "server": ExitServer,
 }
 
-// ProblemError is a problem+json answer of the server.
+// ProblemError is the error body of an answer of the server ({"error": {...}}, ADR-0253).
 type ProblemError struct {
-	Status  int            `json:"status"`
-	Code    string         `json:"code"`
-	Title   string         `json:"title"`
-	TraceID string         `json:"trace_id"`
-	Params  map[string]any `json:"params"`
-	Errors  []FieldProblem `json:"errors"`
+	Status        int            `json:"status"`
+	Code          string         `json:"code"`
+	Message       string         `json:"message"`
+	Fix           string         `json:"fix"`
+	TraceID       string         `json:"trace_id"`
+	Params        map[string]any `json:"params"`
+	Errors        []FieldProblem `json:"errors"`
+	CurrentETag   string         `json:"current_etag"`
+	ChangedFields []string       `json:"changed_fields"`
 }
 
 // FieldProblem is one wrong field of a request, as the server names it.
 type FieldProblem struct {
 	Pointer string         `json:"pointer"`
 	Code    string         `json:"code"`
+	Message string         `json:"message"`
 	Params  map[string]any `json:"params"`
 }
 
@@ -52,10 +56,14 @@ func (p *ProblemError) Error() string {
 	if why := p.Cause(); why != "" {
 		head += ": " + why
 	}
+	line := fmt.Sprintf("%s (HTTP %d, trace %s)", head, p.Status, p.TraceID)
 	if p.TraceID == "" {
-		return fmt.Sprintf("%s (HTTP %d)", head, p.Status)
+		line = fmt.Sprintf("%s (HTTP %d)", head, p.Status)
 	}
-	return fmt.Sprintf("%s (HTTP %d, trace %s)", head, p.Status, p.TraceID)
+	if p.Fix != "" {
+		line += "\nfix: " + p.Fix
+	}
+	return line
 }
 
 // Group is the part of the code before the dot.

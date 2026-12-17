@@ -25,8 +25,8 @@ func CatalogVia(pool *pgconn.Pool, lane interface {
 	read := func(ctx context.Context, ref string) (Target, error) {
 		var t Target
 		err := pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT kg_no, kg_id FROM kg_catalog WHERE kg_id = $1 OR name = $1 OR ($1 = 'main' AND role = 'production')
-				ORDER BY kg_no LIMIT 1`, ref).Scan(&t.No, &t.ID)
+			return tx.QueryRowContext(ctx, `SELECT kg_no, kg_id, role = 'production' FROM kg_catalog WHERE kg_id = $1 OR name = $1 OR ($1 = 'main' AND role = 'production')
+				ORDER BY kg_no LIMIT 1`, ref).Scan(&t.No, &t.ID, &t.Production)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return t, kernel.Errorf(graph.CodeKGNotFound, "no KG %q", ref)

@@ -239,7 +239,7 @@ func TestHldARefusedReadOfAKGSaysItsReasonInREST(t *testing.T) {
 	if code == 0 || !strings.Contains(errOut, "conflict.kg_schema_mismatch") || !strings.Contains(errOut, "make the KG again from the model") {
 		t.Fatalf("the command line says the code and what to do next: %d %s%s", code, out, errOut)
 	}
-	req, err := http.NewRequest(http.MethodPost, endpoint+"/v1/kgs/main/queries:find", strings.NewReader(`{"object_type":"Rack","limit":1}`))
+	req, err := http.NewRequest(http.MethodPost, endpoint+"/v1/kgs/main/objects:search", strings.NewReader(`{"object_type":"Rack","limit":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,11 +250,15 @@ func TestHldARefusedReadOfAKGSaysItsReasonInREST(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var problem struct {
-		Code   string         `json:"code"`
-		Params map[string]any `json:"params"`
+	var answer struct {
+		Error struct {
+			Code   string         `json:"code"`
+			Params map[string]any `json:"params"`
+		} `json:"error"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || resp.StatusCode != http.StatusConflict || problem.Code != "conflict.kg_schema_mismatch" ||
+	err = json.NewDecoder(resp.Body).Decode(&answer)
+	problem := answer.Error
+	if err != nil || resp.StatusCode != http.StatusConflict || problem.Code != "conflict.kg_schema_mismatch" ||
 		problem.Params["reason"] != pgstore.ReasonNotAdditive || problem.Params["message"] == "" {
 		t.Fatalf("the answer of REST: %d %+v %v", resp.StatusCode, problem, err)
 	}

@@ -31,7 +31,9 @@ type Envelope struct {
 
 // AsOf says up to which point the answer reflects the KG.
 type AsOf struct {
-	KGID          string  `json:"kg_id"`
+	KGID string `json:"kg_id"`
+	// KGAlias is the alias the KG answers to ("main" for the production KG), or nil for a KG that has none (ADR-0253: a KG is told by its id and its alias).
+	KGAlias       *string `json:"kg_alias"`
 	Generation    int     `json:"generation"`
 	ChangeSeq     int64   `json:"change_seq"`
 	SealedVersion *string `json:"sealed_version"`

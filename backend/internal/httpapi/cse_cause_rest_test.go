@@ -56,7 +56,7 @@ func cseServer(t *testing.T, role access.Role, grants ...access.Grant) *irEnv {
 // [REQ-1423]
 func TestCseTheCauseAndTheLinesOfARunAreGivenToWhoMayInspectTheSourceAndOthersAreToldTheyExist(t *testing.T) {
 	read := func(e *irEnv) (map[string]any, map[string]any) {
-		r := e.sscGet("/v1/sync-runs/7")
+		r := e.sscGet("/v1/sync-runs/R-000007")
 		if r.status != 200 {
 			t.Fatalf("the run: %d %s", r.status, r.body)
 		}
@@ -82,7 +82,7 @@ func TestCseTheCauseAndTheLinesOfARunAreGivenToWhoMayInspectTheSourceAndOthersAr
 
 // [REQ-1425]
 func TestCseAnIncompleteReasonNamesTheDatasetsTheReportShowsAsLeftOut(t *testing.T) {
-	r := cseServer(t, access.RoleViewer, access.Grant{Scope: access.Scope{}}).sscGet("/v1/sync-runs/7")
+	r := cseServer(t, access.RoleViewer, access.Grant{Scope: access.Scope{}}).sscGet("/v1/sync-runs/R-000007")
 	if r.status != 200 {
 		t.Fatalf("the run: %d %s", r.status, r.body)
 	}

@@ -68,11 +68,11 @@ func TestHkaAnEnvelopeOfAWebhookIsTakenOnceByTheIdOfItsMessage(t *testing.T) {
 	sink := &hkaRecords{}
 	rig := hkaWithRecords(t, sink)
 	first := rig.serve(rig.signed("rec", "msg_1", rig.clock.Now(), hkaEnvelope))
-	if first.status != 202 || !strings.Contains(first.body, `"duplicate":false`) || !strings.Contains(first.body, `"run_id":40`) || len(sink.envs) != 1 || sink.events[0] != "msg_1" || sink.envs[0].CaptureID != "cap_1" {
+	if first.status != 202 || !strings.Contains(first.body, `"duplicate":false`) || !strings.Contains(first.body, `"run_id":"R-000040"`) || len(sink.envs) != 1 || sink.events[0] != "msg_1" || sink.envs[0].CaptureID != "cap_1" {
 		t.Fatalf("an envelope: %d %s %v", first.status, first.body, sink.events)
 	}
 	again := rig.serve(rig.signed("rec", "msg_1", rig.clock.Now(), hkaEnvelope))
-	if again.status != 202 || !strings.Contains(again.body, `"duplicate":true`) || !strings.Contains(again.body, `"run_id":40`) || len(sink.envs) != 1 {
+	if again.status != 202 || !strings.Contains(again.body, `"duplicate":true`) || !strings.Contains(again.body, `"run_id":"R-000040"`) || len(sink.envs) != 1 {
 		t.Errorf("the same message again: %d %s", again.status, again.body)
 	}
 	other := rig.serve(rig.signed("rec", "msg_2", rig.clock.Now(), hkaEnvelope))

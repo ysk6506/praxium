@@ -87,8 +87,8 @@ func TestFindAnswersMetaNextData(t *testing.T) {
 		t.Errorf("the order of meta, next, data in the text: %d %d %d\n%s", i, j, k, text)
 	}
 	meta, _ := sc["meta"].(map[string]any)
-	data, _ := sc["data"].(map[string]any)
-	items, _ := data["items"].([]any)
+	items, _ := sc["data"].([]any)
+	data := sc["data"]
 	if len(items) != 2 || meta["returned"] != float64(2) || meta["truncated"] != true || meta["next_cursor"] == nil || meta["result_complete"] != false {
 		t.Fatalf("meta %v data %v", meta, data)
 	}
@@ -122,8 +122,8 @@ func TestFindMakesThePageSmallerByAskingAgain(t *testing.T) {
 		if isErr {
 			t.Fatalf("an error: %s", text)
 		}
-		meta, data := sc["meta"].(map[string]any), sc["data"].(map[string]any)
-		for _, it := range data["items"].([]any) {
+		meta, data := sc["meta"].(map[string]any), sc["data"].([]any)
+		for _, it := range data {
 			id := it.(map[string]any)["object_id"].(string)
 			if seen[id] {
 				t.Fatalf("%s is in two pages", id)
@@ -161,7 +161,7 @@ func TestGetAndNeighbors(t *testing.T) {
 	if data = sc["data"].(map[string]any); data["link_counts"] == nil {
 		t.Errorf("a full get adds the link counts: %v", data)
 	}
-	if sc, isErr, _ = callTool(t, rg, "kg_neighbors", map[string]any{"object_id": w.rackID()}); isErr || len(sc["data"].(map[string]any)["items"].([]any)) == 0 {
+	if sc, isErr, _ = callTool(t, rg, "kg_neighbors", map[string]any{"object_id": w.rackID()}); isErr || len(sc["data"].([]any)) == 0 {
 		t.Errorf("neighbors: %v", sc)
 	}
 	for name, c := range map[string]struct {

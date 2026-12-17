@@ -61,7 +61,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 3,
+                    "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "stage": "receiving",
@@ -248,7 +248,7 @@
                 "example": {
                   "data": [
                     {
-                      "id": 3,
+                      "id": "T-000003",
                       "kg": "kg-63033b0ca389c35a",
                       "source_id": "src_inventory",
                       "stage": "succeeded",
@@ -474,10 +474,10 @@
             "name": "trial_id",
             "in": "path",
             "required": true,
-            "description": "The number of the trial.",
+            "description": "The id of the trial, T-000003.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^T-[0-9]+$"
             }
           },
           {
@@ -490,7 +490,7 @@
               "application/json": {
                 "example": {
                   "data": {
-                    "id": 3,
+                    "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "stage": "succeeded",
@@ -705,10 +705,10 @@
             "name": "trial_id",
             "in": "path",
             "required": true,
-            "description": "The number of the trial.",
+            "description": "The id of the trial, T-000003.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^T-[0-9]+$"
             }
           },
           {
@@ -721,7 +721,7 @@
               "application/json": {
                 "example": {
                   "data": {
-                    "id": 3,
+                    "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "stage": "receiving",

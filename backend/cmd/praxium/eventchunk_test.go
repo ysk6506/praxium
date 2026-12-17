@@ -24,7 +24,7 @@ func TestEchAChunkTellsItsChangesWithNoRunAndTheClosedRunTellsNone(t *testing.T)
 		if _, has := ev.Data["run_id"]; ev.Kind == events.KindObjectsChanged && has {
 			t.Errorf("an event of the objects of a chunk names a run: %+v", ev)
 		}
-		if ev.Kind == events.KindKGChanged && ev.Data["run_id"] != int64(0) {
+		if _, has := ev.Data["run_id"]; ev.Kind == events.KindKGChanged && has {
 			t.Errorf("the change of the KG of a chunk is of no run: %+v", ev)
 		}
 	}
@@ -37,7 +37,7 @@ func TestEchAChunkTellsItsChangesWithNoRunAndTheClosedRunTellsNone(t *testing.T)
 	before = len(readAll(t, r.log))
 	r.sink.changed(closed)
 	got = readAll(t, r.log)[before:]
-	if len(got) != 1 || got[0].Kind != events.KindRunSucceeded || got[0].Data["run_id"] != int64(9) {
+	if len(got) != 1 || got[0].Kind != events.KindRunSucceeded || got[0].Data["run_id"] != "R-000009" {
 		t.Fatalf("the closed run tells itself and no change of the KG: %+v", got)
 	}
 }

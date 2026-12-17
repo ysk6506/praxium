@@ -47,7 +47,7 @@ const reasonName = (code: string): string =>
 
 /** The cancel button, the question before it is sent, and what the server answered. */
 function CancelRun(props: {
-  readonly id: number;
+  readonly id: string;
   readonly asked: boolean;
   readonly newKey?: () => string;
 }) {
@@ -359,7 +359,7 @@ function RunBody(props: {
 }
 
 export interface RunScreenProps {
-  readonly id: number;
+  readonly id: string;
   /** Makes the `Idempotency-Key` of a cancel; tests give a counter. */
   readonly newKey?: () => string;
 }

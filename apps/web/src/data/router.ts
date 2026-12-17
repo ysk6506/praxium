@@ -20,7 +20,7 @@ export type Route =
   | { readonly page: "notFound"; readonly path: string }
   | { readonly page: "kgs" }
   | { readonly page: "runs" }
-  | { readonly page: "run"; readonly id: number }
+  | { readonly page: "run"; readonly id: string }
   | { readonly page: "types"; readonly kg: string }
   | { readonly page: "objects"; readonly kg: string; readonly type: string }
   | { readonly page: "object"; readonly kg: string; readonly id: string; readonly tab: ObjectTab };
@@ -49,10 +49,13 @@ function kgRoute(
   return { page: "types", kg };
 }
 
-/** The number of a run in an address (`runs/7`): a whole number from 1, or nothing when the text is no such number. */
-export function runNumber(text: string | undefined): number | undefined {
-  return text !== undefined && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : undefined;
+/** The id of a run in an address (`runs/R-000007`): `R-` and a number from 1, or nothing when the text is no such id. */
+export function runRef(text: string | undefined): string | undefined {
+  return text !== undefined && /^R-0*[1-9]\d{0,14}$/.test(text) ? text : undefined;
 }
+
+/** The number in the id of a run, to put runs in order (`R-000007` is 7). */
+export const runNo = (ref: string): number => Number(ref.slice(2));
 
 /** The route of an address hash. With no token yet, the way in is the connection settings. */
 export function parseRoute(hash: string, hasToken: boolean): Route {
@@ -62,7 +65,7 @@ export function parseRoute(hash: string, hasToken: boolean): Route {
   if (head === "settings" || !hasToken) return { page: "settings" };
   if (head === "kg" && kg !== undefined) return kgRoute(kg, section, third, query);
   if (head === "runs") {
-    const id = runNumber(kg);
+    const id = runRef(kg);
     return id === undefined ? { page: "runs" } : { page: "run", id };
   }
   return { page: "kgs" };
@@ -112,7 +115,7 @@ export function withParams(
 
 /** Whether the parts after `runs` name a screen: none (the list), or the number of one run. */
 const isRunsPath = (rest: readonly string[]): boolean =>
-  rest.length === 0 || (rest.length === 1 && runNumber(rest[0]) !== undefined);
+  rest.length === 0 || (rest.length === 1 && runRef(rest[0]) !== undefined);
 
 /** Whether the parts of a path name a screen. */
 function isKnownPath(parts: readonly string[]): boolean {

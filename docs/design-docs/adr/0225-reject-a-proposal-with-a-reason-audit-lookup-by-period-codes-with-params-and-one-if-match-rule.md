@@ -24,6 +24,9 @@ updates_docs:
 amends: []
 amends_tests: []
 decision_hash: 5cd840994016385c
+amended_by:
+  - adr: "0253"
+    what: 오류 본문의 모양(RFC 9457 문제 상세 본문에서 `error{code, message, fix, params, errors[]}`로), 412의 `changed_fields`
 ---
 # ADR-0225 제안 거절, 감사 기록 조회, 오류 코드의 params, 동시 수정의 If-Match 한 가지 규칙
 

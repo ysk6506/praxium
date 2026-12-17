@@ -50,7 +50,7 @@ function stubApi(routes: Record<string, Handler>): void {
 const problem = (status: number, code: string, params: Record<string, unknown> = {}): Reply => ({
   status,
   problem: true,
-  body: { type: `/v1/problems/${code}`, title: "Problem", status, code, trace_id: "tr-1", params },
+  body: { error: { code, message: "Problem", fix: "Fix it.", status, trace_id: "tr-1", params } },
 });
 
 const meta = { trace_id: "tr-1" };
@@ -91,8 +91,8 @@ const none = {
   seen_only: null,
 };
 
-const run = (id: number, stage: string, patch: Record<string, unknown> = {}) => ({
-  id,
+const run = (no: number, stage: string, patch: Record<string, unknown> = {}) => ({
+  id: `R-${String(no).padStart(6, "0")}`,
   kg: "main",
   source_id: "src_a",
   kind: "full",
@@ -166,7 +166,7 @@ const runList = (...ids: number[]): Reply => ({
 function api(runReply: Reply, more: Record<string, Handler> = {}): void {
   stubApi({
     "GET /v1/tokens/current": who(["viewer"]),
-    "GET /v1/sync-runs/7": runReply,
+    "GET /v1/sync-runs/R-000007": runReply,
     "GET /v1/sync-runs": runList(),
     [PROBLEMS]: page([], { total: 0 }),
     ...more,
@@ -176,7 +176,7 @@ function api(runReply: Reply, more: Record<string, Handler> = {}): void {
 let root: Root | undefined;
 let host: HTMLElement;
 
-async function show(node: ReactElement, hash = "#/runs/7"): Promise<void> {
+async function show(node: ReactElement, hash = "#/runs/R-000007"): Promise<void> {
   globalThis.location.hash = hash;
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -260,7 +260,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
         total: 2,
       }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const heads = [...(table()?.querySelectorAll("thead th") ?? [])];
     expect(heads.slice(0, 5).map((th) => th.textContent)).toEqual([
       "종류",
@@ -284,7 +284,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
 
   it("says the list is what the KG holds now and not the record of the run", async () => {
     api(one(run(7, "succeeded")));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const part = section("레코드 문제")?.textContent ?? "";
     expect(part).toContain("지금 KG에 남아 있는");
     expect(part).toContain("이 실행 때의 기록이 아닙니다");
@@ -293,7 +293,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
 
   it("says there are no problems in words and draws no table", async () => {
     api(one(run(7, "succeeded")));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("문제가 없습니다");
     expect(table()).toBeNull();
   });
@@ -305,7 +305,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
           ? page(many(50, 50), { next: null })
           : page(many(1, 50), { total: 99, next: "c1" }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(rows()).toHaveLength(50);
     expect(text()).toContain("문제는 전체 99건이고, 50건을 보입니다");
     await click(button("더 보기"));
@@ -326,7 +326,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
         return failing ? problem(500, "server.internal") : page(many(4, 3));
       },
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     await click(button("더 보기"));
     expect(alerts()).toContain("더 읽지 못했습니다");
     expect(rows()).toHaveLength(3);
@@ -340,7 +340,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: page(many(1, 2), { total: 2, truncated: true }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("서버가 이 목록을 끝까지 주지 않았습니다");
   });
 
@@ -348,7 +348,7 @@ describe("[REQ-779] the problems of the record of the source of a run", () => {
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: page([line("SV-0001", { kind: "brand_new_kind" })], { total: 1 }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(rows()[0]).toContain("brand_new_kind");
   });
 });
@@ -361,14 +361,14 @@ describe("[REQ-779] the list is filtered by kind, and the filter is in the addre
 
   it("offers the kinds the report counted, leaves out a kind with none, and asks for the one chosen", async () => {
     api(one(run(7, "succeeded")), { [PROBLEMS]: filtered });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const select = [...host.querySelectorAll("select")].find((s) =>
       s.closest("div")?.textContent?.startsWith("종류로 필터링"),
     );
     const labels = [...(select?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
     expect(labels).toEqual(["모든 종류", "소스 사이의 값 충돌 (3건)", "셀 오류 (2건)"]);
     await choose("종류로 필터링", "cell_error");
-    expect(globalThis.location.hash).toBe("#/runs/7?problem_kind=cell_error");
+    expect(globalThis.location.hash).toBe("#/runs/R-000007?problem_kind=cell_error");
     expect(problemCalls().at(-1)?.search).toBe("?limit=50&filter[kind][equals]=cell_error");
     expect(rows()).toHaveLength(1);
     expect(text()).toContain("‘셀 오류’ 문제는 전체 2건이고, 1건을 보입니다");
@@ -376,7 +376,7 @@ describe("[REQ-779] the list is filtered by kind, and the filter is in the addre
 
   it("reads the filter from the address, so a new load or a shared link shows the same list", async () => {
     api(one(run(7, "succeeded")), { [PROBLEMS]: filtered });
-    await show(<RunScreen id={7} />, "#/runs/7?problem_kind=cell_error");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007?problem_kind=cell_error");
     expect(problemCalls().map((c) => c.search)).toEqual([
       "?limit=50&filter[kind][equals]=cell_error",
     ]);
@@ -386,14 +386,14 @@ describe("[REQ-779] the list is filtered by kind, and the filter is in the addre
 
   it("starts the list over from the first page when the filter changes, with no cursor of the old list", async () => {
     api(one(run(7, "succeeded")), { [PROBLEMS]: filtered });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     await click(button("더 보기"));
     expect(problemCalls().at(-1)?.search).toBe("?limit=50&cursor=c1");
     await choose("종류로 필터링", "cell_error");
     expect(problemCalls().at(-1)?.search).not.toContain("cursor");
     expect(rows()).toHaveLength(1);
     await click(button("필터링 지우기"));
-    expect(globalThis.location.hash).toBe("#/runs/7");
+    expect(globalThis.location.hash).toBe("#/runs/R-000007");
     expect(problemCalls().at(-1)?.search).toBe("?limit=50");
     expect(rows()).toHaveLength(3);
   });
@@ -403,7 +403,7 @@ describe("[REQ-779] the list is filtered by kind, and the filter is in the addre
       [PROBLEMS]: (call) =>
         call.search.includes("filter") ? page([], { total: 0 }) : page(many(1, 2), { total: 2 }),
     });
-    await show(<RunScreen id={7} />, "#/runs/7?problem_kind=cell_error");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007?problem_kind=cell_error");
     expect(text()).toContain("이 종류의 문제가 없습니다");
     await click(button("필터링 지우기"));
     expect(rows()).toHaveLength(2);
@@ -416,13 +416,13 @@ describe("[REQ-779] the list is filtered by kind, and the filter is in the addre
           ? problem(400, "invalid_input.param_invalid", { param: "filter" })
           : page(many(1, 2), { total: 2 }),
     });
-    await show(<RunScreen id={7} />, "#/runs/7?problem_kind=no_such_kind");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007?problem_kind=no_such_kind");
     expect(alerts()).toContain("이 종류의 문제를 찾을 수 없습니다");
     expect(alerts()).toContain("‘no_such_kind’");
     expect(host.querySelector("select")?.value).toBe("no_such_kind");
     await click(button("필터링 지우기"));
     expect(rows()).toHaveLength(2);
-    expect(globalThis.location.hash).toBe("#/runs/7");
+    expect(globalThis.location.hash).toBe("#/runs/R-000007");
   });
 });
 
@@ -431,7 +431,7 @@ describe("[REQ-779] what the list says when it cannot be shown, and the rest of 
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: problem(403, "permission.role_missing", { required: ["read"] }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const part = section("레코드 문제")?.textContent ?? "";
     expect(part).toContain("문제 목록을 볼 권한이 없습니다");
     expect(part).toContain("read 역할이 있어야 합니다");
@@ -446,7 +446,7 @@ describe("[REQ-779] what the list says when it cannot be shown, and the rest of 
       problem(503, "server.feature_disabled"),
     ]) {
       api(one(run(7, "succeeded")), { [PROBLEMS]: reply });
-      await show(<RunScreen id={7} />);
+      await show(<RunScreen id={"R-000007"} />);
       expect(section("레코드 문제")?.textContent).toContain("이 서버는 문제 목록을 주지 않습니다");
       expect(text()).toContain("실행 보고서");
       expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -462,7 +462,7 @@ describe("[REQ-779] what the list says when it cannot be shown, and the rest of 
       [PROBLEMS]: () =>
         ++n === 1 ? problem(500, "server.internal") : page(many(1, 2), { total: 2 }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const failed = section("레코드 문제");
     expect(failed?.querySelector('[role="alert"]')).not.toBeNull();
     expect(text()).toContain("실행 보고서");
@@ -476,14 +476,14 @@ describe("[REQ-779] what the list says when it cannot be shown, and the rest of 
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: problem(404, "not_found.resource", { resource: "kg" }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("레코드 문제")?.textContent).toContain("‘main’라는 KG가 없거나");
     expect(text()).toContain("실행 보고서");
   });
 
   it("does not ask for the list of a run that names no KG, and says why", async () => {
     api(one(run(7, "succeeded", { kg: "" })));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("레코드 문제")?.textContent).toContain("KG가 적혀 있지 않아");
     expect(problemCalls()).toHaveLength(0);
     expect(calls.filter((c) => c.path === "/v1/sync-runs")).toHaveLength(0);
@@ -495,10 +495,10 @@ describe("[REQ-779] a run that is not over, and a source that has a newer run", 
     vi.useFakeTimers();
     let n = 0;
     api(one(run(7, "receiving")), {
-      "GET /v1/sync-runs/7": () => one(run(7, ++n < 3 ? "receiving" : "succeeded")),
+      "GET /v1/sync-runs/R-000007": () => one(run(7, ++n < 3 ? "receiving" : "succeeded")),
       [PROBLEMS]: () => page(many(1, 2), { total: 2 }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     await wait(0);
     expect(problemCalls()).toHaveLength(1);
     expect(text()).toContain("이 실행은 아직 끝나지 않았습니다");
@@ -515,21 +515,21 @@ describe("[REQ-779] a run that is not over, and a source that has a newer run", 
 
   it("says a newer run of the source may have changed the list, and links to it", async () => {
     api(one(run(7, "succeeded")), { "GET /v1/sync-runs": runList(12) });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const asked = calls.find((c) => c.path === "/v1/sync-runs");
     expect(asked?.search).toBe("?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a");
-    expect(text()).toContain("더 새 실행(실행 12)이 있어서");
+    expect(text()).toContain("더 새 실행(실행 R-000012)이 있어서");
     expect(text()).toContain("이 실행 뒤에 바뀌었을 수 있습니다");
     const link = [...host.querySelectorAll("a")].find(
-      (a) => a.getAttribute("href") === "#/runs/12",
+      (a) => a.getAttribute("href") === "#/runs/R-000012",
     );
-    expect(link?.textContent).toBe("실행 12");
+    expect(link?.textContent).toBe("실행 R-000012");
   });
 
   it("says nothing of a newer run when this one is the newest, or when it cannot be known", async () => {
     for (const reply of [runList(7), problem(500, "server.internal")]) {
       api(one(run(7, "succeeded")), { "GET /v1/sync-runs": reply });
-      await show(<RunScreen id={7} />);
+      await show(<RunScreen id={"R-000007"} />);
       expect(text()).not.toContain("더 새 실행");
       await act(async () => root?.unmount());
       host.remove();
@@ -545,7 +545,7 @@ describe("[REQ-779] a long key, a long reason and a control character are drawn 
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: page([line(long), line("SV-0002")], { total: 2 }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(rows()[0]).not.toContain(long);
     expect(rows()[0]).toContain("…");
     const open = button("펼치기");
@@ -569,7 +569,7 @@ describe("[REQ-779] a long key, a long reason and a control character are drawn 
         { total: 2 },
       ),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(table()?.querySelector("img")).toBeNull();
     expect(table()?.querySelector("b")).toBeNull();
     expect(rows()[0]).toContain(markup);
@@ -582,7 +582,7 @@ describe("[REQ-779] a long key, a long reason and a control character are drawn 
     api(one(run(7, "succeeded")), {
       [PROBLEMS]: page([line(long, { reason: "r".repeat(400) })], { total: 1 }),
     });
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const cells = [...(table()?.querySelectorAll("tbody td") ?? [])];
     expect(cells[2]?.querySelector("code")?.className).toContain("break-all");
     expect(cells[4]?.querySelector("span")?.className).toContain("wrap-anywhere");
@@ -608,7 +608,7 @@ describe("[REQ-779] the reasons the safeguards found, and whether they stopped t
         ]),
       ),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const part = section("안전장치");
     const items = [...(part?.querySelectorAll("li") ?? [])].map((li) => li.textContent ?? "");
     expect(items).toHaveLength(3);
@@ -637,7 +637,7 @@ describe("[REQ-779] the reasons the safeguards found, and whether they stopped t
         }),
       ),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const items = [...(section("안전장치")?.querySelectorAll("li") ?? [])].map(
       (li) => li.textContent ?? "",
     );
@@ -652,31 +652,31 @@ describe("[REQ-779] the reasons the safeguards found, and whether they stopped t
 
   it("says when there is no reason, for a run that is over and for one that is not judged yet", async () => {
     api(one(run(7, "succeeded")));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("안전장치")?.textContent).toContain("안전장치가 찾은 이유가 없습니다.");
     await act(async () => root?.unmount());
     host.remove();
     api(one(run(7, "receiving")));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("안전장치")?.textContent).toContain("아직 찾은 이유가 없습니다");
   });
 
   it("says a stop the server gave no reason for, and draws a run an older server answered with no guard", async () => {
     api(one(stopped([])));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("안전장치")?.textContent).toContain("이유를 주지 않았습니다");
     await act(async () => root?.unmount());
     host.remove();
     const { guard: _guard, ...older } = run(7, "succeeded");
     api(one(older));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(section("안전장치")?.textContent).toContain("안전장치가 찾은 이유가 없습니다.");
     expect(text()).toContain("실행 보고서");
   });
 
   it("shows a reason it does not know by its code", async () => {
     api(one(run(7, "failed", { guard: [{ code: "disk_full", stop: true, ...none }] })));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     const item = section("안전장치")?.querySelector("li")?.textContent ?? "";
     expect(item).toContain("disk_full");
     expect(item).toContain("이 화면이 모르는 이유입니다");

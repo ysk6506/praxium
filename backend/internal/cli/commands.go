@@ -224,7 +224,7 @@ func runHealth(ctx context.Context, c *Client, opts options, w io.Writer) error 
 		return err
 	}
 	if failed {
-		return &ProblemError{Status: http.StatusServiceUnavailable, Code: "server.unavailable", Title: "the server is not ready"}
+		return &ProblemError{Status: http.StatusServiceUnavailable, Code: "server.unavailable", Message: "the server is not ready"}
 	}
 	return nil
 }

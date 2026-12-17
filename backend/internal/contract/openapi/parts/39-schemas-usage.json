@@ -319,16 +319,17 @@
         },
         "required": ["object_type", "attribute", "objects", "flips", "example_object_ids"]
       },
-      "FlappingStates": {
+      "FlappingMeta": {
         "type": "object",
-        "description": "The states that turned over and over in a window of the KG's changes.",
+        "description": "The window the flapping states were counted in, and what is known about the answer itself.",
         "properties": {
-          "groups": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FlappingGroup"
-            },
-            "description": "By object type and attribute, the most flips first."
+          "trace_id": {
+            "type": "string",
+            "description": "The id of this call, for the audit record and the logs."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The KG the answer is about, as the caller named it."
           },
           "from_change_seq": {
             "type": "integer",
@@ -342,21 +343,24 @@
             "type": "integer",
             "description": "How many lines of the change feed were read to answer."
           },
-          "truncated": {
+          "window_truncated": {
             "type": "boolean",
             "description": "True when the window had more lines than a question reads."
           },
           "flapping_states": {
             "type": "integer",
-            "description": "How many states (an object and an attribute) flap in all; the groups hold the first few thousand of them."
-          }
+            "description": "How many states (an object and an attribute) flap in all; the data holds the first few thousand of them."
+          },
+          "result_complete": { "$ref": "#/components/schemas/ResultComplete" }
         },
         "required": [
-          "groups",
+          "trace_id",
+          "kg",
+          "result_complete",
           "from_change_seq",
           "to_change_seq",
           "lines_read",
-          "truncated",
+          "window_truncated",
           "flapping_states"
         ]
       },
@@ -364,25 +368,18 @@
         "type": "object",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/FlappingStates"
+            "type": "array",
+            "description": "By object type and attribute, the most flips first.",
+            "items": {
+              "$ref": "#/components/schemas/FlappingGroup"
+            }
           },
           "meta": {
-            "type": "object",
-            "properties": {
-              "trace_id": {
-                "type": "string",
-                "description": "The id of this call, for the audit record and the logs."
-              },
-              "kg": {
-                "type": "string",
-                "description": "The KG the answer is about, as the caller named it."
-              }
-            },
-            "required": ["trace_id", "kg"],
-            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it."
+            "$ref": "#/components/schemas/FlappingMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": ["data", "meta"],
+        "description": "The states that turned over and over in a window of the KG's changes: the groups by object type and attribute, the most flips first, in data; the window is in meta."
       }
     }
   }

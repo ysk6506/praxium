@@ -25,7 +25,7 @@ var (
 
 func runStageFields(extra ...Field) []Field {
 	f := []Field{
-		{Name: "run_id", Type: FieldInt, Meaning: "The id of the run, as GET /v1/sync-runs/{run_id} reads it."},
+		{Name: "run_id", Type: FieldID, Meaning: "The id of the run (R-000007), as GET /v1/sync-runs/{run_id} reads it."},
 		{Name: "source_id", Type: FieldID, Meaning: "The source the run reads."},
 		defaultKGField,
 	}
@@ -56,7 +56,7 @@ var moreKinds = []Kind{
 		Meaning: "A trial ingest is over: it read a source with a definition that is not stored and kept nothing in the KG. It is told only to the person who started it.",
 		Check:   "Read the trial (GET /v1/trial-ingests/{trial_id}) for what it found.",
 		Fields: []Field{
-			{Name: "trial_id", Type: FieldInt, Meaning: "The id of the trial, as GET /v1/trial-ingests/{trial_id} reads it."},
+			{Name: "trial_id", Type: FieldID, Meaning: "The id of the trial (T-000003), as GET /v1/trial-ingests/{trial_id} reads it."},
 			{Name: "source_id", Type: FieldID, Meaning: "The source the trial read."},
 			defaultKGField,
 			{Name: "stage", Type: FieldEnum, Values: trialEnds, Meaning: "How it ended."},

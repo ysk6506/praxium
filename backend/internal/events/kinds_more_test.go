@@ -21,10 +21,10 @@ func moreEvents() map[string]struct {
 		data map[string]any
 	}
 	return map[string]ev{
-		events.KindRunStarted: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": int64(7), "source_id": "src_a", "kg": "kg_main", "trigger": "manual"}},
-		events.KindRunStage: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": int64(7), "source_id": "src_a", "kg": "kg_main",
+		events.KindRunStarted: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": "R-000007", "source_id": "src_a", "kg": "kg_main", "trigger": "manual"}},
+		events.KindRunStage: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": "R-000007", "source_id": "src_a", "kg": "kg_main",
 			"from": "receiving", "to": "computing"}},
-		events.KindRunProgress: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": int64(7), "source_id": "src_a", "kg": "kg_main",
+		events.KindRunProgress: {events.Resource{Type: "sync-runs", ID: "7"}, "kg_main", map[string]any{"run_id": "R-000007", "source_id": "src_a", "kg": "kg_main",
 			"stage": "receiving", "unit": "rows", "done": int64(40), "total": int64(100)}},
 		events.KindVersionSealed: {events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{"version_id": "ver_1", "version_no": int64(3), "seal_kind": "sync", "generation": int64(1)}},
 		events.KindProposalState: {events.Resource{Type: "proposals", ID: "prop_1"}, "", map[string]any{"proposal_id": "prop_1", "branch_id": "br_1", "from": "draft", "to": "in_review",

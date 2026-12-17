@@ -157,6 +157,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -282,49 +285,27 @@
                   "$ref": "#/components/schemas/GraphDiffAnswer"
                 },
                 "example": {
-                  "data": {
-                    "from": {
-                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef",
-                      "change_seq": 4
-                    },
-                    "to": {
-                      "kg_version_id": "kv_fedcba9876543210fedcba9876543210",
-                      "change_seq": 5
-                    },
-                    "counts": {
-                      "objects": {
-                        "added": 0,
-                        "changed": 1,
-                        "retired": 0
-                      },
-                      "links": {
-                        "added": 0,
-                        "changed": 0,
-                        "retired": 0
-                      }
-                    },
-                    "items": [
-                      {
-                        "entity": "object",
-                        "id": "obj_0e54625b65d5501a4bdb9af739ac1907",
-                        "type": "PhysicalServer",
-                        "change": "changed",
-                        "display_name": "Server SN-010100",
-                        "attributes": [
-                          {
-                            "name": "model",
-                            "change": "changed",
-                            "before": "M1",
-                            "after": "M2",
-                            "before_grade": "fact",
-                            "after_grade": "fact",
-                            "before_basis": "configured",
-                            "after_basis": "configured"
-                          }
-                        ]
-                      }
-                    ]
-                  },
+                  "data": [
+                    {
+                      "entity": "object",
+                      "id": "obj_0e54625b65d5501a4bdb9af739ac1907",
+                      "type": "PhysicalServer",
+                      "change": "changed",
+                      "display_name": "Server SN-010100",
+                      "attributes": [
+                        {
+                          "name": "model",
+                          "change": "changed",
+                          "before": "M1",
+                          "after": "M2",
+                          "before_grade": "fact",
+                          "after_grade": "fact",
+                          "before_basis": "configured",
+                          "after_basis": "configured"
+                        }
+                      ]
+                    }
+                  ],
                   "meta": {
                     "as_of": {
                       "change_seq": 5,
@@ -369,7 +350,27 @@
                       "role": "api_sql"
                     },
                     "trace_id": "tr-0123456789abcdef",
-                    "warnings": []
+                    "warnings": [],
+                    "from": {
+                      "kg_version_id": "kv_0123456789abcdef0123456789abcdef",
+                      "change_seq": 4
+                    },
+                    "to": {
+                      "kg_version_id": "kv_fedcba9876543210fedcba9876543210",
+                      "change_seq": 5
+                    },
+                    "counts": {
+                      "objects": {
+                        "added": 0,
+                        "changed": 1,
+                        "retired": 0
+                      },
+                      "links": {
+                        "added": 0,
+                        "changed": 0,
+                        "retired": 0
+                      }
+                    }
                   }
                 }
               }

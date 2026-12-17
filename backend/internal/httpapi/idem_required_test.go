@@ -38,7 +38,7 @@ func TestAnUnsafePostNeedsItsKeyBeforeItsBodyIsRead(t *testing.T) {
 // A safe POST (a closed question) takes no key.
 func TestASafePostNeedsNoKey(t *testing.T) {
 	h := newSampleHarness(t, access.RoleViewer)
-	r := h.send(sample{method: http.MethodPost, target: "/v1/kgs/main/queries:find", body: `{}`}, true, "Idempotency-Key", "")
+	r := h.send(sample{method: http.MethodPost, target: "/v1/kgs/main/objects:search", body: `{}`}, true, "Idempotency-Key", "")
 	if r.status != http.StatusOK {
 		t.Fatalf("a question without a key: %d %s", r.status, r.body)
 	}

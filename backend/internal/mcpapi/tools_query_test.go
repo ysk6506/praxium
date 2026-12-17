@@ -28,7 +28,7 @@ func TestReachableAnswersAndRefuses(t *testing.T) {
 	if isErr {
 		t.Fatalf("%s", text)
 	}
-	items := sc["data"].(map[string]any)["items"].([]any)
+	items, _ := sc["data"].([]any)
 	if len(items) != 2 || items[0].(map[string]any)["display_name"] != "rack-a" || items[1].(map[string]any)["depth"] != float64(2) {
 		t.Errorf("items %v", items)
 	}

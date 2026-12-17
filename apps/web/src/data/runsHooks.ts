@@ -86,7 +86,7 @@ export interface RunDetail {
 }
 
 /** One run. Read again until it is over. */
-export function useRun(id: number): RefreshableResult<RunDetail> {
+export function useRun(id: string): RefreshableResult<RunDetail> {
   const load = useCallback(
     async (client: Requester): Promise<RunDetail> => {
       const answer = await getSyncRun(client, { path: { run_id: id } });
@@ -139,8 +139,8 @@ export function useStartRun(
 }
 
 /** The cancel of a run, given its number: the answer is 202, the ask is kept, and the run goes on until it may stop. */
-export function useCancelRun(options: RunWriteOptions = {}): Mutation<number, SyncRun> {
-  return useMutation<number, SyncRun>({
+export function useCancelRun(options: RunWriteOptions = {}): Mutation<string, SyncRun> {
+  return useMutation<string, SyncRun>({
     run: async (client, runId, context) =>
       (
         await cancelSyncRun(client, {
@@ -161,9 +161,9 @@ export function useCancelRun(options: RunWriteOptions = {}): Mutation<number, Sy
 export function useReviewRun(
   verb: "confirm" | "discard",
   options: RunWriteOptions = {},
-): Mutation<number, SyncRun> {
+): Mutation<string, SyncRun> {
   const send = verb === "confirm" ? confirmSyncRun : discardSyncRun;
-  return useMutation<number, SyncRun>({
+  return useMutation<string, SyncRun>({
     run: async (client, runId, context) =>
       (
         await send(client, {
@@ -180,9 +180,9 @@ export function useReviewRun(
  * What to say to a screen reader when the stage of a run changes: nothing for the first stage seen, then a sentence for
  * each change. A run that is another one starts over.
  */
-export function useStageAnnouncement(id: number | undefined, stage: string | undefined): string {
+export function useStageAnnouncement(id: string | undefined, stage: string | undefined): string {
   const [message, setMessage] = useState("");
-  const seen = useRef<{ readonly id: number; readonly stage: string } | undefined>(undefined);
+  const seen = useRef<{ readonly id: string; readonly stage: string } | undefined>(undefined);
   useEffect(() => {
     if (id === undefined || stage === undefined) return;
     const before = seen.current;

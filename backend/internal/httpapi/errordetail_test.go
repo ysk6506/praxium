@@ -32,13 +32,13 @@ func TestANotFoundAnswerSaysWhatWasNotFound(t *testing.T) {
 // [REQ-290]
 func TestARefusedValueNamesTheFieldAndSaysWhy(t *testing.T) {
 	w := newKGHarness(t)
-	r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=NoSuchType")
+	r := w.post("/v1/kgs/main/objects:search", `{"object_type":"NoSuchType"}`)
 	params := problemParams(t, r)
 	if r.status != http.StatusUnprocessableEntity || r.code(t) != "invalid_input.field" || params["field"] != "object_type" ||
 		params["message"] != `no object type "NoSuchType"` || params["detail"] == nil {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
-	if r = w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&shape=wide"); problemParams(t, r)["message"] == nil {
+	if r = w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","shape":"wide"}`); problemParams(t, r)["message"] == nil {
 		t.Errorf("a refusal with no field still says why: %s", r.body)
 	}
 }

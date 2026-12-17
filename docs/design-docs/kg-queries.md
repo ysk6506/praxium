@@ -67,14 +67,14 @@ HTTP 경로는 [REST API 설계](rest-api.md)가 정하고(`/v1/kgs/{kg}/queries
 - **`get`의 `include`**: 생략하면 `attributes`예요. 속성에는 항상 `grade`, `basis`, `seen_at`, `stale`이 포함돼요. `evidence`는 등급별 개수와 가장 오래된 속성(`worst_freshness`)을 추가해요.
 - **`neighbors`**: 순회는 전체 그래프에서 하고 숨김 객체 너머로도 이어 가며, `max_steps`번째 홉에서 만난 숨김 객체는 `hidden_reached`, 앞선 홉에서 지나친 숨김 객체는 `hidden_passed`로 세요. 항목은 (홉, 링크 ID) 순서예요.
 - **거절**: 숨김 속성, `volatile` 속성, `scope_id`를 조건으로 쓰면 거절해요(아직 지원하지 않아요).
-- **경로와 기본 `shape`**(ADR-0027): 3종은 `POST /v1/kgs/{kg}/queries:find`, `queries:get`, `queries:neighbors`로 제공하고, 목록용 짧은 경로(`GET /objects`, `/objects/{object_id}/links`)는 같은 질의를 호출해요. 질의는 기본이 `summary`이고 **목록 경로는 기본이 `items`**예요(목록을 호출하는 사람은 항목을 보려고 호출해요). POST 응답에는 ETag를 붙이지 않아요. 읽기 권한 필터링은 호출자의 역할에서 결정돼요. 읽기 역할은 모든 타입, 민감 등급 `open`까지, 전체 범위의 권한 부여 하나를 가진 것으로 간주하고, 저장된 권한 부여가 있으면 그것으로 대체해요.
+- **경로와 기본 `shape`**(ADR-0027): 3종은 `POST /v1/kgs/{kg}/objects:search`(찾기), `GET /v1/kgs/{kg}/objects/{object_id}`(하나 읽기), `GET /v1/kgs/{kg}/objects/{object_id}/links`(이웃)로 제공해요. 일마다 경로가 하나뿐이에요(ADR-0253): `queries:find`, `queries:get`, `queries:neighbors`와 `GET .../objects`는 없어요. 식별자(`scheme:value`)로 객체를 찾는 일은 `objects:search`의 `identifier`가 하고, 읽은 객체의 id로 `GET`을 불러요. 찾기와 이웃의 응답은 `data`가 행의 배열이고 `counts_by_type`, `object`, `groups`는 `meta`에 있어요. 찾기는 기본이 `summary`이고 **이웃 경로는 기본이 `items`**예요(목록을 호출하는 사람은 항목을 보려고 호출해요). POST 응답에는 ETag를 붙이지 않아요. 읽기 권한 필터링은 호출자의 역할에서 결정돼요. 읽기 역할은 모든 타입, 민감 등급 `open`까지, 전체 범위의 권한 부여 하나를 가진 것으로 간주하고, 저장된 권한 부여가 있으면 그것으로 대체해요.
 - **측정 결과**는 [KG 읽기 성능 측정](kg-read-measurements.md)에 있어요. `get`과 일반적인 `neighbors`는 KG 크기의 영향을 받지 않고(0.1ms 안팎), `find`는 객체 수에 비례해요(10만 객체에서 0.3~0.5초).
 
 ## 4. 모든 응답에 붙는 엔벨로프
 
 | 필드 | 설명 |
 |---|---|
-| `as_of` | 어느 변경 번호까지 반영했나: `kg_id`, KG의 `generation`(시점 복구를 할 때마다 오르는 번호), `change_seq`, 확정 버전 `sealed_version`(있으면). 고정돼 있으면 `pinned`(고정한 버전과 이유) |
+| `as_of` | 어느 변경 번호까지 반영했나: `kg`(KG의 ID), `kg_alias`(별칭), KG의 `generation`(시점 복구를 할 때마다 오르는 번호), `change_seq`, 확정 버전 `sealed_version`(있으면). 고정돼 있으면 `pinned`(고정한 버전과 이유) |
 | `volatile_as_of` | `volatile` 값을 어느 시점의 것으로 반환했나: `current`(현재 값) 또는 `omitted`("그 버전 시점" 조회라 반환하지 않았다) |
 | `served_by` | 어느 역할이 응답했나(`role`: `api_sql`, `engine`), 엔진이면 프로젝션의 `built_at` |
 | `freshness` | 그 응답에 쓰인 소스 중 **가장 나쁜 값**: `worst_source_id`, `oldest_age_seconds`, `state`(`fresh`, `stale`, `no_expected_period`). `stale`은 기대 주기의 두 배를 넘긴 것(ADR-0011, 가정) |

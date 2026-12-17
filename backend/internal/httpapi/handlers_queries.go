@@ -185,9 +185,6 @@ var (
 )
 
 func queryRoutes() []routeSpec {
-	action := func(path string, h func(*call)) routeSpec {
-		return routeSpec{method: http.MethodPost, path: path, roles: reader, handle: h, mux: "/v1/saved-queries/{query_action}"}
-	}
 	onKG := func(path string, h func(*call)) routeSpec {
 		return routeSpec{method: http.MethodPost, path: path, roles: reader, handle: h, mux: "/v1/kgs/{kg}/saved-queries/{query_action}"}
 	}
@@ -201,8 +198,6 @@ func queryRoutes() []routeSpec {
 		get("/v1/edge-definitions/{edge_id}", reader, (*call).getEdgeDefinition),
 		{method: http.MethodPut, path: "/v1/saved-queries/{query_id}", roles: editors, handle: (*call).replaceSavedQuery},
 		{method: http.MethodDelete, path: "/v1/saved-queries/{query_id}", roles: editors, handle: (*call).deleteSavedQuery},
-		action("/v1/saved-queries/{query_id}:run", budgeted((*call).runSavedQuery)),
-		action("/v1/saved-queries/{query_id}:explain", (*call).explainSavedQuery),
 		onKG("/v1/kgs/{kg}/saved-queries/{query_id}:run", budgeted((*call).runSavedQuery)),
 		onKG("/v1/kgs/{kg}/saved-queries/{query_id}:explain", (*call).explainSavedQuery),
 		post("/v1/kgs/{kg}/queries:run", queryWriters, budgeted((*call).runQuery)),

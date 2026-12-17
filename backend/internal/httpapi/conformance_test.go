@@ -101,7 +101,7 @@ func exchanges() []exchange {
 		{"unacceptable", "/v1/layers", "/v1/layers", 406, true, []string{"Accept", "text/html"}},
 		{"stale cursor", "", "/v1/object-types", 409, true, nil},
 		{"kgs without a store", "/v1/kgs", "/v1/kgs", 503, true, nil},
-		{"find without a store", "/v1/kgs/main/objects", "/v1/kgs/{kg}/objects", 503, true, nil},
+		{"object without a store", "/v1/kgs/main/objects/" + sampleRackID, "/v1/kgs/{kg}/objects/{object_id}", 503, true, nil},
 	}
 }
 
@@ -191,8 +191,8 @@ func TestProblemsKeepTheirShapeAndCatalogue(t *testing.T) {
 		if body["trace_id"] != r.header.Get("X-Trace-Id") {
 			t.Errorf("%s: trace_id %v differs from the header %q", ex.name, body["trace_id"], r.header.Get("X-Trace-Id"))
 		}
-		if body["type"] != "/v1/problems/"+code {
-			t.Errorf("%s: type = %v", ex.name, body["type"])
+		if body["message"] == "" || body["message"] == nil || body["fix"] == "" || body["fix"] == nil {
+			t.Errorf("%s: an error says what happened and what to do: message %v fix %v", ex.name, body["message"], body["fix"])
 		}
 	}
 	for _, op := range derivedOperations(t) {

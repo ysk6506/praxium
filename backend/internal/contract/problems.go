@@ -10,6 +10,10 @@ type ProblemCode struct {
 	Group   string `json:"group"`
 	Status  int    `json:"status"`
 	Meaning string `json:"meaning"`
+	// Message and Fix are the words of the code with no params (ADR-0253): what happened and what the caller does next. A problem the server sends has the same
+	// words with its params filled in.
+	Message string `json:"message"`
+	Fix     string `json:"fix"`
 	// Params are the keys the params of a problem of this code may have (ADR-0225, REQ-1320); a problem has no other key. The words a screen shows are its
 	// own: it builds them from the code and these keys.
 	Params []string `json:"params"`
@@ -152,7 +156,7 @@ func ReasonCodes() []ReasonCode {
 
 // entry gives a row of the table its params, as a copy.
 func (r problemRow) entry() ProblemCode {
-	return ProblemCode{Code: r.Code, Group: r.Group, Status: r.Status, Meaning: r.Meaning, Params: append([]string{}, problemParams[r.Code]...)}
+	return ProblemCode{Code: r.Code, Group: r.Group, Status: r.Status, Meaning: r.Meaning, Message: MessageOf(r.Code, nil), Fix: FixOf(r.Code, nil), Params: append([]string{}, problemParams[r.Code]...)}
 }
 
 // problemParams are the keys of the params of each code (ADR-0225). Every code of the catalogue has a row, an empty one for a code that has no params, and a

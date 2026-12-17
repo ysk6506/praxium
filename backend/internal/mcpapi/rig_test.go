@@ -247,12 +247,14 @@ func (r reply) result(t *testing.T) map[string]any {
 func (r reply) problemCode(t *testing.T) string {
 	t.Helper()
 	var p struct {
-		Code string `json:"code"`
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
 	}
-	if err := json.Unmarshal(r.body, &p); err != nil || p.Code == "" {
+	if err := json.Unmarshal(r.body, &p); err != nil || p.Error.Code == "" {
 		t.Fatalf("no problem code in %s", r.body)
 	}
-	return p.Code
+	return p.Error.Code
 }
 
 // meta is the _meta of a request of 2026-07-28.

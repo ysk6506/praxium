@@ -21,12 +21,14 @@ function stubApi(routes: Record<string, Reply>): void {
     const reply = routes[`${init?.method ?? "GET"} ${pathname}`] ?? {
       status: 404,
       body: {
-        type: "/v1/problems/not_found.resource",
-        title: "Problem",
-        status: 404,
-        code: "not_found.resource",
-        trace_id: "tr-1",
-        params: { resource: "route" },
+        error: {
+          code: "not_found.resource",
+          message: "Problem",
+          fix: "Fix it.",
+          status: 404,
+          trace_id: "tr-1",
+          params: { resource: "route" },
+        },
       },
     };
     return new Response(JSON.stringify(reply.body), {
@@ -95,7 +97,7 @@ const report = (datasets: unknown[]) => ({
 const CAUSE = "the source refused the credentials (401) (auth_rejected, 192.0.2.7:443, status 401)";
 
 const run = (stage: string, patch: Record<string, unknown> = {}) => ({
-  id: 7,
+  id: "R-000007",
   kg: "main",
   source_id: "src_a",
   kind: "full",
@@ -127,7 +129,7 @@ const failed = (cause: Record<string, unknown> | null) =>
 function api(roles: string[], r: unknown): void {
   stubApi({
     "GET /v1/tokens/current": who(roles),
-    "GET /v1/sync-runs/7": {
+    "GET /v1/sync-runs/R-000007": {
       body: {
         data: r,
         meta: {
@@ -167,7 +169,7 @@ let root: Root | undefined;
 let host: HTMLElement;
 
 async function show(node: ReactElement): Promise<void> {
-  globalThis.location.hash = "#/runs/7";
+  globalThis.location.hash = "#/runs/R-000007";
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -198,14 +200,14 @@ afterEach(async () => {
 describe("[REQ-1808] why a run ended and the lines it could not read", () => {
   it("says the cause of a run that failed, with the sub-code, where it went and the status", async () => {
     api(["viewer", "editor"], failed({ code: "source_auth_failed", text: CAUSE, shown: true }));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("끝 원인");
     expect(text()).toContain(CAUSE);
   });
 
   it("tells a reader who may not inspect the sources that there is a cause and who may read it, without the words", async () => {
     api(["viewer"], failed({ code: "source_auth_failed", text: null, shown: false }));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("끝 원인");
     expect(text()).toContain("소스를 살펴볼 수 있는 역할");
     expect(text()).not.toContain("auth_rejected");
@@ -213,13 +215,13 @@ describe("[REQ-1808] why a run ended and the lines it could not read", () => {
 
   it("shows no cause row for a run that has none", async () => {
     api(["viewer", "editor"], run("succeeded"));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).not.toContain("끝 원인");
   });
 
   it("names the first lines a dataset could not read with their reasons and counts the rest", async () => {
     api(["viewer", "editor"], run("succeeded", { report: report([dataset()]) }));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("읽지 못한 줄");
     expect(text()).toContain("ds_racks");
     expect(text()).toContain("12줄을 읽지 못했습니다");
@@ -235,7 +237,7 @@ describe("[REQ-1808] why a run ended and the lines it could not read", () => {
         report: report([dataset({ samples: { shown: false, count: 3, items: [] } })]),
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("12줄을 읽지 못했습니다");
     expect(text()).toContain("소스를 살펴볼 수 있는 역할");
     expect(text()).not.toContain("natural key column");
@@ -246,7 +248,7 @@ describe("[REQ-1808] why a run ended and the lines it could not read", () => {
       ["viewer", "editor"],
       run("succeeded", { report: report([dataset({ unreadable: 0, samples: undefined })]) }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).not.toContain("읽지 못한 줄");
   });
 });
@@ -267,7 +269,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
         ],
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
     expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
     expect(text()).toContain("FalkorDB did not answer");
@@ -280,7 +282,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
         warnings: [copyFailed({ code: "falkor_unreachable", text: null, shown: false })],
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
     expect(text()).toContain("소스를 살펴볼 수 있는 역할");
   });
@@ -292,7 +294,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
         warnings: [{ code: "incomplete_capture", dataset: "ds_racks", cause: null }],
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("ds_racks");
     expect(text()).toContain("incomplete_capture");
   });
@@ -314,7 +316,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
         ],
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("ds_drives");
     expect(text()).toContain("다음 요청에 보내지 못해");
     expect(text()).toContain("4 values were not sent in a request");
@@ -334,7 +336,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
         ],
       }),
     );
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).toContain("ds_drives");
     expect(text()).toContain("다음 요청에 보내지 못해");
     expect(text()).toContain("소스를 살펴볼 수 있는 역할");
@@ -343,7 +345,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
 
   it("has no warnings section when the run has none", async () => {
     api(["viewer", "editor"], run("succeeded"));
-    await show(<RunScreen id={7} />);
+    await show(<RunScreen id={"R-000007"} />);
     expect(text()).not.toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
   });
 });

@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The routes of the trial ingests (ADR-0245): a source is read with a definition that is not stored, in a schema of its own, and what a run would make of it
@@ -134,8 +135,8 @@ func (c *call) startTrialIngest() {
 		c.trialError(err, body.KG, body.SourceID)
 		return
 	}
-	c.audit("trial_ingest_started", "trial_id", t.ID, "kg", t.KG, "source_id", t.SourceID, "read", t.Read, "candidate_hash", trialCandidateHash(t), "change_class", trialChangeClass(t))
-	c.w.Header().Set("Location", "/v1/trial-ingests/"+strconv.FormatInt(t.ID, 10))
+	c.audit("trial_ingest_started", "trial_id", kernel.TrialRef(t.ID), "kg", t.KG, "source_id", t.SourceID, "read", t.Read, "candidate_hash", trialCandidateHash(t), "change_class", trialChangeClass(t))
+	c.w.Header().Set("Location", "/v1/trial-ingests/"+kernel.TrialRef(t.ID))
 	data, meta := c.trialAnswer(t)
 	c.accepted(data, meta)
 }
@@ -184,7 +185,7 @@ func (c *call) trialError(err error, kg, source string) {
 	case errors.As(err, &busy):
 		c.fail("rate_limited.concurrency", map[string]any{"what": "trial_ingests", "reason": busy.What, "limit": busy.Limit})
 	case errors.As(err, &open):
-		c.fail("conflict.ingest_run_open", map[string]any{"run_id": open.RunNo})
+		c.fail("conflict.ingest_run_open", map[string]any{"run_id": kernel.RunRef(open.RunNo)})
 	case errors.As(err, &off):
 		c.fail("server.unavailable", map[string]any{"reason": "trial_workspace"})
 	case isItemsError(err):
@@ -194,10 +195,10 @@ func (c *call) trialError(err error, kg, source string) {
 	}
 }
 
-// trialNumber reads the number of a trial from the path; a word that is no number names no trial.
+// trialNumber reads the number of a trial from its id in the path (T-000003, ADR-0253); a word that is no id of a trial names no trial.
 func (c *call) trialNumber(text string) (int64, bool) {
-	no, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || no < 1 {
+	no, ok := kernel.ParseTrialRef(text)
+	if !ok {
 		c.notFound("trial-ingest", text)
 		return 0, false
 	}
@@ -241,7 +242,7 @@ func trialView(t TrialIngest, samples bool, ov overlapsShown) map[string]any {
 		sm = raw(t.Samples)
 	}
 	report, warnings := trialReport(t.Report, samples)
-	return map[string]any{"id": t.ID, "kg": t.KG, "source_id": t.SourceID, "stage": t.Stage, "read": t.Read, "created_by": t.CreatedBy,
+	return map[string]any{"id": kernel.TrialRef(t.ID), "kg": t.KG, "source_id": t.SourceID, "stage": t.Stage, "read": t.Read, "created_by": t.CreatedBy,
 		"candidate": raw(t.Candidate), "limits": raw(t.Limits), "used": raw(t.Used), "report": report, "guard": raw(t.Guard), "reads": raw(t.Reads), "end": raw(t.End), "warnings": warnings, "times": raw(t.Times),
 		"samples": sm, "possible_overlaps": ov.items, "possible_overlaps_total": ov.total, "possible_overlaps_truncated": ov.truncated, "possible_overlaps_hidden_total": ov.hidden,
 		"cancel_asked": t.CancelAsked,
@@ -374,7 +375,7 @@ func (c *call) cancelTrialIngest() {
 		c.trialError(err, "", "")
 		return
 	}
-	c.audit("trial_ingest_canceled", "trial_id", no, "source_id", t.SourceID)
+	c.audit("trial_ingest_canceled", "trial_id", kernel.TrialRef(no), "source_id", t.SourceID)
 	c.w.Header().Set("Location", "/v1/trial-ingests/"+text)
 	data, meta := c.trialAnswer(t)
 	c.accepted(data, meta)

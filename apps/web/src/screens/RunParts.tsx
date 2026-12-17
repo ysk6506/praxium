@@ -17,7 +17,7 @@ export function StageBadge({ stage }: { readonly stage: string }) {
 }
 
 /** A link to one run. */
-export function RunLink({ id }: { readonly id: number }) {
+export function RunLink({ id }: { readonly id: string }) {
   return (
     <a href={routeHash({ page: "run", id })} className="font-medium whitespace-nowrap">
       실행 {id}

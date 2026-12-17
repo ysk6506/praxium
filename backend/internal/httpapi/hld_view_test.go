@@ -136,8 +136,8 @@ func TestHldTheRoutesReadTheModelTheServerHoldsWhileItChanges(t *testing.T) {
 		{http.MethodGet, "/v1/object-types/PhysicalServer", ""},
 		{http.MethodGet, "/v1/object-types?limit=5", ""},
 		{http.MethodGet, "/v1/health/ready", ""},
-		{http.MethodPost, "/v1/kgs/main/queries:find", `{"object_type":"PhysicalServer","limit":5}`},
-		{http.MethodGet, "/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=3", ""},
+		{http.MethodPost, "/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","limit":5}`},
+		{http.MethodGet, "/v1/kgs/main/graph-versions", ""},
 	}
 	for i := range 3 {
 		wg.Add(1)
@@ -190,11 +190,11 @@ func TestHldARequestKeepsTheModelItTookWhenItStarted(t *testing.T) {
 	})
 	armed.Store(true)
 	h := srv.Handler()
-	status, _, body := hldCall(h, http.MethodPost, "/v1/kgs/main/queries:find", hldFindOwner)
+	status, _, body := hldCall(h, http.MethodPost, "/v1/kgs/main/objects:search", hldFindOwner)
 	if status != 200 || calls.Load() != 1 {
 		t.Fatalf("the request read the model %d times and answered %d: %s", calls.Load(), status, body)
 	}
-	status, _, body = hldCall(h, http.MethodPost, "/v1/kgs/main/queries:find", hldFindOwner)
+	status, _, body = hldCall(h, http.MethodPost, "/v1/kgs/main/objects:search", hldFindOwner)
 	if status != 400 || !bytes.Contains(body, []byte("invalid_input.filter_field_unknown")) {
 		t.Fatalf("the next request reads the standard model, which has no such attribute: %d %s", status, body)
 	}

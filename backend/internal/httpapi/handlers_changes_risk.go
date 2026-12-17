@@ -398,8 +398,7 @@ func (c *call) mergeQueue() {
 		out = append(out, map[string]any{"position": e.Position, "proposal_id": e.Proposal.ID, "title": e.Proposal.Title, "approved_at": stamp(e.ApprovedAt),
 			"items": nonNilStrings(e.Items), "stale": e.Stale, "waits_for": nonNilStrings(e.WaitsFor), "ready": !e.Stale && len(e.WaitsFor) == 0})
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(map[string]any{"queue": out}, nil)
+	c.serveRows(out, "", map[string]any{})
 }
 
 // mergePolicies serves GET /v1/merge-policies: the table of the grades, what each asks of the approvals, the floors of the kinds, the limits

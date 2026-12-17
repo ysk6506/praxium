@@ -45,10 +45,10 @@ func TestRESTReadsAreInTheRecordAndSummedByTheHistory(t *testing.T) {
 	w := buildKGWorld(t, kgOptions{audit: audit}, access.RoleAdmin)
 	server := w.firstOf("PhysicalServer")
 	before := len(usageLines(t, audit, access.ActionRESTRead))
-	w.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&filter[model][equals]=M1&limit=2")
+	w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","attributes":[{"name":"model","op":"equals","values":["M1"]}],"limit":2}`)
 	w.get("/v1/kgs/main/objects/" + server)
 	w.get("/v1/kgs/main/objects/" + server + "/links")
-	if r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=NoSuchType"); r.status < 400 {
+	if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"NoSuchType"}`); r.status < 400 {
 		t.Fatalf("a refused read: %d", r.status)
 	}
 	lines := usageLines(t, audit, access.ActionRESTRead)
@@ -135,7 +135,7 @@ func TestTheFlappingStatesRoute(t *testing.T) {
 			return lines
 		}}
 	}}, access.RoleOperator)
-	found := w.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&limit=2").json(t)["data"].(map[string]any)["items"].([]any)
+	found := w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","limit":2,"shape":"items"}`).json(t)["data"].([]any)
 	for _, it := range found {
 		parsed, err := kernel.ParseID[graph.ObjectKind](it.(map[string]any)["object_id"].(string))
 		if err != nil {
@@ -145,15 +145,15 @@ func TestTheFlappingStatesRoute(t *testing.T) {
 	}
 	r := w.get("/v1/kgs/main/flapping-states?changes=1000")
 	fits(t, w, "GET", "/v1/kgs/{kg}/flapping-states", r)
-	data := r.json(t)["data"].(map[string]any)
-	groups := data["groups"].([]any)
-	if r.status != 200 || len(groups) != 1 || data["flapping_states"] != 1.0 {
+	meta := r.json(t)["meta"].(map[string]any)
+	groups, _ := r.json(t)["data"].([]any)
+	if r.status != 200 || len(groups) != 1 || meta["flapping_states"] != 1.0 {
 		t.Fatalf("the flapping: %d %s", r.status, r.body)
 	}
 	if g := groups[0].(map[string]any); g["object_type"] != "PhysicalServer" || g["objects"] != 1.0 || g["flips"] != 4.0 {
 		t.Errorf("the group: %v", g)
 	}
-	if r = w.get("/v1/kgs/main/flapping-states?min_flips=5"); r.json(t)["data"].(map[string]any)["flapping_states"] != 0.0 {
+	if r = w.get("/v1/kgs/main/flapping-states?min_flips=5"); r.json(t)["meta"].(map[string]any)["flapping_states"] != 0.0 {
 		t.Errorf("five flips are asked for: %s", r.body)
 	}
 	for _, bad := range []string{"?changes=0", "?changes=x", "?colour=red", "?min_flips=-1"} {
@@ -313,14 +313,17 @@ func TestEveryReadOfTheKGIsInTheReadRecord(t *testing.T) {
 	w := buildKGWorld(t, kgOptions{audit: audit, reads: reads})
 	rack := sampleRackID
 	for _, call := range []struct{ path, body string }{
-		{"/v1/kgs/main/queries:find", `{"object_type":"Rack"}`},
-		{"/v1/kgs/main/queries:get", `{"object_id":"` + rack + `"}`},
-		{"/v1/kgs/main/queries:neighbors", `{"object_id":"` + rack + `"}`},
+		{"/v1/kgs/main/objects:search", `{"object_type":"Rack"}`},
 		{"/v1/kgs/main/queries:reach", `{"object_id":"` + rack + `","link_types":["LOCATED_IN"]}`},
 		{"/v1/kgs/main/value-checks", `{"object_id":"` + rack + `","expected":{"name":"nobody-calls-it-this"}}`},
 	} {
 		if r := w.post(call.path, call.body); r.status != 200 {
 			t.Fatalf("%s: %d %s", call.path, r.status, r.body)
+		}
+	}
+	for _, path := range []string{"/v1/kgs/main/objects/" + rack, "/v1/kgs/main/objects/" + rack + "/links"} {
+		if r := w.get(path); r.status != 200 {
+			t.Fatalf("%s: %d %s", path, r.status, r.body)
 		}
 	}
 	// a read that was refused is not in the record

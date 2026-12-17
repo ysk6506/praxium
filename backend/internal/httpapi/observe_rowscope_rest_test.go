@@ -71,7 +71,7 @@ func TestHealthOfACallerWhoseRowsAreCut(t *testing.T) {
 	if meta["some_hidden"] != true || meta["hidden_count"] != nil {
 		t.Errorf("what is hidden is told as a number to a caller whose rows are cut: %+v", meta)
 	}
-	one := okJSON(t, w.post("/v1/kgs/main/queries:health", `{"resource_kind":"dataset","resource_id":"src_racks/ds_racks"}`))["data"].(map[string]any)["resource"].(map[string]any)
+	one := okJSON(t, w.get("/v1/kgs/main/health/dataset/src_racks%2Fds_racks"))["data"].(map[string]any)
 	if len(checkNames(one)) != 0 {
 		t.Errorf("the question health: %+v", one)
 	}

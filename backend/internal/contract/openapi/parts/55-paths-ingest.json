@@ -99,7 +99,7 @@
                         }
                       ],
                       "last_run": {
-                        "id": 7,
+                        "id": "R-000007",
                         "kg": "kg-63033b0ca389c35a",
                         "stage": "succeeded",
                         "started_at": "2030-01-02T03:04:05Z",
@@ -417,6 +417,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -425,6 +434,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -433,28 +445,38 @@
                   "$ref": "#/components/schemas/DatasetCandidatesAnswer"
                 },
                 "example": {
-                  "data": {
+                  "data": [
+                    {
+                      "dataset": "ds_servers",
+                      "column": "serial",
+                      "score": 100,
+                      "reasons": [
+                        "the column has the name of the attribute (serial_number and serial_number)"
+                      ],
+                      "has_identity": true
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
                     "source": "src_inventory",
                     "object_type": "PhysicalServer",
                     "attribute": "serial_number",
-                    "datasets": [
-                      {
-                        "dataset": "ds_servers",
-                        "column": "serial",
-                        "score": 100,
-                        "reasons": [
-                          "the column has the name of the attribute (serial_number and serial_number)"
-                        ],
-                        "has_identity": true
-                      }
-                    ]
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -480,6 +502,11 @@
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
           }
+        },
+        "x-list-exempt": {
+          "fields": "Each candidate is a few small fields; there is nothing to leave out.",
+          "filter": "object_type and attribute already narrow the candidates to the ones asked for.",
+          "sort": "The candidates are in one fixed order: the surest first."
         }
       }
     },
@@ -596,7 +623,7 @@
                 "example": {
                   "data": [
                     {
-                      "id": 7,
+                      "id": "R-000007",
                       "kg": "kg-63033b0ca389c35a",
                       "source_id": "src_inventory",
                       "kind": "full",
@@ -783,7 +810,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",
@@ -929,10 +956,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -957,7 +984,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",
@@ -1133,10 +1160,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1168,7 +1195,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",
@@ -1483,10 +1510,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1518,7 +1545,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",
@@ -1661,10 +1688,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1696,7 +1723,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",
@@ -1894,9 +1921,9 @@
                       "severity": "info",
                       "ref": {
                         "kind": "sync-run",
-                        "id": "7"
+                        "id": "R-000007"
                       },
-                      "summary": "run 7 succeeded: 12 objects added, 3 changed, 0 closed",
+                      "summary": "run R-000007 succeeded: 12 objects added, 3 changed, 0 closed",
                       "definition_set": "D-2"
                     }
                   ],
@@ -2035,7 +2062,7 @@
                     "accepted": 2,
                     "rejected": 0,
                     "redacted_again": 0,
-                    "run_id": 7,
+                    "run_id": "R-000007",
                     "duplicate": false
                   },
                   "meta": {
@@ -2153,7 +2180,7 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
                     "source_id": "src_inventory",
                     "kind": "full",

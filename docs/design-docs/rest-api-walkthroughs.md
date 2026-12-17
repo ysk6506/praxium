@@ -26,15 +26,14 @@ GET /v1/me          Authorization: Bearer <토큰>
 
 화면은 이 응답으로 "제안" 버튼을 비활성화하고 이유(`forbidden.role`)를 보여요(`viewer`에게 없는 권한). 비활성화는 편의이고, 서버는 요청이 오면 어차피 거절해요.
 
-**2) 이웃을 질의해요.** 사전 정의 질의는 POST로 요청하는 질의 자원이에요. 상태를 바꾸지 않으니 `Idempotency-Key`가 없어요.
+**2) 이웃을 읽어요.** 한 객체의 링크는 GET이에요. 목록이라 `data`는 배열이고 그 객체와 그룹별 수는 `meta`에 와요.
 
 ```
-POST /v1/kgs/main/queries:neighbors
-{"object_id": "obj_sw0417", "max_steps": 1, "view": "as_observed", "shape": "items", "limit": 2}
+GET /v1/kgs/main/objects/obj_sw0417/links?max_steps=1&view=as_observed&shape=items&limit=2
 → 200
-{"data": {"items": [
+{"data": [
              {"object_id": "obj_srv_a", "object_type": "Server", "link_type": "CONNECTS_TO", "hop": 1},
-             {"object_id": "obj_srv_b", "object_type": "Server", "link_type": "CONNECTS_TO", "hop": 1}]},
+             {"object_id": "obj_srv_b", "object_type": "Server", "link_type": "CONNECTS_TO", "hop": 1}],
  "meta": {"as_of": {"kg": "kg_main_01", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
           "served_by": {"role": "engine"},
           "freshness": {"worst_source_id": "src_switch_inventory", "oldest_age_seconds": 97200, "state": "stale"},
@@ -54,9 +53,8 @@ POST /v1/kgs/main/queries:neighbors
 **3) 다음 페이지.** 같은 입력에 `cursor`를 추가해요.
 
 ```
-POST /v1/kgs/main/queries:neighbors
-{"object_id": "obj_sw0417", "max_steps": 1, "view": "as_observed", "shape": "items", "limit": 50, "cursor": "c_71Kd"}
-→ 200 {"data": {...나머지 10개...}, "meta": {..., "result_complete": {"total": 12, "returned": 10, "truncated": false, "next_cursor": null}}}
+GET /v1/kgs/main/objects/obj_sw0417/links?max_steps=1&view=as_observed&shape=items&limit=50&cursor=c_71Kd
+→ 200 {"data": [...나머지 10개...], "meta": {..., "result_complete": {"total": 12, "returned": 10, "truncated": false, "next_cursor": null}}}
 ```
 
 `cursor`는 KG, 세대, `change_seq` 88231을 포함하고 있어서, 그사이 KG가 바뀌어도 같은 위치에서 이어져요. 그사이 시점 복구로 세대가 바뀌었으면 `conflict.generation_changed`(409)가 와요. 새 변경을 보려면 `cursor` 없이 다시 질의해요.

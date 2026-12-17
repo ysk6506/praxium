@@ -110,7 +110,7 @@ func (s *gsdServer) gsdCall(t *testing.T, seen *[]string, method, path, body, ke
 	*seen = append(*seen, string(raw))
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
-	return resp.StatusCode, out
+	return resp.StatusCode, unwrapErrorBody(out)
 }
 
 // gsdTag is the ETag a read of the path gives now, or * when the read gives none.

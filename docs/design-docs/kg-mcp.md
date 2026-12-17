@@ -199,7 +199,7 @@ REST의 읽기 조건(`kg_version_id`, `change_seq`, `view`, `min_seq`, `wait_ti
 
 ### 5.2 `detail`과 REST의 `shape`
 
-REST의 `shape`는 `summary`(개수만)와 `items`예요. 기본 `summary`로 `kg_find`가 항목 없이 답하면 에이전트가 쓸 수 없으므로 두 툴 모두 `brief`도 항목을 줘요.
+툴의 응답도 REST와 같은 목록 모양이에요(ADR-0253): `kg_find`, `kg_neighbors`, `kg_reachable`은 `data`가 행의 배열이고 `counts_by_type`, `object`, `groups`는 `meta`에 있어요. 오류는 REST와 같은 `error{code, message, fix, ...}`예요. `kg_health`, `kg_quality`, `kg_duplicates`, `kg_cypher`와 저장한 질의 툴은 아직 자기 `data` 모양을 둬요. REST의 `shape`는 `summary`(개수만)와 `items`예요. 기본 `summary`로 `kg_find`가 항목 없이 답하면 에이전트가 쓸 수 없으므로 두 툴 모두 `brief`도 항목을 줘요.
 
 | `detail` | REST의 `shape` | 의미 |
 |---|---|---|

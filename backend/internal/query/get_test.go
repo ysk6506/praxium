@@ -195,7 +195,7 @@ func TestGetEnvelopeGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"as_of":{"kg_id":"` + r.kg.ID.String() + `","generation":1,"change_seq":` + strconv.FormatInt(r.headSeq(), 10) + `,"sealed_version":null},` +
+	want := `{"as_of":{"kg_id":"` + r.kg.ID.String() + `","kg_alias":"main","generation":1,"change_seq":` + strconv.FormatInt(r.headSeq(), 10) + `,"sealed_version":null},` +
 		`"volatile_as_of":"current","served_by":{"role":"api_sql"},` +
 		`"freshness":{"worst_source_id":"src-inventory","oldest_age_seconds":7200,"state":"stale","stale_count":1},` +
 		`"evidence":{"min_grade":"fact","counts":{"fact":2,"assumed":0,"unknown":0},"kinds":["configured","observed"],"observation_age_seconds":7200},` +

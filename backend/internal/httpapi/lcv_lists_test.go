@@ -55,7 +55,7 @@ func lcvGet(e *irEnv, template, target string, headers ...string) (reply, map[st
 	}
 	var body map[string]any
 	_ = json.Unmarshal(r.body, &body)
-	return r, body
+	return r, unwrapError(body)
 }
 
 // lcvPages reads every page of a list by its cursor and gives the field of each item, in order, and the number of pages.
@@ -105,14 +105,14 @@ func TestLcvTheRunsComeNewestFirstAndHaveNoCursorOnTheirLastFullPage(t *testing.
 	const list = "/v1/sync-runs"
 	_, whole := lcvGet(e, list, list+"?limit=7")
 	rc := lcvMeta(whole)
-	if got := strings.Join(lcvIDs(whole, "id"), ","); got != "7,6,5,4,3,2,1" {
+	if got := strings.Join(lcvIDs(whole, "id"), ","); got != "R-000007,R-000006,R-000005,R-000004,R-000003,R-000002,R-000001" {
 		t.Fatalf("newest first: %s", got)
 	}
 	if rc["next_cursor"] != nil || rc["has_more"] != false || rc["total"] != nil {
 		t.Errorf("a page that holds all of them has no cursor and, unasked, no total: %v", rc)
 	}
 	got, pages := lcvPages(e, list, list+"?limit=3", "id")
-	if strings.Join(got, ",") != "7,6,5,4,3,2,1" || pages != 3 {
+	if strings.Join(got, ",") != "R-000007,R-000006,R-000005,R-000004,R-000003,R-000002,R-000001" || pages != 3 {
 		t.Errorf("by threes: %v in %d pages", got, pages)
 	}
 	if r, body := lcvGet(e, list, list+"?limit=1000"); r.status != 200 || len(lcvIDs(body, "id")) != 7 {
@@ -133,20 +133,20 @@ func TestLcvTheRunsAreSortedAndSelectedAndTheCursorKeepsTheOrder(t *testing.T) {
 	e := irServer(t, lcvRuns(), access.RoleViewer)
 	const list = "/v1/sync-runs"
 	_, oldest := lcvGet(e, list, list+"?sort=id&limit=3")
-	if got := strings.Join(lcvIDs(oldest, "id"), ","); got != "1,2,3" || lcvMeta(oldest)["total"] != float64(7) || lcvMeta(oldest)["has_more"] != true {
+	if got := strings.Join(lcvIDs(oldest, "id"), ","); got != "R-000001,R-000002,R-000003" || lcvMeta(oldest)["total"] != float64(7) || lcvMeta(oldest)["has_more"] != true {
 		t.Fatalf("oldest first: %s %v", got, lcvMeta(oldest))
 	}
 	got, pages := lcvPages(e, list, list+"?sort=id&limit=3", "id")
-	if strings.Join(got, ",") != "1,2,3,4,5,6,7" || pages != 3 {
+	if strings.Join(got, ",") != "R-000001,R-000002,R-000003,R-000004,R-000005,R-000006,R-000007" || pages != 3 {
 		t.Errorf("the pages of a sorted list: %v in %d", got, pages)
 	}
 	got, _ = lcvPages(e, list, list+"?sort=stage,-id&limit=2", "id")
-	if strings.Join(got, ",") != "6,2,4,7,5,3,1" {
+	if strings.Join(got, ",") != "R-000006,R-000002,R-000004,R-000007,R-000005,R-000003,R-000001" {
 		t.Errorf("by stage and then newest first: %v", got)
 	}
 	_, picked := lcvGet(e, list, list+"?fields=id,stage&limit=1")
 	item := picked["data"].([]any)[0].(map[string]any)
-	if len(item) != 2 || item["id"] != float64(7) || item["stage"] != "succeeded" {
+	if len(item) != 2 || item["id"] != "R-000007" || item["stage"] != "succeeded" {
 		t.Errorf("fields: %v", item)
 	}
 	for target, code := range map[string]string{
@@ -384,7 +384,7 @@ func TestLcvTheVersionsAndTheKGsAreSortedSelectedAndHaveHasMore(t *testing.T) {
 			t.Errorf("%s: %d %s", target, r.status, r.body)
 		}
 	}
-	kgs := read("/v1/kgs?sort=-name&fields=name,kg_id", "")
+	kgs := read("/v1/kgs?sort=-name&fields=name,id", "")
 	if got := kgs["data"].([]any); len(got) == 0 || len(got[0].(map[string]any)) != 2 || lcvMeta(kgs)["has_more"] != false {
 		t.Errorf("the KGs: %v %v", kgs["data"], lcvMeta(kgs))
 	}

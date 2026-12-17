@@ -161,6 +161,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -169,6 +172,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -215,6 +221,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -414,6 +423,15 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -446,6 +464,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -454,30 +475,45 @@
                   "$ref": "#/components/schemas/FlappingStatesAnswer"
                 },
                 "example": {
-                  "data": {
-                    "groups": [
-                      {
-                        "object_type": "PhysicalServer",
-                        "attribute": "power_state",
-                        "objects": 3,
-                        "flips": 11,
-                        "example_object_ids": ["obj_0123456789abcdef0123456789"]
-                      }
-                    ],
+                  "data": [
+                    {
+                      "object_type": "PhysicalServer",
+                      "attribute": "power_state",
+                      "objects": 3,
+                      "flips": 11,
+                      "example_object_ids": ["obj_0123456789abcdef0123456789"]
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "main",
                     "from_change_seq": 4100,
                     "to_change_seq": 5100,
                     "lines_read": 812,
-                    "truncated": false,
-                    "flapping_states": 3
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef",
-                    "kg": "main"
+                    "window_truncated": false,
+                    "flapping_states": 3,
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           }
+        },
+        "x-list-exempt": {
+          "fields": "Each group is a few small fields; there is nothing to leave out.",
+          "filter": "The window and min_flips already narrow the groups; the answer is one window read whole.",
+          "sort": "The groups are in one fixed order: most flips first."
         }
       }
     }

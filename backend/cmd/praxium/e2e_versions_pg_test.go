@@ -100,13 +100,13 @@ func e2evRun(t *testing.T) (versions []string, diff map[string]any) {
 // versions (ids and graph hashes), one by one.
 func TestE2eVersionsADefinitionChangeARunTheNewVersionAndTheDifference(t *testing.T) {
 	versions, diff := e2evRun(t)
-	data := diff["data"].(map[string]any)
-	counts := data["counts"].(map[string]any)["objects"].(map[string]any)
+	items := diff["data"].([]any)
+	counts := diff["meta"].(map[string]any)["counts"].(map[string]any)["objects"].(map[string]any)
 	if counts["changed"].(float64) < 1 || counts["added"] != 0.0 || counts["retired"] != 0.0 {
 		t.Fatalf("what the objects did: %v", counts)
 	}
 	changes := map[string]map[string]any{}
-	for _, it := range data["items"].([]any) {
+	for _, it := range items {
 		if it.(map[string]any)["display_name"] != "SV-3002" {
 			continue
 		}
@@ -123,7 +123,7 @@ func TestE2eVersionsADefinitionChangeARunTheNewVersionAndTheDifference(t *testin
 	if owner := changes["org.rack_owner"]; owner == nil || owner["change"] != "added" || owner["after"] != "Infra Team 2" {
 		t.Errorf("the rack owner: %v", owner)
 	}
-	if from, to := data["from"].(map[string]any), data["to"].(map[string]any); from["kg_version_id"] == to["kg_version_id"] || from["change_seq"].(float64) >= to["change_seq"].(float64) {
+	if from, to := diff["meta"].(map[string]any)["from"].(map[string]any), diff["meta"].(map[string]any)["to"].(map[string]any); from["kg_version_id"] == to["kg_version_id"] || from["change_seq"].(float64) >= to["change_seq"].(float64) {
 		t.Errorf("the two sides: %v %v", from, to)
 	}
 	again, _ := e2evRun(t)

@@ -19,7 +19,6 @@ func observeRoutes() []routeSpec {
 		get("/v1/objectives", reader, (*call).listObjectives),
 		get("/v1/kgs/{kg}/health", reader, (*call).listHealth),
 		get("/v1/kgs/{kg}/health/{resource_kind}/{resource_id}", reader, (*call).healthOne),
-		post("/v1/kgs/{kg}/queries:health", reader, (*call).askHealth),
 		post("/v1/kgs/{kg}/queries:quality", reader, (*call).askQuality),
 	}
 }
@@ -230,12 +229,6 @@ func (c *call) healthOne() {
 		return
 	}
 	c.ok(d.View(), map[string]any{"kg": d.Row.KG})
-}
-
-// askHealth serves POST /v1/kgs/{kg}/queries:health.
-func (c *call) askHealth() {
-	res, p := c.v().read.AskHealth(c.r.Context(), c.request(), c.body())
-	c.answer(res.Data, res.Meta, p)
 }
 
 // askQuality serves POST /v1/kgs/{kg}/queries:quality.

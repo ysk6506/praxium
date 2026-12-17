@@ -126,7 +126,7 @@ func TestTrialIngestAnEditorStartsATrialAndItIsAuditedWithoutValues(t *testing.T
 	r := e.trSend("POST", "/v1/trial-ingests", trStart)
 	e.irFits("POST", "/v1/trial-ingests", r)
 	data := irData(t, r)
-	if r.status != 202 || r.header.Get("Location") != "/v1/trial-ingests/1" || data["stage"] != "receiving" || data["possible_overlaps"] == nil {
+	if r.status != 202 || r.header.Get("Location") != "/v1/trial-ingests/T-000001" || data["stage"] != "receiving" || data["possible_overlaps"] == nil {
 		t.Fatalf("a start: %d %v %s", r.status, r.header, r.body)
 	}
 	if fake.in.Actor != "test-user" || fake.in.KG != "main" || fake.in.SourceID != "src_inventory" || fake.in.Read != "incremental" || fake.in.Ask.MaxRecords != 50 ||
@@ -195,7 +195,7 @@ func TestTrialIngestWhatTheServiceRefusesIsAnsweredWithItsCode(t *testing.T) {
 	}{
 		{&httpapi.TrialBusy{What: "source", Limit: 1}, 429, "rate_limited.concurrency", "reason", "source"},
 		{&httpapi.TrialBusy{What: "server", Limit: 2}, 429, "rate_limited.concurrency", "limit", 2.0},
-		{&httpapi.TrialRunOpen{RunNo: 7}, 409, "conflict.ingest_run_open", "run_id", 7.0},
+		{&httpapi.TrialRunOpen{RunNo: 7}, 409, "conflict.ingest_run_open", "run_id", "R-000007"},
 		{&httpapi.TrialWorkspaceOff{}, 503, "server.unavailable", "reason", "trial_workspace"},
 		{&httpapi.ItemsNeedConnection{Item: 0, Reasons: []string{"connection"}}, 403, "permission.role_missing", "", nil},
 	} {
@@ -222,19 +222,19 @@ func TestTrialIngestATrialIsReadByItsOwnerAndAnAdminAndTheSamplesOnlyByTheOwner(
 	fake.trials[1] = trSample(1, "test-user", "succeeded")
 	fake.trials[2] = trSample(2, "someone-else", "succeeded")
 	e := trServer(t, fake, access.RoleEditor)
-	r := e.trSend("GET", "/v1/trial-ingests/1", "")
+	r := e.trSend("GET", "/v1/trial-ingests/T-000001", "")
 	e.irFits("GET", "/v1/trial-ingests/{trial_id}", r)
 	data := irData(t, r)
 	if r.status != 200 || len(data["samples"].([]any)) != 1 || r.headers["etag"] == "" || data["end"].(map[string]any)["code"] != nil {
 		t.Fatalf("a trial of the caller: %d %s", r.status, r.body)
 	}
-	if again := e.trSend("GET", "/v1/trial-ingests/1", "", "If-None-Match", r.headers["etag"]); again.status != 304 {
+	if again := e.trSend("GET", "/v1/trial-ingests/T-000001", "", "If-None-Match", r.headers["etag"]); again.status != 304 {
 		t.Errorf("the same tag again: %d", again.status)
 	}
-	if r = e.trSend("GET", "/v1/trial-ingests/2", ""); r.status != 404 {
+	if r = e.trSend("GET", "/v1/trial-ingests/T-000002", ""); r.status != 404 {
 		t.Errorf("a trial of someone else: %d %s", r.status, r.body)
 	}
-	if r = e.trSend("GET", "/v1/trial-ingests/99", ""); r.status != 404 {
+	if r = e.trSend("GET", "/v1/trial-ingests/T-000099", ""); r.status != 404 {
 		t.Errorf("a trial that is not there: %d", r.status)
 	}
 	r = e.trSend("GET", "/v1/trial-ingests", "")
@@ -243,7 +243,7 @@ func TestTrialIngestATrialIsReadByItsOwnerAndAnAdminAndTheSamplesOnlyByTheOwner(
 		t.Errorf("the list of an editor: %d %s %+v", r.status, r.body, fake.filter)
 	}
 	admin := trServer(t, fake, access.RoleAdmin)
-	r = admin.trSend("GET", "/v1/trial-ingests/2", "")
+	r = admin.trSend("GET", "/v1/trial-ingests/T-000002", "")
 	if data = irData(t, r); r.status != 200 || data["samples"] != nil {
 		t.Errorf("a trial of someone else read by an admin: %d %s", r.status, r.body)
 	}
@@ -262,15 +262,15 @@ func TestTrialIngestACancelIsAskedForATrialOfTheCaller(t *testing.T) {
 	fake.trials[1] = trSample(1, "test-user", "receiving")
 	fake.trials[2] = trSample(2, "someone-else", "receiving")
 	e := trServer(t, fake, access.RoleEditor)
-	r := e.trSend("POST", "/v1/trial-ingests/1:cancel", "")
+	r := e.trSend("POST", "/v1/trial-ingests/T-000001:cancel", "")
 	e.irFits("POST", "/v1/trial-ingests/{trial_id}:cancel", r)
-	if r.status != 202 || r.header.Get("Location") != "/v1/trial-ingests/1" || irData(t, r)["cancel_asked"] != true || !fake.trials[1].CancelAsked {
+	if r.status != 202 || r.header.Get("Location") != "/v1/trial-ingests/T-000001" || irData(t, r)["cancel_asked"] != true || !fake.trials[1].CancelAsked {
 		t.Fatalf("a cancel: %d %v %s", r.status, r.header, r.body)
 	}
-	if got := e.irAuditsOf("trial_ingest_canceled"); len(got) != 1 || got[0]["trial_id"] != 1.0 {
+	if got := e.irAuditsOf("trial_ingest_canceled"); len(got) != 1 || got[0]["trial_id"] != "T-000001" {
 		t.Errorf("the audit line: %v", got)
 	}
-	if r = e.trSend("POST", "/v1/trial-ingests/2:cancel", ""); r.status != 404 || fake.trials[2].CancelAsked {
+	if r = e.trSend("POST", "/v1/trial-ingests/T-000002:cancel", ""); r.status != 404 || fake.trials[2].CancelAsked {
 		t.Errorf("a cancel of a trial of someone else: %d", r.status)
 	}
 }

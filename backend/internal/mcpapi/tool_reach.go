@@ -20,9 +20,8 @@ const reachableInput = `{"type":"object","properties":{` + kgProps + `,` + pinPr
 	`"max_nodes":{"type":"integer","minimum":1,"maximum":1000000,"description":"The number of objects the search may visit; a search that would visit more is an error. Default 200000."}` +
 	`},"required":["object_id","link_types"],"additionalProperties":false}`
 
-const reachableDataSchema = `{"type":"object","properties":{"object_id":{"type":"string"},"items":{"type":"array","items":{"type":"object",` +
-	`"properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"},"depth":{"type":"integer"}},"required":["object_id","object_type","display_name","depth"]}}},` +
-	`"required":["object_id","items"]}`
+const reachableDataSchema = `{"type":"array","items":{"type":"object",` +
+	`"properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"},"depth":{"type":"integer"}},"required":["object_id","object_type","display_name","depth"]}}`
 
 const (
 	reachNextWhole = "This is the whole set that can be reached. The start itself is not in it."
@@ -71,7 +70,8 @@ func runReachable(ctx context.Context, deps ToolDeps, c Call) Result {
 	for len(items) > 1 && sizeOf(items) > deps.maxBytes() {
 		items, cut = items[:len(items)/2], true
 	}
-	out, count, _, err := answerOf(res.Meta, map[string]any{"object_id": objectID, "items": items}, reachNextWhole, func(m *readMeta) {
+	out, count, _, err := answerOf(res.Meta, items, reachNextWhole, func(m *readMeta) {
+		m.Extra = map[string]any{"object_id": objectID}
 		m.Truncated = cut
 		m.ResultComplete = !cut
 	})

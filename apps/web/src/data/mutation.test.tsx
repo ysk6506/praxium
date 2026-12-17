@@ -198,15 +198,17 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
         status: 422,
         problem: true,
         body: {
-          type: "/v1/problems/invalid_input.field",
-          title: "Invalid input",
-          status: 422,
-          code: "invalid_input.field",
-          trace_id: "tr-9",
-          errors: [
-            { pointer: "/name", code: "invalid_input.field_required" },
-            { pointer: "/roles/0", code: "invalid_input.field_format" },
-          ],
+          error: {
+            code: "invalid_input.field",
+            message: "Invalid input",
+            fix: "Fix the fields.",
+            status: 422,
+            trace_id: "tr-9",
+            errors: [
+              { pointer: "/name", code: "invalid_input.field_required", message: "required" },
+              { pointer: "/roles/0", code: "invalid_input.field_format", message: "format" },
+            ],
+          },
         },
       },
     });
@@ -218,8 +220,8 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
       expect(state.error.kind).toBe("input");
       expect(state.error.title).toBe("요청이 올바르지 않습니다");
       expect(state.issues).toEqual([
-        { pointer: "/name", code: "invalid_input.field_required" },
-        { pointer: "/roles/0", code: "invalid_input.field_format" },
+        { pointer: "/name", code: "invalid_input.field_required", message: "required" },
+        { pointer: "/roles/0", code: "invalid_input.field_format", message: "format" },
       ]);
     }
     await hook.unmount();
@@ -232,12 +234,15 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
         status: 412,
         problem: true,
         body: {
-          type: "x",
-          title: "Conflict",
-          status: 412,
-          code: "conflict.version_mismatch",
-          trace_id: "t",
-          params: { current_etag: '"rev-9"' },
+          error: {
+            code: "conflict.version_mismatch",
+            message: "Conflict",
+            fix: "Read it again.",
+            status: 412,
+            trace_id: "t",
+            current_etag: '"rev-9"',
+            changed_fields: [],
+          },
         },
       },
       "POST /v1/users/u2:disable": problem(428, "invalid_input.precondition_required"),

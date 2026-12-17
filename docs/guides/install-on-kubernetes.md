@@ -226,7 +226,7 @@ curl -sS --cacert deploy/kubernetes/with-postgres/secrets/ca.crt -X POST https:/
   -d '{"kg":"main","source_id":"src_db","accept":["first_apply"]}'
 ```
 
-시작은 202이고 `Location`의 주소(`/v1/sync-runs/<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 업그레이드한 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
+시작은 202이고 `Location`의 주소(`/v1/sync-runs/R-<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 업그레이드한 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
 
 **주기 실행.** 서버가 직접 돌리게 하려면 소스의 정의에 `schedule`을 적어요(운영 안내서 7절). 바깥의 CronJob이 같은 REST를 부르는 길도 있어요(둘을 한 소스에 함께 쓰지 않아요). 예는 운영 안내서 7절에 있고, 이 설치에서는 세 가지를 바꿔요. 주소는 `https://praxium.praxium.svc`(2절의 인증서가 이 이름을 가져요)이고, `praxium-ca` ConfigMap의 `ca.crt`를 마운트해 `--cacert`로 주고, 파드는 네임스페이스의 `restricted` 표준을 지켜요(9절과 같은 보안 설정). 토큰은 Secret에 두고, `accept`는 주지 않아요.
 

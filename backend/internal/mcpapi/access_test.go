@@ -31,9 +31,11 @@ func TestTokenRuleInProductionTakesServiceAccountsOnly(t *testing.T) {
 		t.Errorf("a person with viewer in production: %d %s", r.status, r.body)
 	}
 	var p struct {
-		Params map[string]any `json:"params"`
+		Error struct {
+			Params map[string]any `json:"params"`
+		} `json:"error"`
 	}
-	if err := jsonUnmarshal(r.body, &p); err != nil || p.Params["reason"] != reasonAccount {
+	if err := jsonUnmarshal(r.body, &p); err != nil || p.Error.Params["reason"] != reasonAccount {
 		t.Errorf("the body says why: %s", r.body)
 	}
 	for _, token := range []string{tokAdmin, tokTwoRoles, tokSvcEdit} {

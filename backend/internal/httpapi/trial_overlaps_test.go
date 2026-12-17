@@ -37,7 +37,7 @@ func overlapTrial(t *testing.T) *trFake {
 
 func overlapsOf(t *testing.T, w *kgWorld) map[string]any {
 	t.Helper()
-	r := w.get("/v1/trial-ingests/1")
+	r := w.get("/v1/trial-ingests/T-000001")
 	if r.status != 200 {
 		t.Fatalf("the trial: %d %s", r.status, r.body)
 	}

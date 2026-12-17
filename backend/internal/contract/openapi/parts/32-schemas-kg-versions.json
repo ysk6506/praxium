@@ -249,35 +249,16 @@
         },
         "required": ["entity", "id", "type", "change"]
       },
-      "GraphDiffData": {
+      "GraphDiffAnswer": {
         "type": "object",
-        "description": "The difference of two versions of a KG.",
+        "description": "The answer of the difference of two versions: the objects and links of this page in data (none in the summary shape); the two versions and the counts of the whole difference are in meta.",
         "properties": {
-          "from": {
-            "$ref": "#/components/schemas/GraphVersionRef"
-          },
-          "to": {
-            "$ref": "#/components/schemas/GraphVersionRef"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/GraphDiffCounts"
-          },
-          "items": {
+          "data": {
             "type": "array",
-            "description": "The objects and links of this page: the objects by id, then the links by id; absent in the summary shape.",
+            "description": "The objects and links of this page: the objects by id, then the links by id; empty in the summary shape.",
             "items": {
               "$ref": "#/components/schemas/GraphDiffItem"
             }
-          }
-        },
-        "required": ["from", "to", "counts"]
-      },
-      "GraphDiffAnswer": {
-        "type": "object",
-        "description": "The answer of the difference of two versions.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/GraphDiffData"
           },
           "meta": {
             "$ref": "#/components/schemas/QueryMeta"

@@ -17,24 +17,24 @@ KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 
 ### 1-1. KG 자원, 객체, 링크
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `kg_id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `history_floor`(읽을 수 있는 가장 오래된 변경 번호. KG를 통째로 읽는 호출자에게만)와 `history_floor_at`(그 시각. KG가 보이는 모든 호출자. 지운 적이 없으면 `null`. ADR-0240), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
-| `/kgs/{kg}/objects` | GET | `find`의 짧은 형태: `filter[object_type][equals]`, `filter[<속성>][equals\|in\|prefix\|range]`, `filter[identifier][equals]`, `filter[text][equals]`, `filter[scope_id][equals]`. 숨김 속성으로 필터링하면 `permission.hidden_attribute`로 거절해요 | 읽기 | - | kg-queries |
+| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `history_floor`(읽을 수 있는 가장 오래된 변경 번호. KG를 통째로 읽는 호출자에게만)와 `history_floor_at`(그 시각. KG가 보이는 모든 호출자. 지운 적이 없으면 `null`. ADR-0240), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
+| `/kgs/{kg}/objects:search` | POST | 객체를 찾는 하나뿐인 길(ADR-0253): `object_type`(`include_subtypes`), `trait`, `attributes`, `identifier`, `text`, `scope_id`, `sort`, `fields`, `shape`, `limit`, `cursor`. `data`는 찾은 객체의 배열이고 `counts_by_type`은 `meta`에 있어요. 숨김 속성으로 찾으면 `permission.hidden_attribute`로 거절해요. 안전함 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}` | GET | `get`: `include`로 `attributes`, `identifiers`, `link_counts`, `evidence`, `provenance`. 속성별로 `value`, `unit`, `grade`, `basis`, `seen_at`, `stale` | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects:batch-get` | POST | 여러 객체를 한 번에 읽어요(`object_ids`, 같은 `include`). 합쳐진 옛 ID는 살아남은 객체로 답하고 항목의 `resolved_from`이 옛 ID를 말해요(ADR-0242). 안전함 | 읽기 | - | ADR-0016 |
-| `/kgs/{kg}/objects/{object_id}/links` | GET | 그 객체의 링크(`link_id`, `link_type`, `peer_object_id`, `grade`). 허브는 `groups`(수)를 먼저 | 읽기 | - | kg-queries |
+| `/kgs/{kg}/objects/{object_id}/links` | GET | 그 객체의 링크(`link_id`, `link_type`, `peer_object_id`, `grade`)가 `data` 배열이고 그룹별 수(`groups`)와 시작 객체(`object`)는 `meta`에 있어요. `filter[link_type\|meaning\|peer_type][in]`, `filter[direction][equals]`, `max_steps` | 읽기 | - | kg-queries |
 | `/kgs/{kg}/links/{link_id}` | GET | 링크 하나: 타입, 의미, 양 끝, 근거 등급, 유효한 버전 구간 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}/issue-reports` | POST | KG가 틀렸다고 신고해요(`user_report`가 문제 목록으로 들어가요. KG를 직접 수정하지 않아요) | 읽기를 가진 누구나 | - | kg-operations 2.6 |
 
 공통 입력: `kg_version_id`(없으면 현재), `view`(`as_designed`, `as_observed`), `max_staleness`(소스에서 관측한 값이 얼마나 오래돼도 되는지), `min_seq`와 `wait_timeout`(복제본이 그 변경까지 반영하기를 기다리는 것. 둘은 다른 의미예요), `limit`, `cursor`, `shape`. **링크는 `volatile`이 될 수 없어요.** `volatile` 속성은 "그 버전 시점"의 응답에서 빠져요(`volatile_as_of: omitted`).
 
 ### 1-2. 사전 정의 질의 12종
-모두 `POST /v1/kgs/{kg}/queries:<이름>`이에요. 상태를 변경하지 않아요(계약에 안전함 표시). 큰 입력(객체 목록, 필터링)을 본문으로 받아요. 응답은 바로 와요: 시간 예산을 넘기면 202가 아니라 `meta.result_complete.truncated: true`와 `reason: time_budget`이에요(ADR-0010). 오래 걸릴 큰 읽기는 `bulk-reads`(1-4)를 써요. 역할은 `읽기`예요. 입력과 출력의 필드는 [KG 질의](kg-queries.md)가 정해요. 아래 표의 경로는 `/kgs/{kg}/questions/<이름>`을 `<이름>`으로 줄였어요.
+`find`, `get`, `neighbors`, `health`를 뺀 질의는 모두 `POST /v1/kgs/{kg}/queries:<이름>`이에요(`find`는 `POST .../objects:search`, `get`은 `GET .../objects/{object_id}`, `neighbors`는 `GET .../objects/{object_id}/links`, `health`는 `GET /v1/kgs/{kg}/health`. ADR-0253). 상태를 변경하지 않아요(계약에 안전함 표시). 큰 입력(객체 목록, 필터링)을 본문으로 받아요. 응답은 바로 와요: 시간 예산을 넘기면 202가 아니라 `meta.result_complete.truncated: true`와 `reason: time_budget`이에요(ADR-0010). 오래 걸릴 큰 읽기는 `bulk-reads`(1-4)를 써요. 역할은 `읽기`예요. 입력과 출력의 필드는 [KG 질의](kg-queries.md)가 정해요. 아래 표의 경로는 `/kgs/{kg}/questions/<이름>`을 `<이름>`으로 줄였어요.
 
 | 질의 | 주 입력 | 응답의 `data` | 대응하는 GET |
 |---|---|---|---|
-| `find` | `object_type`(`include_subtypes`), `trait`, `attributes`, `identifier`, `text`, `scope_id` | `counts_by_type`, `items` | `GET /kgs/{kg}/objects` |
+| `find` | `object_type`(`include_subtypes`), `trait`, `attributes`, `identifier`, `text`, `scope_id` | 객체의 배열(`meta.counts_by_type`) | `POST /kgs/{kg}/objects:search` |
 | `get` | `object_id`나 `identifier`, `include` | 객체, 속성, 식별자, 유효한 구간 | `GET /kgs/{kg}/objects/{object_id}` |
-| `neighbors` | `object_id`, `link_types`, `meanings`, `direction`, `max_steps`, `peer_types` | `groups`, `items` | |
+| `neighbors` | `object_id`, `link_types`, `meanings`, `direction`, `max_steps`, `peer_types` | 링크의 배열(`meta.groups`) | `GET /kgs/{kg}/objects/{object_id}/links` |
 | `containment` | `object_id`, `direction`(`up`, `down`), `depth`, `child_types` | `ancestors`, `children_summary`, `subtree_size`, `items` | |
 | `paths` | `from_object_id`, `to_object_id`, `via_meanings`, `link_types`, `max_steps`, `top_k`, `dead`, `dead_links` | `reachable`(`yes`, `no`, `unknown`), `paths`, `found_count` | |
 | `exposure` | `dead`, `scope_id`, `target_object_id`, `cut_order_max` | `tight_groups`, `cut_sets` | |
@@ -57,7 +57,7 @@ POST /v1/kgs/main/queries:paths
 - `paths`와 `exposure`는 질의 엔진이 응답해요. 프로젝션이 아직 빌드되지 않았으면 `stale.projection_not_ready`(503)예요. `served_by`가 어느 역할이 응답했는지 보여 줘요.
 - 계산은 전체 그래프에서 하고, 숨김 객체는 결과에 나오지 않아요. `paths`의 숨김 홉은 "숨김 객체 하나"로 보여요.
 
-**첫 3종의 구현 상태**(ADR-0027, 계약의 `kg` 태그). 경로 8개가 계약에 있어요: `GET /v1/kgs`, `/v1/kgs/{kg}`, `/objects`, `/objects/{object_id}`, `/objects/{object_id}/links`와 `POST /v1/kgs/{kg}/queries:find`, `queries:get`, `queries:neighbors`. 대응하는 GET은 같은 질의를 호출하고 목록 경로는 `shape` 기본이 `items`예요. POST 본문은 질의 필드를 평탄하게 받고(`kg_version_id`, `change_seq`, `view`, `min_seq`, `wait_timeout`(ISO 8601 기간), `max_staleness`, `limit`, `cursor`, `shape`), 알 수 없는 필드는 필드별 `422`, JSON이 아닌 본문은 `415`예요. 응답 엔벨로프는 `meta`에 담겨요(`as_of`는 `kg`와 `volatile_as_of`를 포함하고, `hidden`은 `has_hidden`이 붙고, `freshness`, `evidence`, `result_complete`가 함께 가요). 스토리지가 없는 서버는 `503 server.unavailable`(`reason: no_store`)로 응답해요. `POST /v1/kgs/{kg}/objects:batch-get`(ADR-0223)은 `object_ids`를 최대 100개 받고, 하나씩 `get`으로 읽는 것과 같은 등급 가림과 권한을 지키며, 돌려준 객체 수만큼 시간당 읽기 한도에 셈해요. 없는 객체와 읽을 수 없는 객체는 `not_found`에 함께 담겨요. 아직 없는 것: `issue-reports`, 나머지 7종 질의, `/questions/{question_name}`의 일반 경로.
+**첫 3종의 구현 상태**(ADR-0027, 계약의 `kg` 태그). 경로 5개가 계약에 있어요: `GET /v1/kgs`, `/v1/kgs/{kg}`, `POST /v1/kgs/{kg}/objects:search`, `GET /objects/{object_id}`, `/objects/{object_id}/links`. (처음에 있던 `GET /objects`, `queries:find`, `queries:get`, `queries:neighbors`는 ADR-0253이 하나로 합쳤어요.) 이웃 경로는 `shape` 기본이 `items`예요. POST 본문은 질의 필드를 평탄하게 받고(`kg_version_id`, `change_seq`, `view`, `min_seq`, `wait_timeout`(ISO 8601 기간), `max_staleness`, `limit`, `cursor`, `shape`), 알 수 없는 필드는 필드별 `422`, JSON이 아닌 본문은 `415`예요. 응답 엔벨로프는 `meta`에 담겨요(`as_of`는 `kg`와 `volatile_as_of`를 포함하고, `hidden`은 `has_hidden`이 붙고, `freshness`, `evidence`, `result_complete`가 함께 가요). 스토리지가 없는 서버는 `503 server.unavailable`(`reason: no_store`)로 응답해요. `POST /v1/kgs/{kg}/objects:batch-get`(ADR-0223)은 `object_ids`를 최대 100개 받고, 하나씩 `get`으로 읽는 것과 같은 등급 가림과 권한을 지키며, 돌려준 객체 수만큼 시간당 읽기 한도에 셈해요. 없는 객체와 읽을 수 없는 객체는 `not_found`에 함께 담겨요. 아직 없는 것: `issue-reports`, 나머지 7종 질의, `/questions/{question_name}`의 일반 경로.
 
 ### 1-3. 버전, 변경, 범위, 고정
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |

@@ -2,10 +2,9 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -17,8 +16,8 @@ import (
 // firstOf reads the id of the first item that a find returns.
 func (w *kgWorld) firstOf(typeName string) string {
 	w.t.Helper()
-	r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=" + typeName + "&limit=1")
-	items, _ := r.json(w.t)["data"].(map[string]any)["items"].([]any)
+	r := w.post("/v1/kgs/main/objects:search", `{"object_type":"`+typeName+`","limit":1,"shape":"items"}`)
+	items, _ := r.json(w.t)["data"].([]any)
 	if r.status != 200 || len(items) != 1 {
 		w.t.Fatalf("no %s: %d %s", typeName, r.status, r.body)
 	}
@@ -38,14 +37,30 @@ func TestKGAnswersFitTheContract(t *testing.T) {
 		{"/v1/kgs?filter[role][equals]=production", "/v1/kgs", 200},
 		{"/v1/kgs/main", "/v1/kgs/{kg}", 200},
 		{"/v1/kgs/nothing", "/v1/kgs/{kg}", 404},
-		{"/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2", "/v1/kgs/{kg}/objects", 200},
-		{"/v1/kgs/main/objects?filter[object_type][equals]=Rack&shape=summary", "/v1/kgs/{kg}/objects", 200},
-		{"/v1/kgs/main/objects?filter[hidden][equals]=true", "/v1/kgs/{kg}/objects", 400},
 		{"/v1/kgs/main/objects/" + server + "?include=attributes,identifiers,link_counts,evidence", "/v1/kgs/{kg}/objects/{object_id}", 200},
 		{"/v1/kgs/main/objects/" + server, "/v1/kgs/{kg}/objects/{object_id}", 200},
 		{"/v1/kgs/main/objects/obj_00000000000000000000000000000000", "/v1/kgs/{kg}/objects/{object_id}", 404},
 		{"/v1/kgs/main/objects/" + rack + "/links?max_steps=2", "/v1/kgs/{kg}/objects/{object_id}/links", 200},
 		{"/v1/kgs/main/objects/" + rack + "/links?shape=summary&filter[direction][equals]=in", "/v1/kgs/{kg}/objects/{object_id}/links", 200},
+	}
+	searches := []struct {
+		body   string
+		status int
+	}{
+		{`{"object_type":"Rack","limit":2,"shape":"items"}`, 200},
+		{`{"object_type":"Rack","shape":"summary"}`, 200},
+		{`{"attributes":[{"name":"hidden","op":"equals","values":["true"]}]}`, 400},
+	}
+	for _, c := range searches {
+		t.Run("search "+c.body, func(t *testing.T) {
+			r := w.post("/v1/kgs/main/objects:search", c.body)
+			if r.status != c.status {
+				t.Fatalf("status = %d, want %d: %s", r.status, c.status, r.body)
+			}
+			if err := validator.ValidateResponse("POST", "/v1/kgs/{kg}/objects:search", r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	for _, c := range cases {
 		t.Run(c.target, func(t *testing.T) {
@@ -68,10 +83,10 @@ func TestKGListAndOne(t *testing.T) {
 	if len(items) != 1 || items[0].(map[string]any)["alias"] != "main" {
 		t.Fatalf("list = %v", list)
 	}
-	byID := items[0].(map[string]any)["kg_id"].(string)
+	byID := items[0].(map[string]any)["id"].(string)
 	for _, ref := range []string{"main", "main-kg", byID} {
 		r := w.get("/v1/kgs/" + ref)
-		if r.status != 200 || r.json(t)["data"].(map[string]any)["kg_id"] != byID {
+		if r.status != 200 || r.json(t)["data"].(map[string]any)["id"] != byID || r.json(t)["data"].(map[string]any)["alias"] != "main" {
 			t.Errorf("%s: %d %s", ref, r.status, r.body)
 		}
 	}
@@ -86,38 +101,40 @@ func TestKGListAndOne(t *testing.T) {
 // [REQ-255]
 func TestFindFiltersAndPages(t *testing.T) {
 	w := newKGHarness(t)
-	first := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=3").json(t)
+	const search = "/v1/kgs/main/objects:search"
+	first := w.post(search, `{"object_type":"Rack","limit":3,"shape":"items"}`).json(t)
 	rc := first["meta"].(map[string]any)["result_complete"].(map[string]any)
-	if rc["total"] != float64(4) || rc["truncated"] != true || len(first["data"].(map[string]any)["items"].([]any)) != 3 {
+	if rc["total"] != float64(4) || rc["truncated"] != true || len(first["data"].([]any)) != 3 {
 		t.Fatalf("first page: %v", rc)
 	}
 	next := rc["next_cursor"].(string)
-	second := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=3&cursor=" + url.QueryEscape(next)).json(t)
-	if n := len(second["data"].(map[string]any)["items"].([]any)); n != 1 {
+	second := w.post(search, `{"object_type":"Rack","limit":3,"shape":"items","cursor":`+quote(next)+`}`).json(t)
+	if n := len(second["data"].([]any)); n != 1 {
 		t.Errorf("second page holds %d items, want 1", n)
 	}
-	other := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Site&limit=3&cursor=" + url.QueryEscape(next))
+	other := w.post(search, `{"object_type":"Site","limit":3,"shape":"items","cursor":`+quote(next)+`}`)
 	if other.status != 400 || other.code(t) != "invalid_input.cursor_invalid" {
 		t.Errorf("a cursor of another query: %d %s", other.status, other.body)
 	}
-	for target, want := range map[string]string{
-		"/v1/kgs/main/objects?filter[object_type][in]=Rack":                        "invalid_input.filter_op_unknown",
-		"/v1/kgs/main/objects?filter[scope_id][equals]=s1":                         "invalid_input.param_invalid",
-		"/v1/kgs/main/objects?filter[identifier][equals]=nocolon":                  "invalid_input.filter_op_unknown",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=0":            "invalid_input.limit_invalid",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&shape=wide":         "invalid_input.field",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&include_subtypes=x": "invalid_input.param_invalid",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&change_seq=abc":     "invalid_input.param_invalid",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&wait_timeout=5":     "invalid_input.param_invalid",
-		"/v1/kgs/main/objects?colour=red":                                          "invalid_input.param_unknown",
+	for body, want := range map[string]string{
+		`{"object_type":"Rack","limit":-1}`:             "invalid_input.limit_invalid",
+		`{"object_type":"Rack","shape":"wide"}`:         "invalid_input.field",
+		`{"object_type":"Rack","include_subtypes":"x"}`: "invalid_input.field",
+		`{"object_type":"Rack","change_seq":"abc"}`:     "invalid_input.field",
+		`{"object_type":"Rack","wait_timeout":"5"}`:     "invalid_input.field",
+		`{"scope_id":"s1"}`:                             "invalid_input.param_invalid",
+		`{"colour":"red"}`:                              "invalid_input.field",
 	} {
-		r := w.get(target)
+		r := w.post(search, body)
 		if r.status < 400 || r.code(t) != want {
-			t.Errorf("%s: %d %s, want %s", target, r.status, r.body, want)
+			t.Errorf("%s: %d %s, want %s", body, r.status, r.body, want)
 		}
 	}
-	if r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Nothing"); r.status != 400 && r.status != 404 && r.status != 422 {
+	if r := w.post(search, `{"object_type":"Nothing"}`); r.status != 400 && r.status != 404 && r.status != 422 {
 		t.Errorf("an unknown type answered %d", r.status)
+	}
+	if r := w.get("/v1/kgs/main/objects"); r.status != 404 && r.status != 405 {
+		t.Errorf("the removed list route answered %d", r.status)
 	}
 }
 
@@ -144,10 +161,10 @@ func TestGetObjectAndItsLinks(t *testing.T) {
 		t.Errorf("missing object = %d", r.status)
 	}
 	links := w.get("/v1/kgs/main/objects/" + rack + "/links?filter[direction][equals]=in&filter[link_type][equals]=MOUNTED_IN").json(t)
-	if n := len(links["data"].(map[string]any)["items"].([]any)); n != 3 {
+	if n := len(links["data"].([]any)); n != 3 {
 		t.Errorf("a rack has %d servers, want 3", n)
 	}
-	steps := w.get("/v1/kgs/main/objects/" + rack + "/links?max_steps=3&limit=1000").json(t)["data"].(map[string]any)["items"].([]any)
+	steps := w.get("/v1/kgs/main/objects/" + rack + "/links?max_steps=3&limit=1000").json(t)["data"].([]any)
 	if len(steps) <= 3 {
 		t.Errorf("three steps should reach more than the servers: %d", len(steps))
 	}
@@ -200,7 +217,7 @@ func TestKGRoutesWantReadAndAStore(t *testing.T) {
 		t.Errorf("without a token = %d, want 401", r.status)
 	}
 	bare := newHarness(t, access.RoleViewer)
-	for _, target := range []string{"/v1/kgs", "/v1/kgs/main", "/v1/kgs/main/objects", "/v1/kgs/main/objects/obj_00000000000000000000000000000000"} {
+	for _, target := range []string{"/v1/kgs", "/v1/kgs/main", "/v1/kgs/main/objects/obj_00000000000000000000000000000000"} {
 		r := bare.get(target)
 		if r.status != 503 || r.code(t) != "server.unavailable" || !strings.Contains(string(r.body), "no_store") {
 			t.Errorf("%s without a store: %d %s", target, r.status, r.body)
@@ -214,44 +231,42 @@ func (w *kgWorld) post(target, body string, headers ...string) reply {
 	return w.send(sample{method: http.MethodPost, target: target, body: body}, true, headers...)
 }
 
-// [REQ-256]
-func TestQuestionsAnswerLikeTheirShortForm(t *testing.T) {
+// quote gives a text as a JSON string.
+func quote(text string) string {
+	out, _ := json.Marshal(text)
+	return string(out)
+}
+
+// [REQ-256] [REQ-1861]
+func TestTheSearchOfObjectsIsTheOneQuestionAndItsRowsAreTheDataArray(t *testing.T) {
 	w := newKGWorldForPost(t)
 	validator := contractValidator(t)
 	rack := w.firstOf("Rack")
-	pairs := []struct{ get, post, body, template string }{
-		{"/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=3", "/v1/kgs/main/queries:find",
-			`{"object_type":"Rack","limit":3,"shape":"items"}`, "/v1/kgs/{kg}/queries:find"},
-		{"/v1/kgs/main/objects/" + rack + "?include=attributes,link_counts", "/v1/kgs/main/queries:get",
-			`{"object_id":"` + rack + `","include":["attributes","link_counts"],"shape":"items"}`, "/v1/kgs/{kg}/queries:get"},
-		{"/v1/kgs/main/objects/" + rack + "/links?max_steps=2&filter[direction][equals]=in", "/v1/kgs/main/queries:neighbors",
-			`{"object_id":"` + rack + `","max_steps":2,"direction":"in","shape":"items"}`, "/v1/kgs/{kg}/queries:neighbors"},
+	q := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":3,"shape":"items"}`)
+	if q.status != 200 {
+		t.Fatalf("status %d: %s", q.status, q.body)
 	}
-	for _, p := range pairs {
-		t.Run(p.post, func(t *testing.T) {
-			g, q := w.get(p.get), w.post(p.post, p.body)
-			if g.status != 200 || q.status != 200 {
-				t.Fatalf("statuses %d and %d: %s", g.status, q.status, q.body)
-			}
-			if err := validator.ValidateResponse("POST", p.template, q.status, q.header.Get("Content-Type"), q.headers, q.body); err != nil {
-				t.Fatal(err)
-			}
-			if !reflect.DeepEqual(g.json(t)["data"], q.json(t)["data"]) {
-				t.Errorf("the GET and the POST form disagree:\n%s\n%s", g.body, q.body)
-			}
-			if q.header.Get("ETag") != "" {
-				t.Error("an answer to a POST carries no ETag")
-			}
-		})
+	if err := validator.ValidateResponse("POST", "/v1/kgs/{kg}/objects:search", q.status, q.header.Get("Content-Type"), q.headers, q.body); err != nil {
+		t.Fatal(err)
 	}
-	byID := w.post("/v1/kgs/main/queries:get", `{"identifier":{"scheme":"redfish_system_id","value":"nobody"}}`)
-	if byID.status != 404 {
-		t.Errorf("an identifier nobody holds = %d %s", byID.status, byID.body)
+	if rows, _ := q.json(t)["data"].([]any); len(rows) != 3 {
+		t.Errorf("the rows are the data array: %s", q.body)
 	}
-	if r := w.post("/v1/kgs/main/queries:find", ``); r.status != 200 {
-		t.Errorf("find with an empty body asks for everything: %d %s", r.status, r.body)
+	if q.header.Get("ETag") != "" {
+		t.Error("an answer to a POST carries no ETag")
 	}
-	attr := w.post("/v1/kgs/main/queries:find", `{"object_type":"PhysicalServer","attributes":[{"name":"model","op":"in","values":["M1","M9"]}],"identifier":{"scheme":"redfish_system_id","value":"x"},"limit":1}`)
+	one := w.get("/v1/kgs/main/objects/" + rack + "?include=attributes,link_counts")
+	if one.status != 200 {
+		t.Fatalf("the object: %d %s", one.status, one.body)
+	}
+	byID := w.post("/v1/kgs/main/objects:search", `{"identifier":{"scheme":"redfish_system_id","value":"nobody"}}`)
+	if rows, _ := byID.json(t)["data"].([]any); byID.status != 200 || len(rows) != 0 {
+		t.Errorf("an identifier nobody holds finds nothing: %d %s", byID.status, byID.body)
+	}
+	if r := w.post("/v1/kgs/main/objects:search", ``); r.status != 200 {
+		t.Errorf("search with an empty body asks for everything: %d %s", r.status, r.body)
+	}
+	attr := w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","attributes":[{"name":"model","op":"in","values":["M1","M9"]}],"identifier":{"scheme":"redfish_system_id","value":"x"},"limit":1}`)
 	if attr.status != 404 && attr.status != 200 && attr.status != 400 {
 		t.Errorf("attributes and an identifier in the body: %d %s", attr.status, attr.body)
 	}
@@ -262,31 +277,27 @@ func newKGWorldForPost(t *testing.T) *kgWorld { return newKGHarness(t) }
 // [REQ-256]
 func TestQuestionBodiesAreRefusedWithAProblem(t *testing.T) {
 	w := newKGHarness(t)
-	rack := w.firstOf("Rack")
 	huge := `{"text":"` + strings.Repeat("x", 2<<20) + `"}`
 	cases := []struct {
-		name, target, body string
-		status             int
-		code               string
+		name, body string
+		status     int
+		code       string
 	}{
-		{"unknown field", "find", `{"colour":"red"}`, 422, "invalid_input.field"},
-		{"wrong type", "find", `{"limit":"many"}`, 422, "invalid_input.field"},
-		{"not an object", "find", `[1]`, 422, "invalid_input.field"},
-		{"two values", "find", `{} {}`, 422, "invalid_input.field"},
-		{"broken JSON", "get", `{"object_id":`, 422, "invalid_input.field"},
-		{"get without an object", "get", `{}`, 422, "invalid_input.field_required"},
-		{"neighbors without an object", "neighbors", `{"max_steps":1}`, 422, "invalid_input.field_required"},
-		{"bad duration", "neighbors", `{"object_id":"` + rack + `","wait_timeout":"5"}`, 422, "invalid_input.field"},
-		{"bad staleness", "get", `{"object_id":"` + rack + `","max_staleness":"soon"}`, 422, "invalid_input.field"},
-		{"negative change number", "get", `{"object_id":"` + rack + `","min_seq":-1}`, 422, "invalid_input.field"},
-		{"cursor of nothing", "find", `{"cursor":"nonsense"}`, 400, "invalid_input.cursor_invalid"},
-		{"hidden attribute filter", "find", `{"attributes":[{"name":"hidden","op":"equals","values":["x"]}]}`, 400, ""},
-		{"too many steps", "neighbors", `{"object_id":"` + rack + `","max_steps":9}`, 422, ""},
-		{"too large", "find", huge, 413, "invalid_input.body_too_large"},
+		{"unknown field", `{"colour":"red"}`, 422, "invalid_input.field"},
+		{"wrong type", `{"limit":"many"}`, 422, "invalid_input.field"},
+		{"not an object", `[1]`, 422, "invalid_input.field"},
+		{"two values", `{} {}`, 422, "invalid_input.field"},
+		{"broken JSON", `{"object_type":`, 422, "invalid_input.field"},
+		{"bad duration", `{"object_type":"Rack","wait_timeout":"5"}`, 422, "invalid_input.field"},
+		{"bad staleness", `{"object_type":"Rack","max_staleness":"soon"}`, 422, "invalid_input.field"},
+		{"negative change number", `{"object_type":"Rack","min_seq":-1}`, 422, "invalid_input.field"},
+		{"cursor of nothing", `{"cursor":"nonsense"}`, 400, "invalid_input.cursor_invalid"},
+		{"hidden attribute filter", `{"attributes":[{"name":"hidden","op":"equals","values":["x"]}]}`, 400, ""},
+		{"too large", huge, 413, "invalid_input.body_too_large"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r := w.post("/v1/kgs/main/queries:"+c.target, c.body)
+			r := w.post("/v1/kgs/main/objects:search", c.body)
 			if r.status != c.status && !(c.code == "" && r.status >= 400) {
 				t.Fatalf("status = %d, want %d: %s", r.status, c.status, r.body)
 			}
@@ -295,19 +306,19 @@ func TestQuestionBodiesAreRefusedWithAProblem(t *testing.T) {
 			}
 		})
 	}
-	text := w.send(sample{method: http.MethodPost, target: "/v1/kgs/main/queries:find", body: "x=1"}, true, "Content-Type", "text/plain")
+	text := w.send(sample{method: http.MethodPost, target: "/v1/kgs/main/objects:search", body: "x=1"}, true, "Content-Type", "text/plain")
 	if text.status != 415 {
 		t.Errorf("a body that is not JSON = %d", text.status)
 	}
-	if r := w.do(http.MethodGet, "/v1/kgs/main/queries:find", true); r.status != 405 {
+	if r := w.do(http.MethodGet, "/v1/kgs/main/objects:search", true); r.status != 405 {
 		t.Errorf("GET on a question = %d, want 405", r.status)
 	}
 	bare := newHarness(t, access.RoleViewer)
-	if r := bare.send(sample{method: http.MethodPost, target: "/v1/kgs/main/queries:find", body: `{}`}, true); r.status != 503 {
+	if r := bare.send(sample{method: http.MethodPost, target: "/v1/kgs/main/objects:search", body: `{}`}, true); r.status != 503 {
 		t.Errorf("a question without a store = %d", r.status)
 	}
 	ingester := newKGHarness(t, access.RoleIngester)
-	if r := ingester.post("/v1/kgs/main/queries:find", `{}`); r.status != 403 {
+	if r := ingester.post("/v1/kgs/main/objects:search", `{}`); r.status != 403 {
 		t.Errorf("an ingester asking = %d", r.status)
 	}
 }
@@ -364,19 +375,32 @@ func TestAStoreThatFailsIsAServerProblem(t *testing.T) {
 func TestRefusalsOfTheQueriesKeepTheirCatalogueCodes(t *testing.T) {
 	w := buildKGWorld(t, kgOptions{restricted: true})
 	rack := w.firstOf("Rack")
-	base := "/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer"
+	const ps = `"object_type":"PhysicalServer",`
+	attr := func(name, op, values string) string {
+		return `{` + ps + `"attributes":[{"name":"` + name + `","op":"` + op + `","values":` + values + `}]}`
+	}
+	for body, want := range map[string]string{
+		attr("model", "equals", `["M1"]`):                                     "permission.hidden_attribute",
+		attr("power_state", "equals", `["on"]`):                               "invalid_input.filter_field_unknown",
+		attr("nothing", "equals", `["on"]`):                                   "invalid_input.filter_field_unknown",
+		attr("serial_number", "regex", `["on"]`):                              "invalid_input.filter_op_unknown",
+		attr("serial_number", "prefix", `["SN-0"]`):                           "",
+		attr("serial_number", "in", `["SN-000000","SN-9"]`):                   "",
+		attr("serial_number", "range", `["SN-0","SN-9"]`):                     "",
+		attr("serial_number", "range", `["nothing"]`):                         "invalid_input.field",
+		`{` + ps + `"identifier":{"scheme":"redfish_system_id","value":"x"}}`: "",
+		`{` + ps + `"text":"Server"}`:                                         "",
+		`{` + ps + `"trait":"nothing"}`:                                       "",
+	} {
+		r := w.post("/v1/kgs/main/objects:search", body)
+		switch {
+		case want == "" && r.status >= 500:
+			t.Errorf("%s: %d %s", body, r.status, r.body)
+		case want != "" && (r.status < 400 || r.code(t) != want):
+			t.Errorf("%s: %d %s, want %s", body, r.status, r.body, want)
+		}
+	}
 	for target, want := range map[string]string{
-		base + "&filter[model][equals]=M1":                                  "permission.hidden_attribute",
-		base + "&filter[power_state][equals]=on":                            "invalid_input.filter_field_unknown",
-		base + "&filter[nothing][equals]=on":                                "invalid_input.filter_field_unknown",
-		base + "&filter[serial_number][regex]=on":                           "invalid_input.filter_op_unknown",
-		base + "&filter[serial_number][prefix]=SN-0&limit=1":                "",
-		base + "&filter[serial_number][in]=SN-000000,SN-9":                  "",
-		base + "&filter[serial_number][range]=SN-0..SN-9":                   "",
-		base + "&filter[serial_number][range]=nothing":                      "invalid_input.param_invalid",
-		base + "&filter[identifier][equals]=redfish_system_id:x":            "",
-		base + "&filter[text][equals]=Server":                               "",
-		base + "&filter[trait][equals]=nothing":                             "",
 		"/v1/kgs/main/objects/" + rack + "?include=attributes":              "",
 		"/v1/kgs/main/objects/" + rack + "?include=nothing":                 "invalid_input.include_unknown",
 		"/v1/kgs/main/objects/" + rack + "?view=wide":                       "invalid_input.field",
@@ -399,11 +423,11 @@ func TestRefusalsOfTheQueriesKeepTheirCatalogueCodes(t *testing.T) {
 			t.Errorf("%s: %d %s, want %s", target, r.status, r.body, want)
 		}
 	}
-	scope := w.post("/v1/kgs/main/queries:find", `{"scope_id":"s1"}`)
+	scope := w.post("/v1/kgs/main/objects:search", `{"scope_id":"s1"}`)
 	if scope.status != 400 || scope.code(t) != "invalid_input.param_invalid" {
 		t.Errorf("a scope: %d %s", scope.status, scope.body)
 	}
-	gone := w.post("/v1/kgs/main/queries:find", `{"kg_version_id":"kv_00000000000000000000000000000000"}`)
+	gone := w.post("/v1/kgs/main/objects:search", `{"kg_version_id":"kv_00000000000000000000000000000000"}`)
 	if gone.status != 404 {
 		t.Errorf("an unknown version: %d %s", gone.status, gone.body)
 	}

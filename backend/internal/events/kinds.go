@@ -158,7 +158,7 @@ const (
 
 var runFields = func(state string, extra ...Field) []Field {
 	f := []Field{
-		{Name: "run_id", Type: FieldInt, Meaning: "The id of the run, as GET /v1/sync-runs/{run_id} reads it."},
+		{Name: "run_id", Type: FieldID, Meaning: "The id of the run (R-000007), as GET /v1/sync-runs/{run_id} reads it."},
 		{Name: "source_id", Type: FieldID, Meaning: "The source the run reads."},
 		{Name: "state", Type: FieldEnum, Values: []string{state}, Meaning: "The state the run came to."},
 	}
@@ -202,7 +202,7 @@ var coreKinds = []Kind{
 			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
 			{Name: "from_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply began after."},
 			{Name: "to_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply ended at."},
-			{Name: "run_id", Type: FieldInt, Meaning: "The run that changed the KG."},
+			{Name: "run_id", Type: FieldID, Optional: true, Meaning: "The id of the run that changed the KG; a chunk of an open run of a stream names none."},
 			{Name: "volatile_written", Type: FieldInt, Optional: true, Meaning: "How many volatile values the run wrote; they take no change number."},
 			{Name: "counts", Type: FieldCounts, Optional: true, Meaning: "The rows of the change by kind, type and change, without the types the reader may not read."},
 		}},
@@ -214,7 +214,7 @@ var coreKinds = []Kind{
 			{Name: "change", Type: FieldEnum, Values: []string{ChangeVolatile, ChangeVersioned}, Meaning: "volatile: only values that have no history changed; versioned: a value that has history changed or the objects were added."},
 			{Name: "object_ids", Type: FieldIDs, Meaning: "The ids of the changed objects of the type that the reader may read, at most 200."},
 			{Name: "truncated", Type: FieldBool, Meaning: "True when more objects of the type changed than the ids tell."},
-			{Name: "run_id", Type: FieldInt, Optional: true, Meaning: "The run that changed them."},
+			{Name: "run_id", Type: FieldID, Optional: true, Meaning: "The id of the run that changed them."},
 			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
 		}},
 }

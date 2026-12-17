@@ -117,10 +117,11 @@ func (e *dfcEnv) call(who, method, target, template, body string) (int, map[stri
 	}
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	return rec.Code, out
+	return rec.Code, unwrapError(out)
 }
 
 func dfcData(m map[string]any) map[string]any  { d, _ := m["data"].(map[string]any); return d }
+func dfcList(m map[string]any) []any           { d, _ := m["data"].([]any); return d }
 func dfcStr(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 
 const (

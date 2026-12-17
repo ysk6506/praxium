@@ -20,7 +20,7 @@ func (s *Service) launch(j *job) error {
 	if s.closed {
 		s.mu.Unlock()
 		_ = j.setup.Close()
-		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run %d is left for the next server", j.lease.No)
+		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run %s is left for the next server", kernel.RunRef(j.lease.No))
 	}
 	d := &driven{cancel: make(chan struct{})}
 	s.driven[j.lease.No] = d

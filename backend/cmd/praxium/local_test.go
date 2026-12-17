@@ -57,9 +57,27 @@ func demoStop(r *demoRun) int {
 
 func demoGet(r *demoRun, path, token string) (int, string) {
 	r.t.Helper()
-	req, err := http.NewRequest(http.MethodGet, r.base+path, nil)
+	return demoSend(r, http.MethodGet, path, "", token)
+}
+
+// demoPost sends a JSON body.
+func demoPost(r *demoRun, path, body, token string) (int, string) {
+	r.t.Helper()
+	return demoSend(r, http.MethodPost, path, body, token)
+}
+
+func demoSend(r *demoRun, method, path, body, token string) (int, string) {
+	r.t.Helper()
+	var in io.Reader
+	if body != "" {
+		in = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, r.base+path, in)
 	if err != nil {
 		r.t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -69,8 +87,8 @@ func demoGet(r *demoRun, path, token string) (int, string) {
 		r.t.Fatal(err)
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(body)
+	text, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(text)
 }
 
 func demoCLI(r *demoRun, args ...string) (int, string) {
@@ -146,7 +164,7 @@ func TestLocalServesTheKGOfAFolderWithoutMakingUpData(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "rack-a") || !strings.Contains(out, "rack-b") {
 		t.Fatalf("the objects the ingest run made must be served: %d %s", code, out)
 	}
-	if _, body := demoGet(&r.demoRun, "/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer", r.token); strings.Contains(body, "srv-") || !strings.Contains(body, "SV-2001") {
+	if _, body := demoPost(&r.demoRun, "/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","shape":"items"}`, r.token); strings.Contains(body, "srv-") || !strings.Contains(body, "SV-2001") {
 		t.Fatalf("nothing but the ingested data may be in the KG: %s", body)
 	}
 	if status, body := demoGet(&r.demoRun, "/", ""); status != 200 || !strings.Contains(body, "<html") {

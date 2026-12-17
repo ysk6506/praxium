@@ -1,6 +1,4 @@
 /** The HTTP client under the generated functions: one `request` that knows the token, the paths and the problem format. */
-import type { Problem } from "./generated/types-names-02";
-
 export type QueryValue =
   | string
   | number
@@ -47,28 +45,47 @@ export interface ClientOptions {
   readonly signal?: AbortSignal;
 }
 
-/** A problem answer of the API (RFC 9457), or a failure to get an answer at all (status 0). */
+/** One field of a refused input, as the one error body of the API gives it. */
+export interface FieldProblem {
+  readonly pointer: string;
+  readonly code: string;
+  readonly message?: string;
+}
+
+/** An error answer of the API (`{"error": {...}}`), or a failure to get an answer at all (status 0). */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** What the server says went wrong (the `message` of the error body). */
   readonly title: string;
+  /** What to do about it (the `fix` of the error body); absent for a failure that never reached the API. */
+  readonly fix: string | undefined;
   readonly traceId: string | undefined;
   readonly params: Readonly<Record<string, unknown>>;
-  readonly errors: readonly { readonly pointer: string; readonly code: string }[];
+  readonly errors: readonly FieldProblem[];
+  /** For a 412: the version the resource has now, and the fields that changed since the caller read it. */
+  readonly currentEtag: string | undefined;
+  readonly changedFields: readonly string[];
 
   constructor(init: {
     status: number;
     code: string;
     title: string;
+    fix?: string;
     traceId?: string;
     params?: Readonly<Record<string, unknown>>;
-    errors?: readonly { readonly pointer: string; readonly code: string }[];
+    errors?: readonly FieldProblem[];
+    currentEtag?: string;
+    changedFields?: readonly string[];
   }) {
     super(`${init.code}: ${init.title}`);
     this.name = "ApiError";
     this.status = init.status;
     this.code = init.code;
     this.title = init.title;
+    this.fix = init.fix;
+    this.currentEtag = init.currentEtag;
+    this.changedFields = init.changedFields ?? [];
     this.traceId = init.traceId;
     this.params = init.params ?? {};
     this.errors = init.errors ?? [];
@@ -115,10 +132,27 @@ export function buildUrl(baseUrl: string, spec: RequestSpec): string {
   return `${baseUrl.replace(/\/$/, "")}${path}${query === "" ? "" : `?${query}`}`;
 }
 
-function isProblem(value: unknown): value is Problem {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return typeof v.code === "string" && typeof v.title === "string" && typeof v.status === "number";
+/** The `error` object of the one error body: a code, a status, a message and what to do. */
+interface ErrorObject {
+  readonly code: string;
+  readonly status: number;
+  readonly message: string;
+  readonly fix?: string;
+  readonly trace_id?: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly errors?: readonly FieldProblem[];
+  readonly current_etag?: string;
+  readonly changed_fields?: readonly string[];
+}
+
+function errorObjectOf(value: unknown): ErrorObject | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const inner = (value as Record<string, unknown>).error;
+  if (typeof inner !== "object" || inner === null) return undefined;
+  const v = inner as Record<string, unknown>;
+  const ok =
+    typeof v.code === "string" && typeof v.message === "string" && typeof v.status === "number";
+  return ok ? (inner as ErrorObject) : undefined;
 }
 
 async function errorOf(response: Response): Promise<ApiError> {
@@ -128,14 +162,18 @@ async function errorOf(response: Response): Promise<ApiError> {
   } catch {
     body = undefined;
   }
-  if (isProblem(body)) {
+  const error = errorObjectOf(body);
+  if (error !== undefined) {
     return new ApiError({
-      status: body.status,
-      code: body.code,
-      title: body.title,
-      traceId: body.trace_id,
-      params: body.params,
-      errors: body.errors,
+      status: error.status,
+      code: error.code,
+      title: error.message,
+      fix: error.fix,
+      traceId: error.trace_id,
+      params: error.params,
+      errors: error.errors,
+      currentEtag: error.current_etag,
+      changedFields: error.changed_fields,
     });
   }
   return new ApiError({

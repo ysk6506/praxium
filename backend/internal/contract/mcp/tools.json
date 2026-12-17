@@ -417,6 +417,54 @@
               "kg_version_id": {
                 "type": "string"
               },
+              "counts_by_type": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "object_id": {
+                "type": "string"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resolved_from": {
+                "type": "string"
+              },
+              "not_found": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "object"
+              },
+              "to": {
+                "type": "object"
+              },
+              "counts": {
+                "type": "object"
+              },
               "health_hint": {
                 "type": "object",
                 "properties": {
@@ -456,38 +504,27 @@
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "counts_by_type": {
-                "type": "array",
-                "items": {
-                  "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "type": "string"
+                },
+                "object_type": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "matched_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "object_id": {
-                      "type": "string"
-                    },
-                    "object_type": {
-                      "type": "string"
-                    },
-                    "display_name": {
-                      "type": "string"
-                    },
-                    "matched_on": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": ["object_id", "object_type", "display_name"]
-                }
-              }
+              "required": ["object_id", "object_type", "display_name"]
             }
           }
         },
@@ -607,6 +644,54 @@
               },
               "kg_version_id": {
                 "type": "string"
+              },
+              "counts_by_type": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "object_id": {
+                "type": "string"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resolved_from": {
+                "type": "string"
+              },
+              "not_found": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "object"
+              },
+              "to": {
+                "type": "object"
+              },
+              "counts": {
+                "type": "object"
               },
               "health_hint": {
                 "type": "object",
@@ -963,6 +1048,54 @@
               "kg_version_id": {
                 "type": "string"
               },
+              "counts_by_type": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "object_id": {
+                "type": "string"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resolved_from": {
+                "type": "string"
+              },
+              "not_found": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "object"
+              },
+              "to": {
+                "type": "object"
+              },
+              "counts": {
+                "type": "object"
+              },
               "health_hint": {
                 "type": "object",
                 "properties": {
@@ -1002,37 +1135,10 @@
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "object": {
-                "type": "object",
-                "properties": {
-                  "object_id": {
-                    "type": "string"
-                  },
-                  "object_type": {
-                    "type": "string"
-                  },
-                  "display_name": {
-                    "type": "string"
-                  }
-                },
-                "required": ["object_id", "object_type", "display_name"]
-              },
-              "groups": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                }
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                }
-              }
-            },
-            "required": ["object", "groups"]
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         },
         "required": ["meta", "next", "data"],
@@ -1281,6 +1387,54 @@
               "kg_version_id": {
                 "type": "string"
               },
+              "counts_by_type": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "object": {
+                "type": "object",
+                "properties": {
+                  "object_id": {
+                    "type": "string"
+                  },
+                  "object_type": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["object_id", "object_type", "display_name"]
+              },
+              "object_id": {
+                "type": "string"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resolved_from": {
+                "type": "string"
+              },
+              "not_found": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from": {
+                "type": "object"
+              },
+              "to": {
+                "type": "object"
+              },
+              "counts": {
+                "type": "object"
+              },
               "health_hint": {
                 "type": "object",
                 "properties": {
@@ -1320,34 +1474,25 @@
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "object_id": {
-                "type": "string"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "object_id": {
-                      "type": "string"
-                    },
-                    "object_type": {
-                      "type": "string"
-                    },
-                    "display_name": {
-                      "type": "string"
-                    },
-                    "depth": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": ["object_id", "object_type", "display_name", "depth"]
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "type": "string"
+                },
+                "object_type": {
+                  "type": "string"
+                },
+                "display_name": {
+                  "type": "string"
+                },
+                "depth": {
+                  "type": "integer"
                 }
-              }
-            },
-            "required": ["object_id", "items"]
+              },
+              "required": ["object_id", "object_type", "display_name", "depth"]
+            }
           }
         },
         "required": ["meta", "next", "data"],

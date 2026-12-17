@@ -55,10 +55,10 @@ follows:
 |---|---|---|
 | 접속 설정 | 접속 방식 셋(로컬 모드, 개발 서버, 운영 서버)에서 토큰을 어디서 얻는지의 설명, 접근 토큰의 입력과 삭제. 토큰은 브라우저에 저장하고 호출마다 실어요 | 없음 |
 | KG 목록 | 읽을 수 있는 KG의 목록(별칭, 이름, KG ID, 역할, 상태) | `GET /v1/kgs` |
-| 객체 타입 | 타입 목록과 타입별 객체 수. 이름이나 설명으로 검색하고, "객체가 있는 타입만" 토글과 타입, 계층, 객체 수 컬럼의 정렬이 있어요 | `GET /v1/object-types`, `POST /v1/kgs/{kg}/queries:find`(요약) |
-| 객체 테이블 | 타입별 객체, 식별자, 고른 속성 컬럼, 페이지 크기와 이전·다음. 하위 타입(이 타입을 상속해 더 구체적으로 정의한 타입)의 객체는 이 테이블에 없고 그 타입을 선택해서 봐요 | `POST /v1/kgs/{kg}/queries:find`, `GET /v1/object-types/{type_id}`, `POST /v1/kgs/{kg}/queries:get` |
-| 객체 상세 | 속성, 식별자, 근거 등급(사실, 가정, 알 수 없음)과 출처 | `POST /v1/kgs/{kg}/queries:get` |
-| 이웃 | 링크 타입과 방향별 목록, 이웃으로 이동 | `POST /v1/kgs/{kg}/queries:neighbors` |
+| 객체 타입 | 타입 목록과 타입별 객체 수. 이름이나 설명으로 검색하고, "객체가 있는 타입만" 토글과 타입, 계층, 객체 수 컬럼의 정렬이 있어요 | `GET /v1/object-types`, `POST /v1/kgs/{kg}/objects:search`(요약) |
+| 객체 테이블 | 타입별 객체, 식별자, 고른 속성 컬럼, 페이지 크기와 이전·다음. 하위 타입(이 타입을 상속해 더 구체적으로 정의한 타입)의 객체는 이 테이블에 없고 그 타입을 선택해서 봐요 | `POST /v1/kgs/{kg}/objects:search`, `GET /v1/object-types/{type_id}`, `POST /v1/kgs/{kg}/objects:batch-get` |
+| 객체 상세 | 속성, 식별자, 근거 등급(사실, 가정, 알 수 없음)과 출처 | `GET /v1/kgs/{kg}/objects/{object_id}` |
+| 이웃 | 링크 타입과 방향별 목록, 이웃으로 이동 | `GET /v1/kgs/{kg}/objects/{object_id}/links` |
 | 수집 실행(`#/runs`) | 소스 표(마지막 실행 포함), 실행 시작 폼(`operator` 역할만, 꺼진 소스와 파일 소스는 고를 수 없어요), 실행 목록(소스, KG, 단계로 필터링과 페이지 이동). 열려 있는 실행이 있으면 몇 초마다 새로 읽어요 | `GET /v1/sources`, `GET /v1/sync-runs`, `POST /v1/sync-runs`, `GET /v1/tokens/current`, `GET /v1/kgs` |
 | 실행 하나(`#/runs/<번호>`) | 단계, 시각, 종료의 의미와 다음에 할 일, 안전장치(실행 응답의 `guard`: 이유마다 멈췄는지, 찾은 것, 숫자, 승인하는 법), 실행 보고서, 레코드 문제(지금 KG에 남은 그 소스의 문제를 앞의 50줄부터 보이고 종류로 거르며 "더 보기"로 이어 읽어요), 취소(확인 창을 거쳐요, 202는 "요청했습니다"로만 말해요). 끝나면 읽기를 멈추고 단계가 바뀌면 화면 낭독기에 알려요. 레코드 문제는 열 때 한 번, 끝난 단계가 될 때 한 번 더 읽어요 | `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `GET /v1/tokens/current`, `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`, `GET /v1/sync-runs`(그 소스에 더 새 실행이 있는지) |
 

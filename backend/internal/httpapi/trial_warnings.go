@@ -17,5 +17,5 @@ func trialReport(raw json.RawMessage, inspect bool) (any, []ingestsvc.OutcomeWar
 	if !inspect {
 		rep = rep.WithoutSamples()
 	}
-	return rep, ingestsvc.OutcomeOf(ingestsvc.OutcomeInput{Report: rep}).Warnings
+	return reportView(rep), ingestsvc.OutcomeOf(ingestsvc.OutcomeInput{Report: rep}).Warnings
 }

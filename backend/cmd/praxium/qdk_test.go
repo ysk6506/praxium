@@ -93,7 +93,7 @@ func TestQdkAServerWithQueriesAnswersThemAndOneWithoutSaysSo(t *testing.T) {
 	if code, out := call("POST", "/v1/saved-queries:recheck", ``); code != http.StatusOK || gsdData(out)["checked"] != float64(0) {
 		t.Fatalf("the recheck: %d %v", code, out)
 	}
-	if code, out := call("POST", "/v1/saved-queries/one-plus:run", `{"params":{"x":41}}`); code != http.StatusNotFound {
+	if code, out := call("POST", "/v1/kgs/main/saved-queries/one-plus:run", `{"params":{"x":41}}`); code != http.StatusNotFound {
 		t.Fatalf("a query that is not saved: %d %v", code, out)
 	}
 	for _, text := range seen {

@@ -87,13 +87,17 @@ describe("[REQ-278] the client builds the request the contract describes", () =>
 describe("[REQ-278] the client turns every failure into an ApiError", () => {
   it("reads a problem answer", async () => {
     const problem = {
-      type: "/v1/problems/auth.token_missing",
-      title: "Unauthorized",
-      status: 401,
-      code: "auth.token_missing",
-      trace_id: "tr-1",
-      params: { why: "none" },
-      errors: [{ pointer: "/a", code: "invalid_input.field", params: {} }],
+      error: {
+        code: "auth.token_missing",
+        status: 401,
+        trace_id: "tr-1",
+        message: "Unauthorized",
+        fix: "Send a token.",
+        params: { why: "none" },
+        errors: [{ pointer: "/a", code: "invalid_input.field", message: "wrong" }],
+        current_etag: '"rev-2"',
+        changed_fields: ["/name"],
+      },
     };
     const { fetch } = fakeFetch(() => json(problem, 401, "application/problem+json"));
     const error = await createClient({ fetch })
@@ -109,6 +113,11 @@ describe("[REQ-278] the client turns every failure into an ApiError", () => {
     ]);
     expect(api.params).toEqual({ why: "none" });
     expect(api.errors).toHaveLength(1);
+    expect([api.fix, api.currentEtag, api.changedFields]).toEqual([
+      "Send a token.",
+      '"rev-2"',
+      ["/name"],
+    ]);
   });
 
   it("names an answer that is not a problem", async () => {

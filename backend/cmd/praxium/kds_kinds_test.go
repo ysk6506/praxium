@@ -90,7 +90,7 @@ func (s *kdsServer) call(method, target, body string, headers ...string) (int, m
 	s.handler.ServeHTTP(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	return rec.Code, out, rec.Header()
+	return rec.Code, unwrapErrorBody(out), rec.Header()
 }
 
 func kdsData(m map[string]any) map[string]any { d, _ := m["data"].(map[string]any); return d }

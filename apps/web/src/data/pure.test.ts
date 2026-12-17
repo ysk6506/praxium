@@ -211,7 +211,7 @@ describe("[REQ-278] the catalog of types and the groups of neighbors", () => {
       ["M", "out", 1],
       ["L", "out", 1],
     ]);
-    expect(groupNeighbors({ object: {}, groups: [] } as never)).toEqual([]);
+    expect(groupNeighbors({ object: {}, groups: [], items: [] } as never)).toEqual([]);
   });
 });
 

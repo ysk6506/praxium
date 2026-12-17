@@ -1042,6 +1042,14 @@
             "type": "string",
             "description": "What the code means, in English. The words a screen shows are the screen's own: it builds them from the code and params."
           },
+          "message": {
+            "type": "string",
+            "description": "For a problem: what happened, in the words the server gives when it has no params to fill in. The answer of a real failure has the same sentence with its params in it."
+          },
+          "fix": {
+            "type": "string",
+            "description": "For a problem: what the caller does next. Every problem has one."
+          },
           "params": {
             "type": "array",
             "description": "The keys the params of a problem or of a finding of this code may have, and no other. The keys of the params of the field errors of invalid_input.field are the keys of invalid_input.field_format and invalid_input.field_required.",

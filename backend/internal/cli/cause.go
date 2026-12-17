@@ -73,6 +73,9 @@ var flagOf = map[string]string{
 }
 
 func fieldCause(e FieldProblem) string {
+	if e.Message != "" {
+		return fmt.Sprintf("field %q: %s (%s)", e.Pointer, e.Message, e.Code)
+	}
 	out := fmt.Sprintf("field %q (%s", e.Pointer, e.Code)
 	if extra := plainParams(e.Params); len(extra) > 0 {
 		out += ", " + strings.Join(extra, ", ")

@@ -23,7 +23,7 @@ func TestRsnARunSaysWhyItWaitsForAPerson(t *testing.T) {
 	fake.irPut(irRun(7, "src_inventory", "succeeded"))
 	e := irServer(t, fake, access.RoleOperator)
 	for no, code := range map[string]string{"5": ingestsvc.ApplyReasonFirstRun, "6": "", "7": ""} {
-		r := e.get("/v1/sync-runs/" + no)
+		r := e.get("/v1/sync-runs/R-00000" + no)
 		e.irFits("GET", "/v1/sync-runs/{run_id}", r)
 		data := irData(t, r)
 		reason, _ := data["apply_mode_reason"].(map[string]any)

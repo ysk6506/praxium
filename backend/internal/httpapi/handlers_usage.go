@@ -239,7 +239,7 @@ func (c *call) flappingStates() {
 	if !c.graphReady() {
 		return
 	}
-	q, ok := c.lineageParams("changes", "versions", "min_flips")
+	q, ok := c.lineageParams("changes", "versions", "min_flips", "limit", "cursor")
 	if !ok {
 		return
 	}
@@ -259,5 +259,11 @@ func (c *call) flappingStates() {
 		c.failProblem(p)
 		return
 	}
-	c.ok(ans.Data, ans.Meta)
+	data, meta := listOut(ans.Data, ans.Meta)
+	var reason any
+	if truncated, _ := meta["window_truncated"].(bool); truncated {
+		reason = "window_truncated"
+	}
+	cut, _ := reason.(string)
+	c.serveRows(rowsOfValues(data), cut, meta, "changes", "versions", "min_flips")
 }
