@@ -63,6 +63,8 @@ type DuplicateItem struct {
 	Names [2]string
 	// Apply is how far the application of the decision about the pair is, when the book tells (the read of one candidate).
 	Apply duplicates.ApplyView
+	// KeyLines are the key lines of the merge of the pair, each with the object the split gives it to; none when the pair is not merged (the read of one candidate).
+	KeyLines []duplicates.KeyLine
 }
 
 // DuplicateApplyReader is what a book that keeps how far the decisions are applied also gives.
@@ -361,6 +363,10 @@ func (s *Service) DuplicateGet(ctx context.Context, req Request, id string) (Res
 	items := []DuplicateItem{s.duplicateItem(c, views)}
 	if p := s.completeItems(ctx, req, kg, items); p != nil {
 		return zero, p
+	}
+	var lines *Problem
+	if items[0].KeyLines, lines = s.mergeKeyLines(ctx, req, items[0].Candidate); lines != nil {
+		return zero, lines
 	}
 	return Result[DuplicateItem]{Data: items[0], Meta: meta, Reads: reads, Count: 1}, nil
 }

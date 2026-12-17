@@ -28,7 +28,14 @@ func LineRef(typeNo int, ctxNo int64, sigHash string) string {
 	return "kl-" + hex.EncodeToString(sum[:8])
 }
 
-// KeyLine is a key line that cannot be given to a side, as a person is told of it.
+// HeldLine is a key line the objects of a chain hold: Moved says the record of the merge has it (the merge moved it from the absorbed object), Late that it was made after the
+// merge, and a line that is neither was the survivor's own.
+type HeldLine struct {
+	LateLine
+	Moved, Late bool
+}
+
+// KeyLine is a key line of a merge as a person is told of it.
 type KeyLine struct {
 	// Line is the reference of the line (kl-...).
 	Line string `json:"line"`
@@ -38,37 +45,70 @@ type KeyLine struct {
 	Sides []string `json:"sides"`
 	// Sources are the sources whose runs made the line.
 	Sources []string `json:"sources"`
+	// Owner is the object the split gives the line to when nobody assigns it: by the merge and the origin of the line, or by the assignment of a decision. It is nil for a line that
+	// nothing tells and nobody assigned.
+	Owner *string `json:"owner"`
 }
 
-// Attribution is what the lines made while merged are sorted into: the lines of the absorbed side, and the lines that nothing tells apart and nobody has assigned.
+// SortedLine is a line of a chain and the side it goes to in a split: Mine is true for the absorbed side. Clear is false when nothing tells and nobody assigned.
+type SortedLine struct {
+	HeldLine
+	Mine, Clear bool
+}
+
+// Attribution is what the lines of the chain are sorted into: every line with its side, the lines of the absorbed side, and the lines that nothing tells apart and nobody has
+// assigned.
 type Attribution struct {
+	All     []SortedLine
 	Mine    []LateLine
 	Unclear []LateLine
 	// Names are the names of the keys, by the signature of a line (see SplitOrigin).
 	Names map[string]string
 }
 
-// Attribute sorts the lines made while merged. assigned says, for a line a person assigned, whether the absorbed side keeps it (true) or the survivor side (false). A line is the
-// absorbed side's when the source that made it has records only on that side, or on both sides and the key is one the values of the absorbed side's records make and the survivor
-// side's do not. The survivor's side keeps a line no source made, a line the source has records for only on its side and a line only its values make. A line that none of
-// this tells is unclear, and is given by the assignment when there is one.
+// Attribute sorts lines made while merged (AttributeHeld of lines that are all late).
 func Attribute(lines []LateLine, o SplitOrigin, assigned map[string]bool) Attribution {
+	held := make([]HeldLine, len(lines))
+	for i, l := range lines {
+		held[i] = HeldLine{LateLine: l, Late: true}
+	}
+	return AttributeHeld(held, o, assigned)
+}
+
+// AttributeHeld sorts the lines the chain holds. assigned says, for a line a person assigned, whether the absorbed side keeps it (true) or the survivor side (false); an assignment
+// is the last word for any line of the chain. Of the others, a line the merge moved is the absorbed side's and a line the survivor had of its own is the survivor's. A line made
+// while merged is the absorbed side's when the source that made it has records only on that side, or on both sides and the key is one the values of the absorbed side's records
+// make and the survivor side's do not. The survivor's side keeps a line no source made, a line the source has records for only on its side and a line only its values make. A line
+// that none of this tells is unclear.
+func AttributeHeld(lines []HeldLine, o SplitOrigin, assigned map[string]bool) Attribution {
 	out := Attribution{Names: o.Names}
 	for _, l := range lines {
-		mine, clear := originOf(l, o)
-		if !clear {
-			if side, ok := assigned[l.Ref()]; ok {
-				mine, clear = side, true
-			}
+		sl := SortedLine{HeldLine: l}
+		if side, ok := assigned[l.Ref()]; ok {
+			sl.Mine, sl.Clear = side, true
+		} else {
+			sl.Mine, sl.Clear = defaultSide(l, o)
 		}
+		out.All = append(out.All, sl)
 		switch {
-		case !clear:
-			out.Unclear = append(out.Unclear, l)
-		case mine:
-			out.Mine = append(out.Mine, l)
+		case !sl.Clear:
+			out.Unclear = append(out.Unclear, l.LateLine)
+		case sl.Mine:
+			out.Mine = append(out.Mine, l.LateLine)
 		}
 	}
 	return out
+}
+
+// defaultSide is the side a line goes to by the merge and the origin of the line, when nobody assigns it.
+func defaultSide(l HeldLine, o SplitOrigin) (mine, clear bool) {
+	switch {
+	case l.Moved:
+		return true, true
+	case !l.Late:
+		return false, true
+	}
+	return originOf(l.LateLine, o)
 }
 
 // originOf says whether a line is the absorbed side's; clear is false when the origin does not tell.

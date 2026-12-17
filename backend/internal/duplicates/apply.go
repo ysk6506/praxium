@@ -86,11 +86,11 @@ type Ledger interface {
 	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
-	// LateLines are the lines of the index that were made after the merge and are held by the objects of the chain and not yet in the record's lines, each with the source whose
-	// change made it.
-	LateLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]LateLine, error)
-	// AddKeys adds lines to the lines of the record, so that Split gives them back to the absorbed object. It does the same again without harm.
-	AddKeys(ctx context.Context, kg graph.KGID, rec MergeRecord, lines []LateLine) error
+	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
+	// whose change made it.
+	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
+	// SetKeys makes the lines given the lines of the record, so that Split gives exactly them back to the absorbed object. It does the same again without harm.
+	SetKeys(ctx context.Context, kg graph.KGID, rec MergeRecord, lines []LateLine) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.

@@ -58,6 +58,39 @@ func TestAKeyLineMadeWhileMergedIsToldByItsSourceOrKeyAndElseByTheAssignment(t *
 }
 
 // [REQ-1934]
+// Every line the chain holds is sorted: a line the merge moved goes back to the absorbed side and a line the survivor had of its own stays, and the assignment of a person is the last
+// word for any of them.
+func TestAnAssignmentOverridesTheSideOfAnyLineOfTheChain(t *testing.T) {
+	o := duplicates.SplitOrigin{Absorbed: side([]string{"src_x"}), Survivor: side([]string{"src_y"})}
+	moved := duplicates.HeldLine{LateLine: line("m", ""), Moved: true}
+	own := duplicates.HeldLine{LateLine: line("o", "")}
+	late := duplicates.HeldLine{LateLine: line("l", "src_y"), Late: true}
+	held := []duplicates.HeldLine{moved, own, late}
+	sides := func(got duplicates.Attribution) string {
+		var out []string
+		for _, l := range got.All {
+			switch {
+			case !l.Clear:
+				out = append(out, l.SigHash+"=?")
+			case l.Mine:
+				out = append(out, l.SigHash+"=R")
+			default:
+				out = append(out, l.SigHash+"=S")
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if got := sides(duplicates.AttributeHeld(held, o, nil)); got != "m=R o=S l=S" {
+		t.Fatalf("by the merge and the origin: %s", got)
+	}
+	assigned := map[string]bool{moved.Ref(): false, own.Ref(): true, late.Ref(): true}
+	got := duplicates.AttributeHeld(held, o, assigned)
+	if s := sides(got); s != "m=S o=R l=R" || len(got.Mine) != 2 || len(got.Unclear) != 0 {
+		t.Fatalf("assigned: %s mine %d", s, len(got.Mine))
+	}
+}
+
+// [REQ-1934]
 // The reference of a key line is the same for the same line, different for another, and tells nothing of the value but its place in the index.
 func TestTheReferenceOfAKeyLineIsStable(t *testing.T) {
 	a, b := duplicates.LineRef(3, 0, "abcd"), duplicates.LineRef(3, 0, "abce")

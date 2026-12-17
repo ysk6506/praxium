@@ -26,6 +26,8 @@ type IdentityEventItem struct {
 	Objects  [2]*query.GetData
 	// Reverted says a later split of the absorbed object is in the history, so there is nothing to revert.
 	Reverted bool
+	// KeyLines are the key lines of the merge, each with the object the split gives it to (the read of one event of a merge that can be reverted).
+	KeyLines []duplicates.KeyLine
 }
 
 // IdentityEventListInput is a list of events: the filters and where the page before it ended (the id of the last event).
@@ -270,6 +272,12 @@ func (s *Service) IdentityEventGet(ctx context.Context, req Request, id string) 
 			return zero, p
 		}
 		if len(items) == 1 {
+			if items[0].Event.Kind == graph.EventMerge && !items[0].Reverted {
+				var lp *Problem
+				if items[0].KeyLines, lp = s.eventKeyLines(ctx, req, items[0].Event); lp != nil {
+					return zero, lp
+				}
+			}
 			return Result[IdentityEventItem]{Data: items[0], Meta: meta, Count: 1}, nil
 		}
 	}
@@ -289,8 +297,28 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted}
 	if full {
 		out["link_map"] = moved
+		if len(it.KeyLines) > 0 {
+			out["key_lines"] = it.KeyLines
+		}
 	}
 	return out
+}
+
+// eventKeyLines are the key lines of the merge an event tells of; none when the book of the decisions cannot tell them.
+func (s *Service) eventKeyLines(ctx context.Context, req Request, ev graph.IdentityEvent) ([]duplicates.KeyLine, *Problem) {
+	sc, ok := s.Duplicates.(DuplicateSplitScout)
+	if !ok {
+		return nil, nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return nil, p
+	}
+	lines, err := sc.MergeKeyLines(ctx, kg, ev.Retired.String(), ev.Into.String())
+	if err != nil {
+		return nil, s.Refuse(req, err)
+	}
+	return lines, nil
 }
 
 // IdentityRevertDraft makes the row that turns the pair of a merge into different: the proposal of it is what a revert is. The event must be a merge nobody has split, and

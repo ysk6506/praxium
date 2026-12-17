@@ -42,6 +42,9 @@ func (s *Service) DuplicateView(it DuplicateItem, full bool) map[string]any {
 	out["apply_state"], out["problems"] = it.Apply.State, problemViews(it.Apply.Problems, full)
 	if full {
 		out["merge_preview"] = s.MergePreview(it)
+		if len(it.KeyLines) > 0 {
+			out["key_lines"] = it.KeyLines
+		}
 	}
 	return out
 }

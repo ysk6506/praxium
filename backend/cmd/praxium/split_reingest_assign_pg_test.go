@@ -108,7 +108,7 @@ func TestSplAKeyLineThatCannotBeToldIsGivenToASideByTheDecision(t *testing.T) {
 // [REQ-1934]
 // A person gave a key line to the wrong object when the split was refused for it. Nothing is lost by it: reading both sources again leaves every record with an object and
 // every value in the KG. It is corrected over REST: the two are decided to be the same again, merged, and the merge is reverted with the line given to the other object.
-func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgain(t *testing.T) {
+func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgainWithNothingChangedInTheSource(t *testing.T) {
 	s := splUpTwoKeys(t)
 	s.a.set("/servers", splServerA("a-9", "SN-9", "192.0.2.99"))
 	s.b.set("/servers", splServerB2("b-1", "", "RF-1", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
@@ -172,17 +172,37 @@ func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgain(t *testing.
 	}
 	t.Logf("after the wrong assignment: %v", s.splServers(t))
 
-	// corrected: decided to be the same again and merged (the record of b-1 stands for one object again). A line a person gave stays as it was given, so the line is asked again
-	// when the source changes the key once more while the objects are merged; the line is given to the right object then and the split goes through.
+	// corrected, with nothing changed in the source: decided to be the same again and merged. The detail of the candidate lists every key line of the merge with the object that
+	// gets it by the merge, and the line that was given wrongly is there with the survivor as its owner.
 	s.splDecide(t, s.splCandidate(t, idS, idR), "same", idS)
 	s.splApplied(t, "merge", 2)
-	s.b.set("/servers", splServerB2("b-1", "", "RF-1c", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
-	s.splRunClean(t, "src_b", "source_conflict")
-	s.splRevert(t, idR)
-	splWait(t, "the second split is told as refused with its lines", func() {
-		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
-	}, func() bool { lines = s.splKeyLines(t, s.splCandidate(t, idS, idR)); return len(lines) > 0 })
-	line = fmt.Sprint(lines[0]["line"])
+	all := s.splAllLines(t, s.splCandidate(t, idS, idR))
+	if len(all) < 3 {
+		t.Fatalf("the key lines of the merge: %v", all)
+	}
+	owners := map[string]int{}
+	var wrong map[string]any
+	for _, l := range all {
+		if strings.Contains(fmt.Sprint(l), "uuid-2") || strings.Contains(fmt.Sprint(l), "RF-1") || strings.Contains(fmt.Sprint(l), "SNB-1") {
+			t.Errorf("a key line tells a value: %v", l)
+		}
+		if l["line"] == line {
+			wrong = l
+		}
+		owners[fmt.Sprint(l["owner"])]++
+	}
+	if wrong == nil || wrong["owner"] != idS || owners[idR] == 0 {
+		t.Fatalf("the line given wrongly is %v in %v", wrong, all)
+	}
+	if a := s.splRevertWith(t, idR, fmt.Sprintf(`[{"line":%q,"keeps":%q},{"line":%q,"keeps":%q}]`, line, idR, line, idS)); a.status != http.StatusUnprocessableEntity {
+		t.Errorf("a line given twice: %d %s", a.status, a.text)
+	}
+	if a := s.splRevertWith(t, idR, `[{"line":"kl-0000000000000000","keeps":"`+idR+`"}]`); a.status != http.StatusUnprocessableEntity {
+		t.Errorf("a line that is not of the merge: %d %s", a.status, a.text)
+	}
+	if a := s.splRevertWith(t, idR, fmt.Sprintf(`[{"line":%q,"keeps":"obj_0123456789abcdef0123456789abcdef"}]`, line)); a.status != http.StatusUnprocessableEntity {
+		t.Errorf("a line given to a third object: %d %s", a.status, a.text)
+	}
 	if a := s.splRevertWith(t, idR, fmt.Sprintf(`[{"line":%q,"keeps":%q}]`, line, idR)); a.status != http.StatusCreated {
 		t.Fatalf("the corrected revert: %d %s", a.status, a.text)
 	}
@@ -191,6 +211,19 @@ func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgain(t *testing.
 	s.splRunClean(t, "src_a")
 	s.splIs(t, "corrected", idR, "src_b", "name=b-1", "hostname=h1.example.test", "serial_number=SNB-1", "system_uuid=")
 	s.splIs(t, "corrected", idS, "src_b", "name=b-2", "hostname=h2.example.test", "system_uuid=uuid-2", "serial_number=")
+}
+
+// splAllLines are the key lines of the merge of a candidate, as the read of the candidate lists them.
+func (s *splServer) splAllLines(t *testing.T, candidate string) []map[string]any {
+	t.Helper()
+	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", "")
+	var out []map[string]any
+	list, _ := irwAt(a.doc, "data", "key_lines").([]any)
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		out = append(out, m)
+	}
+	return out
 }
 
 // splKeyOfRecord is the object a record of src_b stands under, by the id of the object its values name: the id of the server that shows the name.

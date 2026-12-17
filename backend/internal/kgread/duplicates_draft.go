@@ -46,10 +46,9 @@ func assignmentRows(list []DuplicateKeyAssignment) []duplicates.KeyAssignment {
 	return out
 }
 
-// DuplicateSplitScout is what a place that applies the decisions also gives: the key lines the split of a merge cannot give to a side by itself (the object retired went into the
-// object into). A book without it gives no line, and a decision cannot assign any.
+// DuplicateSplitScout is what a place that applies the decisions also gives: the key lines of a merge (the object retired went into the object into), each with the object the split gives it to. A book without it gives no line, and a decision cannot assign any.
 type DuplicateSplitScout interface {
-	UnclearKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
+	MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
 }
 
 // DuplicateDraft is the row a decision makes, with the candidate it is of and what the merge would do.
@@ -98,55 +97,75 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 }
 
 // checkAssignments judges the key lines a decision gives to a side: a decision that gives none is as it was (a split that cannot tell a line is refused when it is applied, and says
-// which); one that gives some gives each line the split cannot tell the owner of exactly once, to one of the two objects, and no other line. The refusal names the lines.
+// which); one that gives some gives each line once, to one of the two objects, and only lines of the merge, and gives every line the split cannot tell the owner of. The lines
+// that are told may be given too: an assignment is the last word for any line. The refusal names the lines.
 func (s *Service) checkAssignments(ctx context.Context, req Request, c duplicates.Candidate, d DuplicateDecision) *Problem {
 	if len(d.KeyAssignments) == 0 {
 		return nil
 	}
-	bad := func(reason string, lines []duplicates.KeyLine) *Problem {
-		params := map[string]any{"field": "key_assignments", "reason": reason}
-		if lines != nil {
-			params["key_lines"] = lines
-		}
-		return &Problem{Code: "invalid_input.field", Params: params}
-	}
 	if d.Verdict != duplicates.VerdictDifferent {
-		return bad("only_with_different", nil)
+		return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "only_with_different"}}
 	}
-	lines, p := s.unclearLines(ctx, req, c)
+	lines, p := s.mergeKeyLines(ctx, req, c)
 	if p != nil {
 		return p
 	}
-	need := map[string]bool{}
+	if assignmentsFit(lines, d.KeyAssignments, c) {
+		return nil
+	}
+	return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "assign_each_unclear_line_once", "key_lines": unclearOf(lines)}}
+}
+
+// assignmentsFit says the assignments give each line at most once, only lines of the merge, each to one of the two objects of the pair, and every line nothing tells the owner of.
+func assignmentsFit(lines []duplicates.KeyLine, list []DuplicateKeyAssignment, c duplicates.Candidate) bool {
+	known, need := map[string]bool{}, map[string]bool{}
 	for _, l := range lines {
-		need[l.Line] = true
+		known[l.Line] = true
+		need[l.Line] = l.Owner == nil
 	}
 	given := map[string]bool{}
-	for _, a := range d.KeyAssignments {
-		if given[a.Line] || !need[a.Line] || (a.Keeps != c.A.String() && a.Keeps != c.B.String()) {
-			return bad("assign_each_unclear_line_once", lines)
+	for _, a := range list {
+		if given[a.Line] || !known[a.Line] || (a.Keeps != c.A.String() && a.Keeps != c.B.String()) {
+			return false
 		}
 		given[a.Line] = true
 	}
-	if len(given) != len(need) {
-		return bad("assign_each_unclear_line_once", lines)
+	for line, must := range need {
+		if must && !given[line] {
+			return false
+		}
 	}
-	return nil
+	return true
+}
+
+// unclearOf are the lines of a merge that nothing tells the owner of.
+func unclearOf(lines []duplicates.KeyLine) []duplicates.KeyLine {
+	out := []duplicates.KeyLine{}
+	for _, l := range lines {
+		if l.Owner == nil {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // RevertRetryRefused is the refusal of a revert that proposes what is held already (nothing to propose) without giving the key lines the split of the merge is stopped at: the
 // answer "unchanged" would tell a person who asks again that the split is on its way, when it is blocked and waits for them. It names the lines, as a decision that gives them
 // wrongly is refused with them. A pair whose split is not stopped at any line has none.
 func (s *Service) RevertRetryRefused(ctx context.Context, req Request, c duplicates.Candidate) *Problem {
-	lines, p := s.unclearLines(ctx, req, c)
-	if p != nil || len(lines) == 0 {
+	all, p := s.mergeKeyLines(ctx, req, c)
+	if p != nil {
 		return p
+	}
+	lines := unclearOf(all)
+	if len(lines) == 0 {
+		return nil
 	}
 	return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "assign_each_unclear_line_once", "key_lines": lines}}
 }
 
-// unclearLines are the key lines the split of the merge of the pair of a candidate cannot give to a side by itself; none when the two are not merged.
-func (s *Service) unclearLines(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.KeyLine, *Problem) {
+// mergeKeyLines are the key lines of the merge of the pair of a candidate, each with the object the split gives it to; none when the two are not merged.
+func (s *Service) mergeKeyLines(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.KeyLine, *Problem) {
 	sc, ok := s.Duplicates.(DuplicateSplitScout)
 	if !ok {
 		return nil, nil
@@ -156,7 +175,7 @@ func (s *Service) unclearLines(ctx context.Context, req Request, c duplicates.Ca
 		return nil, p
 	}
 	for _, pair := range [][2]graph.ObjectID{{c.A, c.B}, {c.B, c.A}} {
-		lines, err := sc.UnclearKeyLines(ctx, kg, pair[0].String(), pair[1].String())
+		lines, err := sc.MergeKeyLines(ctx, kg, pair[0].String(), pair[1].String())
 		if err != nil {
 			return nil, s.Refuse(req, err)
 		}

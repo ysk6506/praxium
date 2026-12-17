@@ -11,11 +11,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// LateLines implements duplicates.Ledger (ADR-0255 decision 4). A key line that was made after the merge, while the two objects were one thing, is held by the survivor (or the
-// object it went into): a source that changed a key value while the objects were merged made it. The change batch that bound the line says which source made it. The lines
-// the record has already are not given.
-func (s *Store) LateLines(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, chain []string) ([]duplicates.LateLine, error) {
-	var out []duplicates.LateLine
+// HeldLines implements duplicates.Ledger (ADR-0255 decision 3). The lines of the index the objects of the chain hold, with whether the record of the merge has them and whether they
+// were bound after the merge: a source that changed a key value while the objects were merged made the late ones, and the change batch that bound a line says which source did.
+func (s *Store) HeldLines(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, chain []string) ([]duplicates.HeldLine, error) {
+	var out []duplicates.HeldLine
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, true, func(tx *sql.Tx) error {
 		schema, e := schemaOf(ctx, tx, kg)
 		if e != nil {
@@ -25,44 +24,32 @@ func (s *Store) LateLines(ctx context.Context, kg graph.KGID, rec duplicates.Mer
 		if e != nil {
 			return e
 		}
-		lines, e := lateLines(ctx, tx, schema, chain, rec.MergeSeq)
+		lines, e := chainLines(ctx, tx, schema, chain, rec.MergeSeq)
 		if e != nil {
 			return e
 		}
 		for _, l := range lines {
-			if !holds(have, l.keyLine) {
-				out = append(out, duplicates.LateLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash, Source: l.Source})
-			}
+			out = append(out, duplicates.HeldLine{LateLine: duplicates.LateLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash, Source: l.Source}, Moved: holds(have, l.keyLine), Late: l.late})
 		}
 		return nil
 	})
-	return out, pgconn.DBErr(err, "read the key lines made while merged")
+	return out, pgconn.DBErr(err, "read the key lines of the objects of a merge")
 }
 
-// AddKeys implements duplicates.Ledger: the lines are added to the lines of the record, so that a split gives them back to the absorbed object.
-func (s *Store) AddKeys(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, lines []duplicates.LateLine) error {
-	if len(lines) == 0 {
-		return nil
+// SetKeys implements duplicates.Ledger: the lines are the lines of the record, so that a split gives exactly them back to the absorbed object.
+func (s *Store) SetKeys(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, lines []duplicates.LateLine) error {
+	keys := make([]keyLine, 0, len(lines))
+	for _, l := range lines {
+		k := keyLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash}
+		if !holds(keys, k) {
+			keys = append(keys, k)
+		}
 	}
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
-		have, e := heldLines(ctx, tx, kg, rec.Absorbed)
-		if e != nil {
-			return e
-		}
-		n := len(have)
-		for _, l := range lines {
-			k := keyLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash}
-			if !holds(have, k) {
-				have = append(have, k)
-			}
-		}
-		if len(have) == n {
-			return nil
-		}
-		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET keys = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed, jsonText(have))
+		_, e := tx.ExecContext(ctx, `UPDATE dup_merge SET keys = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed, jsonText(keys))
 		return e
 	})
-	return pgconn.DBErr(err, "attribute the key lines made while merged")
+	return pgconn.DBErr(err, "give the key lines of a merge to its sides")
 }
 
 // heldLines are the lines the record of a merge has.
@@ -75,27 +62,28 @@ func heldLines(ctx context.Context, tx *sql.Tx, kg graph.KGID, absorbed string) 
 	return have, json.Unmarshal(raw, &have)
 }
 
-// lateLine is a key line bound after the merge with the source of the change that bound it.
-type lateLine struct {
+// chainLine is a key line a chain holds, with the source of the change that bound it and whether that was after the merge.
+type chainLine struct {
 	keyLine
 	Source string
+	late   bool
 }
 
-// lateLines are the lines the objects of the chain hold that were bound after the merge.
-func lateLines(ctx context.Context, tx *sql.Tx, schema string, chain []string, mergeSeq int64) ([]lateLine, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT k.type_no, k.ctx_no, encode(k.sig_hash, 'hex'), COALESCE(b.source_id, '')
+// chainLines are the lines the objects of the chain hold.
+func chainLines(ctx context.Context, tx *sql.Tx, schema string, chain []string, mergeSeq int64) ([]chainLine, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT k.type_no, k.ctx_no, encode(k.sig_hash, 'hex'), COALESCE(b.source_id, ''), k.bound_seq > $2
 		FROM `+pgschema.Qualified(schema, pgschema.TableObjectKey)+` k
 		JOIN `+pgschema.Qualified(schema, pgschema.TableObject)+` o ON o.obj_no = k.obj_no
 		LEFT JOIN `+pgschema.Qualified(schema, pgschema.TableChangeBatch)+` b ON b.change_seq = k.bound_seq
-		WHERE o.ref = ANY($1::text[]) AND k.bound_seq > $2 ORDER BY k.bound_seq, k.type_no, k.ctx_no, k.sig_hash`, textArray(chain), mergeSeq)
+		WHERE o.ref = ANY($1::text[]) ORDER BY k.bound_seq, k.type_no, k.ctx_no, k.sig_hash`, textArray(chain), mergeSeq)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []lateLine
+	var out []chainLine
 	for rows.Next() {
-		var l lateLine
-		if err := rows.Scan(&l.TypeNo, &l.CtxNo, &l.SigHash, &l.Source); err != nil {
+		var l chainLine
+		if err := rows.Scan(&l.TypeNo, &l.CtxNo, &l.SigHash, &l.Source, &l.late); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

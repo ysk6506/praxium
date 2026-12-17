@@ -176,6 +176,13 @@
             "items": {
               "$ref": "#/components/schemas/DuplicateProblem"
             }
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only in the read of one candidate whose two objects are merged: every key line of the merge with the object that gets it back in a split when nobody assigns it (owner; null for a line nothing tells, which a revert has to assign). Any of them can be given to either object in the key_assignments of the revert, which overrides the owner. Lines are told by reference and key name, never by a value.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            }
           }
         },
         "required": [
@@ -439,7 +446,7 @@
       },
       "DuplicateKeyAssignments": {
         "type": "array",
-        "description": "For the proposal to revert a merge whose split was refused with key_origin_unclear: which of the two objects keeps each key line it listed. Every listed line is given exactly once and no other line is given; a revert with no assignments is as it was. It is approved like any revert and applied by the same split.",
+        "description": "For the proposal to revert a merge: which of the two objects keeps each key line of the merge (the key_lines of the read of the candidate or of the event). Any line of the merge may be given, at most once, and a given line overrides the owner it has; a line left out keeps its owner. A line nothing tells (owner null) has to be given. A line that is not of the merge, a line given twice and an object that is not of the pair are refused. It is approved like any revert and applied by the same split.",
         "maxItems": 64,
         "items": {
           "$ref": "#/components/schemas/DuplicateKeyAssignment"
@@ -447,7 +454,7 @@
       },
       "IdentityRevertRequest": {
         "type": "object",
-        "description": "The reason to undo a merge, and, when the split of the merge was refused with key_origin_unclear, who keeps each key line it listed.",
+        "description": "The reason to undo a merge, and optionally who keeps each key line of the merge.",
         "properties": {
           "reason": {
             "type": "string",
@@ -527,7 +534,7 @@
           },
           "key_lines": {
             "type": "array",
-            "description": "Only in the read of one candidate, and for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of. Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
+            "description": "Only in the read of one candidate, and for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of (owner null). Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
             "items": {
               "$ref": "#/components/schemas/DuplicateKeyLine"
             }
@@ -537,7 +544,7 @@
       },
       "DuplicateKeyLine": {
         "type": "object",
-        "description": "A key line of the identification index that was made while two merged objects were one thing, and that the split cannot give to one of them by itself. It tells the key by its name and the line by a reference, never by a value.",
+        "description": "A key line of the identification index that the objects of a merge hold: one the merge moved, one the survivor had of its own, or one made while they were one thing. It tells the key by its name and the line by a reference, never by a value.",
         "properties": {
           "line": {
             "type": "string",
@@ -561,9 +568,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "description": "The object that gets the line in a split when nobody assigns it: the absorbed object for a line the merge moved from it or that its records made, the other one for a line the survivor had of its own. null when nothing tells the owner of a line made while merged; then a revert has to assign it. A key assignment overrides it."
           }
         },
-        "required": ["line", "key", "sides", "sources"]
+        "required": ["line", "key", "sides", "sources", "owner"]
       },
       "DuplicateKeyAssignment": {
         "type": "object",
@@ -571,12 +582,12 @@
         "properties": {
           "line": {
             "type": "string",
-            "description": "The reference of the key line, as the refusal of the split named it.",
+            "description": "The reference of the key line, as the key_lines of the candidate or of the event tell it (any line of the merge).",
             "pattern": "^kl-[0-9a-f]{16}$"
           },
           "keeps": {
             "type": "string",
-            "description": "The id of the object that holds the line: the absorbed object takes it back, the other one keeps it."
+            "description": "The id of the object that holds the line after the split: the absorbed object takes it back, the other one keeps it. It overrides what the origin of the line says."
           }
         },
         "required": ["line", "keeps"]
@@ -823,6 +834,13 @@
                 }
               },
               "required": ["old_link_id", "new_link_id"]
+            }
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only in the read of one event of a merge that can be reverted: every key line of the merge with the object that gets it back in a split when nobody assigns it (owner; null for a line nothing tells). Give any of them to either object in the key_assignments of the revert.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
             }
           }
         },

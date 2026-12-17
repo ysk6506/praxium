@@ -175,20 +175,23 @@ func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision
 	return r.refuse(ctx, kg, d, ProblemMergeRefused, "object_gone", sum)
 }
 
-// attribute puts the key lines that were made while the objects were one thing, and belong to the absorbed side, in the record of the merge. assigned are the lines a person gave
-// to a side. It gives an OriginUnclearError, and changes nothing, when a line is neither told nor given.
+// attribute gives the key lines of the chain to the two sides of the split and puts the ones of the absorbed side in the record of the merge. assigned are the lines a person gave to
+// a side: they are the last word for any line of the chain. It gives an OriginUnclearError, and changes nothing, when a line is neither told nor given.
 func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) error {
+	if r.KeyHash == nil {
+		return nil
+	}
 	got, err := r.attribution(ctx, kg, job, rec, chain, assigned)
 	if err != nil {
 		return err
 	}
 	if len(got.Unclear) > 0 {
-		return &OriginUnclearError{Lines: r.keyLines(rec, got)}
+		return &OriginUnclearError{Lines: r.keyLines(rec, got, true)}
 	}
-	return r.Ledger.AddKeys(ctx, kg, rec, got.Mine)
+	return r.Ledger.SetKeys(ctx, kg, rec, got.Mine)
 }
 
-// attribution sorts the lines made while merged into the absorbed side's and the unclear ones. It sorts nothing when the identification's keys cannot be signed here.
+// attribution sorts the lines of the chain into the absorbed side's and the unclear ones. It sorts nothing when the identification's keys cannot be signed here.
 func (r *Reconciler) attribution(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) (Attribution, error) {
 	if r.KeyHash == nil {
 		return Attribution{}, nil
@@ -201,16 +204,16 @@ func (r *Reconciler) attribution(ctx context.Context, kg graph.KGID, job SplitJo
 	if err != nil {
 		return Attribution{}, err
 	}
-	lines, err := r.Ledger.LateLines(ctx, kg, rec, chain)
+	lines, err := r.Ledger.HeldLines(ctx, kg, rec, chain)
 	if err != nil {
 		return Attribution{}, err
 	}
-	return Attribute(lines, origin, assigned), nil
+	return AttributeHeld(lines, origin, assigned), nil
 }
 
-// UnclearLines are the key lines the split of a merge cannot give to a side by itself, for a person to give: the merge in which the object retired went into the object into. It is
-// empty for a merge that is not there, that was split, or whose split is clear.
-func (r *Reconciler) UnclearLines(ctx context.Context, kg graph.KGID, retired, into string) ([]KeyLine, error) {
+// MergeKeyLines are the key lines of the merge in which the object retired went into the object into, for a person to read and to give in the decision of different: every line the
+// objects of the merge hold, with the object the split gives it to when nobody assigns it (none for a line nothing tells). It is empty for a merge that is not there or was split.
+func (r *Reconciler) MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]KeyLine, error) {
 	recs, err := r.Ledger.Records(ctx, kg)
 	if err != nil {
 		return nil, err
@@ -228,17 +231,28 @@ func (r *Reconciler) UnclearLines(ctx context.Context, kg graph.KGID, retired, i
 	if err != nil {
 		return nil, err
 	}
-	return r.keyLines(rec, got), nil
+	return r.keyLines(rec, got, false), nil
 }
 
-// keyLines tell lines to people: the reference, the name of the key (as far as the values of the object say it), the two objects it may belong to and the source that made it.
-func (r *Reconciler) keyLines(rec MergeRecord, got Attribution) []KeyLine {
+// keyLines tell lines to people: the reference, the name of the key (as far as the values of the object say it), the two objects it may belong to, the source that made it and
+// the object that gets it. only are the lines nothing tells (the ones a split is refused for); otherwise it is every line of the chain.
+func (r *Reconciler) keyLines(rec MergeRecord, got Attribution, only bool) []KeyLine {
 	reg := r.Reg()
-	out := make([]KeyLine, 0, len(got.Unclear))
-	for _, l := range got.Unclear {
+	out := make([]KeyLine, 0, len(got.All))
+	for _, l := range got.All {
+		if only && l.Clear {
+			continue
+		}
 		k := KeyLine{Line: l.Ref(), Key: keyNameOf(reg, got.Names[l.SigHash]), Sides: []string{rec.Absorbed, rec.Survivor}, Sources: []string{}}
 		if l.Source != "" {
 			k.Sources = append(k.Sources, l.Source)
+		}
+		if l.Clear {
+			owner := rec.Survivor
+			if l.Mine {
+				owner = rec.Absorbed
+			}
+			k.Owner = &owner
 		}
 		out = append(out, k)
 	}
