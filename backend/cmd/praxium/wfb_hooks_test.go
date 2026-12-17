@@ -264,8 +264,11 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	// an operator with no grants of its own reads the KG at the open level
 	got := wfbCall(t, ep, "GET", path, ops, "")
 	wfbWant(t, "an operator reads", got, 200)
-	if rows, _ := got.at("data").([]any); len(rows) != 2 || got.at("meta", "kg") != "main" || got.at("meta", "kg_alias") == nil || got.header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("two records, the KG named, never cached: %s", got.text)
+	if rows, _ := got.at("data").([]any); len(rows) != 2 || got.at("meta", "kg_alias") != "main" || got.at("meta", "kg") == nil {
+		t.Errorf("two records and the KG named: %s", got.text)
+	}
+	if got.header.Get("Cache-Control") != "private, no-cache" || got.header.Get("ETag") == "" {
+		t.Errorf("a list is kept by no shared cache and comes with its tag, the headers say %q and %q", got.header.Get("Cache-Control"), got.header.Get("ETag"))
 	}
 	cells := wfbFieldValues(t, got, 0)
 	for name, want := range map[string][2]any{"asset_id": {"SV1", nil}, "serial_number": {"sn-1", nil}, "manufacturer": {"Acme", nil},
@@ -287,7 +290,7 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	// the page and its cursor
 	page := wfbCall(t, ep, "GET", path+"?limit=1", ops, "")
 	wfbWant(t, "a page", page, 200)
-	next, _ := page.at("meta", "next_cursor").(string)
+	next, _ := page.at("meta", "result_complete", "next_cursor").(string)
 	if rows, _ := page.at("data").([]any); len(rows) != 1 || next == "" {
 		t.Fatalf("a page of one with a cursor: %s", page.text)
 	}
@@ -311,16 +314,13 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	// the masks are what each caller reads, said in words and without a value
 	masks := wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", ops, "")
 	wfbWant(t, "masks", masks, 200)
-	byName := map[string]map[string]any{}
-	for _, row := range masks.at("data").([]any) {
-		m := row.(map[string]any)
-		byName[m["name"].(string)] = m
-	}
+	byName := wfbMaskRows(masks)
 	if len(byName) != 7 || byName["rack"]["reason"] != "sensitivity_above_limit" || byName["asset_id"]["masked"] != false || byName["api_token"]["reason"] != "secret_name" {
 		t.Fatalf("the masks of an operator: %s", masks.text)
 	}
-	if lm := wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", lead, ""); strings.Contains(lm.text, `"name":"rack","position":4,"reason":"sensitivity_above_limit"`) || lm.status != 200 {
-		t.Fatalf("the masks of a grant of confidential: %s", lm.text)
+	leadMasks := wfbMaskRows(wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", lead, ""))
+	if leadMasks["rack"]["masked"] != false || leadMasks["owner_contact"]["masked"] != false || leadMasks["memo"]["reason"] != "undeclared_column" || leadMasks["api_token"]["reason"] != "secret_name" {
+		t.Fatalf("the masks of a grant of confidential: %v", leadMasks)
 	}
 	wfbWant(t, "masks for a viewer", wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", view, ""), 200)
 
@@ -333,4 +333,15 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 			t.Errorf("the value %q of a cell is in the audit or the log", v)
 		}
 	}
+}
+
+// wfbMaskRows reads the list of the masks as the rows by the name of the column.
+func wfbMaskRows(r wfbReply) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	rows, _ := r.at("data").([]any)
+	for _, row := range rows {
+		m := row.(map[string]any)
+		out[m["name"].(string)] = m
+	}
+	return out
 }

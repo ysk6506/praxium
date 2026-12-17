@@ -157,7 +157,6 @@ func (c *call) listRawRecords() {
 	}
 	meta := c.kgRef(kg).Fields()
 	meta["result_complete"] = c.pagedComplete(total, len(items), next, false, nil)
-	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(projectItems(items, lq.fields), meta)
 }
 
