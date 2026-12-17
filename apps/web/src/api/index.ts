@@ -85,6 +85,7 @@ export type {
   SyncRunReportTally,
   SyncRunStage,
   SyncRunStart,
+  SyncRunWarning,
   TypeCount,
   Valid,
 } from "./generated/types-names-02";

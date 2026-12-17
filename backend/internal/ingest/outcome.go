@@ -45,10 +45,13 @@ type OutcomeEnd struct {
 	Cause  *OutcomeCause `json:"cause"`
 }
 
-// OutcomeWarning is something that went wrong after the run ended, with its cause.
+// OutcomeWarning is something that went wrong or was left out without changing how the run ended, with its cause. Dataset names the dataset it is about, and is
+// nil for a warning about the run as a whole (the copy into FalkorDB). This is the place for every reason that is told of one dataset and does not end the run:
+// a producer adds a warning with its own code and the dataset (DatasetWarning) to the input of OutcomeOf, and every reader gives it as it gives the others.
 type OutcomeWarning struct {
-	Code  string        `json:"code"`
-	Cause *OutcomeCause `json:"cause"`
+	Code    string        `json:"code"`
+	Dataset *string       `json:"dataset"`
+	Cause   *OutcomeCause `json:"cause"`
 }
 
 // OutcomeDataset is what is told of the lines of a dataset that could not be read: how many (Unreadable) and the first ones (Samples, at most MaxLineSamples).
@@ -97,7 +100,18 @@ func OutcomeOf(in OutcomeInput) RunOutcome {
 	return out
 }
 
+// WarningOf is a warning of a run (dataset empty) or of one of its datasets: the code of the warning, the code and the words of its cause, and whether there are
+// words the caller may not read. The words are taken out of the shapes of a secret.
+func WarningOf(code, dataset, causeCode, text string, hidden bool) OutcomeWarning {
+	return OutcomeWarning{Code: code, Dataset: textPtr(dataset), Cause: NewOutcomeCause(causeCode, CleanCause(text), hidden)}
+}
+
+// DatasetWarning is a warning about one dataset of a run, with the words that say why.
+func DatasetWarning(dataset, code, text string) OutcomeWarning {
+	return WarningOf(code, dataset, code, text, false)
+}
+
 // GraphCopyWarning is the warning of a copy into FalkorDB that failed: the code the copy ended with and the words of the cause.
 func GraphCopyWarning(code, cause string) OutcomeWarning {
-	return OutcomeWarning{Code: WarnGraphCopy, Cause: NewOutcomeCause(code, CleanCause(cause), false)}
+	return WarningOf(WarnGraphCopy, "", code, cause, false)
 }

@@ -384,3 +384,69 @@ func TestWroTheCommandLineStopsBeforeItReadsWhenItCannotMakeTheSpoolsOfADerivedD
 		t.Fatalf("a run with a directory it can write in: code %d: %s\n%s", code, errOut, out)
 	}
 }
+
+// [REQ-1810] [REQ-1800]
+// A server that copies a KG into FalkorDB and fails after a run that succeeded says so in every answer about the run: the run itself, the list of runs, with
+// the same warning (its code, no dataset, and the cause with the words of why and no password), and a trial of the same source has the list of warnings
+// and it is empty. The run ended as succeeded all the same.
+func TestWroTheRunsOfAServerCarryTheWarningOfACopyThatFailed(t *testing.T) {
+	f := falkorsink.NewFake(t, "", fkoPassword)
+	f.SetFault(func(args []string) string {
+		if args[0] == "GRAPH.QUERY" && strings.Contains(args[2], "MERGE") {
+			return "ERR Out of memory with password=" + fkoPassword
+		}
+		return ""
+	})
+	pw := putFile(t, t.TempDir(), "falkordb.pw", []byte(fkoPassword+"\n"))
+	s := trlUp(t, false, "viewer,editor,operator", "-falkordb-addr", f.Addr(), "-falkordb-password-file", pw)
+	s.trlFirstRun(t)
+	check := func(what string, warnings any) {
+		t.Helper()
+		list, _ := warnings.([]any)
+		if len(list) != 1 {
+			t.Fatalf("%s: the warnings are %v", what, warnings)
+		}
+		w, _ := list[0].(map[string]any)
+		cause, _ := w["cause"].(map[string]any)
+		text, _ := cause["text"].(string)
+		if w["code"] != "graph_copy_failed" || w["dataset"] != nil || cause["code"] != "falkordb_query_failed" || cause["shown"] != true || !strings.Contains(text, "Out of memory") {
+			t.Errorf("%s: the warning is %v", what, w)
+		}
+		if strings.Contains(text, fkoPassword) {
+			t.Errorf("%s: the password is in the cause", what)
+		}
+	}
+	// the copy is made after the run is over, so the warning is there a moment later
+	var one irwAnswer
+	for i := 0; i < 100; i++ {
+		one = s.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
+		if w, _ := irwAt(one.doc, "data", "warnings").([]any); len(w) > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if irwAt(one.doc, "data", "stage") != "succeeded" || irwAt(one.doc, "data", "end", "cause") != nil {
+		t.Fatalf("the run: %s", one.text)
+	}
+	check("the run", irwAt(one.doc, "data", "warnings"))
+	list := s.irwCall(t, http.MethodGet, "/v1/sync-runs", "", "")
+	items, _ := irwAt(list.doc, "data").([]any)
+	if len(items) != 1 {
+		t.Fatalf("the list of runs: %s", list.text)
+	}
+	check("the list", items[0].(map[string]any)["warnings"])
+	// a list of fields that names warnings gives them with no other field
+	only := s.irwCall(t, http.MethodGet, "/v1/sync-runs?fields=id,warnings", "", "")
+	if rows, _ := irwAt(only.doc, "data").([]any); len(rows) != 1 || rows[0].(map[string]any)["stage"] != nil || len(rows[0].(map[string]any)["warnings"].([]any)) != 1 {
+		t.Errorf("the fields of the list: %s", only.text)
+	}
+	id, a := s.trlStart(t, "wro-key-trial-warnings", trlBody(trlMapping(), ""))
+	if id == "" {
+		t.Fatalf("a start: %d %s", a.status, a.text)
+	}
+	done := s.wroEnd(t, "/v1/trial-ingests/"+id)
+	if w, ok := irwAt(done.doc, "data", "warnings").([]any); !ok || len(w) != 0 {
+		t.Errorf("the warnings of a trial: %s", done.text)
+	}
+	s.irwNone(t, fkoPassword)
+}

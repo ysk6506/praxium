@@ -128,6 +128,7 @@ type falkorCopy struct {
 
 	mu      sync.Mutex
 	last    map[int64]graph.ExportState
+	warned  map[int64]ingestsvc.Warning
 	locks   map[graph.KGID]*sync.Mutex
 	running map[graph.KGID]bool
 	// redo says a whole copy was asked for while one ran: that one began with the set of before, so another follows it (ADR-0217).
@@ -324,6 +325,9 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 		return
 	}
 	c.remember(no, out)
+	if !out.OK {
+		c.warn(no, out.Code, err)
+	}
 }
 
 // maxOutcomes is how many outcomes of runs the copy keeps for a report that asks for them: the command line takes its own at once, and a server that
@@ -342,6 +346,37 @@ func (c *falkorCopy) remember(no int64, out graph.ExportState) {
 		}
 		delete(c.last, oldest)
 	}
+}
+
+// warn keeps a copy that failed as the warning of the run (ADR-0250), for the reads of the run on a server, which do not take it away as the command line does.
+// The newest maxOutcomes of them are kept.
+func (c *falkorCopy) warn(no int64, code string, cause error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.warned == nil {
+		c.warned = map[int64]ingestsvc.Warning{}
+	}
+	c.warned[no] = ingestsvc.GraphCopyWarning(code, ingest.CauseText(cause))
+	for len(c.warned) > maxOutcomes {
+		oldest := no
+		for n := range c.warned {
+			oldest = min(oldest, n)
+		}
+		delete(c.warned, oldest)
+	}
+}
+
+// warningsOf is the warnings of a run that the copy told (ingestsvc.Config.Warnings): the copy that failed after it, while the server keeps it.
+func (c *falkorCopy) warningsOf(no int64) []ingestsvc.Warning {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if w, ok := c.warned[no]; ok {
+		return []ingestsvc.Warning{w}
+	}
+	return nil
 }
 
 // outcomeOf is what was said of a run, or nil when nothing was (and for a command that copies nowhere).

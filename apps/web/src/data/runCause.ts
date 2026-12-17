@@ -1,62 +1,28 @@
 /**
- * Why a run ended as it did and which lines it could not read, as the screen says it (ADR-0238, ADR-0250). Both are made by the server once for every reader:
- * the screen draws what it is given and decides nothing about who may read it. Pure functions.
+ * What the run screen says of how a run ended and what it could not read. The server makes all of it once for every reader (ADR-0238, ADR-0250), including who
+ * may read the words: the screen draws what it is given, and decides nothing about the words or about who may read them. It only names the codes.
  */
-import type { SyncRun, SyncRunLineSamples, SyncRunReport } from "../api";
+import type { SyncRunLineSamples, SyncRunReport, SyncRunWarning } from "../api";
 
-/** The cause of the end of a run: the words, or that there are words the caller may not read. */
-export type CauseView =
-  | { readonly kind: "text"; readonly text: string; readonly code: string | null }
-  | { readonly kind: "hidden"; readonly code: string | null };
-
-/** The cause of the end of a run; undefined when the run has none (it did not fail, or ended before the cause was kept). */
-export function endCause(run: Pick<SyncRun, "end">): CauseView | undefined {
-  const cause = run.end?.cause;
-  if (!cause) return undefined;
-  if (cause.shown && cause.text !== null)
-    return { kind: "text", text: cause.text, code: cause.code };
-  return { kind: "hidden", code: cause.code };
-}
-
-/** One line of a dataset that could not be read. */
-export interface UnreadableLine {
-  readonly line: number;
-  readonly where?: string;
-  readonly column?: string;
-  readonly code: string;
-  readonly text: string;
-}
-
-/** The lines of one dataset that could not be read: how many there were, the first ones the run kept and whether the caller may read them. */
-export interface UnreadableDataset {
+/** A dataset the server gave the lines that could not be read for (the report leaves `samples` out of a dataset with none). */
+export interface SampledDataset {
   readonly dataset: string;
   readonly unreadable: number;
-  readonly shown: boolean;
-  readonly lines: readonly UnreadableLine[];
+  readonly samples: SyncRunLineSamples;
 }
 
-function linesOf(samples: SyncRunLineSamples): UnreadableLine[] {
-  return samples.items.map((it) => ({
-    line: it.line,
-    where: it.where,
-    column: it.column,
-    code: it.code,
-    text: it.text,
-  }));
+/** The datasets of the report that have samples, in the order of the report. */
+export function sampledDatasets(report: SyncRunReport): SampledDataset[] {
+  return report.datasets.flatMap((d) =>
+    d.samples ? [{ dataset: d.dataset, unreadable: d.unreadable, samples: d.samples }] : [],
+  );
 }
 
-/** The datasets of the report that had lines that could not be read, with the first of them; a dataset with none is left out. */
-export function unreadableDatasets(report: SyncRunReport): UnreadableDataset[] {
-  const out: UnreadableDataset[] = [];
-  for (const d of report.datasets) {
-    if (d.unreadable <= 0) continue;
-    const samples = d.samples;
-    out.push({
-      dataset: d.dataset,
-      unreadable: d.unreadable,
-      shown: samples?.shown ?? false,
-      lines: samples?.shown ? linesOf(samples) : [],
-    });
-  }
-  return out;
+const WARNING_NAMES: Readonly<Record<string, string>> = {
+  graph_copy_failed: "FalkorDB로 복사하지 못했습니다. 다음 실행이 그래프를 따라잡습니다.",
+};
+
+/** What a warning of a run is about, in words; the code itself for one that has no words yet. */
+export function runWarningName(warning: Pick<SyncRunWarning, "code">): string {
+  return WARNING_NAMES[warning.code] ?? warning.code;
 }

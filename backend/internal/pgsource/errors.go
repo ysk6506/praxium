@@ -5,6 +5,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/lib/pq"
@@ -22,9 +23,24 @@ func sourceErr(kind, message string, cause error) *ingest.SourceError {
 	return ingest.NewSourceError(kind, message, cause)
 }
 
-// withSub is the error with its sub-code, the finer cause of a failed run (ADR-0250). This adapter names no host in an error, so there is no target.
+// withSub is the error with its sub-code, the finer cause of a failed run (ADR-0250). The fixed words of the error name no host; the place a connection went to
+// (host:port, nothing else of how it is made) is put in the cause by atTarget.
 func withSub(e *ingest.SourceError, sub string) *ingest.SourceError {
 	return e.WithCause(sub, "", 0, "")
+}
+
+// atTarget is the error of a connection with the place it went to, host:port of the definition: the cause of a run says where the connection failed (the
+// person who reads it may inspect the source). The user, the password, the database and the parameters of the connection are never put in. An error that is not
+// one of this adapter's with a sub-code, and one that has a target already, is given as it is.
+func atTarget(err error, host string, port int) error {
+	se, ok := ingest.SourceErrorOf(err)
+	if !ok || se.Sub == "" || se.Target != "" || host == "" {
+		return err
+	}
+	if strings.Contains(host, ":") { // an IPv6 address
+		host = "[" + host + "]"
+	}
+	return se.WithCause(se.Sub, host+":"+strconv.Itoa(port), se.Status, se.Note)
 }
 
 // classify turns an error of the connection, of the driver or of the egress dialer into the error this adapter gives. An
@@ -61,10 +77,10 @@ func classifyTyped(err error) error {
 // classifyTransport maps the errors of the connection and of the driver that have no kind of their own.
 func classifyTransport(err error) error {
 	if errors.Is(err, pq.ErrSSLNotSupported) {
-		return sourceErr(ingest.SrcTLSRejected, "the server does not offer TLS, and the source asks for it (sslmode verify-full)", err)
+		return withSub(sourceErr(ingest.SrcTLSRejected, "the server does not offer TLS, and the source asks for it (sslmode verify-full)", err), ingest.SubTLS)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return sourceErr(ingest.SrcTimeout, "the source did not answer within the time the read may take", err)
+		return withSub(sourceErr(ingest.SrcTimeout, "the source did not answer within the time the read may take", err), ingest.SubTimeout)
 	}
 	// The handshake of TLS is made inside the driver, so its failures (a certificate that is not trusted, a name that does
 	// not match) are not egress errors yet: egress reads them.
@@ -72,7 +88,7 @@ func classifyTransport(err error) error {
 		return fromEgress(ee, err)
 	}
 	if isConnectionLost(err) {
-		return sourceErr(ingest.SrcConnectionLost, "the connection to the source broke", err)
+		return withSub(sourceErr(ingest.SrcConnectionLost, "the connection to the source broke", err), ingest.SubConnectFailed)
 	}
 	return sourceErr(ingest.SrcInternal, "the read failed in a way the adapter does not know", err)
 }
@@ -129,7 +145,7 @@ func fromServer(pe *pq.Error, cause error) error {
 	case code == "25006":
 		return sourceErr(ingest.SrcRequestRejected, "the statement tries to write, and the read is read-only", cause)
 	case code == "57014":
-		return sourceErr(ingest.SrcTimeout, "the statement ran longer than the time limit of the source", cause)
+		return withSub(sourceErr(ingest.SrcTimeout, "the statement ran longer than the time limit of the source", cause), ingest.SubTimeout)
 	case code == "55P03":
 		return sourceErr(ingest.SrcSourceBusy, "a lock on the data was held for longer than the lock time limit", cause)
 	}
@@ -142,7 +158,7 @@ func fromServerClass(pe *pq.Error, code string, cause error) error {
 		return sourceErr(ingest.SrcRequestRejected, "the source refused the statement of the dataset (a table or column that is not there, a syntax error, a value or a function it does not accept)", cause).
 			WithDetail(serverSentence(pe))
 	case strings.HasPrefix(code, "08"), code == "57P01", code == "57P02":
-		return sourceErr(ingest.SrcConnectionLost, "the connection to the source broke or the source was shut down", cause)
+		return withSub(sourceErr(ingest.SrcConnectionLost, "the connection to the source broke or the source was shut down", cause), ingest.SubConnectFailed)
 	case strings.HasPrefix(code, "53"), code == "57P03", code == "40001", code == "40P01":
 		return sourceErr(ingest.SrcSourceBusy, "the source answered that it is full, starting or in a conflict for now", cause)
 	}

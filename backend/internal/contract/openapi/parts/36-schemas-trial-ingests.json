@@ -355,6 +355,13 @@
           "end": {
             "$ref": "#/components/schemas/SyncRunEnd"
           },
+          "warnings": {
+            "type": "array",
+            "description": "What went wrong or was left out after the trial, as a run says it; a trial copies nowhere, so it is empty (ADR-0250).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunWarning"
+            }
+          },
           "times": {
             "type": ["array", "null"],
             "items": {
@@ -425,6 +432,7 @@
           "guard",
           "reads",
           "end",
+          "warnings",
           "times",
           "samples",
           "possible_overlaps",

@@ -6,10 +6,10 @@ import {
   formatTimestamp,
   hasReported,
   reportGroups,
+  type SampledDataset,
   type SyncRunReport,
+  sampledDatasets,
   tallyRows,
-  type UnreadableDataset,
-  unreadableDatasets,
   warningName,
 } from "../data";
 import { KeyValues, Mono, Table, TBody, Td, THead, Th, Tr } from "../ui";
@@ -75,7 +75,7 @@ function DatasetTable({ report }: { readonly report: SyncRunReport }) {
 
 /** The lines of a dataset that could not be read and why, as the server named them (ADR-0238). A reader who may not inspect the source is told there are some. */
 function UnreadableLines({ report }: { readonly report: SyncRunReport }) {
-  const sets = unreadableDatasets(report);
+  const sets = sampledDatasets(report);
   if (sets.length === 0) return null;
   return (
     <div>
@@ -89,14 +89,15 @@ function UnreadableLines({ report }: { readonly report: SyncRunReport }) {
   );
 }
 
-function UnreadableSet({ set }: { readonly set: UnreadableDataset }) {
-  const more = set.unreadable - set.lines.length;
+function UnreadableSet({ set }: { readonly set: SampledDataset }) {
+  const lines = set.samples.items;
+  const more = set.unreadable - lines.length;
   return (
     <div>
       <p className="mb-1 text-sm">
         <CellCode>{set.dataset}</CellCode>: {formatCount(set.unreadable)}줄을 읽지 못했습니다
       </p>
-      {set.shown ? (
+      {set.samples.shown ? (
         <>
           <Table aria-label={`${set.dataset}의 읽지 못한 줄`}>
             <THead>
@@ -108,7 +109,7 @@ function UnreadableSet({ set }: { readonly set: UnreadableDataset }) {
               </tr>
             </THead>
             <TBody>
-              {set.lines.map((line) => (
+              {lines.map((line) => (
                 <Tr key={`${line.line}/${line.where ?? ""}/${line.column ?? ""}/${line.code}`}>
                   <Td className="tabular-nums">{line.line}</Td>
                   <Td>{line.where ?? "—"}</Td>
@@ -122,8 +123,8 @@ function UnreadableSet({ set }: { readonly set: UnreadableDataset }) {
           </Table>
           {more > 0 ? (
             <p className="mt-1 text-xs text-muted">
-              앞의 {formatCount(set.lines.length)}줄만 보여 줍니다. 나머지 {formatCount(more)}줄이
-              더 있습니다.
+              앞의 {formatCount(lines.length)}줄만 보여 줍니다. 나머지 {formatCount(more)}줄이 더
+              있습니다.
             </p>
           ) : null}
         </>

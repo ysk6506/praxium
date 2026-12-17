@@ -110,7 +110,7 @@ func TestWroTheOutcomeOfARunIsMadeOnceForEveryReader(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), wroToken) {
 		t.Fatalf("%v: %s", err, raw)
 	}
-	if !strings.Contains(string(raw), `"warnings":[{"code":"graph_copy_failed","cause":{"code":"falkordb_query_failed","text":`) {
+	if !strings.Contains(string(raw), `"warnings":[{"code":"graph_copy_failed","dataset":null,"cause":{"code":"falkordb_query_failed","text":`) {
 		t.Errorf("the warning: %s", raw)
 	}
 	var back map[string]any
@@ -154,5 +154,26 @@ func TestWroTheSamplesOfTheChunksOfAStreamRunAreOneListOfAtMostTen(t *testing.T)
 	}
 	if len(a.Datasets[0].Samples.Items) != 7 || len(b.Datasets[0].Samples.Items) != 6 {
 		t.Error("a report that was given is changed")
+	}
+}
+
+// [REQ-1811]
+// A warning that is about one dataset has a place in the same outcome as the warning about the run: it names the dataset, its words are taken out of the shapes
+// of a secret as every cause is, and a reader who may not read the words is told there are some.
+func TestWroAWarningOfOneDatasetIsOneOfTheWarningsOfTheOutcome(t *testing.T) {
+	out := OutcomeOf(OutcomeInput{Warnings: []OutcomeWarning{
+		GraphCopyWarning("falkordb_unreachable", "no answer"),
+		DatasetWarning("ds_racks", "example_reason", "some values were left out; password="+wroToken),
+		WarningOf("example_reason", "ds_hosts", "example_reason", "", true),
+	}})
+	if len(out.Warnings) != 3 || out.Warnings[0].Dataset != nil || out.Warnings[1].Dataset == nil || *out.Warnings[1].Dataset != "ds_racks" {
+		t.Fatalf("the warnings: %+v", out.Warnings)
+	}
+	raw, _ := json.Marshal(out)
+	if strings.Contains(string(raw), wroToken) || !strings.Contains(string(raw), `"dataset":"ds_racks"`) {
+		t.Errorf("%s", raw)
+	}
+	if c := out.Warnings[2].Cause; c == nil || c.Shown || c.Text != nil {
+		t.Errorf("the words of a reader who may not read them: %+v", c)
 	}
 }

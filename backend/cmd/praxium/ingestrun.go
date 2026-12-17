@@ -465,7 +465,7 @@ func runOutcome(d cliDone) (int, error) {
 		why = "it waits (" + d.res.Left + "); run the same command again later to go on with it"
 	}
 	if d.err != nil && d.res.Left == ingest.LeftStuck {
-		why = "it could not go on (" + errText(d.err) + "); run the same command again to try again"
+		why = "it could not go on (" + ingest.CauseText(d.err) + "); run the same command again to try again"
 	}
 	return 0, kernel.Errorf(codeRunLeft, "the run %d is left where it is: %s", d.no, why)
 }

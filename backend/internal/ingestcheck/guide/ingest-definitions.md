@@ -417,6 +417,8 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
   | `secret_not_found` | 소스가 이름 붙인 시크릿을 아직 넣지 않았다. 실행은 `source_secret_unavailable`로 실패한다 | `praxium secret put` |
   | `secret_retired` | 시크릿의 그 버전이 폐기됐다. 같은 코드로 실패한다 | 새 버전을 넣는다 |
   | `secret_denied` | 시크릿을 이 소스나 이 주소에 쓸 수 없다(`source_secret_unusable`) | 시크릿의 범위 |
+- **JSON 줄을 읽지 못한 이유.** `invalid_json: <문장>`이고 문장이 줄의 몇 번째 바이트에서 깨졌는지(`at byte N`), 값이 끝나기 전에 줄이 끝났는지, 값이 둘 이상인지(`after byte N`), 객체가 아닌지를 말한다. 줄의 글은 문장에 들어가지 않는다.
+- **PostgreSQL 소스의 원인.** 연결 실패의 원인(`connect_refused`, `connect_failed`, `dns`, `tls`, `timeout`, `auth_rejected`, `policy_denied`)에도 정의의 `호스트:포트`가 붙는다. 사용자, 비밀번호, 데이터베이스 이름은 붙지 않는다.
 - **FalkorDB 복사의 경고.** 실행은 성공했는데 FalkorDB로 복사하지 못했으면 `  warning graph_copy_failed: <원인>` 줄이 나오고 `-json`의 `warnings`에 같은 원인이 있다. 파생 데이터셋이 있는 소스는 읽기 전에 임시 폴더(`TMPDIR`)에 쓸 수 있는지 보고, 쓸 수 없으면 읽기 전에 멈춘다.
 - **레코드의 끝과 행 수의 대조.** 실행 결과(`-json`의 `datasets[].fates`)는 데이터셋마다 이번에 받은 행이 어떻게 끝났는지를 `used`(객체나 링크에 쓰임), `filtered`(규칙으로 걸러짐), `problem`(문제가 있음), `unused`(쓰이지 않음)로 센다. 넷의 합은 `records`와 같아야 하고, 다르면 `warnings`에 `reconcile_mismatch`가 있다(제품의 결함이다). 읽은 줄은 `records`와 `unreadable`을 더한 것이다. 파생 데이터셋의 줄에는 `derive`가 입력마다 들어온 행(`in`), 행을 만든 행(`through`), 만들지 못한 행(`dropped`, 이유별)을 센다. 들어온 행은 만든 행과 만들지 못한 행의 합이다.
 - **실행의 문제와 KG의 문제.** `problems`는 이번에 받은 행의 문제(샘플의 한도도 여기에만 쓴다)이고, `other_sources`는 이번 적용으로 다른 소스의 행에 새로 생긴 문제를 건수로 따로 센 것이다. KG에 지금 열려 있는 문제는 모두 `record-problems`가 보여 주며 실행의 문제에 섞지 않는다.

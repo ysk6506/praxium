@@ -105,10 +105,12 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if sink != nil {
 		cfg.Note, cfg.Sealed = sink.note, sink.sealed
 	}
-	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
+	cp, err := copyHook(p, d, on, kgs, runs)
+	if err != nil {
 		_ = closeRuns()
 		return func() {}, err
 	}
+	cfg.Ended, cfg.Warnings = copyHooks(cp)
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
@@ -188,20 +190,24 @@ func streamStatsHook(on servedStore) func(ingestsvc.StreamStat) {
 	return on.observe.streamStat
 }
 
-// endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one
-// over the flags of the server alone, else none (ADR-0172, ADR-0173).
-func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *pgingest.Store) (func(context.Context, int64, graph.KGID, ingest.FlowResult), error) {
+// copyHooks are what the service takes of the copy: the hook after a run and the warnings of a run; none for a server that copies nowhere.
+func copyHooks(cp *falkorCopy) (func(context.Context, int64, graph.KGID, ingest.FlowResult), func(int64) []ingestsvc.Warning) {
+	if cp == nil {
+		return nil, nil
+	}
+	return cp.ended, cp.warningsOf
+}
+
+// copyHook is the copy of the KG into FalkorDB that follows a run: that of the desk of the graph stores when the server has one, else one over the flags of the
+// server alone, else none (ADR-0172, ADR-0173).
+func copyHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *pgingest.Store) (*falkorCopy, error) {
 	if on.graphs != nil {
-		return on.graphs.cp.ended, nil
+		return on.graphs.cp, nil
 	}
 	if !p.opts.falkor.enabled() {
 		return nil, nil
 	}
-	cp, err := newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
-	if err != nil {
-		return nil, err
-	}
-	return cp.ended, nil
+	return newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
 }
 
 // serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the

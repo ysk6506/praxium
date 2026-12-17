@@ -124,13 +124,7 @@ export {
   useRoute,
   withParams,
 } from "./router";
-export {
-  type CauseView,
-  endCause,
-  type UnreadableDataset,
-  type UnreadableLine,
-  unreadableDatasets,
-} from "./runCause";
+export { runWarningName, type SampledDataset, sampledDatasets } from "./runCause";
 export {
   GUARD_STOP_CODE,
   type GuardView,

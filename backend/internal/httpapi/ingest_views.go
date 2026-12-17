@@ -24,14 +24,15 @@ func runView(r ingestsvc.Run) map[string]any {
 		accept = []string{}
 	}
 	guard := GuardViews(r.Report, r.Guard)
+	o := r.Outcome() // the end and the warnings are made once, for every reader of a run (ADR-0250)
 	var end any
-	if o := r.Outcome(); o.End != nil { // the end is made once, for every reader of a run (ADR-0250)
+	if o.End != nil {
 		end = o.End
 	}
 	return map[string]any{
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
 }

@@ -139,6 +139,9 @@ type Config struct {
 	// follows an apply and may not fail it, as the copy of the KG into a graph of another store does (ADR-0172); it keeps its own
 	// failures. It runs on the goroutine of the run, so it holds the place of the run while it works; nil does nothing.
 	Ended func(ctx context.Context, no int64, kg graph.KGID, res ingest.FlowResult)
+	// Warnings tells what went wrong after a run ended and did not change how it ended (the copy into FalkorDB that failed), for the reads of the run (ADR-0250).
+	// Nil, or an empty answer, when there is none. It holds what the server knows of its newest runs, not what the record of the runs keeps.
+	Warnings func(no int64) []Warning
 	// Changed is told when a run this service drove came to a state that someone waits for: it ended as succeeded, failed or canceled, or it
 	// waits for a confirmation (REQ-538). It is for the events of the server; it runs on the goroutine that reports the run, may not fail the
 	// run and keeps its own failures. Nil tells nobody.

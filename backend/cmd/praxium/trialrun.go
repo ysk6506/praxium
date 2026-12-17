@@ -170,7 +170,7 @@ func (d *trialDesk) flow(ctx context.Context, j trialJob, pages *trialPages, out
 		return err
 	}
 	f := &ingest.Flow{Store: ts, Graph: trialGraph{d.kgs}, KG: trialWriter{}, Keys: keys, Plans: plans, Reader: pages, Clock: d.clock,
-		Guard: serviceGuards(ts)(nil), Spool: diskSpools(""), Note: d.noter(ctx, j, pages)}
+		Guard: serviceGuards(ts)(nil), Spool: diskSpools(d.tmpDir), Note: d.noter(ctx, j, pages)}
 	res, err := f.Run(ctx, lease, nil)
 	if err != nil {
 		return err

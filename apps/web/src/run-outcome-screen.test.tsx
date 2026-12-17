@@ -3,7 +3,7 @@
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connection, endCause, unreadableDatasets } from "./data";
+import { connection, runWarningName, sampledDatasets } from "./data";
 import { RunScreen } from "./screens";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -110,6 +110,7 @@ const run = (stage: string, patch: Record<string, unknown> = {}) => ({
   cancel_asked_at: null,
   guard: [],
   report: report([]),
+  warnings: [],
   ...patch,
 });
 
@@ -250,26 +251,73 @@ describe("[REQ-1808] why a run ended and the lines it could not read", () => {
   });
 });
 
-describe("[REQ-1808] the pure parts that read the outcome", () => {
-  it("gives the cause as text, as hidden, or as none", () => {
-    expect(endCause(run("failed") as never)).toBeUndefined();
-    expect(endCause(failed({ code: "c", text: "words", shown: true }) as never)).toEqual({
-      kind: "text",
-      text: "words",
-      code: "c",
-    });
-    expect(endCause(failed({ code: "c", text: null, shown: false }) as never)).toEqual({
-      kind: "hidden",
-      code: "c",
-    });
+describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
+  const copyFailed = (cause: Record<string, unknown> | null, dataset: string | null = null) => ({
+    code: "graph_copy_failed",
+    dataset,
+    cause,
   });
 
-  it("lists only the datasets that had lines that could not be read", () => {
-    const sets = unreadableDatasets(
-      report([dataset(), dataset({ dataset: "ds_x", unreadable: 0 })]) as never,
+  it("says that the copy into FalkorDB failed after a run that succeeded, with the words of why", async () => {
+    api(
+      ["viewer", "editor"],
+      run("succeeded", {
+        warnings: [
+          copyFailed({ code: "falkor_unreachable", text: "FalkorDB did not answer", shown: true }),
+        ],
+      }),
     );
-    expect(sets.map((s) => [s.dataset, s.unreadable, s.lines.length, s.shown])).toEqual([
-      ["ds_racks", 12, 3, true],
+    await show(<RunScreen id={7} />);
+    expect(text()).toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+    expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
+    expect(text()).toContain("FalkorDB did not answer");
+  });
+
+  it("does not show the words to a reader the server did not give them to", async () => {
+    api(
+      ["viewer"],
+      run("succeeded", {
+        warnings: [copyFailed({ code: "falkor_unreachable", text: null, shown: false })],
+      }),
+    );
+    await show(<RunScreen id={7} />);
+    expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
+    expect(text()).toContain("소스를 살펴볼 수 있는 역할");
+  });
+
+  it("names the dataset of a warning that is about one dataset", async () => {
+    api(
+      ["viewer", "editor"],
+      run("succeeded", {
+        warnings: [{ code: "incomplete_capture", dataset: "ds_racks", cause: null }],
+      }),
+    );
+    await show(<RunScreen id={7} />);
+    expect(text()).toContain("ds_racks");
+    expect(text()).toContain("incomplete_capture");
+  });
+
+  it("has no warnings section when the run has none", async () => {
+    api(["viewer", "editor"], run("succeeded"));
+    await show(<RunScreen id={7} />);
+    expect(text()).not.toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+  });
+});
+
+describe("[REQ-1812] the parts that name what the server gave", () => {
+  it("lists the datasets that have samples, in the order of the report, and leaves the samples as they are", () => {
+    const given = report([
+      dataset(),
+      dataset({ dataset: "ds_x", unreadable: 0, samples: undefined }),
     ]);
+    const sets = sampledDatasets(given as never);
+    expect(
+      sets.map((s) => [s.dataset, s.unreadable, s.samples.items.length, s.samples.shown]),
+    ).toEqual([["ds_racks", 12, 3, true]]);
+  });
+
+  it("names a code of a warning and gives the code itself when it has no words", () => {
+    expect(runWarningName({ code: "graph_copy_failed" })).toContain("FalkorDB");
+    expect(runWarningName({ code: "something_new" })).toBe("something_new");
   });
 });

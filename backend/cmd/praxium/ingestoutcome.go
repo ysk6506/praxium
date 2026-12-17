@@ -71,7 +71,11 @@ func sampleWords(it ingest.LineSample) string {
 		text += " column=" + it.Column
 	}
 	// the words of the parser begin with its code, which the line says once
-	return text + " code=" + it.Code + ": " + strings.TrimPrefix(it.Text, it.Code+": ")
+	text += " code=" + it.Code
+	if words := strings.TrimPrefix(it.Text, it.Code+": "); words != it.Code { // a parser that gives only its code has no words to say after it
+		text += ": " + words
+	}
+	return text
 }
 
 // causeTail is the words that follow the reason of a failed run in the error the command stops with: the cause, when the run has one.
