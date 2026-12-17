@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Exit codes of the client. A problem's group decides the code, so a script
@@ -29,17 +30,18 @@ var groupExit = map[string]int{
 	"blocked": ExitBlocked, "stale": ExitStale, "server": ExitServer,
 }
 
-// ProblemError is the error body of an answer of the server ({"error": {...}}, ADR-0253).
+// ProblemError is the problem document of an answer of the server (RFC 9457 with its extension members, ADR-0253).
 type ProblemError struct {
-	Status        int            `json:"status"`
-	Code          string         `json:"code"`
-	Message       string         `json:"message"`
-	Fix           string         `json:"fix"`
-	TraceID       string         `json:"trace_id"`
-	Params        map[string]any `json:"params"`
-	Errors        []FieldProblem `json:"errors"`
-	CurrentETag   string         `json:"current_etag"`
-	ChangedFields []string       `json:"changed_fields"`
+	Status      int            `json:"status"`
+	Code        string         `json:"code"`
+	Detail      string         `json:"detail"`
+	Fix         string         `json:"fix"`
+	TraceID     string         `json:"trace_id"`
+	Params      map[string]any `json:"params"`
+	Errors      []FieldProblem `json:"errors"`
+	CurrentETag string         `json:"current_etag"`
+	// ChangedFields is nil when the server did not say what changed (a 412 that cannot tell).
+	ChangedFields []string `json:"changed_fields"`
 }
 
 // FieldProblem is one wrong field of a request, as the server names it.
@@ -63,7 +65,19 @@ func (p *ProblemError) Error() string {
 	if p.Fix != "" {
 		line += "\nfix: " + p.Fix
 	}
-	return line
+	return line + p.changedLine()
+}
+
+// changedLine says what changed since the caller read the item, only when the server said (ADR-0253 decision 2). A list that is not there is "the server does
+// not know" and says nothing; an empty list is "no value differs".
+func (p *ProblemError) changedLine() string {
+	switch {
+	case p.ChangedFields == nil:
+		return ""
+	case len(p.ChangedFields) == 0:
+		return "\nchanged since you read it: no value differs"
+	}
+	return "\nchanged since you read it: " + strings.Join(p.ChangedFields, ", ")
 }
 
 // Group is the part of the code before the dot.

@@ -69,7 +69,7 @@ func smpCall(t *testing.T, method, target, token string, form url.Values) (int, 
 	raw, _ := io.ReadAll(resp.Body)
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
-	return resp.StatusCode, unwrapErrorBody(out)
+	return resp.StatusCode, out
 }
 
 func smpToken(t *testing.T, srv *httptest.Server) string {

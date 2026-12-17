@@ -1704,16 +1704,16 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "error": {
-                "code": "conflict.kg_schema_mismatch",
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef",
-                "message": "The storage of the KG does not fit the definitions this server holds.",
-                "fix": "Follow what params.message says; an operator has to bring the storage and the definitions together.",
-                "params": {
-                  "reason": "generator_ahead",
-                  "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one"
-                }
+              "type": "/v1/problems/conflict.kg_schema_mismatch",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "The storage of the KG does not fit the definitions this server holds.",
+              "code": "conflict.kg_schema_mismatch",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Follow what params.message says; an operator has to bring the storage and the definitions together.",
+              "params": {
+                "reason": "generator_ahead",
+                "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one"
               }
             }
           }

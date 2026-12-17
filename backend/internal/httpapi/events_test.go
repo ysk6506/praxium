@@ -117,7 +117,6 @@ func (r *evRig) page(target string) (int, map[string]any) {
 	body, _ := io.ReadAll(resp.Body)
 	var out map[string]any
 	_ = json.Unmarshal(body, &out)
-	out = unwrapError(out)
 	if err := contractValidator(r.t).ValidateResponse("GET", "/v1/events", resp.StatusCode, resp.Header.Get("Content-Type"), flatHeaders(resp.Header), body); err != nil {
 		r.t.Errorf("the answer does not fit the contract: %v", err)
 	}
@@ -475,7 +474,6 @@ func TestAnAccountOverItsLimitOfCallsGets429WithRetryAfter(t *testing.T) {
 	rec := get()
 	var body map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	body = unwrapError(body)
 	if rec.Code != 429 || body["code"] != "rate_limited.requests" || rec.Header().Get("Retry-After") != "1" {
 		t.Fatalf("over the bucket: %d %s Retry-After %q", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
 	}

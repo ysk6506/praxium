@@ -134,12 +134,14 @@ func TestSavedQueriesAreTools(t *testing.T) {
 	if req := in["required"].([]any); len(req) != 1 || req[0] != "rack_name" {
 		t.Errorf("required %v (a param with a default is not required)", req)
 	}
-	out := tool["outputSchema"].(map[string]any)["properties"].(map[string]any)["data"].(map[string]any)["properties"].(map[string]any)
-	cells := out["rows"].(map[string]any)["items"].(map[string]any)["prefixItems"].([]any)
-	if len(cells) != 2 || cells[1].(map[string]any)["type"].([]any)[0] != "integer" {
+	// ADR-0253 decision 5: the rows are the data (lists of cells), the columns are in meta
+	outProps := tool["outputSchema"].(map[string]any)["properties"].(map[string]any)
+	rows := outProps["data"].(map[string]any)
+	cells := rows["items"].(map[string]any)["prefixItems"].([]any)
+	if rows["type"] != "array" || len(cells) != 2 || cells[1].(map[string]any)["type"].([]any)[0] != "integer" {
 		t.Errorf("output cells %v", cells)
 	}
-	if cols := out["columns"].(map[string]any)["prefixItems"].([]any); cols[0].(map[string]any)["properties"].(map[string]any)["name"].(map[string]any)["const"] != "name" {
+	if cols := outProps["meta"].(map[string]any)["properties"].(map[string]any)["columns"].(map[string]any)["prefixItems"].([]any); cols[0].(map[string]any)["properties"].(map[string]any)["name"].(map[string]any)["const"] != "name" {
 		t.Errorf("output columns %v", cols)
 	}
 	if tool["annotations"].(map[string]any)["readOnlyHint"] != true {
@@ -153,8 +155,9 @@ func TestSavedQueriesAreTools(t *testing.T) {
 	if len(fq.runs) != 1 || fq.runs[0].ID != "servers-in-rack" || fq.runs[0].KG != "main" || fq.runs[0].Params["rack_name"] != "rack-a-01" || fq.runs[0].Params["limit_count"] != 5.0 {
 		t.Errorf("runs %+v", fq.runs)
 	}
-	data := sc["data"].(map[string]any)
-	if len(data["rows"].([]any)) != 2 || data["truncated"] != false || data["elapsed_ms"] == nil || sc["meta"].(map[string]any)["change_seq"] != float64(9) || sc["next"] != savedNextWhole {
+	meta := sc["meta"].(map[string]any)
+	if cols, _ := meta["columns"].([]any); len(dataItems(t, sc)) != 2 || len(cols) != 2 || meta["truncated"] != false || meta["result_complete"] != true || meta["next_cursor"] != nil ||
+		meta["elapsed_ms"] == nil || meta["returned"] != float64(2) || meta["change_seq"] != float64(9) || meta["generation"] != float64(2) || sc["next"] != savedNextWhole {
 		t.Errorf("answer %v", sc)
 	}
 	// a name that is no param is refused by name; a refusal of the port is its code

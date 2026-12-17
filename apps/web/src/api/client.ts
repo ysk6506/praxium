@@ -52,25 +52,29 @@ export interface FieldProblem {
   readonly message?: string;
 }
 
-/** An error answer of the API (`{"error": {...}}`), or a failure to get an answer at all (status 0). */
+/** An error answer of the API (a problem document of RFC 9457 with extension members), or a failure to get an answer at all (status 0). */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  /** What the server says went wrong (the `message` of the error body). */
+  /** The short line for the group of the code (the `title` of the problem document). */
   readonly title: string;
+  /** What the server says went wrong, as a sentence (the `detail` of the problem document); absent for a failure that never reached the API. */
+  readonly detail: string | undefined;
   /** What to do about it (the `fix` of the error body); absent for a failure that never reached the API. */
   readonly fix: string | undefined;
   readonly traceId: string | undefined;
   readonly params: Readonly<Record<string, unknown>>;
   readonly errors: readonly FieldProblem[];
-  /** For a 412: the version the resource has now, and the fields that changed since the caller read it. */
+  /** For a 412: the version the resource has now. */
   readonly currentEtag: string | undefined;
-  readonly changedFields: readonly string[];
+  /** For a 412: the fields that changed since the caller read it; undefined where the server cannot say (it is never an empty list). */
+  readonly changedFields: readonly string[] | undefined;
 
   constructor(init: {
     status: number;
     code: string;
     title: string;
+    detail?: string;
     fix?: string;
     traceId?: string;
     params?: Readonly<Record<string, unknown>>;
@@ -83,9 +87,10 @@ export class ApiError extends Error {
     this.status = init.status;
     this.code = init.code;
     this.title = init.title;
+    this.detail = init.detail;
     this.fix = init.fix;
     this.currentEtag = init.currentEtag;
-    this.changedFields = init.changedFields ?? [];
+    this.changedFields = init.changedFields;
     this.traceId = init.traceId;
     this.params = init.params ?? {};
     this.errors = init.errors ?? [];
@@ -132,11 +137,12 @@ export function buildUrl(baseUrl: string, spec: RequestSpec): string {
   return `${baseUrl.replace(/\/$/, "")}${path}${query === "" ? "" : `?${query}`}`;
 }
 
-/** The `error` object of the one error body: a code, a status, a message and what to do. */
-interface ErrorObject {
+/** The members of the one error body (a problem document of RFC 9457): a code, a status, a title, a detail and what to do. */
+interface ProblemBody {
   readonly code: string;
   readonly status: number;
-  readonly message: string;
+  readonly title: string;
+  readonly detail?: string;
   readonly fix?: string;
   readonly trace_id?: string;
   readonly params?: Readonly<Record<string, unknown>>;
@@ -145,14 +151,12 @@ interface ErrorObject {
   readonly changed_fields?: readonly string[];
 }
 
-function errorObjectOf(value: unknown): ErrorObject | undefined {
+function problemOf(value: unknown): ProblemBody | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const inner = (value as Record<string, unknown>).error;
-  if (typeof inner !== "object" || inner === null) return undefined;
-  const v = inner as Record<string, unknown>;
+  const v = value as Record<string, unknown>;
   const ok =
-    typeof v.code === "string" && typeof v.message === "string" && typeof v.status === "number";
-  return ok ? (inner as ErrorObject) : undefined;
+    typeof v.code === "string" && typeof v.title === "string" && typeof v.status === "number";
+  return ok ? (value as ProblemBody) : undefined;
 }
 
 async function errorOf(response: Response): Promise<ApiError> {
@@ -162,18 +166,19 @@ async function errorOf(response: Response): Promise<ApiError> {
   } catch {
     body = undefined;
   }
-  const error = errorObjectOf(body);
-  if (error !== undefined) {
+  const problem = problemOf(body);
+  if (problem !== undefined) {
     return new ApiError({
-      status: error.status,
-      code: error.code,
-      title: error.message,
-      fix: error.fix,
-      traceId: error.trace_id,
-      params: error.params,
-      errors: error.errors,
-      currentEtag: error.current_etag,
-      changedFields: error.changed_fields,
+      status: problem.status,
+      code: problem.code,
+      title: problem.title,
+      detail: problem.detail,
+      fix: problem.fix,
+      traceId: problem.trace_id,
+      params: problem.params,
+      errors: problem.errors,
+      currentEtag: problem.current_etag,
+      changedFields: problem.changed_fields,
     });
   }
   return new ApiError({

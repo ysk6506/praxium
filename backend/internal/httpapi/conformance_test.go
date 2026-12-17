@@ -191,8 +191,9 @@ func TestProblemsKeepTheirShapeAndCatalogue(t *testing.T) {
 		if body["trace_id"] != r.header.Get("X-Trace-Id") {
 			t.Errorf("%s: trace_id %v differs from the header %q", ex.name, body["trace_id"], r.header.Get("X-Trace-Id"))
 		}
-		if body["message"] == "" || body["message"] == nil || body["fix"] == "" || body["fix"] == nil {
-			t.Errorf("%s: an error says what happened and what to do: message %v fix %v", ex.name, body["message"], body["fix"])
+		// ADR-0253: the sentence is detail (RFC 9457), and there is no member message beside it
+		if body["detail"] == "" || body["detail"] == nil || body["fix"] == "" || body["fix"] == nil || body["message"] != nil {
+			t.Errorf("%s: an error says what happened and what to do: detail %v fix %v", ex.name, body["detail"], body["fix"])
 		}
 	}
 	for _, op := range derivedOperations(t) {

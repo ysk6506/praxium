@@ -281,8 +281,8 @@ func TestGqdTheToolOfMCPRunsTheQueryOnTheSameDesk(t *testing.T) {
 		t.Fatalf("the tool: %v", res)
 	}
 	sc, _ := res["structuredContent"].(map[string]any)
-	meta, data := sc["meta"].(map[string]any), sc["data"].(map[string]any)
-	if len(data["rows"].([]any)) != 2 || meta["graph"] != "g_main" || meta["applied_seq"] == nil || meta["loaded_at"] == nil || meta["schema_version"] != 1.0 {
+	meta, rows := sc["meta"].(map[string]any), sc["data"].([]any)
+	if len(rows) != 2 || meta["columns"].([]any)[0] != "x" || meta["graph"] != "g_main" || meta["applied_seq"] == nil || meta["loaded_at"] == nil || meta["schema_version"] != 1.0 {
 		t.Fatalf("the answer of the tool: %v", sc)
 	}
 	var mcp bool

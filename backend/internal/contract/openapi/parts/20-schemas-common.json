@@ -1,87 +1,6 @@
 {
   "components": {
     "schemas": {
-      "ErrorObject": {
-        "type": "object",
-        "description": "The error. code is the closed code of the catalogue (a program decides by it); message says what happened and fix says what to do next, both in plain English for a person, a command line or an agent that reads the answer.",
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/ProblemCode"
-          },
-          "status": {
-            "type": "integer",
-            "description": "The HTTP status."
-          },
-          "trace_id": {
-            "type": "string",
-            "description": "The trace id, the same as the X-Trace-Id header."
-          },
-          "message": {
-            "type": "string",
-            "description": "What happened, as a sentence."
-          },
-          "fix": {
-            "type": "string",
-            "description": "What the caller does next, as a sentence. Every error has one."
-          },
-          "params": {
-            "type": "object",
-            "description": "The values a screen needs to write its own words. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused). blocked.proposal has blockers (the names of what holds the proposal), conflicts (each with its class, item and code) and problems (what the check of the set found). permission.role_missing, permission.not_in_scope and permission.self_approval have held_roles (the roles the caller holds), required (the roles of which one may do it), ability and message (the sentence that says it).",
-            "additionalProperties": true,
-            "properties": {
-              "blockers": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "What holds a proposal (blocked.proposal)."
-              },
-              "conflicts": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true
-                },
-                "description": "The conflicts of a proposal with the head (blocked.proposal)."
-              },
-              "problems": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true
-                },
-                "description": "The problems the check of the set found (blocked.proposal, conflict.state_not_allowed)."
-              },
-              "held_roles": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "The roles the caller holds (permission.*)."
-              }
-            }
-          },
-          "current_etag": {
-            "type": "string",
-            "description": "In a 412 only: the entity tag the resource has now. Read the resource again, merge what changed and send this tag in If-Match."
-          },
-          "changed_fields": {
-            "type": "array",
-            "description": "In a 412 only: the pointers of the fields that changed since the version the caller read. It is empty when the server cannot tell what changed (read the resource again then).",
-            "items": {
-              "type": "string"
-            }
-          },
-          "errors": {
-            "type": "array",
-            "description": "In a 422 (and in the refusal of a definition): one entry per wrong field of the input.",
-            "items": {
-              "$ref": "#/components/schemas/FieldProblem"
-            }
-          }
-        },
-        "required": ["code", "status", "trace_id", "message", "fix"]
-      },
       "FieldProblem": {
         "type": "object",
         "description": "One wrong field of a request.",
@@ -479,13 +398,96 @@
       },
       "Problem": {
         "type": "object",
-        "description": "The body of every error, whichever route or entrance answers it: one object, error (ADR-0253). A 422 has the wrong fields in error.errors, a 412 has error.current_etag and error.changed_fields.",
+        "description": "The problem document of every error (RFC 9457) with its members at the top level. code is the closed code of the catalogue (a program decides by it); detail says what happened and fix says what to do next, in plain English for a person, a command line or an agent. The extension members are code, fix, params, trace_id, errors, current_etag and changed_fields.",
         "properties": {
-          "error": {
-            "$ref": "#/components/schemas/ErrorObject"
+          "type": {
+            "type": "string",
+            "description": "Where the code is explained: /v1/problems/<code> (RFC 9457 type)."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short English line for the group of the code, the same for every code of the group (RFC 9457 title)."
+          },
+          "status": {
+            "type": "integer",
+            "description": "The HTTP status."
+          },
+          "detail": {
+            "type": "string",
+            "description": "What happened, as a sentence for a person, a command line or an agent (RFC 9457 detail). Screens build their own words from code and params."
+          },
+          "instance": {
+            "type": "string",
+            "description": "The path of the request that failed (RFC 9457 instance). Left out where the failure has no request path."
+          },
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What the caller does next, as a sentence. Every error has one."
+          },
+          "params": {
+            "type": "object",
+            "description": "The values a screen needs to write its own words. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused). blocked.proposal has blockers (the names of what holds the proposal), conflicts (each with its class, item and code) and problems (what the check of the set found). permission.role_missing, permission.not_in_scope and permission.self_approval have held_roles (the roles the caller holds), required (the roles of which one may do it), ability and message (the sentence that says it).",
+            "additionalProperties": true,
+            "properties": {
+              "blockers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What holds a proposal (blocked.proposal)."
+              },
+              "conflicts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "description": "The conflicts of a proposal with the head (blocked.proposal)."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "description": "The problems the check of the set found (blocked.proposal, conflict.state_not_allowed)."
+              },
+              "held_roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The roles the caller holds (permission.*)."
+              }
+            }
+          },
+          "current_etag": {
+            "type": "string",
+            "description": "In a 412 only: the entity tag the resource has now. Read the resource again, merge what changed and send this tag in If-Match."
+          },
+          "changed_fields": {
+            "type": "array",
+            "description": "In a 412 only, and only when the server holds the version the caller read (an item of the definitions, with its overlays and proposals, keeps every revision): the pointers of the values that differ between that version and the current one. An empty list means that nothing differs (the document was changed back to what it was). A resource that keeps no earlier form (a secret, a grant, a saved query, a graph store, an alert) leaves the member out, which says that the server cannot tell and not that nothing changed; read the resource again then.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "description": "In a 422 (and in the refusal of a definition): one entry per wrong field of the input.",
+            "items": {
+              "$ref": "#/components/schemas/FieldProblem"
+            }
           }
         },
-        "required": ["error"]
+        "required": ["type", "title", "status", "detail", "code", "fix", "trace_id"]
       }
     }
   }

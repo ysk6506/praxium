@@ -21,14 +21,14 @@ function stubApi(routes: Record<string, Reply>): void {
     const reply = routes[`${init?.method ?? "GET"} ${pathname}`] ?? {
       status: 404,
       body: {
-        error: {
-          code: "not_found.resource",
-          message: "Problem",
-          fix: "Fix it.",
-          status: 404,
-          trace_id: "tr-1",
-          params: { resource: "route" },
-        },
+        type: "/v1/problems/not_found.resource",
+        title: "Not found",
+        detail: "Problem",
+        code: "not_found.resource",
+        fix: "Fix it.",
+        status: 404,
+        trace_id: "tr-1",
+        params: { resource: "route" },
       },
     };
     return new Response(JSON.stringify(reply.body), {

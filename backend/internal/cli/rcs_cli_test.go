@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/cli"
 )
 
 // [REQ-1861] The command line reads the one list shape: the rows of a find are the data of the answer, the counts ride in the meta, and the
@@ -43,5 +45,16 @@ func TestRcsCLIReadsTheOneListShape(t *testing.T) {
 	code, out, errOut = run(t, fake, "kg", "list")
 	if code != 0 || !strings.HasPrefix(out, "ID ") || !strings.Contains(out, "ALIAS") {
 		t.Fatalf("kg list shows the id and the alias: code %d %s\n%s", code, errOut, out)
+	}
+}
+
+// [REQ-1864] The line of a 412 says what changed only when the server said: a list names the values, an empty list says no value differs, and a missing list
+// says nothing (the server did not know, and "nothing changed" would be false).
+func TestRcsCLISaysWhatChangedOnlyWhenTheServerSaid(t *testing.T) {
+	known := (&cli.ProblemError{Code: "conflict.version_mismatch", Status: 412, ChangedFields: []string{"/threshold/within", "/period"}}).Error()
+	same := (&cli.ProblemError{Code: "conflict.version_mismatch", Status: 412, ChangedFields: []string{}}).Error()
+	unknown := (&cli.ProblemError{Code: "conflict.version_mismatch", Status: 412}).Error()
+	if !strings.Contains(known, "changed since you read it: /threshold/within, /period") || !strings.Contains(same, "no value differs") || strings.Contains(unknown, "changed since") {
+		t.Errorf("known: %q\nsame: %q\nunknown: %q", known, same, unknown)
 	}
 }

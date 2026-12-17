@@ -122,7 +122,6 @@ func (s *irwServer) irwCall(t *testing.T, method, path, key, body string) irwAns
 	s.seen.Write(raw)
 	a := irwAnswer{status: resp.StatusCode, header: resp.Header, text: string(raw)}
 	_ = json.Unmarshal(raw, &a.doc)
-	a.doc = unwrapErrorBody(a.doc)
 	return a
 }
 

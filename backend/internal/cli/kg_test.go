@@ -51,7 +51,7 @@ func newKGFake(t *testing.T) *kgFake {
 		case strings.HasPrefix(r.URL.Path, "/v1/kgs/nokg"):
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(404)
-			fmt.Fprint(w, `{"error":{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}}`)
+			fmt.Fprint(w, `{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/kgs/odd"):
 			fmt.Fprint(w, `{"data":[1],"meta":{}}`)
 		case strings.HasPrefix(r.URL.Path, "/v1/kgs/sum") && strings.HasSuffix(r.URL.Path, "/objects:search"):
@@ -75,7 +75,7 @@ func newKGFake(t *testing.T) *kgFake {
 		default:
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(404)
-			fmt.Fprint(w, `{"error":{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}}`)
+			fmt.Fprint(w, `{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}`)
 		}
 	}))
 	t.Cleanup(f.Close)

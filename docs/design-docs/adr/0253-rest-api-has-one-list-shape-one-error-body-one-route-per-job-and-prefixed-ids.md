@@ -6,6 +6,7 @@ enforced_by:
   - backend/internal/httpapi/rcs_contract_test.go
   - backend/internal/httpapi/rcs_routes_test.go
   - backend/internal/httpapi/rcs_errors_test.go
+  - backend/internal/httpapi/conflict_fields_test.go
   - backend/internal/httpapi/rcs_ids_test.go
   - backend/internal/httpapi/rcs_queryrun_test.go
   - backend/internal/cli/rcs_cli_test.go
@@ -260,7 +261,7 @@ breaks_contract:
   - POST /v1/trial-ingests#202 /data/id
   - POST /v1/trial-ingests/{trial_id}:cancel param path:trial_id
   - POST /v1/trial-ingests/{trial_id}:cancel#202 /data/id
-contract_break_reason: "목록이던 객체 찾기 이웃 도달 일괄 읽기 버전 차이 질의 실행 병합 대기열 흔들림 데이터셋 후보의 data가 객체(items, groups, rows, queue, datasets, columns)에서 배열이 되고 그 객체 안의 필드는 meta로 옮겨 간다. 실행과 트라이얼의 번호(run_id, trial_id, id, 경로 {run_id}, {trial_id})가 정수에서 R-000007과 T-000003 같은 글자가 되고, KG 자원의 kg_id가 id로 바뀌며 별칭 alias를 함께 준다. 일곱 경로(GET objects, queries:find, queries:get, queries:neighbors, queries:health, saved-queries/{id}:run, saved-queries/{id}:explain)는 objects:search, GET objects/{id}, GET objects/{id}/links, GET health, KG 경로 밑의 saved-queries로 옮겨 없어진다. 오류 본문은 type, title, status, code, params, errors가 error{code, status, trace_id, message, fix, params, errors[], current_etag, changed_fields}로 바뀐다. 옛 data 객체 안에 있던 필드 가운데 meta로 옮겨 가거나 행의 필드로 내려온 이름은 다음과 같다: flapping_states, from_change_seq, attribute, example_object_ids, flips, object_type, lines_read, to_change_seq, truncated, counts, added, retired, from, change_seq, kg_version_id, attributes, after, after_basis, after_grade, before, before_basis, before_grade, grade_changed, masked, name, display_name, dst_id, entity, src_id, to, count, direction, link_type, meaning, peer_type, basis, grade, link_id, peer_display_name, peer_object_id, step, via_hidden, via_object_id, object_id, resolved_from, approved_at, position, proposal_id, ready, stale, waits_for, has_identity, reasons, score, source, elapsed_ms, next_cursor, reason, deprecated, freshness, age_seconds, expected_seconds, observed_at, state, seen_at, source_ref, unit, value, volatile, evidence, assumed, fact, unknown, min_grade, worst_freshness, oldest_age_seconds, identifiers, scheme, scope, link_counts, out, provenance_refs, valid, not_found, depth, hint, watermark 이 계약을 쓰는 곳은 이 저장소의 웹, 명령줄, MCP뿐이고 모두 같은 변경에서 옮겼다."
+contract_break_reason: "목록이던 객체 찾기 이웃 도달 일괄 읽기 버전 차이 질의 실행 병합 대기열 흔들림 데이터셋 후보의 data가 객체(items, groups, rows, queue, datasets, columns)에서 배열이 되고 그 객체 안의 필드는 meta로 옮겨 간다. 실행과 트라이얼의 번호(run_id, trial_id, id, 경로 {run_id}, {trial_id})가 정수에서 R-000007과 T-000003 같은 글자가 되고, KG 자원의 kg_id가 id로 바뀌며 별칭 alias를 함께 준다. 일곱 경로(GET objects, queries:find, queries:get, queries:neighbors, queries:health, saved-queries/{id}:run, saved-queries/{id}:explain)는 objects:search, GET objects/{id}, GET objects/{id}/links, GET health, KG 경로 밑의 saved-queries로 옮겨 없어진다. 오류 본문은 깨지 않는다. 전부터 있던 멤버는 그대로이고 detail, instance, fix, errors[].message, 412의 current_etag와 changed_fields가 더해진다. 옛 data 객체 안에 있던 필드 가운데 meta로 옮겨 가거나 행의 필드로 내려온 이름은 다음과 같다: flapping_states, from_change_seq, attribute, example_object_ids, flips, object_type, lines_read, to_change_seq, truncated, counts, added, retired, from, change_seq, kg_version_id, attributes, after, after_basis, after_grade, before, before_basis, before_grade, grade_changed, masked, name, display_name, dst_id, entity, src_id, to, count, direction, link_type, meaning, peer_type, basis, grade, link_id, peer_display_name, peer_object_id, step, via_hidden, via_object_id, object_id, resolved_from, approved_at, position, proposal_id, ready, stale, waits_for, has_identity, reasons, score, source, elapsed_ms, next_cursor, reason, deprecated, freshness, age_seconds, expected_seconds, observed_at, state, seen_at, source_ref, unit, value, volatile, evidence, assumed, fact, unknown, min_grade, worst_freshness, oldest_age_seconds, identifiers, scheme, scope, link_counts, out, provenance_refs, valid, not_found, depth, hint, watermark, title 이 계약을 쓰는 곳은 이 저장소의 웹, 명령줄, MCP뿐이고 모두 같은 변경에서 옮겼다."
 touches_protected:
   - harness/config/api-contract.yaml
   - docs/design-docs/adr/0223-every-list-answers-the-same-way-sort-fields-total-tag-and-batch-get.md
@@ -285,8 +286,8 @@ amends:
   - adr: "0223"
     what: 객체 찾기와 이웃, 도달 집합, 일괄 읽기, 버전 차이가 `data.items`가 아니라 `data` 배열로 답하고, 목록의 ETag를 모든 목록으로 넓힌다
   - adr: "0225"
-    what: 오류 본문의 모양(RFC 9457 문제 상세 본문에서 `error{code, message, fix, params, errors[]}`로), 412의 `changed_fields`
-decision_hash: df01825d9f4588c8
+    what: 오류 본문에 `detail`(무슨 일인지), `instance`, `fix`(무엇을 하면 되는지)와 필드 오류의 `message`를 더한다(RFC 9457 멤버는 맨 위 그대로), 412의 `changed_fields`(읽은 때의 내용을 알 때만)
+decision_hash: 959291650dc30075
 ---
 # ADR-0253 REST API는 목록 모양 하나, 오류 본문 하나, 일마다 경로 하나, 접두사가 붙은 번호를 쓴다
 
@@ -297,7 +298,7 @@ decision_hash: df01825d9f4588c8
 REST API를 처음부터 끝까지 훑어 보니, 같은 일을 하는 길과 같은 것을 나타내는 모양이 경로마다 달랐다. 읽는 쪽이 경로마다 예외 처리를 해야 하고, 새 경로를 만들 때마다 어느 모양을 따를지 다시 정해야 한다. 클라이언트가 늘기 전에(웹 화면, 명령줄, MCP 도구, 다른 시스템의 호출) 하나로 맞춘다.
 
 1. **목록이 세 가지 모양이다.** 레지스트리와 설정 목록은 `data`가 배열이고 `meta.result_complete`가 쪽을 말한다. 객체 찾기, 이웃, 도달 집합, 일괄 읽기, 버전 차이는 `data`가 `{items, ...}` 객체이고 목록 말고도 요약과 대상 객체를 같은 `data`에 섞어 둔다. 질의 실행(`queries:run`, 저장한 질의 실행, 그래프 저장소 질의)은 `data`가 `{columns, rows, truncated, ...}`이다. 병합 대기열과 흔들림 목록, 데이터셋 후보는 `data` 객체의 한 필드(`queue`, `groups`, `datasets`)이다.
-2. **오류 본문이 문제 상세 본문(RFC 9457) 모양이고 말을 만들 재료만 있다.** `code`와 `params`만 있어 화면이 코드마다 문구를 따로 만들어야 하고, 명령줄과 에이전트는 무엇이 일어났고 무엇을 하면 되는지를 서버에게서 받지 못한다. 필드 오류(422)의 `errors[]`에는 문구가 없다. 412는 `params.current_etag`만 주고 무엇이 바뀌었는지는 말하지 않는다. 승인 거절(403)은 `params`에 여러 이름으로 흩어져 있다.
+2. **오류 본문이 문제 상세 본문(RFC 9457)의 `type`, `title`, `status`와 `code`, `params`뿐이고 말이 없다.** 사람이 읽을 문장(`detail`)과 요청의 경로(`instance`)가 없고, 화면이 코드마다 문구를 따로 만들어야 하며, 명령줄과 에이전트는 무엇이 일어났고 무엇을 하면 되는지를 서버에게서 받지 못한다. 필드 오류(422)의 `errors[]`에는 문구가 없다. 412는 `params.current_etag`만 주고 무엇이 바뀌었는지는 말하지 않는다. 승인 거절(403)은 `params`에 여러 이름으로 흩어져 있다.
 3. **같은 일을 하는 경로가 둘이다.** 저장한 질의 실행과 설명은 `/v1/saved-queries/{id}:run`과 `/v1/kgs/{kg}/saved-queries/{id}:run` 둘에 있다. 데이터 건강은 `GET /v1/kgs/{kg}/health`와 `POST /v1/kgs/{kg}/queries:health`, 객체 찾기는 `GET /v1/kgs/{kg}/objects`와 `POST /v1/kgs/{kg}/queries:find`, 객체 하나 읽기는 `GET /v1/kgs/{kg}/objects/{id}`와 `queries:get`, 이웃은 `GET .../objects/{id}/links`와 `queries:neighbors`에 있다. 한쪽에만 있는 기능이 생기고(`queries:get`만 식별자로 읽는다), 한쪽만 고쳐져 어긋난다.
 4. **번호의 모양이 자원마다 다르다.** 제안은 `P-000001`, 브랜치는 `B-000001`인데 실행과 트라이얼은 정수(`7`, `3`)이다. KG는 별칭(`main`), 이름, 번호를 요청에 받지만 응답은 어디는 `kg`(번호)만, 어디는 `alias`만 준다.
 5. **질의 실행의 결과가 둘이다.** 저장한 질의 실행과 자유 질의는 같은 함수가 쓰지만 `meta.as_of`가 다른 읽기(`find`, `get`)와 다르고(`sealed_version`, `volatile_as_of`가 없고 `watermark`가 있다), `result_complete`에 `total`과 `has_more`가 없다. 행이 많으면 `max_rows`에서 잘리고 이어 읽을 방법이 없다.
@@ -323,24 +324,27 @@ REST API를 처음부터 끝까지 훑어 보니, 같은 일을 하는 길과 �
 
 목록이 아닌 것(한 자원, 검사 결과, 지표 묶음, 정의의 `schema`, 계보 그래프)은 `data`가 객체인 채로 둔다. 한 자원 안에 목록 필드가 있는 것(`GET /v1/sync-runs/{id}`의 `warnings`)도 자원이므로 그대로다.
 
-### 결정 2. 오류 본문은 `error{...}` 하나이다
+### 결정 2. 오류 본문은 문제 상세 본문(RFC 9457) 하나이다
+
+멤버는 모두 본문의 맨 위에 있다. 한 겹 안에 넣지 않는다.
 
 ```json
-{"error": {
-  "code": "conflict.version_mismatch", "status": 412, "trace_id": "tr_a1",
-  "message": "The item changed after you read it.",
+{
+  "type": "/v1/problems/conflict.version_mismatch", "title": "Conflict", "status": 412,
+  "detail": "The item changed after you read it.",
+  "instance": "/v1/objectives/kds-fresh",
+  "code": "conflict.version_mismatch", "trace_id": "tr_a1",
   "fix": "Read the item again, merge your change into what is there now and send it with the new ETag.",
-  "params": {"resource": "definition-item", "id": "item-01"},
-  "current_etag": "\"b7e1\"", "changed_fields": ["/body/expected_interval"],
-  "errors": [{"pointer": "/body/expected_interval", "code": "invalid_input.field_format", "message": "Use an ISO 8601 duration such as PT6H."}]
-}}
+  "params": {"item": 0, "item_id": "item-0000000000000001", "current_etag": "\"r2\""},
+  "current_etag": "\"r2\"", "changed_fields": ["/threshold/within"]
+}
 ```
 
-- **모든 오류가 같은 모양이다**: 인증(401), 권한(403), 없음(404), 허용하지 않는 메서드(405), 협상(406), 본문 크기와 형식(413, 415), 입력(400, 422, 428), 충돌(409, 412), 한도(429), 서버(500, 503), MCP 입구와 웹훅 입구의 오류까지. 미디어 유형은 전부터 쓰던 `application/problem+json` 그대로이고 계약의 스키마 이름도 `Problem` 그대로이다. 본문의 필드가 바뀐다(`type`, `title`을 없애고 `error{...}` 한 겹 안에 둔다).
-- **`code`는 코드 목록(카탈로그)의 안정된 이름이고, `message`는 무슨 일이 일어났는지, `fix`는 무엇을 하면 되는지를 서버가 한 문장으로 준다.** 카탈로그의 모든 코드가 `message`와 `fix`의 문구를 가진다. 값이 들어갈 자리는 `{이름}`으로 쓰고 `params`로 채운다. 호출한 쪽이 더 정확한 문장을 가진 오류(`params.message`)는 그 문장을 `message`로 쓴다. 문구가 비는 코드는 시험이 실패시킨다. 화면은 아는 코드의 한국어 문구를 따로 쓰고, 모르는 코드는 서버의 `message`와 `fix`를 그대로 보인다.
+- **모든 오류가 같은 모양이다**: 인증(401), 권한(403), 없음(404), 허용하지 않는 메서드(405), 협상(406), 본문 크기와 형식(413, 415), 입력(400, 422, 428), 충돌(409, 412), 한도(429), 서버(500, 503), MCP 입구와 웹훅 입구의 오류와 MCP 도구의 오류까지. 미디어 유형은 전부터 쓰던 `application/problem+json` 그대로이고 계약의 스키마 이름도 `Problem` 그대로이다. 전부터 있던 멤버(`type`, `title`, `status`, `code`, `params`, `trace_id`, `errors`)는 이름도 자리도 그대로이다. 더하는 것은 `detail`, `instance`, `fix`, 필드 오류의 `message`, 412의 `current_etag`와 `changed_fields`이다.
+- **`code`는 코드 목록(카탈로그)의 안정된 이름이고, `detail`은 무슨 일이 일어났는지, `fix`는 무엇을 하면 되는지를 서버가 한 문장으로 준다.** 말은 `detail` 하나이고 같은 뜻의 `message` 멤버를 따로 두지 않는다. 카탈로그의 모든 코드가 `detail`과 `fix`의 문구를 가진다. 값이 들어갈 자리는 `{이름}`으로 쓰고 `params`로 채운다. 호출한 쪽이 더 정확한 문장을 가진 오류(`params.message`)는 그 문장을 `detail`로 쓴다. 문구가 비는 코드는 시험이 실패시킨다. 화면은 아는 코드의 한국어 문구를 따로 쓰고, 모르는 코드는 서버의 `detail`과 `fix`를 그대로 보인다. `instance`는 요청한 경로이다(요청 경로가 없는 MCP 도구의 오류에는 없다).
 - **422와 필드 오류.** 입력이 잘못되면 같은 모양에 `errors[]`가 있고 항목마다 `pointer`(JSON 포인터), `code`, `message`를 준다(값이 필요한 코드는 `params`도 줄 수 있다).
-- **412는 `current_etag`와 `changed_fields[]`를 준다.** `current_etag`는 지금 항목의 태그이다. `changed_fields[]`는 호출자가 읽은 뒤 바뀐 필드의 JSON 포인터이다. 서버가 읽은 때의 내용을 알 수 있는 항목(정의 항목은 개정 이력이 있다)은 실제 차이를 주고, 알 수 없는 항목은 빈 배열이다(`fix`가 다시 읽으라고 한다). 항목의 `ETag` 머리글은 지금 태그이다.
-- **403은 `params`에 `required`(필요한 능력이나 역할), `held_roles`(호출자가 가진 역할), `missing`(모자란 것)을 주고 `message`가 그것을 문장으로 말한다.** 승인 거절의 헬퍼가 만드는 오류가 같은 모양으로 나간다.
+- **412는 `current_etag`를 주고, 서버가 읽은 때의 내용을 알 때만 `changed_fields[]`를 준다.** `current_etag`는 지금 항목의 태그이다(`ETag` 머리글도 같다). `changed_fields[]`는 호출자가 읽은 뒤 바뀐 값의 JSON 포인터이다. 정의 항목(원본, 매핑, 개체 유형 덧입힘, 목표 등 정의 저장소의 모든 종류와 제안의 항목)은 개정을 모두 보관하므로, `If-Match`의 태그(`"r1"`)가 가리키는 개정과 지금 개정을 견줘 실제 차이를 준다. **빈 배열은 "바뀐 값이 없다"는 뜻이다**(되돌려서 내용이 같아진 경우). 이전 모양을 보관하지 않는 자원(시크릿, 권한 부여, 저장한 질의, 그래프 저장소, 알림)과 태그가 그 항목의 어느 개정도 가리키지 않을 때는 **`changed_fields`가 아예 없다.** 없다는 말은 "서버가 모른다"이고, 읽는 쪽은 다시 읽어서 견준다. 모르는데 빈 배열을 주어 바뀐 것이 없다고 말하는 일은 하지 않는다. 시험이 두 경우를 모두 지킨다.
+- **403은 `params`에 `required`(필요한 능력이나 역할), `held_roles`(호출자가 가진 역할), `missing`(모자란 것)을 주고 `detail`이 그것을 문장으로 말한다.** 승인 거절의 헬퍼가 만드는 오류가 같은 모양으로 나간다(ADR-0252).
 - **`blocked.proposal`의 `blockers`**, `conflicts`, `problems`는 `params`에 있고, 코드 목록이 키를 적는다(ADR-0225 결정 3 그대로).
 - 429는 `Retry-After`와 `RateLimit` 머리글을 준다(전부터 그렇고, 이제 계약이 선언한다).
 
@@ -371,6 +375,8 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 
 ### 결정 7. 읽는 쪽을 같은 변경에서 모두 옮긴다
 
+MCP 도구도 REST와 같은 규칙을 따른다. 목록은 `data`가 행의 배열이고 목록 곁에 있던 것은 `meta`에 있다(`kg_find`, `kg_neighbors`, `kg_reachable`, `kg_health`의 상태별 `summary`, `kg_duplicates`의 `total`과 `next_cursor`, `kg_cypher`와 저장한 질의 도구 `q_*`의 `columns`와 `elapsed_ms`). 한 가지를 읽는 답은 `data`가 그 객체 하나이다(`kg_get`, 후보 하나, 자원 하나의 건강, `kg_quality`). 질의 결과의 `meta`는 읽은 지점과 완전한지를 다른 읽기 도구와 같은 키(`kg`, `generation`, `change_seq`, `result_complete`, `truncated`, `returned`, `next_cursor`)로 말한다. 이것은 REST의 `meta.as_of`와 `meta.result_complete`를 MCP가 늘 써 온 짧은 모양으로 줄인 것이다.
+
 "진입점 표"가 모든 경로 묶음과 읽는 쪽의 칸을 가진다. 칸마다 옛 모양과 새 모양, 그것을 지키는 시험을 적었다. 옛 모양을 읽거나 쓰는 코드를 남기지 않는다.
 
 ## 진입점 표
@@ -384,13 +390,14 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 | 이웃 | `queries:neighbors` → `GET .../objects/{id}/links` | 객체 화면의 이웃 표(`useNeighbors`): `askNeighbors` → `listObjectLinks`, `data.items`와 `data.groups` → `data[]`와 `meta.groups` | `query neighbors`: `/queries:neighbors` → `/objects/{id}/links` | `kg_neighbors`: `data{object, groups, items}` → `data[]`와 `meta` | 질의 문서 | `rcs_contract_test`, `rcs_cli_test`, `rcs_mcp_test`, `rcs-screen.test.tsx` |
 | 도달 집합, 일괄 읽기 | `data.items` → `data[]`, `meta.not_found` | 객체 목록의 행 상세(`batchGetObjects`): `answer.data.items` → `answer.data` | X | `kg_reachable`: `data{object_id, items}` → `data[]`와 `meta` | 질의 문서 | `rcs_contract_test`, `rcs_mcp_test`, `rcs-screen.test.tsx` |
 | 버전 차이 | `data.items` → `data[]`, `meta.from/to/counts` | X | X | X | REST 설계 문서 | `rcs_contract_test` |
-| 질의 실행 | `queries:run`, `saved-queries/{id}:run`, `graph-store:query`: `data{columns, rows}` → `data[]`와 `meta.columns`, `meta.as_of`, `cursor` | X | X | X(저장한 질의 도구 `q_*`와 `kg_cypher`는 도구 쪽 `data{columns, rows}`를 그대로 둔다. 아래 "남는 한계") | 서버 운영 안내서 | `rcs_queryrun_test`, `rcs_mcp_test` |
+| 질의 실행 | `queries:run`, `saved-queries/{id}:run`, `graph-store:query`: `data{columns, rows}` → `data[]`와 `meta.columns`, `meta.as_of`, `cursor` | X | X | `kg_cypher`, 저장한 질의 도구 `q_*`: `data{columns, rows, truncated, elapsed_ms}` → `data[]`와 `meta.columns`, `meta.truncated`, `meta.elapsed_ms`, 읽은 지점 `meta.kg/generation/change_seq`(`kg_cypher`는 `graph`, `applied_seq`) | 서버 운영 안내서, MCP 설계 문서 | `rcs_queryrun_test`, `rcs_mcp_test` |
 | 저장한 질의 | `/v1/saved-queries/{id}:run|explain` → `/v1/kgs/{kg}/saved-queries/{id}:run|explain`, 본문 `kg` 없음 | X | X | 저장한 질의 도구는 경로를 쓰지 않는다(같은 서비스) | 서버 운영 안내서, REST 설계 문서 | `rcs_routes_test`, `rcs_queryrun_test` |
-| 건강 | `queries:health` → `GET .../health` | X | X | X(`kg_health`, `kg_quality`, `kg_duplicates`는 도구 쪽 `data{items, ...}`를 그대로 둔다. 아래 "남는 한계") | 데이터 관측 문서 | `rcs_routes_test`, `rcs_mcp_test` |
+| 건강 | `queries:health` → `GET .../health` | X | X | `kg_health`: `data{summary, items}` → `data[]`와 `meta.summary`, 자원 하나는 `data{resource}` → `data`(객체). `kg_quality`는 REST처럼 한 객체라 `data{measured, series}` 그대로 | 데이터 관측 문서, MCP 설계 문서 | `rcs_routes_test`, `rcs_mcp_test` |
+| 중복 후보 | 도구만 있다(`kg_duplicates`) | X | X | `kg_duplicates`: `data{items}` → `data[]`와 `meta.total`, `meta.next_cursor`, 후보 하나는 `data{candidate}` → `data`(객체) | MCP 설계 문서 | `rcs_mcp_test` |
 | 병합 대기열, 흔들림, 데이터셋 후보 | `data{queue}`, `data{groups}`, `data{datasets}` → `data[]` | X | X | X | 설계 문서 | `rcs_contract_test` |
 | 실행과 트라이얼 번호 | `7` → `R-000007`, `3` → `T-000003` | 실행 목록과 화면의 경로, 시작과 취소와 확인과 버림(`run.id`, `runNumber`) | `ingest`가 서버 응답의 실행 번호를 보이고 `-json`에 싣는 곳, 트라이얼 | X | 서버 운영 안내서, Kubernetes 안내서의 `curl` 예 | `rcs_ids_test`, `rcs-screen.test.tsx`, `rcs_cli_test` |
 | KG 번호와 별칭 | `kg_id` → `id`, `kg` 옆에 `kg_alias` | KG 목록(`KgsScreen`, `RunsScreen`): `kg.kg_id` → `kg.id` | `kg list`, `kg show` | `kg_whoami`, 읽기 도구의 `meta.kg` 옆의 별칭 | REST 설계 문서 3-15 | `rcs_ids_test`, `rcs_cli_test`, `rcs-screen.test.tsx` |
-| 오류 본문 | `{type, title, status, code, params, errors}` → `{error{code, message, fix, params, errors[]}}` | `ApiError`와 오류 문구(`describeError`)가 새 본문을 읽고, 모르는 코드는 `message`와 `fix`를 보인다 | `ProblemError`가 새 본문을 읽고 글에 `fix`를 더한다 | MCP 입구의 오류(401 등)와 도구 오류가 같은 본문이다 | REST 설계 문서 3-9 | `rcs_errors_test`, `rcs_cli_test`, `rcs_mcp_test`, `rcs-screen.test.tsx` |
+| 오류 본문 | `{type, title, status, code, params, trace_id, errors}` → 같은 멤버에 `detail`, `instance`, `fix`, `errors[].message`를 더하고 412에 `current_etag`와 `changed_fields`(읽은 때의 내용을 알 때만)를 더한다 | `ApiError`와 오류 문구(`describeError`)가 새 멤버를 읽고, 모르는 코드는 `detail`과 `fix`를 보인다. `changedFields`가 없으면 "모른다"이다 | `ProblemError`가 새 멤버를 읽고 글에 `fix`를 더한다 | MCP 입구의 오류(401 등)와 도구 오류가 같은 본문이다 | REST 설계 문서 3-9 | `rcs_errors_test`, `conflict_fields_test`, `rcs_cli_test`, `rcs_mcp_test`, `rcs-screen.test.tsx` |
 | 429와 ETag | 모든 연산에 `429`, 모든 목록에 `ETag`/`304` | 목록 읽기가 `If-None-Match`를 보낼 수 있다(바뀌는 것 없음) | X | X | REST 설계 문서 3-3 | `rcs_contract_test` |
 
 ## 없애거나 바꾸는 경로
@@ -407,7 +414,9 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 
 ## 깨는 변경
 
-`breaks_contract`가 하네스가 잡은 항목을 모두 싣는다(경로 7개 제거, 목록 응답 모양, 번호의 형, 필드 이름 `kg_id`). 하네스가 잡지 못하는 것은 여기에 적는다: 오류 본문의 필드가 바뀐다(`type`, `title`이 없어지고 `error{...}` 한 겹 안으로 들어간다). 미디어 유형 `application/problem+json`은 그대로이고 계약의 오류 스키마 이름도 `Problem` 그대로이다. 같은 이름의 응답 필드가 목록의 `data`에서 `meta`로 옮겨 간다. 병합 대기열, 흔들림 목록, 데이터셋 후보는 `limit`과 `cursor`로 쪽을 넘기게 된다. 이 계약을 쓰는 곳은 이 저장소의 읽는 쪽뿐이고(웹, 명령줄, MCP), 모두 같은 변경에서 옮겼다.
+`breaks_contract`가 하네스가 잡은 항목을 모두 싣는다(경로 7개 제거, 목록 응답 모양, 번호의 형, 필드 이름 `kg_id`). 하네스가 잡지 못하는 것은 여기에 적는다: 같은 이름의 응답 필드가 목록의 `data`에서 `meta`로 옮겨 간다. 병합 대기열, 흔들림 목록, 데이터셋 후보는 `limit`과 `cursor`로 쪽을 넘기게 된다. MCP 도구 `kg_health`, `kg_duplicates`, `kg_cypher`, 저장한 질의 도구 `q_*`의 `data`가 객체에서 배열(또는 자원 하나의 객체)로 바뀐다. 이 계약을 쓰는 곳은 이 저장소의 읽는 쪽뿐이고(웹, 명령줄, MCP), 모두 같은 변경에서 옮겼다.
+
+**오류 본문은 깨지 않는다.** 전부터 있던 멤버(`type`, `title`, `status`, `code`, `params`, `trace_id`, `errors[]`의 `pointer`와 `code`)는 이름도 자리도 그대로이고, 더하는 멤버(`detail`, `instance`, `fix`, `errors[].message`, 412의 `current_etag`와 `changed_fields`)는 읽는 쪽이 몰라도 된다. 미디어 유형 `application/problem+json`과 스키마 이름 `Problem`도 그대로이다.
 
 ## 완료 기준
 
@@ -420,7 +429,7 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 ## 이유
 
 - 한 모양이면 읽는 쪽이 한 번 짜고 끝난다. `data[]`와 `meta`는 이미 대부분의 목록이 쓰던 모양이라 가장 많은 코드를 건드리지 않는 쪽으로 맞춘다.
-- 서버가 `message`와 `fix`를 주면 명령줄과 에이전트와 다른 시스템이 코드를 해석하는 사전을 따로 갖지 않아도 된다. 화면은 한국어 문구를 따로 쓰므로 코드는 그대로 안정된 이름이다.
+- 서버가 `detail`과 `fix`를 주면 명령줄과 에이전트와 다른 시스템이 코드를 해석하는 사전을 따로 갖지 않아도 된다. 화면은 한국어 문구를 따로 쓰므로 코드는 그대로 안정된 이름이다.
 - 번호에 접두사가 있으면 아무 데서나 읽어도 무엇의 번호인지 안다(`R-`은 실행, `T-`는 트라이얼, `P-`는 제안). 정수 하나가 모든 자원에서 같아 보이는 일이 없다.
 - 일마다 경로가 하나면 문서와 권한과 한도와 감사가 한 곳에 있다. 같은 일을 하는 두 길 중 한쪽만 기능이 늘어나는 일이 끝난다.
 
@@ -428,12 +437,13 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 
 - **옛 경로를 한 버전 더 두고 `Deprecation` 머리글을 단다.** 이 계약의 읽는 쪽은 이 저장소 안에 있고 같은 변경에서 모두 옮기므로 이중 경로를 두면 같은 일을 두 길로 하는 문제가 그대로 남는다. 기각.
 - **`objects:search` 대신 `GET .../objects`를 하나로 둔다.** `filter[속성][연산]=값`의 주소 문법은 값 목록이 길어지거나 식별자와 속성 여러 개를 함께 걸면 주소 길이와 로그 노출이 문제이고, 세 읽는 쪽이 이미 본문을 쓴다. 기각. 대신 `GET .../objects/{id}`와 `.../links`는 그대로 GET이다(자원 하나와 그 하위 목록이라 주소로 충분하다).
-- **오류 본문을 RFC 9457 그대로 두고 `message`와 `fix`만 더한다.** 깨지 않는 장점은 있으나 `type`, `title`이 `code`와 같은 말을 되풀이하고 `errors[]`의 모양이 다른 채 남는다. 모양을 하나로 맞추는 일이 이 ADR의 목적이다. 기각.
+- **오류 본문을 `error{code, message, fix, ...}` 한 겹 안에 넣는다.** 모양은 하나가 되지만 RFC 9457을 따르는 일반 HTTP 라이브러리와 도구가 `type`, `title`, `detail`을 읽지 못하고, 이미 있는 멤버의 자리가 모두 바뀌어 깨는 것이 커진다. 기각. 대신 RFC 9457의 멤버를 맨 위에 두고 `code`, `fix`, `params`, `errors[]`, `trace_id`를 확장 멤버로 두어 전부터 있던 멤버를 그대로 둔다.
+- **`message`와 `detail`을 둘 다 둔다.** 같은 말이 두 곳에 있으면 한쪽만 고쳐져 어긋난다. 말은 RFC 9457의 `detail` 하나이다. 기각.
+- **알 수 없는 412에도 `changed_fields: []`를 준다.** 빈 배열은 "바뀐 것이 없다"로 읽히고 읽는 쪽이 아무것도 안 해도 된다고 믿게 된다. 서버가 모르면 멤버를 없앤다. 기각.
 - **실행과 트라이얼의 저장을 문자열로 바꾼다.** 마이그레이션과 모든 읽는 코드가 바뀌어 위험이 크고 얻는 것이 없다. 표면만 바꾼다. 기각.
 
 ## 결과
 
 - 계약의 연산은 `queries:*`가 줄고 `objects:search`가 생겨 한 개 줄어든다(216개 → 210개: 일곱 개를 없애고 하나를 더한다). 새 경로의 이름과 새 모양은 같은 변경에서 계약, 서버, 웹 생성 코드, 안내서가 함께 바뀐다.
-- 새 경로를 만드는 일은 이 ADR의 규칙을 따른다: 목록은 `data[]`, 오류는 `error{...}`, 번호는 접두사, 일마다 경로 하나.
-- 남는 한계: MCP 도구 가운데 `kg_health`, `kg_quality`, `kg_duplicates`, `kg_cypher`, 저장한 질의 도구(`q_*`)는 아직 도구 쪽 `data{items}`나 `data{columns, rows}` 모양을 둔다. MCP의 출력 스키마는 REST 계약과 따로 있고(`contract/mcp/tools.json`) 이 ADR이 옮기는 것은 읽기 도구 `kg_find`, `kg_get`, `kg_neighbors`, `kg_reachable`이다. 나머지를 옮기는 일은 따로 한다. 오류 본문은 모든 도구가 같다.
-- 남는 위험: `changed_fields`는 서버가 읽은 때의 내용을 알 수 있는 항목에서만 실제 차이를 준다. 나머지는 빈 배열이다. 읽는 쪽은 빈 배열이어도 다시 읽는다.
+- 새 경로를 만드는 일은 이 ADR의 규칙을 따른다: 목록은 `data[]`, 오류는 문제 상세 본문(`detail`과 `fix` 포함), 번호는 접두사, 일마다 경로 하나. MCP 도구도 같다.
+- 남는 위험: `changed_fields`는 서버가 읽은 때의 내용을 알 수 있는 항목(정의 항목의 개정 이력)에서만 온다. 나머지 자원은 멤버가 없고 읽는 쪽이 다시 읽어서 견주어야 한다. 시크릿, 권한 부여, 저장한 질의, 그래프 저장소, 알림이 이전 모양을 보관하게 되면 같은 방식으로 더할 수 있다.

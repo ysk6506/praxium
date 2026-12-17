@@ -46,12 +46,14 @@ const qualityInput = `{"type":"object","properties":{` + kgProps + `,` +
 	`},"additionalProperties":false}`
 
 const observeMetaProps = `"kg":{"type":"string"},"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},` +
-	`"some_hidden":{"type":"boolean"},"hidden_count":{"type":"integer"},"values_truncated":{"type":"boolean"}`
+	`"some_hidden":{"type":"boolean"},"hidden_count":{"type":"integer"},"values_truncated":{"type":"boolean"},"summary":{"type":"object"}`
 
 const observeMetaSchema = `{"type":"object","properties":{` + observeMetaProps + `},` +
 	`"required":["kg","result_complete","truncated","returned","some_hidden","values_truncated"],"additionalProperties":false}`
 
-const healthDataSchema = `{"type":"object","properties":{"summary":{"type":"object"},"items":{"type":"array","items":{"type":"object"}},"resource":{"type":"object"}}}`
+// The data of kg_health is what REST gives (ADR-0253): the resources as a list, with the summary by state in meta, or, when one resource is asked for, that
+// resource as one object. kg_quality is one object as REST gives it.
+const healthDataSchema = `{"type":["array","object"],"items":{"type":"object"}}`
 
 const qualityDataSchema = `{"type":"object","properties":{"measured":{"type":"array","items":{"type":"object"}},"series":{"type":"array","items":{"type":"object"}}},"required":["measured","series"]}`
 
@@ -69,6 +71,8 @@ type observeMeta struct {
 	SomeHidden      bool   `json:"some_hidden"`
 	HiddenCount     *int64 `json:"hidden_count,omitempty"`
 	ValuesTruncated bool   `json:"values_truncated"`
+	// Summary is the count of the resources by state, beside the list of kg_health (as REST gives it in meta); it is not there for one resource.
+	Summary any `json:"summary,omitempty"`
 }
 
 // HealthTool is kg_health.
@@ -154,7 +158,32 @@ func runHealth(ctx context.Context, deps ToolDeps, c Call) Result {
 		}
 		limit /= 2
 	}
-	return observeResult(kg, res, itemsOf(res.Data), next, healthNextCut, read)
+	returned := itemsOf(res.Data)
+	res.Data, res.Meta = healthShape(res.Data, res.Meta)
+	return observeResult(kg, res, returned, next, healthNextCut, read)
+}
+
+// healthShape gives the data of a health answer as REST gives it: the list of the resources with the summary beside it in meta, or one resource as the data.
+func healthShape(data any, meta map[string]any) (any, map[string]any) {
+	m, ok := data.(map[string]any)
+	if !ok {
+		return data, meta
+	}
+	if one, ok := m["resource"]; ok {
+		return one, meta
+	}
+	out := map[string]any{}
+	for k, v := range meta {
+		out[k] = v
+	}
+	if sum, ok := m["summary"]; ok {
+		out["summary"] = sum
+	}
+	items := m["items"]
+	if items == nil {
+		items = []map[string]any{}
+	}
+	return items, out
 }
 
 // healthExtra is the "include" of the body of a health question about one resource: nothing, or what is downstream of it. Of a question about many, none.
@@ -234,7 +263,7 @@ func observeResult(kg string, res kgread.Result[any], returned int, next, nextCu
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
-	m := observeMeta{KG: kg, Returned: returned, ValuesTruncated: valuesCut, ResultComplete: true}
+	m := observeMeta{KG: kg, Returned: returned, ValuesTruncated: valuesCut, ResultComplete: true, Summary: summaryOfMeta(res.Meta)}
 	m.Truncated, _ = res.Meta["truncated"].(bool)
 	m.SomeHidden, _ = res.Meta["some_hidden"].(bool)
 	if _, ok := res.Meta["hidden_count"]; ok {
@@ -282,4 +311,15 @@ func pointsOf(data any) int {
 		}
 	}
 	return n
+}
+
+// summaryOfMeta is the summary by state that rides beside a list of health (safe to read: it holds counts and names of states).
+func summaryOfMeta(meta map[string]any) any {
+	if sum, ok := meta["summary"]; ok {
+		safe, _, err := safeData(sum)
+		if err == nil {
+			return safe
+		}
+	}
+	return nil
 }

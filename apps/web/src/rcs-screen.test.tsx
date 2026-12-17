@@ -77,13 +77,13 @@ describe("[REQ-1861] the screens read the one list shape and the one error body"
 
   it("shows what to do from the fix of the one error body", async () => {
     stubApi(500, {
-      error: {
-        code: "novel.something_new",
-        status: 500,
-        trace_id: "tr-2",
-        message: "The server failed.",
-        fix: "Try again; if it fails again, give the trace id to the operator.",
-      },
+      type: "/v1/problems/novel.something_new",
+      title: "Server error",
+      status: 500,
+      detail: "The server failed.",
+      code: "novel.something_new",
+      trace_id: "tr-2",
+      fix: "Try again; if it fails again, give the trace id to the operator.",
     });
     const text = await show();
     expect(text).toContain("tr-2");

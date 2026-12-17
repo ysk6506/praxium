@@ -57,7 +57,16 @@ function stubApi(routes: Record<string, Handler>): void {
 const problem = (status: number, code: string, params: Record<string, unknown> = {}): Reply => ({
   status,
   problem: true,
-  body: { error: { code, message: "Problem", fix: "Fix it.", status, trace_id: "tr-1", params } },
+  body: {
+    type: `/v1/problems/${code}`,
+    title: "Problem",
+    detail: "Problem",
+    code,
+    fix: "Fix it.",
+    status,
+    trace_id: "tr-1",
+    params,
+  },
 });
 
 const meta = { trace_id: "tr-1" };

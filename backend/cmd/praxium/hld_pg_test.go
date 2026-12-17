@@ -250,15 +250,11 @@ func TestHldARefusedReadOfAKGSaysItsReasonInREST(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	var answer struct {
-		Error struct {
-			Code   string         `json:"code"`
-			Params map[string]any `json:"params"`
-		} `json:"error"`
+	var problem struct {
+		Code   string         `json:"code"`
+		Params map[string]any `json:"params"`
 	}
-	err = json.NewDecoder(resp.Body).Decode(&answer)
-	problem := answer.Error
-	if err != nil || resp.StatusCode != http.StatusConflict || problem.Code != "conflict.kg_schema_mismatch" ||
+	if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || resp.StatusCode != http.StatusConflict || problem.Code != "conflict.kg_schema_mismatch" ||
 		problem.Params["reason"] != pgstore.ReasonNotAdditive || problem.Params["message"] == "" {
 		t.Fatalf("the answer of REST: %d %+v %v", resp.StatusCode, problem, err)
 	}

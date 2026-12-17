@@ -35,7 +35,7 @@ func infoGet(t *testing.T, cfg func(*httpapi.Config), roles ...access.Role) (int
 	raw, _ := io.ReadAll(resp.Body)
 	var body map[string]any
 	_ = json.Unmarshal(raw, &body)
-	return resp.StatusCode, unwrapError(body)
+	return resp.StatusCode, body
 }
 
 // [REQ-1197] GET /v1/server-info says the version numbers of the build and of the database, for operators and administrators.

@@ -106,7 +106,7 @@ func newFake(t *testing.T) *fakeServer {
 			fmt.Fprint(w, `{"data":{},"meta":{"trace_id":"t"}}`)
 		case r.URL.Path == "/v1/health/started":
 			w.WriteHeader(503)
-			fmt.Fprint(w, `{"error":{"code":"server.unavailable","status":503,"trace_id":"t"}}`)
+			fmt.Fprint(w, `{"code":"server.unavailable","status":503,"trace_id":"t"}`)
 		case r.URL.Path == "/v1/object-types" && r.URL.Query().Get("cursor") == "":
 			fmt.Fprint(w, `{"data":[{"id":"ot.a","type_no":1,"name":"A","layer":"facility","namespace":"std","status":"active"}],"meta":{"result_complete":{"next_cursor":"c2"}}}`)
 		case r.URL.Path == "/v1/object-types":
@@ -120,7 +120,7 @@ func newFake(t *testing.T) *fakeServer {
 		case r.URL.Path == "/v1/roles" && r.Header.Get("Authorization") == "":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(401)
-			fmt.Fprint(w, `{"error":{"code":"auth.token_missing","status":401,"title":"Unauthorized","trace_id":"tr-9"}}`)
+			fmt.Fprint(w, `{"code":"auth.token_missing","status":401,"title":"Unauthorized","trace_id":"tr-9"}`)
 		case r.URL.Path == "/v1/object-types/ot.none":
 			w.WriteHeader(404)
 			fmt.Fprint(w, `not json at all`)

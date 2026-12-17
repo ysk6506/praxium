@@ -164,20 +164,16 @@ type hkaReply struct {
 }
 
 func (r hkaReply) code() string {
-	var p struct {
-		Error struct{ Code string } `json:"error"`
-	}
+	var p struct{ Code string }
 	_ = json.Unmarshal([]byte(r.body), &p)
-	return p.Error.Code
+	return p.Code
 }
 
 // same is the reply without the trace id, which is the one thing that differs between two calls.
 func (r hkaReply) same() string {
 	var m map[string]any
 	_ = json.Unmarshal([]byte(r.body), &m)
-	if e, ok := m["error"].(map[string]any); ok {
-		delete(e, "trace_id")
-	}
+	delete(m, "trace_id")
 	out, _ := json.Marshal(m)
 	h := r.header.Clone()
 	h.Del("X-Trace-Id")

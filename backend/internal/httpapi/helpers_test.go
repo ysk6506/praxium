@@ -83,7 +83,7 @@ func (r reply) json(t *testing.T) map[string]any {
 	if err := json.Unmarshal(r.body, &out); err != nil {
 		t.Fatalf("not JSON: %v: %s", err, r.body)
 	}
-	return unwrapError(out)
+	return out
 }
 
 func (r reply) code(t *testing.T) string {
@@ -91,34 +91,17 @@ func (r reply) code(t *testing.T) string {
 	return r.problem(t)["code"].(string)
 }
 
-// problem is the error of an error answer (ADR-0253: the body is {"error": {...}}); a body without one fails the test.
+// problem is the problem document of an error answer (ADR-0253: RFC 9457 members at the top level); a body that is not one fails the test.
 func (r reply) problem(t *testing.T) map[string]any {
 	t.Helper()
 	var whole map[string]any
 	if err := json.Unmarshal(r.body, &whole); err != nil {
 		t.Fatalf("not JSON: %v: %s", err, r.body)
 	}
-	p, ok := whole["error"].(map[string]any)
-	if !ok {
+	if _, ok := whole["code"].(string); !ok {
 		t.Fatalf("not an error body: %s", r.body)
 	}
-	return p
-}
-
-// unwrapError gives the error of an error body ({"error": {...}}, ADR-0253) in place of the body, so that the tests that hold a refusal to its code, params and
-// fields read them as they always did; the shape itself is held by the tests of the contract (rcs_*_test.go). Any other body is left as it is.
-func unwrapError(body map[string]any) map[string]any {
-	if e, ok := body["error"].(map[string]any); ok && len(body) == 1 {
-		return e
-	}
-	return body
-}
-
-// problemOf reads the error of an error body; a body that is not one reads as an empty error.
-func problemOf(body []byte) contract.ErrorObject {
-	var a contract.ErrorAnswer
-	_ = json.Unmarshal(body, &a)
-	return a.Error
+	return whole
 }
 
 // do sends a request. headers may carry Authorization; withToken adds the fake token.

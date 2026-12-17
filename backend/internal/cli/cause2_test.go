@@ -11,10 +11,10 @@ import (
 // [REQ-290]
 func TestCausesNameWhatWasNotFoundForEveryKindOfResource(t *testing.T) {
 	cases := []struct{ body, want string }{
-		{`{"error":{"code":"not_found.resource","status":404,"params":{"resource":"route","id":"/v1/x"}}}`, `no route "/v1/x"`},
-		{`{"error":{"code":"not_found.resource","status":404,"params":{"resource":"object_type"}}}`, "no such object type"},
-		{`{"error":{"code":"not_found.resource","status":404,"params":{"resource":"object_type","id":"Rack"}}}`, `no object type "Rack"`},
-		{`{"error":{"code":"not_found.resource","status":404,"params":{}}}`, "not_found.resource"},
+		{`{"code":"not_found.resource","status":404,"params":{"resource":"route","id":"/v1/x"}}`, `no route "/v1/x"`},
+		{`{"code":"not_found.resource","status":404,"params":{"resource":"object_type"}}`, "no such object type"},
+		{`{"code":"not_found.resource","status":404,"params":{"resource":"object_type","id":"Rack"}}`, `no object type "Rack"`},
+		{`{"code":"not_found.resource","status":404,"params":{}}`, "not_found.resource"},
 	}
 	for _, c := range cases {
 		_, text := answerProblem(t, 404, c.body, "types", "list")
@@ -26,7 +26,7 @@ func TestCausesNameWhatWasNotFoundForEveryKindOfResource(t *testing.T) {
 
 // [REQ-290]
 func TestACauseListsEachRejectedFieldWithItsPlainParams(t *testing.T) {
-	body := `{"error":{"code":"invalid_input.body","status":422,"errors":[{"pointer":"/limit","code":"out_of_range","params":{"max":100,"note":"x"}},{"pointer":"/q","code":"required"}]}}`
+	body := `{"code":"invalid_input.body","status":422,"errors":[{"pointer":"/limit","code":"out_of_range","params":{"max":100,"note":"x"}},{"pointer":"/q","code":"required"}]}`
 	_, text := answerProblem(t, 422, body, "types", "list")
 	for _, want := range []string{`field "/limit" (out_of_range, max=100, note=x)`, `field "/q" (required)`} {
 		if !strings.Contains(text, want) {

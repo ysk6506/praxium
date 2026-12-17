@@ -6,14 +6,14 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/contract"
 )
 
-// problemMediaType is the media type of every error: the error body keeps the name it always had; its body is the one error body of ADR-0253 decision 2.
+// problemMediaType is the media type of every error: its body is the one problem document of ADR-0253 decision 2 (RFC 9457, members at the top level).
 const problemMediaType = "application/problem+json"
 
 // fieldError is one entry of errors in an error body: which field is wrong, why, and in words.
 type fieldError = contract.FieldProblem
 
 // ProblemType is the address of the explanation of a code of the catalogue.
-func ProblemType(code string) string { return "/v1/problems/" + code }
+func ProblemType(code string) string { return contract.ProblemType(code) }
 
 // problemWitness is told of every problem the server sends. Production leaves it nil; the tests of this package set it to hold every problem to the params
 // the catalogue lists for its code (ADR-0225), so that a key that is not in the contract fails a test and not a screen.
@@ -38,7 +38,11 @@ func (c *call) failWith(code string, params map[string]any, changed []string, er
 	if problemWitness != nil {
 		problemWitness(entry.Code, params, errs)
 	}
-	c.writeJSON(entry.Status, problemMediaType, contract.NewErrorAnswer(entry.Code, params, c.trace, errs, changed))
+	body := contract.NewErrorAnswer(entry.Code, params, c.trace, errs, changed)
+	if c.r != nil {
+		body.Instance = c.r.URL.Path
+	}
+	c.writeJSON(entry.Status, problemMediaType, body)
 }
 
 // notFound is the answer for a missing or invisible resource (both look alike). id is what the request asked for

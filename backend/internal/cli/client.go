@@ -176,14 +176,12 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 // problemOf reads an error body; a body that is not a problem still gives an error with the status.
 func problemOf(status int, body []byte) error {
-	var in struct {
-		Error ProblemError `json:"error"`
+	var in ProblemError
+	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&in); err != nil || in.Code == "" {
+		return &ProblemError{Status: status, Code: "server.internal", Detail: strings.TrimSpace(string(body))}
 	}
-	if err := json.NewDecoder(bytes.NewReader(body)).Decode(&in); err != nil || in.Error.Code == "" {
-		return &ProblemError{Status: status, Code: "server.internal", Message: strings.TrimSpace(string(body))}
+	if in.Status == 0 {
+		in.Status = status
 	}
-	if in.Error.Status == 0 {
-		in.Error.Status = status
-	}
-	return &in.Error
+	return &in
 }

@@ -199,7 +199,7 @@ REST의 읽기 조건(`kg_version_id`, `change_seq`, `view`, `min_seq`, `wait_ti
 
 ### 5.2 `detail`과 REST의 `shape`
 
-툴의 응답도 REST와 같은 목록 모양이에요(ADR-0253): `kg_find`, `kg_neighbors`, `kg_reachable`은 `data`가 행의 배열이고 `counts_by_type`, `object`, `groups`는 `meta`에 있어요. 오류는 REST와 같은 `error{code, message, fix, ...}`예요. `kg_health`, `kg_quality`, `kg_duplicates`, `kg_cypher`와 저장한 질의 툴은 아직 자기 `data` 모양을 둬요. REST의 `shape`는 `summary`(개수만)와 `items`예요. 기본 `summary`로 `kg_find`가 항목 없이 답하면 에이전트가 쓸 수 없으므로 두 툴 모두 `brief`도 항목을 줘요.
+툴의 응답도 REST와 같은 규칙을 따라요(ADR-0253). 목록은 `data`가 행의 배열이고 목록 곁에 있던 것은 `meta`에 있어요: `kg_find`, `kg_neighbors`, `kg_reachable`은 `counts_by_type`, `object`, `groups`가, `kg_health`는 상태별 `summary`가, `kg_duplicates`는 `total`과 `next_cursor`가, `kg_cypher`와 저장한 질의 툴(`q_*`)은 열 이름 `columns`와 걸린 시간 `elapsed_ms`(`detail: full`일 때)가 `meta`에 있어요. 행은 열 순서대로의 값 배열이에요. 한 가지를 읽는 답(`kg_get`, `kg_duplicates`의 `candidate_id`, `kg_health`의 `resource_kind`와 `resource_id`, `kg_quality`)은 `data`가 그 자원 객체 하나예요. 질의 결과(`kg_cypher`, `q_*`)의 `meta`는 읽은 지점을 `kg`, `generation`, `change_seq`(`kg_cypher`는 복사본의 `graph`, `applied_seq`)로, 완전한지를 `result_complete`, `truncated`, `returned`, `next_cursor`로 말해요. 다른 읽기 툴의 `meta`와 같은 키이고 REST의 `meta.as_of`, `meta.result_complete`를 짧게 만든 거예요. 한 번에 한 쪽만 주므로 `next_cursor`는 늘 `null`이고 잘리면 `truncated`가 참이에요. 오류는 REST와 같은 문제 상세 본문(`type`, `title`, `status`, `detail`, `code`, `fix`, `params`, `errors[]`, `trace_id`)이에요. REST의 `shape`는 `summary`(개수만)와 `items`예요. 기본 `summary`로 `kg_find`가 항목 없이 답하면 에이전트가 쓸 수 없으므로 두 툴 모두 `brief`도 항목을 줘요.
 
 | `detail` | REST의 `shape` | 의미 |
 |---|---|---|

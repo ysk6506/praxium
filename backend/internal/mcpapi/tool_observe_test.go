@@ -95,10 +95,13 @@ func (w *readWorld) withScopeKey(t *testing.T) {
 	w.svc.Registry = reg
 }
 
+// dataItems is the rows of a list: the data of the answer (ADR-0253), as REST gives them.
 func dataItems(t *testing.T, sc map[string]any) []any {
 	t.Helper()
-	data, _ := sc["data"].(map[string]any)
-	items, _ := data["items"].([]any)
+	items, ok := sc["data"].([]any)
+	if !ok {
+		t.Fatalf("the data is not a list: %v", sc["data"])
+	}
 	return items
 }
 
@@ -116,7 +119,8 @@ func TestKGHealthAnswersTheQuestionHealth(t *testing.T) {
 		t.Errorf("the order of meta, next, data: %d %d %d", i, j, k)
 	}
 	meta := sc["meta"].(map[string]any)
-	sum := sc["data"].(map[string]any)["summary"].(map[string]any)
+	// the summary by state rides in meta beside the rows, as REST gives it
+	sum := meta["summary"].(map[string]any)
 	if len(dataItems(t, sc)) != 6 || meta["returned"] != float64(6) || meta["result_complete"] != true || meta["some_hidden"] != false || sum["total"] != float64(6) {
 		t.Fatalf("meta %v summary %v", meta, sum)
 	}
@@ -135,12 +139,13 @@ func TestKGHealthAnswersTheQuestionHealth(t *testing.T) {
 	}
 	// one resource: what is downstream comes with detail full
 	sc, _, _ = callTool(t, rg, "kg_health", map[string]any{"kg": "main-kg", "resource_kind": "source", "resource_id": "src_servers", "detail": "full"})
-	res := sc["data"].(map[string]any)["resource"].(map[string]any)
+	// one resource is the data itself, as REST gives it for GET .../health/{kind}/{id}
+	res := sc["data"].(map[string]any)
 	if res["health_state"] != "failing" || res["downstream"].(map[string]any)["count"] != float64(3) || sc["meta"].(map[string]any)["returned"] != float64(1) {
 		t.Errorf("one resource: %v", sc)
 	}
 	sc, _, _ = callTool(t, rg, "kg_health", map[string]any{"kg": "main-kg", "resource_kind": "source", "resource_id": "src_servers"})
-	if _, has := sc["data"].(map[string]any)["resource"].(map[string]any)["downstream"]; has {
+	if _, has := sc["data"].(map[string]any)["downstream"]; has {
 		t.Errorf("downstream is not asked for: %v", sc)
 	}
 	for name, args := range map[string]map[string]any{

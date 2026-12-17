@@ -13,10 +13,11 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 )
 
-// The one error body of ADR-0253 decision 2: {"error": {code, status, trace_id, message, fix, params?, errors?[]}}. The sweeps below send to every operation of
-// the contract what makes it fail in the ways a caller can make it fail, and hold every answer to the same body.
+// The one error body of ADR-0253 decision 2: a problem document of RFC 9457 with its members at the top level (type, title, status, detail, instance) and
+// the extension members code, fix, trace_id, params?, errors?[], current_etag?, changed_fields?. The sweeps below send to every operation of the contract what
+// makes it fail in the ways a caller can make it fail, and hold every answer to the same body.
 
-var errorKeys = []string{"code", "status", "trace_id", "message", "fix", "params", "errors", "current_etag", "changed_fields"}
+var errorKeys = []string{"type", "title", "status", "detail", "instance", "code", "fix", "params", "trace_id", "errors", "current_etag", "changed_fields"}
 
 // errorBody reads the error object of an answer and says what is wrong with the answer.
 func errorBody(r reply, known map[string]contract.ProblemCode) (map[string]any, []string) {
@@ -28,12 +29,9 @@ func errorBody(r reply, known map[string]contract.ProblemCode) (map[string]any, 
 	if err := json.Unmarshal(r.body, &body); err != nil {
 		return nil, append(wrong, "not JSON")
 	}
-	if len(body) != 1 {
-		wrong = append(wrong, "the top level has other keys than error")
-	}
-	e, _ := body["error"].(map[string]any)
-	if e == nil {
-		return nil, append(wrong, "no error object")
+	e := body
+	if _, wrapped := body["error"]; wrapped {
+		return nil, append(wrong, "the members are nested under error")
 	}
 	for key := range e {
 		if !slices.Contains(errorKeys, key) {
@@ -47,8 +45,16 @@ func errorBody(r reply, known map[string]contract.ProblemCode) (map[string]any, 
 	} else if int(e["status"].(float64)) != entry.Status || entry.Status != r.status {
 		wrong = append(wrong, "status differs from the catalogue or the answer")
 	}
-	if s, _ := e["message"].(string); strings.TrimSpace(s) == "" {
-		wrong = append(wrong, "no message")
+	for _, key := range []string{"type", "title", "detail"} {
+		if s, _ := e[key].(string); strings.TrimSpace(s) == "" {
+			wrong = append(wrong, "no "+key)
+		}
+	}
+	if e["type"] != "/v1/problems/"+code {
+		wrong = append(wrong, "type does not point at the code")
+	}
+	if _, has := e["message"]; has {
+		wrong = append(wrong, "message duplicates detail")
 	}
 	if s, _ := e["fix"].(string); strings.TrimSpace(s) == "" {
 		wrong = append(wrong, "no fix")
@@ -83,8 +89,11 @@ func errorBody(r reply, known map[string]contract.ProblemCode) (map[string]any, 
 		if _, ok := e["current_etag"].(string); !ok {
 			wrong = append(wrong, "a 412 has no current_etag")
 		}
-		if _, ok := e["changed_fields"].([]any); !ok {
-			wrong = append(wrong, "a 412 has no changed_fields")
+		// changed_fields is there only when the server knows what changed; when it is there it is a list of pointers (empty: nothing differs)
+		if list, present := e["changed_fields"]; present {
+			if _, isList := list.([]any); !isList {
+				wrong = append(wrong, "changed_fields is not a list")
+			}
 		}
 	}
 	return e, wrong
@@ -192,8 +201,7 @@ func TestEveryDeclaredErrorResponseOfTheContractIsTheOneBody(t *testing.T) {
 				t.Errorf("%s %s %s: the schema of a declared error is %v, want Problem", op.Method, op.Path, status, schema["$ref"])
 				continue
 			}
-			example, _ := media["example"].(map[string]any)
-			e, _ := example["error"].(map[string]any)
+			e, _ := media["example"].(map[string]any)
 			code, _ := e["code"].(string)
 			if entry, ok := known[code]; !ok || entry.Status != atoiStatus(status) {
 				t.Errorf("%s %s %s: its example has the code %q", op.Method, op.Path, status, code)
@@ -231,6 +239,10 @@ func TestAFieldErrorHasItsMessageAndAFailedPreconditionSaysWhatChanged(t *testin
 	}
 	if body["current_etag"] != tag || r.header.Get("ETag") != tag {
 		t.Errorf("a 412 gives the tag now: %v and %q, want %s", body["current_etag"], r.header.Get("ETag"), tag)
+	}
+	// a graph store keeps no earlier form, so the server cannot say what changed and leaves changed_fields out; an empty list would say "nothing changed"
+	if _, told := body["changed_fields"]; told {
+		t.Errorf("a 412 that cannot tell what changed has no changed_fields: %s", r.body)
 	}
 	// a change that is wrong in a field says which field and why, in words
 	bad := gsSend(e, http.MethodPost, "/v1/graph-stores", `{"id":"","addr":""}`, "key-00000021")

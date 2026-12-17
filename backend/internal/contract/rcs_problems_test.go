@@ -68,3 +68,32 @@ func TestTheWordsOfAProblemTakeTheParamsAndNeverHaveAHole(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-1864] changed_fields is a statement: a list is what differs, an empty list is "nothing differs", and no member is "the server cannot tell". It is in a 412 only.
+func TestChangedFieldsIsLeftOutWhenTheServerCannotTell(t *testing.T) {
+	params := map[string]any{"current_etag": `"r2"`}
+	member := func(code string, changed []string) (any, bool) {
+		raw, err := json.Marshal(NewErrorAnswer(code, params, "tr-1", nil, changed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		v, ok := doc["changed_fields"]
+		return v, ok
+	}
+	if _, told := member("conflict.version_mismatch", nil); told {
+		t.Error("a 412 that cannot tell what changed has no changed_fields")
+	}
+	if v, told := member("conflict.version_mismatch", []string{}); !told || len(v.([]any)) != 0 {
+		t.Errorf("an empty list is told as it is: %v %v", v, told)
+	}
+	if v, told := member("conflict.version_mismatch", []string{"/a", "/b/c"}); !told || len(v.([]any)) != 2 {
+		t.Errorf("the pointers are told: %v %v", v, told)
+	}
+	if _, told := member("not_found.resource", []string{"/a"}); told {
+		t.Error("only a 412 has changed_fields")
+	}
+}

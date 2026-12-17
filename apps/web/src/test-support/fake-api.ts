@@ -43,13 +43,13 @@ export function fakeApi(routes: Record<string, Answer>): { asked: Asked[]; resto
       if (answer === undefined) {
         return new Response(
           JSON.stringify({
-            error: {
-              code: "not_found.resource",
-              message: "Not found",
-              fix: "Check the id.",
-              status: 404,
-              trace_id: "tr-t",
-            },
+            type: "/v1/problems/not_found.resource",
+            title: "Not found",
+            detail: "Not found",
+            code: "not_found.resource",
+            fix: "Check the id.",
+            status: 404,
+            trace_id: "tr-t",
           }),
           {
             status: 404,
@@ -70,5 +70,13 @@ export function fakeApi(routes: Record<string, Answer>): { asked: Asked[]; resto
 export const problem = (status: number, code: string, title = "Problem"): Reply => ({
   status,
   problem: true,
-  body: { error: { code, message: title, fix: "Fix it.", status, trace_id: "tr-test" } },
+  body: {
+    type: `/v1/problems/${code}`,
+    title,
+    detail: title,
+    code,
+    fix: "Fix it.",
+    status,
+    trace_id: "tr-test",
+  },
 });

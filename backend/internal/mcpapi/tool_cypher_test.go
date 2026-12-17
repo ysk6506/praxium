@@ -48,13 +48,15 @@ func TestCyphAnswersWithTheGraphItWasReadFrom(t *testing.T) {
 		t.Errorf("the order of meta, next, data: %d %d %d", i, j, k)
 	}
 	meta, _ := sc["meta"].(map[string]any)
-	data, _ := sc["data"].(map[string]any)
+	// ADR-0253: the rows are the data, as REST gives them; the columns, the time and whether the rows were cut are in meta
+	rows, _ := sc["data"].([]any)
 	if meta["kg_version_id"] != "v-0123456789abcdef" || meta["applied_seq"] != 41.0 || meta["loaded_at"] != "2030-01-02T03:04:05Z" || meta["graph"] != "praxium_main" ||
 		meta["returned"] != 2.0 || meta["result_complete"] != true || meta["max_sensitivity"] != "open" || meta["kg"] != "main" {
 		t.Errorf("meta %v", meta)
 	}
-	if rows, _ := data["rows"].([]any); len(rows) != 2 || data["elapsed_ms"] != 4.0 || data["truncated"] != false || sc["next"] != cypherNextWhole {
-		t.Errorf("data %v next %v", data, sc["next"])
+	if cols, _ := meta["columns"].([]any); len(rows) != 2 || len(cols) != 1 || cols[0] != "n.praxium_name" || meta["elapsed_ms"] != 4.0 || meta["truncated"] != false ||
+		meta["next_cursor"] != nil || sc["next"] != cypherNextWhole {
+		t.Errorf("data %v meta %v next %v", rows, meta, sc["next"])
 	}
 	if len(desk.calls) != 1 {
 		t.Fatalf("the desk was asked %d times", len(desk.calls))
@@ -118,8 +120,8 @@ func TestCyphCutsALongAnswerAndIsAlwaysListed(t *testing.T) {
 	if isErr {
 		t.Fatal(text)
 	}
-	meta, data := sc["meta"].(map[string]any), sc["data"].(map[string]any)
-	if rows, _ := data["rows"].([]any); len(rows) > 200 || data["truncated"] != true || meta["result_complete"] != false || sc["next"] != cypherNextCut {
+	meta, rows := sc["meta"].(map[string]any), sc["data"].([]any)
+	if len(rows) > 200 || meta["truncated"] != true || meta["result_complete"] != false || meta["returned"] != float64(len(rows)) || sc["next"] != cypherNextCut {
 		t.Errorf("%d rows, meta %v", len(rows), meta)
 	}
 	names := toolNames(t, newRig(t).do(modernCall(t, tokViewer, "tools/list", nil)).result(t))

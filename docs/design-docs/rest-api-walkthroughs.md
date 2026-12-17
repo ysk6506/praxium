@@ -115,8 +115,12 @@ Content-Type: application/merge-patch+json
 ```
 PATCH /v1/branches/br_12/items/itm_88        If-Match: "rev-17"
 {"body": {"every": "PT4H"}}
-→ 412 {"code": "conflict.version_mismatch", "status": 412, "current_etag": "rev-18", "params": {"changed_fields": ["body.every"]}, "trace_id": "tr_1c"}
+→ 412 {"type": "/v1/problems/conflict.version_mismatch", "title": "Conflict", "status": 412, "detail": "The item changed after you read it.", "code": "conflict.version_mismatch",
+       "trace_id": "tr_1c", "fix": "Read the item again, merge your change into what is there now and send it with the new ETag.",
+       "current_etag": "\"rev-18\"", "changed_fields": ["/body/every"]}
 ```
+
+`changed_fields`는 서버가 `rev-17`을 보관하고 있어 `rev-18`과 견줄 수 있을 때만 와요. 이전 모양을 보관하지 않는 자원이면 이 멤버가 없고, 그때는 다시 읽어서 견주세요.
 
 `user_b`의 화면은 다시 읽고 두 값을 나란히 보여 줘서 `user_b`가 선택하게 해요. `If-Match` 없이 보냈다면 428 `invalid_input.precondition_required`예요.
 

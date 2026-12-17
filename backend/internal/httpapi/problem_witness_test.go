@@ -86,9 +86,9 @@ func TestMain(m *testing.M) {
 	}
 }
 
-// problemOf reads the error of an error body (ADR-0253: {"error": {...}}); a body that is not one reads as an empty error.
-func problemOf(body []byte) contract.ErrorObject {
+// problemOf reads the problem document of an error body (ADR-0253); a body that is not one reads as an empty one.
+func problemOf(body []byte) contract.ErrorAnswer {
 	var a contract.ErrorAnswer
 	_ = json.Unmarshal(body, &a)
-	return a.Error
+	return a
 }

@@ -23,11 +23,7 @@ export interface ErrorView {
   readonly traceId?: string;
   /** What the server said about the cause: the fields of the answer that name the field, the message, the target. */
   readonly params?: Readonly<Record<string, unknown>>;
-  readonly fieldErrors?: readonly {
-    readonly pointer: string;
-    readonly code: string;
-    readonly message?: string;
-  }[];
+  readonly fieldErrors?: ApiError["errors"];
   /** For a 412: the version the server holds now, and the fields that changed since the caller read it. */
   readonly currentEtag?: string;
   readonly changedFields?: readonly string[];
@@ -362,7 +358,8 @@ export function describeError(error: unknown): ErrorView {
   if (known) return refined({ ...base, ...known });
   const group = BY_GROUP[error.code.split(".")[0] ?? ""];
   if (group) return refinedRun({ ...base, ...group });
-  return { ...base, kind: "other", title: error.title, message: error.code, hint: error.fix };
+  const message = error.detail ?? error.code;
+  return { ...base, kind: "other", title: error.title, message, hint: error.fix };
 }
 
 /** Whether the person has to change the token to get past this error. */

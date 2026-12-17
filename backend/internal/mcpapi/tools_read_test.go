@@ -61,14 +61,12 @@ func callTool(t *testing.T, rg *rig, name string, args map[string]any) (structur
 func errorCode(t *testing.T, text string) string {
 	t.Helper()
 	var body struct {
-		Error struct {
-			Code string `json:"code"`
-		} `json:"error"`
+		Code string `json:"code"`
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(text)), &body); err != nil {
 		t.Fatalf("not an error text: %q", text)
 	}
-	return body.Error.Code
+	return body.Code
 }
 
 func readRig(t *testing.T, w *readWorld, opts ...rigOption) *rig {

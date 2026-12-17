@@ -167,13 +167,13 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "error": {
-                    "code": "stale.since_too_old",
-                    "status": 410,
-                    "trace_id": "tr-0123456789abcdef",
-                    "message": "The event id is older than the events the server keeps.",
-                    "fix": "Read the state again and follow the events from the id you get."
-                  }
+                  "type": "/v1/problems/stale.since_too_old",
+                  "title": "Stale",
+                  "status": 410,
+                  "detail": "The event id is older than the events the server keeps.",
+                  "code": "stale.since_too_old",
+                  "trace_id": "tr-0123456789abcdef",
+                  "fix": "Read the state again and follow the events from the id you get."
                 }
               }
             }
@@ -311,13 +311,13 @@
                   "$ref": "#/components/schemas/Problem"
                 },
                 "example": {
-                  "error": {
-                    "code": "stale.since_too_old",
-                    "status": 410,
-                    "trace_id": "tr-0123456789abcdef",
-                    "message": "The event id is older than the events the server keeps.",
-                    "fix": "Read the state again and follow the events from the id you get."
-                  }
+                  "type": "/v1/problems/stale.since_too_old",
+                  "title": "Stale",
+                  "status": 410,
+                  "detail": "The event id is older than the events the server keeps.",
+                  "code": "stale.since_too_old",
+                  "trace_id": "tr-0123456789abcdef",
+                  "fix": "Read the state again and follow the events from the id you get."
                 }
               }
             }

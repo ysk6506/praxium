@@ -118,17 +118,17 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.limit_invalid",
-                "fix": "Send a limit inside that range and read more pages with the cursor.",
-                "message": "The limit is not a whole number from 1 to the maximum.",
-                "params": {
-                  "max": 1000,
-                  "min": 1
-                },
-                "status": 400,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.limit_invalid",
+              "detail": "The limit is not a whole number from 1 to the maximum.",
+              "fix": "Send a limit inside that range and read more pages with the cursor.",
+              "params": {
+                "max": 1000,
+                "min": 1
+              },
+              "status": 400,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.limit_invalid"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -146,13 +146,13 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "conflict.generation_changed",
-                "fix": "Read the current state again and start from there.",
-                "message": "The KG was restored to an earlier point, so the cursor or the event id of before no longer fits.",
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "conflict.generation_changed",
+              "detail": "The KG was restored to an earlier point, so the cursor or the event id of before no longer fits.",
+              "fix": "Read the current state again and start from there.",
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.generation_changed"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -170,18 +170,18 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "permission.role_missing",
-                "fix": "Ask an administrator for a role that has the ability named in the problem, or use a token that holds it.",
-                "message": "You hold no role that may do this.",
-                "params": {
-                  "required": [
-                    "read"
-                  ]
-                },
-                "status": 403,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "permission.role_missing",
+              "detail": "You hold no role that may do this.",
+              "fix": "Ask an administrator for a role that has the ability named in the problem, or use a token that holds it.",
+              "params": {
+                "required": [
+                  "read"
+                ]
+              },
+              "status": 403,
+              "title": "Forbidden",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/permission.role_missing"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -199,22 +199,22 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.accept_invalid",
-                "fix": "Name only the reasons in the allowed list of the problem.",
-                "message": "The accept list names a reason the safeguards do not give, or has too many entries.",
-                "params": {
-                  "allowed": [
-                    "computation_rules_changed",
-                    "definitions_changed",
-                    "first_apply",
-                    "incomplete",
-                    "mass_loss"
-                  ]
-                },
-                "status": 400,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.accept_invalid",
+              "detail": "The accept list names a reason the safeguards do not give, or has too many entries.",
+              "fix": "Name only the reasons in the allowed list of the problem.",
+              "params": {
+                "allowed": [
+                  "computation_rules_changed",
+                  "definitions_changed",
+                  "first_apply",
+                  "incomplete",
+                  "mass_loss"
+                ]
+              },
+              "status": 400,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.accept_invalid"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -232,16 +232,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "conflict.ingest_run_open",
-                "fix": "Wait for run of the source to end, or cancel it, then start again.",
-                "message": "The source already has a run that is not over.",
-                "params": {
-                  "run_id": "R-000007"
-                },
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "conflict.ingest_run_open",
+              "detail": "The source already has a run that is not over.",
+              "fix": "Wait for run of the source to end, or cancel it, then start again.",
+              "params": {
+                "run_id": "R-000007"
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.ingest_run_open"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -259,18 +259,18 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "conflict.state_not_allowed",
-                "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
-                "message": "The current state of the resource does not allow this action.",
-                "params": {
-                  "id": "7",
-                  "resource": "sync-run",
-                  "stage": "succeeded"
-                },
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "conflict.state_not_allowed",
+              "detail": "The current state of the resource does not allow this action.",
+              "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
+              "params": {
+                "id": "7",
+                "resource": "sync-run",
+                "stage": "succeeded"
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.state_not_allowed"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -288,18 +288,18 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "server.feature_disabled",
-                "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
-                "message": "This server does not offer the feature this feature.",
-                "params": {
-                  "feature": "source_ingestion",
-                  "flag": "-source-ingestion",
-                  "store": "postgres"
-                },
-                "status": 503,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "server.feature_disabled",
+              "detail": "This server does not offer the feature this feature.",
+              "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
+              "params": {
+                "feature": "source_ingestion",
+                "flag": "-source-ingestion",
+                "store": "postgres"
+              },
+              "status": 503,
+              "title": "Server error",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/server.feature_disabled"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -317,17 +317,17 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "conflict.kg_schema_mismatch",
-                "fix": "Follow what params.message says; an operator has to bring the storage and the definitions together.",
-                "message": "The storage of the KG does not fit the definitions this server holds.",
-                "params": {
-                  "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one",
-                  "reason": "generator_ahead"
-                },
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "conflict.kg_schema_mismatch",
+              "detail": "The storage of the KG does not fit the definitions this server holds.",
+              "fix": "Follow what params.message says; an operator has to bring the storage and the definitions together.",
+              "params": {
+                "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one",
+                "reason": "generator_ahead"
+              },
+              "status": 409,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.kg_schema_mismatch"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -345,19 +345,19 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.method_not_allowed",
-                "fix": "Use one of the methods the contract gives for this path.",
-                "message": "The path exists but not for the method this.",
-                "params": {
-                  "allowed": [
-                    "GET"
-                  ],
-                  "method": "POST"
-                },
-                "status": 405,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.method_not_allowed",
+              "detail": "The path exists but not for the method this.",
+              "fix": "Use one of the methods the contract gives for this path.",
+              "params": {
+                "allowed": [
+                  "GET"
+                ],
+                "method": "POST"
+              },
+              "status": 405,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.method_not_allowed"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -378,16 +378,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.not_acceptable",
-                "fix": "Send Accept: application/json, or leave the header out.",
-                "message": "The server answers in JSON only and the Accept header does not allow it.",
-                "params": {
-                  "accept": "text/html"
-                },
-                "status": 406,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.not_acceptable",
+              "detail": "The server answers in JSON only and the Accept header does not allow it.",
+              "fix": "Send Accept: application/json, or leave the header out.",
+              "params": {
+                "accept": "text/html"
+              },
+              "status": 406,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.not_acceptable"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -405,16 +405,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "not_found.resource",
-                "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.",
-                "message": "No resource is visible to you.",
-                "params": {
-                  "resource": "object_type"
-                },
-                "status": 404,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "not_found.resource",
+              "detail": "No resource is visible to you.",
+              "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.",
+              "params": {
+                "resource": "object_type"
+              },
+              "status": 404,
+              "title": "Not found",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/not_found.resource"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -443,16 +443,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.body_too_large",
-                "fix": "Send a smaller body of at most the limit bytes.",
-                "message": "The request body is larger than the limit.",
-                "params": {
-                  "max_bytes": 1048576
-                },
-                "status": 413,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.body_too_large",
+              "detail": "The request body is larger than the limit.",
+              "fix": "Send a smaller body of at most the limit bytes.",
+              "params": {
+                "max_bytes": 1048576
+              },
+              "status": 413,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.body_too_large"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -470,18 +470,17 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "changed_fields": [],
-                "code": "conflict.version_mismatch",
-                "current_etag": "\"rev-18\"",
-                "fix": "Read the item again, merge your change into what is there now and send it with the new ETag.",
-                "message": "The item changed after you read it.",
-                "params": {
-                  "current_etag": "\"rev-18\""
-                },
-                "status": 412,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "conflict.version_mismatch",
+              "current_etag": "\"rev-18\"",
+              "detail": "The item changed after you read it.",
+              "fix": "Read the item again, merge your change into what is there now and send it with the new ETag.",
+              "params": {
+                "current_etag": "\"rev-18\""
+              },
+              "status": 412,
+              "title": "Conflict",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/conflict.version_mismatch"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -499,13 +498,13 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.precondition_required",
-                "fix": "Read the item, then send its ETag in If-Match with the change.",
-                "message": "This change needs an If-Match header.",
-                "status": 428,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.precondition_required",
+              "detail": "This change needs an If-Match header.",
+              "fix": "Read the item, then send its ETag in If-Match with the change.",
+              "status": 428,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.precondition_required"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -523,13 +522,13 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "server.internal",
-                "fix": "Do not send the same request again. Report the trace_id to the operator of the server.",
-                "message": "The server failed in a way that is its own fault.",
-                "status": 500,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "server.internal",
+              "detail": "The server failed in a way that is its own fault.",
+              "fix": "Do not send the same request again. Report the trace_id to the operator of the server.",
+              "status": 500,
+              "title": "Server error",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/server.internal"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -547,16 +546,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "rate_limited.requests",
-                "fix": "Wait a few seconds (the Retry-After header) and send the request again; send fewer requests.",
-                "message": "There are too many requests in the period.",
-                "params": {
-                  "retry_after_seconds": 5
-                },
-                "status": 429,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "rate_limited.requests",
+              "detail": "There are too many requests in the period.",
+              "fix": "Wait a few seconds (the Retry-After header) and send the request again; send fewer requests.",
+              "params": {
+                "retry_after_seconds": 5
+              },
+              "status": 429,
+              "title": "Too many requests",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/rate_limited.requests"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -580,13 +579,13 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "auth.token_missing",
-                "fix": "Send the token in the Authorization header as Bearer <token>.",
-                "message": "The request has no bearer token.",
-                "status": 401,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "auth.token_missing",
+              "detail": "The request has no bearer token.",
+              "fix": "Send the token in the Authorization header as Bearer <token>.",
+              "status": 401,
+              "title": "Unauthorized",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/auth.token_missing"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -607,16 +606,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "server.unavailable",
-                "fix": "Try again after a short wait; if it stays so, ask the operator of the server.",
-                "message": "The server cannot answer now.",
-                "params": {
-                  "reason": "starting"
-                },
-                "status": 503,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "server.unavailable",
+              "detail": "The server cannot answer now.",
+              "fix": "Try again after a short wait; if it stays so, ask the operator of the server.",
+              "params": {
+                "reason": "starting"
+              },
+              "status": 503,
+              "title": "Server error",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/server.unavailable"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -640,16 +639,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.field",
-                "fix": "Read errors for the fields, correct each one and send the request again.",
-                "message": "One or more fields of the input are wrong.",
-                "params": {
-                  "detail": "shape \"wide\" is not summary or items"
-                },
-                "status": 422,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.field",
+              "detail": "One or more fields of the input are wrong.",
+              "fix": "Read errors for the fields, correct each one and send the request again.",
+              "params": {
+                "detail": "shape \"wide\" is not summary or items"
+              },
+              "status": 422,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.field"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -667,16 +666,16 @@
         "content": {
           "application/problem+json": {
             "example": {
-              "error": {
-                "code": "invalid_input.unsupported_media_type",
-                "fix": "Send the body as application/json.",
-                "message": "The request body is not in a media type this route takes.",
-                "params": {
-                  "content_type": "text/plain"
-                },
-                "status": 415,
-                "trace_id": "tr-0123456789abcdef"
-              }
+              "code": "invalid_input.unsupported_media_type",
+              "detail": "The request body is not in a media type this route takes.",
+              "fix": "Send the body as application/json.",
+              "params": {
+                "content_type": "text/plain"
+              },
+              "status": 415,
+              "title": "Invalid input",
+              "trace_id": "tr-0123456789abcdef",
+              "type": "/v1/problems/invalid_input.unsupported_media_type"
             },
             "schema": {
               "$ref": "#/components/schemas/Problem"
@@ -11763,93 +11762,6 @@
         ],
         "type": "object"
       },
-      "ErrorObject": {
-        "description": "The error. code is the closed code of the catalogue (a program decides by it); message says what happened and fix says what to do next, both in plain English for a person, a command line or an agent that reads the answer.",
-        "properties": {
-          "changed_fields": {
-            "description": "In a 412 only: the pointers of the fields that changed since the version the caller read. It is empty when the server cannot tell what changed (read the resource again then).",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "code": {
-            "$ref": "#/components/schemas/ProblemCode"
-          },
-          "current_etag": {
-            "description": "In a 412 only: the entity tag the resource has now. Read the resource again, merge what changed and send this tag in If-Match.",
-            "type": "string"
-          },
-          "errors": {
-            "description": "In a 422 (and in the refusal of a definition): one entry per wrong field of the input.",
-            "items": {
-              "$ref": "#/components/schemas/FieldProblem"
-            },
-            "type": "array"
-          },
-          "fix": {
-            "description": "What the caller does next, as a sentence. Every error has one.",
-            "type": "string"
-          },
-          "message": {
-            "description": "What happened, as a sentence.",
-            "type": "string"
-          },
-          "params": {
-            "additionalProperties": true,
-            "description": "The values a screen needs to write its own words. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused). blocked.proposal has blockers (the names of what holds the proposal), conflicts (each with its class, item and code) and problems (what the check of the set found). permission.role_missing, permission.not_in_scope and permission.self_approval have held_roles (the roles the caller holds), required (the roles of which one may do it), ability and message (the sentence that says it).",
-            "properties": {
-              "blockers": {
-                "description": "What holds a proposal (blocked.proposal).",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "conflicts": {
-                "description": "The conflicts of a proposal with the head (blocked.proposal).",
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              "held_roles": {
-                "description": "The roles the caller holds (permission.*).",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "problems": {
-                "description": "The problems the check of the set found (blocked.proposal, conflict.state_not_allowed).",
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              }
-            },
-            "type": "object"
-          },
-          "status": {
-            "description": "The HTTP status.",
-            "type": "integer"
-          },
-          "trace_id": {
-            "description": "The trace id, the same as the X-Trace-Id header.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "status",
-          "trace_id",
-          "message",
-          "fix"
-        ],
-        "type": "object"
-      },
       "Event": {
         "description": "One event: a notice that something happened, never a value. Its data holds only the fields its kind lists in GET /v1/catalog/event-codes (REQ-535).",
         "properties": {
@@ -20048,14 +19960,103 @@
         "type": "object"
       },
       "Problem": {
-        "description": "The body of every error, whichever route or entrance answers it: one object, error (ADR-0253). A 422 has the wrong fields in error.errors, a 412 has error.current_etag and error.changed_fields.",
+        "description": "The problem document of every error (RFC 9457) with its members at the top level. code is the closed code of the catalogue (a program decides by it); detail says what happened and fix says what to do next, in plain English for a person, a command line or an agent. The extension members are code, fix, params, trace_id, errors, current_etag and changed_fields.",
         "properties": {
-          "error": {
-            "$ref": "#/components/schemas/ErrorObject"
+          "changed_fields": {
+            "description": "In a 412 only, and only when the server holds the version the caller read (an item of the definitions, with its overlays and proposals, keeps every revision): the pointers of the values that differ between that version and the current one. An empty list means that nothing differs (the document was changed back to what it was). A resource that keeps no earlier form (a secret, a grant, a saved query, a graph store, an alert) leaves the member out, which says that the server cannot tell and not that nothing changed; read the resource again then.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "current_etag": {
+            "description": "In a 412 only: the entity tag the resource has now. Read the resource again, merge what changed and send this tag in If-Match.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What happened, as a sentence for a person, a command line or an agent (RFC 9457 detail). Screens build their own words from code and params.",
+            "type": "string"
+          },
+          "errors": {
+            "description": "In a 422 (and in the refusal of a definition): one entry per wrong field of the input.",
+            "items": {
+              "$ref": "#/components/schemas/FieldProblem"
+            },
+            "type": "array"
+          },
+          "fix": {
+            "description": "What the caller does next, as a sentence. Every error has one.",
+            "type": "string"
+          },
+          "instance": {
+            "description": "The path of the request that failed (RFC 9457 instance). Left out where the failure has no request path.",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "The values a screen needs to write its own words. not_found.resource has resource (what kind of thing) and id (what the request asked for). invalid_input.field has message (a plain English sentence) and, when the server knows it, field (the field of the request that was refused). blocked.proposal has blockers (the names of what holds the proposal), conflicts (each with its class, item and code) and problems (what the check of the set found). permission.role_missing, permission.not_in_scope and permission.self_approval have held_roles (the roles the caller holds), required (the roles of which one may do it), ability and message (the sentence that says it).",
+            "properties": {
+              "blockers": {
+                "description": "What holds a proposal (blocked.proposal).",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "conflicts": {
+                "description": "The conflicts of a proposal with the head (blocked.proposal).",
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "held_roles": {
+                "description": "The roles the caller holds (permission.*).",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "problems": {
+                "description": "The problems the check of the set found (blocked.proposal, conflict.state_not_allowed).",
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "description": "The HTTP status.",
+            "type": "integer"
+          },
+          "title": {
+            "description": "A short English line for the group of the code, the same for every code of the group (RFC 9457 title).",
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Where the code is explained: /v1/problems/<code> (RFC 9457 type).",
+            "type": "string"
           }
         },
         "required": [
-          "error"
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "fix",
+          "trace_id"
         ],
         "type": "object"
       },
@@ -34453,13 +34454,13 @@
             "content": {
               "application/problem+json": {
                 "example": {
-                  "error": {
-                    "code": "stale.since_too_old",
-                    "fix": "Read the state again and follow the events from the id you get.",
-                    "message": "The event id is older than the events the server keeps.",
-                    "status": 410,
-                    "trace_id": "tr-0123456789abcdef"
-                  }
+                  "code": "stale.since_too_old",
+                  "detail": "The event id is older than the events the server keeps.",
+                  "fix": "Read the state again and follow the events from the id you get.",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
                 },
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
@@ -34601,13 +34602,13 @@
             "content": {
               "application/problem+json": {
                 "example": {
-                  "error": {
-                    "code": "stale.since_too_old",
-                    "fix": "Read the state again and follow the events from the id you get.",
-                    "message": "The event id is older than the events the server keeps.",
-                    "status": 410,
-                    "trace_id": "tr-0123456789abcdef"
-                  }
+                  "code": "stale.since_too_old",
+                  "detail": "The event id is older than the events the server keeps.",
+                  "fix": "Read the state again and follow the events from the id you get.",
+                  "status": 410,
+                  "title": "Stale",
+                  "trace_id": "tr-0123456789abcdef",
+                  "type": "/v1/problems/stale.since_too_old"
                 },
                 "schema": {
                   "$ref": "#/components/schemas/Problem"

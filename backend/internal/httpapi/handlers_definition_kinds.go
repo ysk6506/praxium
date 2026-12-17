@@ -383,7 +383,9 @@ func (c *call) guardWrite(w *kindWrite) bool {
 		c.notFound(w.k.kind, w.plan.Name)
 		return false
 	case w.op != opCreate:
-		return c.ifMatch(ItemETag(w.cur.RevNo))
+		return c.ifMatchChanged(ItemETag(w.cur.RevNo), func(sent string) []string {
+			return c.changedSinceRead(w.ch, w.cur.ItemID, sent, w.cur.RevNo)
+		})
 	}
 	return true
 }

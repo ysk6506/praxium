@@ -116,6 +116,8 @@ type ItemProblem struct {
 	Code     string
 	Params   map[string]any
 	Message  string
+	// Changed is for conflict.version_mismatch: the pointers that differ between the revision the caller read and the current one; nil when unknown.
+	Changed []string
 }
 
 // ItemVerdict is what a check says of one item of a change: whether it adds, changes or leaves the item, and whether it touches the
@@ -162,6 +164,10 @@ type (
 	ItemsStale struct {
 		Item            int
 		ItemID, Current string
+		// Sent is the tag the caller read the item with. Changed are the pointers that differ between that revision and the current one, nil when the
+		// service cannot tell (the answer then leaves changed_fields out).
+		Sent    string
+		Changed []string
 	}
 	// ItemsNameTaken is a new item whose name another item of its kind has.
 	ItemsNameTaken struct {

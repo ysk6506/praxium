@@ -216,6 +216,9 @@ func (c *call) holdKindItem(ch *DefinitionChanges, it itemBody, i int, plan Defi
 	cur, exists, err := c.headRevisionOf(ch, info, plan.Name)
 	v := ItemVerdict{Item: i, ItemID: info.Prefix + plan.Name, Kind: it.Kind, Name: plan.Name, Status: "new", Change: "definition", Reasons: []string{}}
 	if p, wrong := heldProblem(it, i, plan.Name, cur, exists, err); wrong {
+		if p.Code == "conflict.version_mismatch" {
+			p.Changed = c.changedSinceRead(ch, cur.ItemID, it.IfMatch, cur.RevNo)
+		}
 		out.problems = append(out.problems, p)
 	}
 	if exists {
@@ -362,7 +365,7 @@ func (c *call) failProposal(plan *itemsPlan) {
 		switch p.Code {
 		case "conflict.version_mismatch":
 			c.w.Header().Set("ETag", fmt.Sprint(p.Params["current_etag"]))
-			c.fail("conflict.version_mismatch", map[string]any{"item": p.Item, "item_id": p.Params["item_id"], "current_etag": p.Params["current_etag"]})
+			c.failWith("conflict.version_mismatch", map[string]any{"item": p.Item, "item_id": p.Params["item_id"], "current_etag": p.Params["current_etag"]}, p.Changed, nil)
 			return
 		}
 	}

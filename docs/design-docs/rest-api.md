@@ -172,7 +172,8 @@ Content-Type: application/merge-patch+json
 저장하지 않고 미리 실행해 보는 액션(`:validate`, `:preview`, `:suggest`)은 안전해서 `Idempotency-Key`가 없어요. 목록은 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요.
 
 ### 3-9. 오류
-**규칙.** 모든 오류는 `application/problem+json`으로 오고 본문은 `error` 하나예요(ADR-0253). 필드: `code`(안정된 이름), `status`, `trace_id`, `message`(무슨 일이 일어났는지 영어 한 문장), `fix`(무엇을 하면 되는지 한 문장), `params`(값이 필요한 코드의 값), `errors`(어느 필드가 잘못됐는지: `pointer`, `code`, `message`), 412에는 `current_etag`와 `changed_fields`. 서버가 `message`와 `fix`를 모두 주므로 명령줄과 에이전트는 코드를 따로 풀지 않아도 돼요. 화면은 아는 코드의 한국어 문구를 쓰고 모르는 코드는 `message`와 `fix`를 그대로 보여요. 권한이 없어 안 보이는 것과 없는 것을 구분하지 않아요. 둘 다 404 `not_found.resource`예요.
+**규칙.** 모든 오류는 `application/problem+json`으로 오고 본문은 문제 상세 본문(RFC 9457) 하나예요(ADR-0253). 멤버는 모두 본문의 맨 위에 있어요: `type`(코드를 설명하는 주소 `/v1/problems/<code>`), `title`(짧은 영어 제목), `status`, `detail`(무슨 일이 일어났는지 영어 한 문장), `instance`(요청한 경로, 요청이 없는 MCP 도구 오류에는 없어요)와 확장 멤버 `code`(안정된 이름), `fix`(무엇을 하면 되는지 한 문장), `params`(값이 필요한 코드의 값), `errors`(어느 필드가 잘못됐는지: `pointer`, `code`, `message`), `trace_id`. 말은 `detail` 하나이고 `message`라는 멤버는 따로 없어요. 서버가 `detail`과 `fix`를 모두 주므로 명령줄과 에이전트는 코드를 따로 풀지 않아도 돼요. 화면은 아는 코드의 한국어 문구를 쓰고 모르는 코드는 `detail`과 `fix`를 그대로 보여요. 권한이 없어 안 보이는 것과 없는 것을 구분하지 않아요. 둘 다 404 `not_found.resource`예요.
+412는 `current_etag`(지금 태그)를 더 주고, 서버가 호출자가 읽은 때의 내용을 알 때만 `changed_fields`(읽은 뒤 바뀐 값의 JSON 포인터 배열)도 줘요. 정의 항목(원본, 매핑, 개체 유형 덧입힘, 목표 등 정의 저장소의 모든 종류)은 개정을 모두 보관하므로 `If-Match`의 태그(`"r3"`)가 가리키는 개정과 지금 개정을 견줘 실제 차이를 줘요. 빈 배열은 "바뀐 값이 없다"는 뜻이에요(되돌려서 내용이 같아진 경우). 이전 모양을 보관하지 않는 자원(시크릿, 권한 부여, 저장한 질의, 그래프 저장소, 알림)과 태그가 항목의 어느 개정도 가리키지 않을 때는 `changed_fields`가 아예 없어요. 없다는 말은 "서버가 모른다"예요. 다시 읽고 견주세요. 403은 가진 역할과 필요한 것, 모자란 것을 `params`(`held_roles`, `required`, `missing`)와 `detail`로 말해요.
 `code`는 `<그룹>.<세부>`예요. 한번 발행한 `code`의 의미는 바꾸지 않고, 새 `code`를 추가하는 것은 같은 메이저 버전 안에서 할 수 있어요. 목록은 계약에 고정돼 있어요.
 
 | 그룹 | 상태 | 의미 | 예 |
@@ -193,21 +194,24 @@ Content-Type: application/merge-patch+json
 
 예 1. 잘못된 입력.
 ```json
-{"error": {"code": "invalid_input.field", "status": 422, "trace_id": "tr_a1",
- "message": "A field of the request is wrong.", "fix": "Correct the fields named in errors and send the request again.",
+{"type": "/v1/problems/invalid_input.field", "title": "Invalid input", "status": 422, "detail": "One or more fields of the input are wrong.",
+ "instance": "/v1/branches/br_12/items:batch", "code": "invalid_input.field", "trace_id": "tr_a1",
+ "fix": "Read errors for the fields, correct each one and send the request again.",
  "errors": [{"pointer": "/body/expected_interval", "code": "invalid_input.field_format", "message": "Use an ISO 8601 duration such as PT6H."},
-            {"pointer": "/name", "code": "invalid_input.field_required", "message": "This field is required."}]}}
+            {"pointer": "/name", "code": "invalid_input.field_required", "message": "This field is required."}]}
 ```
 예 2. 보이지 않는 대상(없는 대상과 같아요). `params.resource`는 무엇의 종류인지, `params.id`는 요청이 가리킨 값(KG 이름, 객체 ID, 타입 이름, 경로)이에요. 명령줄과 화면이 "무엇을 못 찾았는지" 말하는 데 써요(ADR-0041).
 ```json
-{"error": {"code": "not_found.resource", "status": 404, "trace_id": "tr_a2", "message": "The object was not found.", "fix": "Check the id, and that the token may read it.", "params": {"resource": "object", "id": "obj_x"}}}
+{"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "detail": "No object obj_x is visible to you.", "instance": "/v1/kgs/main/objects/obj_x",
+ "code": "not_found.resource", "trace_id": "tr_a2", "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.", "params": {"resource": "object", "id": "obj_x"}}
 ```
 예 2-1. 질문의 값이 거절되면(`invalid_input.field`) `params.message`(사람이 읽는 영어 한 문장, 항상 있어요)와 `params.field`(거절된 요청 필드 이름, 알 때만)가 와요. `params.detail`은 같은 말에 내부 코드를 붙인 이전 값이에요.
 예 3. 차단 사유.
 ```json
-{"type": "/v1/problems/blocked.proposal", "title": "Proposal is blocked", "status": 409, "code": "blocked.proposal", "trace_id": "tr_a3",
- "blockers": [{"blocker": "approvals_missing", "params": {"item_id": "itm_88", "scope": "source:src_inventory"}},
-              {"blocker": "check_failed", "params": {"check_kind": "merged_valid", "item_id": "itm_91"}}]}
+{"type": "/v1/problems/blocked.proposal", "title": "Blocked", "status": 409, "detail": "The proposal is blocked.", "code": "blocked.proposal", "trace_id": "tr_a3",
+ "fix": "Read blockers in the problem and clear each one (an approval that is missing, a check that failed), then try again.",
+ "params": {"blockers": [{"blocker": "approvals_missing", "params": {"item_id": "itm_88", "scope": "source:src_inventory"}},
+                         {"blocker": "check_failed", "params": {"check_kind": "merged_valid", "item_id": "itm_91"}}]}}
 ```
 
 ### 3-10. 이벤트 구독: 이벤트 스트림과 `since`

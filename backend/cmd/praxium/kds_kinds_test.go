@@ -90,7 +90,7 @@ func (s *kdsServer) call(method, target, body string, headers ...string) (int, m
 	s.handler.ServeHTTP(rec, req)
 	var out map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	return rec.Code, unwrapErrorBody(out), rec.Header()
+	return rec.Code, out, rec.Header()
 }
 
 func kdsData(m map[string]any) map[string]any { d, _ := m["data"].(map[string]any); return d }
@@ -172,8 +172,11 @@ func TestKdsWritesAndReadsTheObjectiveRuleAndEdge(t *testing.T) {
 	if st, out, h := s.call("PUT", "/v1/objectives/kds-fresh", changed, "If-Match", `"r1"`); st != 200 || h.Get("ETag") != `"r2"` || kdsData(out)["state"] != "merged" {
 		t.Fatalf("a replace: %d %v", st, out)
 	}
+	// [REQ-1864] the server keeps the revision the caller read, so a 412 says which values differ between it and the current one
 	if st, out, _ := s.call("PUT", "/v1/objectives/kds-fresh", kdsObjective, "If-Match", `"r1"`); st != 412 {
 		t.Errorf("a stale tag: %d %v", st, out)
+	} else if got, _ := out["changed_fields"].([]any); len(got) != 1 || got[0] != "/threshold/within" || out["current_etag"] != `"r2"` {
+		t.Errorf("a stale tag says what changed since the revision it read: %v", out)
 	}
 	if st, out, _ := s.call("PUT", "/v1/objectives/kds-fresh", strings.Replace(changed, `"id":"kds-fresh"`, `"id":"another"`, 1), "If-Match", `"r2"`); st != 422 {
 		t.Errorf("the id of the document is the one of the path: %d %v", st, out)

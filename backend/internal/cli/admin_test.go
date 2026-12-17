@@ -42,7 +42,7 @@ func admNewFake(t *testing.T) *admFake {
 		case r.URL.Path == "/v1/users/nobody:disable":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(404)
-			fmt.Fprint(w, `{"error":{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}}`)
+			fmt.Fprint(w, `{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}`)
 		case r.Method == "POST":
 			w.WriteHeader(200)
 			fmt.Fprint(w, `{"data":{"id":"ada","state":"disabled"},"meta":{}}`)

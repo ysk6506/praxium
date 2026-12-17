@@ -2160,21 +2160,21 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "error": {
-                "code": "invalid_input.accept_invalid",
-                "status": 400,
-                "trace_id": "tr-0123456789abcdef",
-                "message": "The accept list names a reason the safeguards do not give, or has too many entries.",
-                "fix": "Name only the reasons in the allowed list of the problem.",
-                "params": {
-                  "allowed": [
-                    "computation_rules_changed",
-                    "definitions_changed",
-                    "first_apply",
-                    "incomplete",
-                    "mass_loss"
-                  ]
-                }
+              "type": "/v1/problems/invalid_input.accept_invalid",
+              "title": "Invalid input",
+              "status": 400,
+              "detail": "The accept list names a reason the safeguards do not give, or has too many entries.",
+              "code": "invalid_input.accept_invalid",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Name only the reasons in the allowed list of the problem.",
+              "params": {
+                "allowed": [
+                  "computation_rules_changed",
+                  "definitions_changed",
+                  "first_apply",
+                  "incomplete",
+                  "mass_loss"
+                ]
               }
             }
           }
@@ -2193,15 +2193,15 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "error": {
-                "code": "conflict.ingest_run_open",
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef",
-                "message": "The source already has a run that is not over.",
-                "fix": "Wait for run of the source to end, or cancel it, then start again.",
-                "params": {
-                  "run_id": "R-000007"
-                }
+              "type": "/v1/problems/conflict.ingest_run_open",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "The source already has a run that is not over.",
+              "code": "conflict.ingest_run_open",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Wait for run of the source to end, or cancel it, then start again.",
+              "params": {
+                "run_id": "R-000007"
               }
             }
           }
@@ -2220,17 +2220,17 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "error": {
-                "code": "conflict.state_not_allowed",
-                "status": 409,
-                "trace_id": "tr-0123456789abcdef",
-                "message": "The current state of the resource does not allow this action.",
-                "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
-                "params": {
-                  "resource": "sync-run",
-                  "id": "7",
-                  "stage": "succeeded"
-                }
+              "type": "/v1/problems/conflict.state_not_allowed",
+              "title": "Conflict",
+              "status": 409,
+              "detail": "The current state of the resource does not allow this action.",
+              "code": "conflict.state_not_allowed",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
+              "params": {
+                "resource": "sync-run",
+                "id": "7",
+                "stage": "succeeded"
               }
             }
           }
@@ -2249,17 +2249,17 @@
               "$ref": "#/components/schemas/Problem"
             },
             "example": {
-              "error": {
-                "code": "server.feature_disabled",
-                "status": 503,
-                "trace_id": "tr-0123456789abcdef",
-                "message": "This server does not offer the feature this feature.",
-                "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
-                "params": {
-                  "feature": "source_ingestion",
-                  "flag": "-source-ingestion",
-                  "store": "postgres"
-                }
+              "type": "/v1/problems/server.feature_disabled",
+              "title": "Server error",
+              "status": 503,
+              "detail": "This server does not offer the feature this feature.",
+              "code": "server.feature_disabled",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
+              "params": {
+                "feature": "source_ingestion",
+                "flag": "-source-ingestion",
+                "store": "postgres"
               }
             }
           }

@@ -57,6 +57,18 @@
               "graph": {
                 "type": "string"
               },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "elapsed_ms": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": ["string", "null"]
+              },
               "kg_version_id": {
                 "type": ["string", "null"]
               },
@@ -91,6 +103,7 @@
             "required": [
               "kg",
               "graph",
+              "columns",
               "kg_version_id",
               "applied_seq",
               "generation",
@@ -100,6 +113,7 @@
               "result_complete",
               "truncated",
               "returned",
+              "next_cursor",
               "values_truncated"
             ],
             "additionalProperties": false
@@ -108,30 +122,11 @@
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "columns": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "rows": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "items": {}
-                }
-              },
-              "truncated": {
-                "type": "boolean"
-              },
-              "elapsed_ms": {
-                "type": "integer"
-              }
-            },
-            "required": ["columns", "rows", "truncated"],
-            "additionalProperties": false
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
           }
         },
         "required": ["meta", "next", "data"],
@@ -233,26 +228,21 @@
               },
               "next_cursor": {
                 "type": ["string", "null"]
+              },
+              "values_truncated": {
+                "type": "boolean"
               }
             },
-            "required": ["kg", "returned", "result_complete", "truncated"],
+            "required": ["kg", "returned", "result_complete", "truncated", "values_truncated"],
             "additionalProperties": false
           },
           "next": {
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                }
-              },
-              "candidate": {
-                "type": "object"
-              }
+            "type": ["array", "object"],
+            "items": {
+              "type": "object"
             }
           }
         },
@@ -887,6 +877,9 @@
               },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "summary": {
+                "type": "object"
               }
             },
             "required": [
@@ -903,20 +896,9 @@
             "type": "string"
           },
           "data": {
-            "type": "object",
-            "properties": {
-              "summary": {
-                "type": "object"
-              },
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "object"
-                }
-              },
-              "resource": {
-                "type": "object"
-              }
+            "type": ["array", "object"],
+            "items": {
+              "type": "object"
             }
           }
         },
@@ -1228,6 +1210,9 @@
               },
               "values_truncated": {
                 "type": "boolean"
+              },
+              "summary": {
+                "type": "object"
               }
             },
             "required": [

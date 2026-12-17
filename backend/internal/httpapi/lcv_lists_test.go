@@ -55,7 +55,7 @@ func lcvGet(e *irEnv, template, target string, headers ...string) (reply, map[st
 	}
 	var body map[string]any
 	_ = json.Unmarshal(r.body, &body)
-	return r, unwrapError(body)
+	return r, body
 }
 
 // lcvPages reads every page of a list by its cursor and gives the field of each item, in order, and the number of pages.
