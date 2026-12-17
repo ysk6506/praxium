@@ -24,14 +24,15 @@ func runView(r ingestsvc.Run) map[string]any {
 		accept = []string{}
 	}
 	guard := GuardViews(r.Report, r.Guard)
+	o := r.Outcome() // the end and the warnings are made once, for every reader of a run (ADR-0250)
 	var end any
-	if ingestsvc.StageOver(r.Stage) {
-		end = map[string]any{"class": textOrNil(r.End.Class), "code": textOrNil(r.End.Code), "reason": textOrNil(r.End.Reason), "cause": causeView(r.End)}
+	if o.End != nil {
+		end = o.End
 	}
 	return map[string]any{
 		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "times": timesView(r.Times),
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
 }
@@ -44,18 +45,6 @@ func GuardViews(report ingestsvc.Report, reasons []ingestsvc.GuardReason) []map[
 		guard = append(guard, guardView(g, leftOut, seenOnly))
 	}
 	return guard
-}
-
-// causeView is the cause of the end of a run as the contract says it: null when the run has none, and otherwise the code of the end, the words (null when
-// the caller may not read them) and whether the caller reads them, so that a cause that is not there and one that is not shown are told apart (ADR-0238).
-func causeView(e ingestsvc.End) any {
-	switch {
-	case e.Cause != "":
-		return map[string]any{"code": textOrNil(e.Code), "text": e.Cause, "shown": true}
-	case e.CauseHidden:
-		return map[string]any{"code": textOrNil(e.Code), "text": nil, "shown": false}
-	}
-	return nil
 }
 
 // timesView is the times of a run as a list, empty and not null for a run that has none.

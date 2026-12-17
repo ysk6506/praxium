@@ -119,9 +119,11 @@ type falkorCopy struct {
 	src    falkorsink.Source
 	kgs    graph.Catalog
 	keeper graph.ExportKeeper
-	reg    func() *model.Registry
-	clock  kernel.Clock
-	log    *slog.Logger
+	// warns keeps a warning with a run (the record of the runs); nil keeps none.
+	warns ingest.RunWarningKeeper
+	reg   func() *model.Registry
+	clock kernel.Clock
+	log   *slog.Logger
 	// base is the context a rebuild in the background lives in; it ends with the server.
 	base context.Context
 	wg   sync.WaitGroup
@@ -134,17 +136,21 @@ type falkorCopy struct {
 	redo map[graph.KGID]bool
 	// stale is the KGs whose graph holds another set of properties than the one that is copied now; a read of the graph is refused until it is made again.
 	stale map[graph.KGID]bool
-	// causes is the cause of the last try of each KG that failed, kept in this process until a try goes through (ADR-0238).
-	causes map[graph.KGID]string
 	// kicked is when a read last started the copy of a KG again, so that a read that finds a stale graph does not start one at every call.
 	kicked map[graph.KGID]time.Time
+}
+
+// copyKeeper is the record the copy keeps its state in and tells the runs of what went wrong by (the record of the runs).
+type copyKeeper interface {
+	graph.ExportKeeper
+	ingest.RunWarningKeeper
 }
 
 func newFalkorCopy(o falkorOptions, d wiring, store interface {
 	graph.Catalog
 	falkorsink.Source
-}, keeper graph.ExportKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
-	c := &falkorCopy{src: store, kgs: store, keeper: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
+}, keeper copyKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
+	c := &falkorCopy{src: store, kgs: store, keeper: keeper, warns: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
 		last: map[int64]graph.ExportState{}, locks: map[graph.KGID]*sync.Mutex{}, running: map[graph.KGID]bool{}, redo: map[graph.KGID]bool{},
 		stale: map[graph.KGID]bool{}, kicked: map[graph.KGID]time.Time{}}
 	if !o.enabled() {
@@ -250,14 +256,6 @@ func (c *falkorCopy) lock(kg graph.KGID) func() {
 // sync brings the graph of a KG to it, whole when full. The answer is false when the KG is copied nowhere. A failure that comes before the
 // first query (a secret that cannot be opened, a name that cannot be used) is kept in the state of the KG like any other, with the cursor as it was.
 func (c *falkorCopy) sync(ctx context.Context, kg graph.KG, full bool) (graph.ExportState, bool, error) {
-	out, ok, err := c.syncNow(ctx, kg, full)
-	if ok {
-		c.setCause(kg.ID, err)
-	}
-	return out, ok, err
-}
-
-func (c *falkorCopy) syncNow(ctx context.Context, kg graph.KG, full bool) (graph.ExportState, bool, error) {
 	p, ok, err := c.place(ctx, kg)
 	if !ok && err != nil {
 		return graph.ExportState{}, false, err
@@ -273,7 +271,7 @@ func (c *falkorCopy) syncNow(ctx context.Context, kg graph.KG, full bool) (graph
 	if err != nil {
 		return c.keepFailure(ctx, kg, p, err), true, err
 	}
-	ex := &falkorsink.Exporter{Source: c.src, Cursors: c.keeper, Registry: c.reg, Target: "falkordb:" + p.addr, Clock: c.clock, MaxSensitivity: p.max,
+	ex := &falkorsink.Exporter{Source: c.src, Cursors: c.keeper, Registry: c.reg, Target: "falkordb:" + p.addr, Clock: c.clock, MaxSensitivity: p.max, CauseText: ingest.CauseText,
 		Dial: func(ctx context.Context) (falkorsink.Runner, error) { return falkorsink.Dial(ctx, cfg) }}
 	out, err := ex.Sync(ctx, kg, p.graph, full)
 	if err == nil {
@@ -285,7 +283,7 @@ func (c *falkorCopy) syncNow(ctx context.Context, kg graph.KG, full bool) (graph
 // keepFailure keeps that a try failed before it began, with the cursor of the last copy as it was.
 func (c *falkorCopy) keepFailure(ctx context.Context, kg graph.KG, p falkorPlace, cause error) graph.ExportState {
 	st, _, _ := c.keeper.ExportState(ctx, kg.ID, p.key)
-	st.OK, st.Code, st.Graph, st.At = false, string(kernel.CodeOf(cause)), p.graph, c.clock.Now().UTC()
+	st.OK, st.Code, st.Cause, st.Graph, st.At = false, string(kernel.CodeOf(cause)), ingest.CauseText(cause), p.graph, c.clock.Now().UTC()
 	if err := c.keeper.KeepExport(ctx, kg.ID, p.key, st); err != nil && c.log != nil {
 		c.log.Warn("praxium could not keep that the copy of a KG into FalkorDB failed", slog.String("kg", kg.ID.String()), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))
 	}
@@ -324,6 +322,22 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 		return
 	}
 	c.remember(no, out)
+	if !out.OK {
+		c.warn(ctx, no, out.Code, err)
+	}
+}
+
+// warn keeps a copy that failed as a warning of the run, in the record of the run (ADR-0250), so that every reader of the run tells it, also after the server is
+// started again. It is written at once, in a transaction of its own, after the copy told how it went; a record that cannot be written is told in the log, and
+// the run stays as it ended.
+func (c *falkorCopy) warn(ctx context.Context, no int64, code string, cause error) {
+	if c.warns == nil {
+		return
+	}
+	w := ingest.RunWarning{Code: ingest.WarnGraphCopy, CauseCode: code, Cause: ingest.CauseText(cause)}
+	if err := c.warns.AddRunWarning(context.WithoutCancel(ctx), no, w); err != nil && c.log != nil {
+		c.log.Warn("praxium could not keep the warning of the copy with the run", slog.Int64("run", no), slog.String("code", string(kernel.CodeOf(err))))
+	}
 }
 
 // maxOutcomes is how many outcomes of runs the copy keeps for a report that asks for them: the command line takes its own at once, and a server that

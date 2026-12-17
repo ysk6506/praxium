@@ -55,6 +55,40 @@
         },
         "required": ["class", "code", "reason"]
       },
+      "SyncRunWarning": {
+        "type": "object",
+        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so its warnings are always empty.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed."
+          },
+          "dataset": {
+            "type": ["string", "null"],
+            "description": "The dataset the warning is about; null for a warning about the run as a whole."
+          },
+          "cause": {
+            "type": ["object", "null"],
+            "description": "Why, from the error itself with every secret taken out and cut to 300 characters; null when none is kept. An object whose shown is false says that there are words the caller may not read: the same rule as the cause of the end of a run.",
+            "properties": {
+              "code": {
+                "type": ["string", "null"],
+                "description": "The code the failure ended with, which a screen may translate."
+              },
+              "text": {
+                "type": ["string", "null"],
+                "description": "The words; null when shown is false."
+              },
+              "shown": {
+                "type": "boolean",
+                "description": "Whether the caller may read the words."
+              }
+            },
+            "required": ["code", "text", "shown"]
+          }
+        },
+        "required": ["code", "dataset", "cause"]
+      },
       "SyncRunLineSamples": {
         "type": "object",
         "description": "The first lines of a dataset that could not be read, with why (ADR-0238); left out for a dataset with none. The number of such lines is the dataset's unreadable; at most 10 are kept. A line has no record, so it is no row of the record problems.",
@@ -919,6 +953,13 @@
               "$ref": "#/components/schemas/SyncRunGuardReason"
             }
           },
+          "warnings": {
+            "type": "array",
+            "description": "What went wrong or was left out after the run, without changing how it ended; empty when nothing did. Made with the end, once, for every reader of a run (ADR-0250).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunWarning"
+            }
+          },
           "times": {
             "type": "array",
             "description": "How long each step of the run took, in the order the steps go; only the steps the run has done so far. It is beside the report, which holds counts only: the same rows give the same report and other times.",
@@ -947,6 +988,7 @@
           "cancel_asked_at",
           "report",
           "guard",
+          "warnings",
           "review"
         ]
       },

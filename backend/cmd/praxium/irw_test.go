@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type irwServer struct {
 	errs func() string
 	// seen is the text of every answer the server gave to a call of the test.
 	seen strings.Builder
+	// stop stops the server and waits for it; it may be called again (a test that starts the server again over the same store calls it first).
+	stop func()
 }
 
 // irwAnswer is what a call got: the status, the headers, the text and the text read as JSON.
@@ -43,9 +46,15 @@ type irwAnswer struct {
 var irwClient = &http.Client{Timeout: 20 * time.Second}
 
 // irwServe starts a server with the arguments given after those of the development subject; it is stopped when the test ends.
-func irwServe(t *testing.T, args ...string) *irwServer {
+func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, nil, args...) }
+
+// irwServeWith is irwServe with a change of the wiring the server is given (nil changes none).
+func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
+	if tune != nil {
+		tune(&d)
+	}
 	files := d.env.ReadFile
 	d.env.ReadFile = func(path string) ([]byte, error) {
 		if data, err := files(path); err == nil {
@@ -68,14 +77,18 @@ func irwServe(t *testing.T, args ...string) *irwServer {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(20 * time.Second):
-			t.Error("the server did not stop")
-		}
-	})
+	var once sync.Once
+	s.stop = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+	t.Cleanup(s.stop)
 	return s
 }
 

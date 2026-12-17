@@ -127,7 +127,7 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		}
 		line, err := in.receiveDataset(ctx, ds, receiving{rep: &rep, staged: &staged, dv: dv, env: env})
 		if err != nil {
-			if kernel.CodeOf(err) == kernel.CodeNotFound {
+			if notGiven(err) {
 				continue
 			}
 			return rep, err
@@ -136,6 +136,15 @@ func (in Intake) Run(ctx context.Context) (IntakeReport, error) {
 		rep.Datasets = append(rep.Datasets, line)
 	}
 	return rep, in.finishRun(ctx, &rep, env)
+}
+
+// notGiven says that the reader does not give the dataset this time (the error not_found), which is no failure. An error of a source is never that, whatever
+// is under it: a secret that is not put in is a SourceError that has the error not_found of the store under it, and it ends the run with its cause (ADR-0250).
+func notGiven(err error) bool {
+	if _, ok := SourceErrorOf(err); ok {
+		return false
+	}
+	return kernel.CodeOf(err) == kernel.CodeNotFound
 }
 
 // deriverFor makes the deriver of the derived datasets of the plan; nil when there are none, or when the reader gives events (no whole input to make them of).

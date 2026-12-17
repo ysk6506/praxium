@@ -3,6 +3,7 @@ package ingest
 import (
 	"errors"
 	"fmt"
+	"strconv"
 )
 
 // The kinds of trouble a source has, a closed list (ADR-0090). Each belongs to one of the three classes a check and a
@@ -24,6 +25,25 @@ const (
 	SrcSourceBusy     = "source_busy" // the source answered that it fails or is full for now (5xx, too many connections)
 	// Product: the reader met a state that cannot be.
 	SrcInternal = "internal"
+)
+
+// The finer cause of a trouble of a source, the sub-code (ADR-0250). The kind says whose it is to fix; the sub-code says what happened, so that a person who reads
+// the cause of a failed run can tell a refused connection from a certificate, a time limit or a status. A kind has several sub-codes and an error may have none.
+const (
+	SubConnectRefused = "connect_refused" // nothing listens at the address and port
+	SubConnectFailed  = "connect_failed"  // the connection could not be made or broke for another reason
+	SubDNS            = "dns"             // the host name did not resolve
+	SubTLS            = "tls"             // the certificate or the TLS handshake was refused
+	SubTimeout        = "timeout"         // the source did not answer in time
+	SubHTTPStatus     = "http_status"     // the source answered with a status that is not a success (the number is in Status)
+	SubAuthRejected   = "auth_rejected"   // the source answered 401 or 403 (or a JSON-RPC error that says so)
+	SubResponseFormat = "response_format" // the answer is not the shape the definition expects
+	SubTooLarge       = "too_large"       // the answer or a record of it is larger than the limit
+	SubPolicyDenied   = "policy_denied"   // the policy of the server does not allow the connection
+	// The sub-codes of a secret that cannot be opened. The first two make the run end with CodeSecretUnavailable: the secret is not there to be used.
+	SubSecretNotFound = "secret_not_found" // no secret of that name is put in
+	SubSecretRetired  = "secret_retired"   // the version of the secret that was asked for is retired
+	SubSecretDenied   = "secret_denied"    // the secret may not be used for this source or this address
 )
 
 var sourceKindClass = map[string]CheckKind{
@@ -58,6 +78,13 @@ type SourceError struct {
 	Message string
 	Detail  string
 	Err     error
+	// Sub, Target, Status and Note are the finer cause (ADR-0250): the sub-code (Sub*), where it happened (host:port, or the name of a secret), the number of
+	// the status of an answer and a short reason (the reason of a certificate). They go to the cause of a run and never to its fixed reason, which every
+	// reader may see. They hold no query, no header, no body and no value of a secret.
+	Sub    string
+	Target string
+	Status int
+	Note   string
 }
 
 // NewSourceError makes the error of a kind of the closed list, with the class that kind has. A kind that is not in the
@@ -75,6 +102,33 @@ func (e *SourceError) WithDetail(detail string) *SourceError {
 	c := *e
 	c.Detail = detail
 	return &c
+}
+
+// WithCause returns the error with its finer cause: the sub-code, where it happened (host:port or the name of a secret), the status of the answer (0 when
+// there is none) and a short reason. Target and Note are taken out of the shapes of a secret when the cause is written (CauseText).
+func (e *SourceError) WithCause(sub, target string, status int, note string) *SourceError {
+	c := *e
+	c.Sub, c.Target, c.Status, c.Note = sub, target, status, note
+	return &c
+}
+
+// CauseSuffix is the finer cause as the words after the message in the cause of a run: "(connect_refused, api.example.test:443)", with the status
+// and the reason when there are some. It is empty for an error that has none.
+func (e *SourceError) CauseSuffix() string {
+	if e.Sub == "" {
+		return ""
+	}
+	text := " (" + e.Sub
+	if e.Target != "" {
+		text += ", " + e.Target
+	}
+	if e.Status != 0 {
+		text += ", status " + strconv.Itoa(e.Status)
+	}
+	if e.Note != "" {
+		text += ", " + e.Note
+	}
+	return text + ")"
 }
 
 // Error is the message.

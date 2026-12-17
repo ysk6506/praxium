@@ -669,6 +669,7 @@
                         "warnings": []
                       },
                       "guard": [],
+                      "warnings": [],
                       "review": {
                         "round": 0,
                         "changed": false
@@ -855,6 +856,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -1067,6 +1069,7 @@
                         "seen_only": null
                       }
                     ],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -1238,6 +1241,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -1587,6 +1591,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 1,
                       "changed": false
@@ -1768,6 +1773,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 1,
                       "changed": false
@@ -2220,6 +2226,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false

@@ -173,6 +173,14 @@ func (r *flowRun) endEmptied(end RunEnd) error {
 	return nil
 }
 
+// CodeSecretUnavailable is the code of a run that failed because the secret its source refers to is not there to be used: it is not put in, or the version
+// is retired (ADR-0250). The run is the setting's to fix (config) and the cause says which secret and what its state is, never a value.
+const CodeSecretUnavailable = "source_secret_unavailable"
+
+// CodeTempDirUnwritable is the code of a run, or a trial, that failed because the server cannot write in its temporary directory, where a derived dataset keeps its
+// sorted pieces (ADR-0250). It is the setting of the server to fix (config), not a fault of the product, and the reason says what to give the server.
+const CodeTempDirUnwritable kernel.Code = "temp_dir_unwritable"
+
 // runErrorClass is the class of the codes whose class the code says, by the table of ADR-0129. The codes of adapter.pgconn are named by their
 // words, since the core does not import the adapter: the connection to the database was lost, the answer to a COMMIT did not come, the
 // server stopped being the primary.
@@ -196,6 +204,7 @@ var runErrorClass = map[kernel.Code]EndClass{
 	"pgconn_connection_lost":         EndTransient,
 	"pgconn_outcome_unknown":         EndTransient,
 	"pgconn_role_changed":            EndTransient,
+	CodeTempDirUnwritable:            EndConfig,
 	CodeRunStage:                     EndProduct,
 	kernel.CodeInternal:              EndProduct,
 }
@@ -211,6 +220,9 @@ func ClassifyRunError(err error) (EndClass, string) {
 			class = EndConfig
 		case CheckTransient:
 			class = EndTransient
+		}
+		if se.Sub == SubSecretNotFound || se.Sub == SubSecretRetired {
+			return class, CodeSecretUnavailable
 		}
 		return class, "source_" + se.Kind
 	}
@@ -250,4 +262,6 @@ var definitionsReasons = map[kernel.Code]string{
 	CodeKGDefinitionsNotMoved: "the KG could not be brought to the definitions this run read by (its storage and the model do not hold one another, " +
 		"or the KG cannot be written now): the server log says why; mend it and run again",
 	graph.CodeLeaseDefinitionsDiffer: "the KG writes with other definitions than the ones this run read by: run again",
+	CodeTempDirUnwritable: "the server cannot write in its temporary directory, where a source with a join refinement keeps its sorted pieces: give the server a writable " +
+		"temporary directory (TMPDIR; on Kubernetes an emptyDir mounted at /tmp), restart it, then run again",
 }

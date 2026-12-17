@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
@@ -59,11 +60,11 @@ func (c *call) graphViews(kg graph.KG, view map[string]any, whole bool) {
 		out["cause"] = nil
 		if !e.OK && e.Cause != "" {
 			// what FalkorDB answered may hold words of the KG: the caller who may inspect the sources reads it (ADR-0238)
-			if c.s.authz.Decide(c.subject, access.AbilityInspectSources, access.Target{Kind: "source"}).Allowed {
-				out["cause"] = map[string]any{"code": textOrNil(e.Code), "text": e.Cause, "shown": true}
-			} else {
-				out["cause"] = map[string]any{"code": textOrNil(e.Code), "text": nil, "shown": false}
+			text, hidden := e.Cause, false
+			if !c.s.authz.Decide(c.subject, access.AbilityInspectSources, access.Target{Kind: "source"}).Allowed {
+				text, hidden = "", true
 			}
+			out["cause"] = ingestsvc.NewOutcomeCause(e.Code, text, hidden)
 		}
 		view["graph_export"] = out
 	}

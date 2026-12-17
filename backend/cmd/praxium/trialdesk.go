@@ -137,6 +137,8 @@ type trialDesk struct {
 	hold func(string) bool
 	// dups is the scan for duplicates, which judges what a trial would make against the KG; nil when the server has none.
 	dups *dupDesk
+	// tmpDir is where the spools of the derived datasets of a trial are made, as for a run (checkSpoolDir looked at it when the server started).
+	tmpDir string
 
 	mu   sync.Mutex
 	live map[int64]context.CancelCauseFunc
@@ -155,6 +157,8 @@ type trialParts struct {
 	log    *slog.Logger
 	hold   func(string) bool
 	dups   *dupDesk
+	// tmpDir is the temporary directory of the server, where the spools of derived datasets are made (empty is the one of the system).
+	tmpDir string
 }
 
 // newTrialDesk makes the service, lets go of what trials of this server left when it stopped, and starts the sweep that lets go of the rest.
@@ -164,7 +168,7 @@ func newTrialDesk(h *trialHolder, p trialParts) *trialDesk {
 		return nil
 	}
 	store := r.store
-	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: r.owner, limits: r.limits, base: r.base, keys: r.keys, hold: p.hold, dups: p.dups,
+	d := &trialDesk{store: store, items: p.items, ops: p.ops, kgs: p.kgs, events: p.events, clock: p.clock, log: p.log, owner: r.owner, limits: r.limits, base: r.base, keys: r.keys, hold: p.hold, dups: p.dups, tmpDir: p.tmpDir,
 		live: map[int64]context.CancelCauseFunc{}}
 	lost := d.resultOf(trialOutcome{end: trialEnd{Class: string(ingest.EndTransient), Code: endTrialStopped, Reason: "the server stopped while the trial ran"}})
 	if _, err := store.SweepTrials(r.base, p.clock.Now(), r.owner, lost); err != nil {

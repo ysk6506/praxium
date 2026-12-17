@@ -106,7 +106,7 @@ func newDeriver(p *Plan, opts PageOptions, in Intake, budget *stageBudget) (*der
 	}
 	store, err := files()
 	if err != nil {
-		return nil, kernel.Errorf(kernel.CodeInternal, "the receiving could not make a place for the spools of the derived datasets: %v", err)
+		return nil, kernel.Wrap(kernel.CodeOf(err), err, "the receiving could not make a place for the spools of the derived datasets")
 	}
 	d := &deriver{plan: p, store: store, rows: in.SpoolRows, bytes: in.SpoolBytes, group: in.GroupRows, opts: opts, budget: budget,
 		spools: map[derivedAt]*spool{}, counts: map[string]*DeriveCount{}, whole: map[string]string{}, taps: map[string][]*tapTarget{}}

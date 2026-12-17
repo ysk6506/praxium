@@ -51,6 +51,9 @@ type Unreadable struct {
 	// Where is the cell that made the row unreadable, for a workbook (Servers!B12).
 	Where  string
 	Reason string
+	// Detail is the phrase that follows the reason in the words of a report, with the place in the line when the parser has one (the reason alone is a code).
+	// It is not part of the JSON of a table: the table is what the parser read, and the words are the report's.
+	Detail string `json:"-"`
 	// Column is the natural key column that gave no value, for a row that is unreadable for that reason. AllEmpty is
 	// true when every natural key column of the row is empty, the row ignore_rows_without_key would leave out.
 	Column   string
@@ -273,7 +276,7 @@ func (t *Table) jsonLine(d Dataset, line int, text []byte) {
 	dec.UseNumber()
 	var doc map[string]any
 	if err := dec.Decode(&doc); err != nil || dec.More() {
-		t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Reason: "invalid_json"})
+		t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Reason: ReasonInvalidJSON, Detail: jsonFailure(err, dec, len(bytes.TrimRight(text, "\r\n")))})
 		return
 	}
 	fields := make(map[string]string, len(d.Columns))

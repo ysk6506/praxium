@@ -228,11 +228,11 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 func (s *Service) rowsNotKept(ctx context.Context, lease ingest.RunLease, j *job, cause error) error {
 	_ = j.setup.Close()
 	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: ingest.EndTransient, Code: string(CodeRowsNotKept),
-		Reason: "the rows of the run could not be written to the database: send them again"}
+		Reason: "the rows of the run could not be written to the database: send them again", Cause: ingest.CauseText(cause)}
 	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
-		s.cfg.Log.Warn("praxium could not end a run whose rows were not kept", slog.Int64("run", lease.No), slog.String("error", err.Error()))
+		s.cfg.Log.Warn("praxium could not end a run whose rows were not kept", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(err)))
 	}
-	s.cfg.Log.Warn("praxium did not accept the rows of a run: they could not be written", slog.Int64("run", lease.No), slog.String("error", cause.Error()))
+	s.cfg.Log.Warn("praxium did not accept the rows of a run: they could not be written", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(cause)))
 	return kernel.Wrap(CodeRowsNotKept, cause, "the rows were not accepted: they could not be written to the database; send them again")
 }
 

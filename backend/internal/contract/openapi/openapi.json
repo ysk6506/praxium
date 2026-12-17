@@ -16259,7 +16259,7 @@
                 ]
               },
               "cause": {
-                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail, and after a restart of the server until the next try. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
+                "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail. It is kept with the state of the copy, so a restart of the server does not lose it. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
                 "properties": {
                   "code": {
                     "description": "The code of the failure (the same as code above).",
@@ -24589,6 +24589,13 @@
             "description": "When the record of the run last changed, UTC.",
             "format": "date-time",
             "type": "string"
+          },
+          "warnings": {
+            "description": "What went wrong or was left out after the run, without changing how it ended; empty when nothing did. Made with the end, once, for every reader of a run (ADR-0250).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunWarning"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -24608,6 +24615,7 @@
           "cancel_asked_at",
           "report",
           "guard",
+          "warnings",
           "review"
         ],
         "type": "object"
@@ -25664,6 +25672,60 @@
         ],
         "type": "object"
       },
+      "SyncRunWarning": {
+        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so its warnings are always empty.",
+        "properties": {
+          "cause": {
+            "description": "Why, from the error itself with every secret taken out and cut to 300 characters; null when none is kept. An object whose shown is false says that there are words the caller may not read: the same rule as the cause of the end of a run.",
+            "properties": {
+              "code": {
+                "description": "The code the failure ended with, which a screen may translate.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "shown": {
+                "description": "Whether the caller may read the words.",
+                "type": "boolean"
+              },
+              "text": {
+                "description": "The words; null when shown is false.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "text",
+              "shown"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "code": {
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed.",
+            "type": "string"
+          },
+          "dataset": {
+            "description": "The dataset the warning is about; null for a warning about the run as a whole.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "dataset",
+          "cause"
+        ],
+        "type": "object"
+      },
       "TimelineEvent": {
         "description": "What happened to a resource at a time. The sentence is a template of codes and numbers, never a value of a source.",
         "properties": {
@@ -26310,6 +26372,13 @@
           },
           "used": {
             "$ref": "#/components/schemas/TrialUsed"
+          },
+          "warnings": {
+            "description": "What went wrong or was left out after the trial, as a run says it; a trial copies nowhere, so it is empty (ADR-0250).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunWarning"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -26326,6 +26395,7 @@
           "guard",
           "reads",
           "end",
+          "warnings",
           "times",
           "samples",
           "possible_overlaps",
@@ -43280,7 +43350,8 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:04:05Z"
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -55645,7 +55716,8 @@
                       "stage": "receiving",
                       "started_at": "2030-01-02T03:04:05Z",
                       "trigger": "manual",
-                      "updated_at": "2030-01-02T03:04:05Z"
+                      "updated_at": "2030-01-02T03:04:05Z",
+                      "warnings": []
                     }
                   ],
                   "meta": {
@@ -55832,7 +55904,8 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:04:05Z"
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -56057,7 +56130,8 @@
                     "stage": "succeeded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:06:10Z"
+                    "updated_at": "2030-01-02T03:06:10Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -56227,7 +56301,8 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:04:07Z"
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -56410,7 +56485,8 @@
                     "stage": "computing",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:04:07Z"
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -56597,7 +56673,8 @@
                     "stage": "discarded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
-                    "updated_at": "2030-01-02T03:04:07Z"
+                    "updated_at": "2030-01-02T03:04:07Z",
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -58147,7 +58224,8 @@
                         "records": 3,
                         "requests": 2,
                         "seconds": 0.4
-                      }
+                      },
+                      "warnings": []
                     }
                   ],
                   "meta": {
@@ -58308,7 +58386,8 @@
                       "records": 0,
                       "requests": 0,
                       "seconds": 0
-                    }
+                    },
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -58559,7 +58638,8 @@
                       "records": 3,
                       "requests": 2,
                       "seconds": 0.4
-                    }
+                    },
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [
@@ -58694,7 +58774,8 @@
                       "records": 0,
                       "requests": 0,
                       "seconds": 0
-                    }
+                    },
+                    "warnings": []
                   },
                   "meta": {
                     "allowed_actions": [

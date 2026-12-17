@@ -140,7 +140,7 @@ func ingestRun(f ingestFlags, stdout, stderr io.Writer, w wiring) (int, error) {
 	r := &cliRun{f: f, w: w, src: src, done: make(chan cliDone, 4)}
 	defer r.close()
 	// every mistake of the definitions is told before anything is opened or stored
-	if err := r.compile(mp); err != nil {
+	if err := r.compileAndCheck(mp); err != nil {
 		return 0, err
 	}
 	if src.Adapter == ingest.AdapterFile {
@@ -277,7 +277,7 @@ func (r *cliRun) open(ctx context.Context) error {
 		return err
 	}
 	r.svc, err = ingestsvc.New(ctx, ingestsvc.Config{Ended: ended, Store: runs, KGs: kgs, Sources: r.srcs, Registry: r.srcs.reg, KeysFor: newHashKeys(runs, kgs, r.f.hashKeyFile, r.w, log).For,
-		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs), Spool: diskSpools(""),
+		Clock: r.w.clock, IDs: r.w.ids, Owner: r.owner, Guards: cliGuards(runs), Spool: diskSpools(r.w.tmpDir),
 		Done: func(no int64, res ingest.FlowResult, err error) { r.done <- cliDone{no: no, res: res, err: err} }})
 	return err
 }
@@ -429,8 +429,7 @@ func (r *cliRun) print(ctx context.Context, out io.Writer, d cliDone) (int, erro
 	if perr != nil {
 		list, total = nil, 0
 	}
-	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total}
-	shown.falkor = r.falkor.outcomeOf(d.no)
+	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total, warnings: rec.Totals.Warnings, falkor: r.falkor.outcomeOf(d.no)}
 	if r.f.jsonOut {
 		printRunJSON(out, shown)
 	} else {
@@ -451,7 +450,8 @@ func runOutcome(d cliDone) (int, error) {
 		return 0, kernel.Errorf(ingest.CodeGuardStop, "the safeguards stopped the run %d before it applied anything (the guard lines above say why); "+
 			"to let it apply, run again with -accept %s", d.no, strings.Join(stoppedBy(end.Verdict), ","))
 	case end.Stage != "":
-		return 0, kernel.Errorf(kernel.Code(orText(end.Code, "ingest_run_failed")), "the run %d ended as %s: %s", d.no, end.Stage, orText(end.Reason, "no reason given"))
+		return 0, kernel.Errorf(kernel.Code(orText(end.Code, "ingest_run_failed")), "the run %d ended as %s: %s%s", d.no, end.Stage, orText(end.Reason, "no reason given"),
+			causeTail(ingest.OutcomeOf(ingest.OutcomeInput{Over: true, Cause: d.res.Cause})))
 	}
 	why := map[string]string{
 		ingest.LeftShutdown:  "it was stopped (Ctrl-C); run the same command again on this computer to go on with it",
@@ -462,7 +462,7 @@ func runOutcome(d cliDone) (int, error) {
 		why = "it waits (" + d.res.Left + "); run the same command again later to go on with it"
 	}
 	if d.err != nil && d.res.Left == ingest.LeftStuck {
-		why = "it could not go on (" + errText(d.err) + "); run the same command again to try again"
+		why = "it could not go on (" + ingest.CauseText(d.err) + "); run the same command again to try again"
 	}
 	return 0, kernel.Errorf(codeRunLeft, "the run %d is left where it is: %s", d.no, why)
 }
