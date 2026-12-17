@@ -61969,6 +61969,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },

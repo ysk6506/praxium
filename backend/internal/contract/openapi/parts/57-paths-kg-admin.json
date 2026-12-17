@@ -1835,6 +1835,7 @@
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "apply_mode": "auto",
                     "apply_mode_reason": null,
                     "stage": "receiving",

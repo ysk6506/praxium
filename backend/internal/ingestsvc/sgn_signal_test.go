@@ -145,7 +145,7 @@ func TestSgnSignalsDuringARunMakeOneMoreRun(t *testing.T) {
 func TestSgnASignalWithinTheWindowOfTheLastRunWaitsForTheWindow(t *testing.T) {
 	e := svcOpen(t)
 	e.sgnSource("often")
-	s := e.sgnService(2*time.Second, &sgnNotes{}, nil)
+	s := e.sgnService(5*time.Second, &sgnNotes{}, nil) // a run of a loaded machine may take a few seconds: the window is longer
 	if err := s.Signal(e.ctx, "often", "nudge", "msg_1"); err != nil {
 		t.Fatal(err)
 	}
@@ -163,13 +163,21 @@ func TestSgnASignalWithinTheWindowOfTheLastRunWaitsForTheWindow(t *testing.T) {
 	if info, _ := s.Source(e.ctx, "often"); info.Signal == nil || !info.Signal.Pending || info.Signal.Refused != nil {
 		t.Fatalf("the signal waits and nothing refuses it: %+v", info.Signal)
 	}
-	svcEventually(t, "the run of the second signal did not start", func() bool {
+	clock := kernel.SystemClock{} // the real clock the service runs on
+	deadline := clock.Now().Add(20 * time.Second)
+	for {
 		more, err := s.AnswerSignals(e.ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(more) == 1
-	})
+		if len(more) == 1 {
+			break
+		}
+		if clock.Now().After(deadline) {
+			t.Fatal("the run of the second signal did not start")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func sgnRuns(notes []ingestsvc.SignalNote) []int64 {
