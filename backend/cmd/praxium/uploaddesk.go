@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -71,11 +70,7 @@ func (u *uploadDesk) Stage(ctx context.Context, in httpapi.UploadInput) (httpapi
 	if reason := ingest.FileNameProblem(name); reason != "" {
 		return nil, kernel.Errorf(kernel.CodeInvalidValue, "the file name of dataset %s %s", ds.ID, reason)
 	}
-	var raw [8]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, kernel.Wrap(kernel.CodeInternal, err, "cannot name a temporary file")
-	}
-	tmp := ".upload-" + hex.EncodeToString(raw[:])
+	tmp := ".upload-" + kernel.NewToken(8)
 	f, err := u.inbox.root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, kernel.Wrap(kernel.CodeInternal, err, "cannot write in the input folder")

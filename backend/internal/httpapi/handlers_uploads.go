@@ -108,6 +108,30 @@ func multipartBody(contentType string) bool {
 	return err == nil && media == "multipart/form-data"
 }
 
+// stageUpload reads the parts of the body until the file has been staged: the dataset may come before it, in a part or in the query. It answers the problem itself.
+func (c *call) stageUpload(svc SourceUploads, mr *multipart.Reader, source string) (UploadStage, string, bool) {
+	dataset := c.r.URL.Query().Get("dataset")
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			c.uploadReadFailed(err)
+			return nil, dataset, false
+		}
+		switch part.FormName() {
+		case "dataset":
+			raw, _ := io.ReadAll(io.LimitReader(part, 256))
+			dataset = strings.TrimSpace(string(raw))
+		case "file":
+			stage, err := svc.Stage(c.r.Context(), UploadInput{Source: source, Dataset: dataset, Body: part, Max: UploadMaxBytes})
+			if err != nil {
+				c.uploadFailed(err, source, dataset)
+				return nil, dataset, false
+			}
+			return stage, dataset, true
+		}
+	}
+}
+
 // uploadFile serves POST /v1/sources/{source_id}/uploads: multipart/form-data with the part file, and the part dataset (or the query dataset) unless the source has one file.
 func (c *call) uploadFile() {
 	svc, ok := c.uploadService()
@@ -132,25 +156,9 @@ func (c *call) uploadFile() {
 		c.fail("invalid_input.field", map[string]any{"message": "the body is not multipart/form-data"})
 		return
 	}
-	dataset := c.r.URL.Query().Get("dataset")
-	var stage UploadStage
-	for stage == nil {
-		part, err := mr.NextPart()
-		if err != nil {
-			c.uploadReadFailed(err)
-			return
-		}
-		switch part.FormName() {
-		case "dataset":
-			raw, _ := io.ReadAll(io.LimitReader(part, 256))
-			dataset = strings.TrimSpace(string(raw))
-		case "file":
-			stage, err = svc.Stage(c.r.Context(), UploadInput{Source: source, Dataset: dataset, Body: part, Max: UploadMaxBytes})
-			if err != nil {
-				c.uploadFailed(err, source, dataset)
-				return
-			}
-		}
+	stage, dataset, ok := c.stageUpload(svc, mr, source)
+	if !ok {
+		return
 	}
 	res := stage.Result()
 	if !c.claimUpload(source, res) {

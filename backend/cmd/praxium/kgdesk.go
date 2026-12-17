@@ -135,7 +135,7 @@ func (g *kgDesk) RequestDeletion(ctx context.Context, kg graph.KG, by, reason st
 	} else if no != 0 {
 		return httpapi.KGDeletion{}, kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: cancel the runs of the KG, then ask for the deletion", kernel.RunRef(no), kg.Name)
 	}
-	d, err := g.rec.OpenDeletionRequest(ctx, kg.ID, kg.Name, by, reason, httpapi.DeletionContentHash(kg.ID.String(), kg.Name), g.clock.Now())
+	d, err := g.rec.OpenDeletionRequest(ctx, pgingest.DeletionAsk{KG: kg.ID, Name: kg.Name, By: by, Reason: reason, ContentHash: httpapi.DeletionContentHash(kg.ID.String(), kg.Name)}, g.clock.Now())
 	return deletionOf(d), err
 }
 
@@ -168,7 +168,7 @@ func (g *kgDesk) ApproveDeletion(ctx context.Context, no int64, approvals []defi
 	if execute {
 		to = pgingest.DeletionDeleting
 	}
-	if err := g.rec.MoveDeletion(ctx, no, pgingest.DeletionAwaiting, to, raw, solo, nil, g.clock.Now()); err != nil {
+	if err := g.rec.MoveDeletion(ctx, pgingest.DeletionMove{No: no, From: pgingest.DeletionAwaiting, To: to, Approvals: raw, Solo: solo}, g.clock.Now()); err != nil {
 		return httpapi.KGDeletion{}, err
 	}
 	d, err := g.Deletion(ctx, no)
@@ -183,7 +183,7 @@ func (g *kgDesk) CancelDeletion(ctx context.Context, no int64) (httpapi.KGDeleti
 	if err != nil {
 		return httpapi.KGDeletion{}, err
 	}
-	if err := g.rec.MoveDeletion(ctx, no, pgingest.DeletionAwaiting, pgingest.DeletionCanceled, d.Approvals, d.Solo, &pgingest.DeletionEnd{}, g.clock.Now()); err != nil {
+	if err := g.rec.MoveDeletion(ctx, pgingest.DeletionMove{No: no, From: pgingest.DeletionAwaiting, To: pgingest.DeletionCanceled, Approvals: d.Approvals, Solo: d.Solo, End: &pgingest.DeletionEnd{}}, g.clock.Now()); err != nil {
 		return httpapi.KGDeletion{}, err
 	}
 	return g.Deletion(ctx, no)
@@ -234,7 +234,7 @@ func (g *kgDesk) endDeletion(ctx context.Context, d httpapi.KGDeletion, failed *
 		to, end = pgingest.DeletionFailed, failed
 	}
 	raw, _ := json.Marshal(d.Approvals)
-	if err := g.rec.MoveDeletion(context.WithoutCancel(ctx), d.No, pgingest.DeletionDeleting, to, raw, d.Solo, end, g.clock.Now()); err != nil && g.log != nil {
+	if err := g.rec.MoveDeletion(context.WithoutCancel(ctx), pgingest.DeletionMove{No: d.No, From: pgingest.DeletionDeleting, To: to, Approvals: raw, Solo: d.Solo, End: end}, g.clock.Now()); err != nil && g.log != nil {
 		g.log.Warn("praxium could not keep how the deletion of a KG ended", slog.String("kg", d.KG), slog.String("cause", ingest.CauseText(err)))
 	}
 }

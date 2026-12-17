@@ -240,8 +240,15 @@ func scanDeletion(row interface{ Scan(...any) error }) (DeletionRequest, error) 
 	return d, nil
 }
 
+// DeletionAsk is what a request to delete a KG is written with: the KG by id and name, who asks and why, and what an approval is about.
+type DeletionAsk struct {
+	KG                            graph.KGID
+	Name, By, Reason, ContentHash string
+}
+
 // OpenDeletionRequest writes a request that waits for its approvals. A KG that has a request that is open is a conflict (the unique index says it even when two servers ask at once).
-func (s *Store) OpenDeletionRequest(ctx context.Context, kg graph.KGID, name, by, reason, contentHash string, now time.Time) (DeletionRequest, error) {
+func (s *Store) OpenDeletionRequest(ctx context.Context, ask DeletionAsk, now time.Time) (DeletionRequest, error) {
+	kg, name, by, reason, contentHash := ask.KG, ask.Name, ask.By, ask.Reason, ask.ContentHash
 	var out DeletionRequest
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		var open bool
@@ -308,8 +315,18 @@ func (s *Store) ListDeletionRequests(ctx context.Context, state string, before i
 	return out, dbErr(err, "list the requests")
 }
 
+// DeletionMove is a step of a request: it is written when the request is in the state From, and goes to the state To with the approvals and, when it ends, how.
+type DeletionMove struct {
+	No        int64
+	From, To  string
+	Approvals json.RawMessage
+	Solo      bool
+	End       *DeletionEnd
+}
+
 // MoveDeletion writes the approvals of a request and its state, when it is in the state it was read in (from): another server's step that came first makes it a conflict.
-func (s *Store) MoveDeletion(ctx context.Context, no int64, from, to string, approvals json.RawMessage, solo bool, end *DeletionEnd, now time.Time) error {
+func (s *Store) MoveDeletion(ctx context.Context, m DeletionMove, now time.Time) error {
+	no, from, to, approvals, solo, end := m.No, m.From, m.To, m.Approvals, m.Solo, m.End
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		var ended any
 		var code, text string

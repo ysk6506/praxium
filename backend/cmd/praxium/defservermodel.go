@@ -15,11 +15,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// applyOverServer sends what a file of organization properties says to a server as one proposal (the batch route of the type overlays, which gives the new
-// properties their numbers): an overlay of the file is created or replaced, and a stored overlay the file leaves out is removed, as a direct apply does it, each with the
-// grade and the approvals of its own. The file is read and checked first, as "model check" does, and the server checks every overlay of it (:validate) before anything
-// is sent, so that a file the server refuses sends nothing. The removals go first, so that a removal that is refused stops the command before any other proposal is made;
-// the changes are one batch (POST /v1/type-overlays:batch, ADR-0254): one proposal, one approval and one new set, and an apply run again sends what is not stored yet and no more.
+// applyOverServer sends what a file of organization properties says to a server as one proposal (the batch route of the type overlays, ADR-0254): an overlay of the file
+// is created or replaced, and a stored overlay the file leaves out is removed, as a direct apply does it, all in one proposal with one grade (the highest of them) and one
+// approval. The file is read and checked first, as "model check" does, and the server checks every overlay of it (:validate) before anything is sent, so that a file the
+// server refuses sends nothing. The server numbers the new properties of the batch one after the other, and an apply run again sends what is not stored yet and no more.
 func applyOverServer(f modelFlags, out io.Writer, w wiring) error {
 	data, err := readModelFile(w, f.file)
 	if err != nil {
@@ -46,20 +45,9 @@ func applyOverServer(f modelFlags, out io.Writer, w wiring) error {
 	if err := validateOverlays(ctx, c, file.Overlays, out); err != nil {
 		return err
 	}
-	gone, err := leftOutOverlays(ctx, c, st.base, file.Overlays)
+	changes, err := batchOf(ctx, c, st.base, file.Overlays)
 	if err != nil {
 		return err
-	}
-	changes := make([]map[string]any, 0, len(gone)+len(file.Overlays))
-	for _, g := range gone {
-		changes = append(changes, map[string]any{"op": "remove", "target": g.target(), "if_match": g.ETag})
-	}
-	for _, raw := range inTargetOrder(st.base, file.Overlays) {
-		change, err := overlayChange(ctx, c, st.base, raw)
-		if err != nil {
-			return err
-		}
-		changes = append(changes, change)
 	}
 	if len(changes) == 0 {
 		fmt.Fprintln(out, "nothing to send: the file has no overlay and the server holds none")
@@ -76,6 +64,27 @@ func applyOverServer(f modelFlags, out io.Writer, w wiring) error {
 	}
 	p.say(out, "the overlays of the file (one proposal)")
 	return nil
+}
+
+// batchOf is the changes of the batch a file makes: the removal of each stored overlay the file leaves out, and the put of each overlay of the file in the order of the ids of
+// its targets.
+func batchOf(ctx context.Context, c *cli.Client, base model.Definitions, overlays []json.RawMessage) ([]map[string]any, error) {
+	gone, err := leftOutOverlays(ctx, c, base, overlays)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]map[string]any, 0, len(gone)+len(overlays))
+	for _, g := range gone {
+		changes = append(changes, map[string]any{"op": "remove", "target": g.target(), "if_match": g.ETag})
+	}
+	for _, raw := range inTargetOrder(base, overlays) {
+		change, err := overlayChange(ctx, c, base, raw)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, change)
+	}
+	return changes, nil
 }
 
 // inTargetOrder puts the overlays in the order of the ids of their targets, which is the order a direct apply gives the numbers of new properties in, so that the same

@@ -46,7 +46,7 @@ func rstBatch(changes ...string) string {
 	return `{"title":"three overlays","changes":[` + strings.Join(changes, ",") + `]}`
 }
 
-// [REQ-1903]
+// [REQ-1901]
 // Three new overlays are one proposal: one grade, one approval path, and one merge that stores all of them together with their own property numbers; the same batch sent again is
 // the same proposal (already_proposed), and a batch with a wrong member stores and proposes nothing and says where the wrong one is.
 func TestRstBatchOfOverlaysIsOneProposalAndOneMerge(t *testing.T) {
@@ -104,7 +104,7 @@ func TestRstBatchOfOverlaysIsOneProposalAndOneMerge(t *testing.T) {
 	}
 }
 
-// [REQ-1903]
+// [REQ-1901]
 // The grade of a batch is the highest of its members: a batch of an addition and a removal is R3 like the removal alone, and it takes the approvals of R3. A batch of which one member
 // names a tag that is not the current one is refused as a whole.
 func TestRstBatchGradeIsTheHighestAndAWrongMemberRefusesAll(t *testing.T) {
@@ -151,7 +151,7 @@ func TestRstBatchGradeIsTheHighestAndAWrongMemberRefusesAll(t *testing.T) {
 	}
 }
 
-// [REQ-1903]
+// [REQ-1902]
 // The revert of a batch is one proposal too: when the set the batch made is restored to the one before it, one approval takes back all the overlays the batch stored together.
 func TestRstRevertOfABatchTakesBackAllItsMembers(t *testing.T) {
 	hs, dir := dseServe(t)

@@ -119,7 +119,7 @@ covers:
 |---|---|
 | `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 삭제, 호환성을 깨는 변경)를 보인다 |
 | `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 폴더에 바로 저장한다(처음 설치와 서버 없는 기계). 바뀐 것이 없으면 아무것도 쓰지 않는다. 서버가 그 폴더를 맡고 있으면(도는 서버가 있으면) 쓰지 않고 서버를 지정하라고 말한다 |
-| `praxium model apply -file f -endpoint URL [-token T]` | 서버가 있으면 `-data-dir` 없이 이렇게 한다. 파일의 오버레이마다 서버에 제안 하나를 보내고, 서버가 위험 등급을 매겨 승인을 거친 뒤에 병합한다. 출력이 제안과 등급과 모자란 승인을 말한다. 서버가 먼저 모든 오버레이를 검사하고(`:validate`) 하나라도 거절하면 아무것도 보내지 않는다. 파일에서 빠진 오버레이는 지우는 제안(`DELETE /v1/type-overlays/{target_id}`)으로 보낸다. 지우기 제안이 먼저 가고, 등급이 R3라서 승인을 기다린다. 새 속성의 번호는 폴더에 바로 쓸 때와 같게 대상 id 순으로 받는다 |
+| `praxium model apply -file f -endpoint URL [-token T]` | 서버가 있으면 `-data-dir` 없이 이렇게 한다. 파일 전체를 제안 하나로 보낸다(`POST /v1/type-overlays:batch`, ADR-0254). 서버가 위험 등급을 매기고(담은 것 가운데 가장 높은 것) 승인을 한 번 거친 뒤에 한 번에 병합하므로, 일부만 반영되는 일이 없다. 출력이 제안과 등급과 모자란 승인을 말한다. 서버가 먼저 모든 오버레이를 검사하고(`:validate`) 하나라도 거절하면 아무것도 보내지 않는다. 파일에서 빠진 오버레이는 같은 제안에 지우기로 담는다. 지우기가 있으면 등급이 R3라서 둘이 승인한다. 같은 파일을 다시 적용하면 제안이 새로 열리지 않고 `already proposed`로 말한다. 새 속성의 번호는 폴더에 바로 쓸 때와 같게 대상 id 순으로 받는다. 묶음을 되돌리려면 병합이 만든 정의 세트를 앞 세트로 되돌린다(`POST /v1/definition-sets/{set_no}/restores`). |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
 | `praxium model history -data-dir d [-limit N]` | 정의 세트(`D-N`)를 새것부터 본다: 시각, 해시 앞 8자, 추가와 바뀐 속성 수, 메시지 |

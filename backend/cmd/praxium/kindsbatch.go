@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -17,31 +18,16 @@ func (k kindsDesk) PlanOverlays(_ context.Context, items []httpapi.OverlayPlanIt
 	if err != nil {
 		return nil, err
 	}
-	plans := make([]httpapi.DefinitionPlan, len(items))
-	var wanted []model.Overlay
-	replaced := map[string]bool{}
-	wrong := false
-	for i, it := range items {
-		plans[i].Name = it.Target
-		if it.Remove {
-			plans[i].Title = "remove the overlay of " + it.Target
-			replaced[it.Target] = true
-			continue
-		}
-		entry, problems, err := overlayOf(st, it.Target, it.Body)
-		if err != nil {
-			return nil, err
-		}
-		if len(problems) > 0 {
-			plans[i].Problems, wrong = problems, true
-			continue
-		}
-		plans[i].Name, plans[i].Title = entry.Target.ID, "overlay of "+entry.Target.ID
-		replaced[entry.Target.ID] = true
-		wanted = append(wanted, entry)
+	plans, wanted, wrong, err := batchDocuments(st, items)
+	if err != nil {
+		return nil, err
 	}
 	if wrong {
 		return plans, nil
+	}
+	replaced := map[string]bool{}
+	for _, p := range plans {
+		replaced[p.Name] = true
 	}
 	for _, o := range st.stored {
 		if !replaced[o.Target.ID] {
@@ -61,6 +47,11 @@ func (k kindsDesk) PlanOverlays(_ context.Context, items []httpapi.OverlayPlanIt
 	if err != nil {
 		return nil, err
 	}
+	return splitChanges(plans, changes), nil
+}
+
+// splitChanges gives each plan the changes of its own overlay.
+func splitChanges(plans []httpapi.DefinitionPlan, changes []definitions.Change) []httpapi.DefinitionPlan {
 	for _, ch := range changes {
 		for i := range plans {
 			if ch.ItemID == "ov."+plans[i].Name {
@@ -68,5 +59,29 @@ func (k kindsDesk) PlanOverlays(_ context.Context, items []httpapi.OverlayPlanIt
 			}
 		}
 	}
-	return plans, nil
+	return plans
+}
+
+// batchDocuments reads the documents of the puts of a batch: one plan for each item, with its name and title or the problems of its document, and the overlays of the puts.
+// wrong says a document is wrong, which stops the planning of the set.
+func batchDocuments(st *modelState, items []httpapi.OverlayPlanItem) (plans []httpapi.DefinitionPlan, wanted []model.Overlay, wrong bool, err error) {
+	plans = make([]httpapi.DefinitionPlan, len(items))
+	for i, it := range items {
+		plans[i].Name = it.Target
+		if it.Remove {
+			plans[i].Title = "remove the overlay of " + it.Target
+			continue
+		}
+		entry, problems, err := overlayOf(st, it.Target, it.Body)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if len(problems) > 0 {
+			plans[i].Problems, wrong = problems, true
+			continue
+		}
+		plans[i].Name, plans[i].Title = entry.Target.ID, "overlay of "+entry.Target.ID
+		wanted = append(wanted, entry)
+	}
+	return plans, wanted, wrong, nil
 }

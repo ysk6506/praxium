@@ -68,17 +68,8 @@ type kgCreateBody struct {
 	Role string `json:"role"`
 }
 
-// createKG serves POST /v1/kgs: an empty KG with the role asked, which a trial or a run can use at once.
-func (c *call) createKG() {
-	svc, ok := c.kgAdminService()
-	if !ok || !c.graphReady() {
-		return
-	}
-	var body kgCreateBody
-	if !c.readIdempotent(&body) {
-		return
-	}
-	role := graph.Role(body.Role)
+// kgCreateErrors are the wrong fields of a request to make a KG: the production KG is named main, any other has a name of the pattern and is not named main.
+func kgCreateErrors(body kgCreateBody, role graph.Role) []fieldError {
 	var errs []fieldError
 	switch {
 	case body.Name == "":
@@ -91,7 +82,21 @@ func (c *call) createKG() {
 	if role != graph.RoleProduction && role != graph.RoleTest && role != graph.RoleCandidate {
 		errs = append(errs, field("/role", "invalid_input.field_format", map[string]any{"expected": "production, test or candidate"}))
 	}
-	if len(errs) > 0 {
+	return errs
+}
+
+// createKG serves POST /v1/kgs: an empty KG with the role asked, which a trial or a run can use at once.
+func (c *call) createKG() {
+	svc, ok := c.kgAdminService()
+	if !ok || !c.graphReady() {
+		return
+	}
+	var body kgCreateBody
+	if !c.readIdempotent(&body) {
+		return
+	}
+	role := graph.Role(body.Role)
+	if errs := kgCreateErrors(body, role); len(errs) > 0 {
 		c.fail("invalid_input.field", nil, errs...)
 		return
 	}
@@ -239,6 +244,19 @@ func (c *call) getKGDeletion() {
 	c.kgOK(deletionView(d), c.deletionMeta(d))
 }
 
+// approvalRefused answers a deletion that this caller may not approve: the one who asked for it does not (unless the deployment allows the single approval), and nobody approves twice.
+func (c *call) approvalRefused(d KGDeletion, id string, solo bool) bool {
+	switch {
+	case d.RequestedBy == c.subject.ID && !solo:
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedSelf, "message": "the one who asked for the deletion does not approve it"})
+	case slices.ContainsFunc(d.Approvals, func(a definitions.Approval) bool { return a.By.ID == c.subject.ID }):
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedDuplicate, "message": "this caller approved the deletion already"})
+	default:
+		return false
+	}
+	return true
+}
+
 // approveKGDeletion serves POST /v1/kg-deletions/{deletion_id}:approve. The approvals are counted as the approvals of a proposal of the highest risk: two
 // people, one of them an admin; the deletion starts with the approval that meets the need.
 func (c *call) approveKGDeletion() {
@@ -268,12 +286,7 @@ func (c *call) approveKGDeletion() {
 		return
 	}
 	solo := c.s.soloApproval
-	if d.RequestedBy == c.subject.ID && !solo {
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedSelf, "message": "the one who asked for the deletion does not approve it"})
-		return
-	}
-	if slices.ContainsFunc(d.Approvals, func(a definitions.Approval) bool { return a.By.ID == c.subject.ID }) {
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedDuplicate, "message": "this caller approved the deletion already"})
+	if c.approvalRefused(d, id, solo) {
 		return
 	}
 	a := definitions.Approval{By: definitions.Actor{ID: c.subject.ID, Kind: definitions.ActorPerson}, ContentHash: d.ContentHash, At: c.s.clock.Now(), Solo: solo, Roles: c.heldRoles()}

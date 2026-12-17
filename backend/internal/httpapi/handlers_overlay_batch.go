@@ -78,7 +78,11 @@ func (c *call) overlayBatch() {
 		c.answerBatchPreview(entries, body.DryRun)
 		return
 	}
-	title := body.Title
+	c.proposeBatch(ch, body.Title, entries, changes)
+}
+
+// proposeBatch opens the one proposal of a batch and answers by where it stands.
+func (c *call) proposeBatch(ch *DefinitionChanges, title string, entries []batchEntry, changes []definitions.Change) {
 	if title == "" {
 		title = "Change " + strconv.Itoa(len(entries)) + " type overlays"
 	}
@@ -124,37 +128,24 @@ func batchShapeErrors(b overlayBatchBody) []fieldError {
 // planBatch plans every change with the kind and holds each to the tag it names. It answers the problem itself and says false when a change is refused; the
 // problems of every document are said together, at the place of the change.
 func (c *call) planBatch(dk DefinitionKinds, info DefinitionKindInfo, ch *DefinitionChanges, body overlayBatchBody) ([]batchEntry, bool) {
-	var entries []batchEntry
-	var errs []fieldError
-	var mismatch *batchMismatch
 	plans, err := planBatchItems(c, dk, body)
 	if err != nil {
 		c.planFailed(err, model.OverlayKind, "")
 		return nil, false
 	}
+	var entries []batchEntry
+	var errs []fieldError
+	var mismatch *batchMismatch
 	for i, in := range body.Changes {
-		p := "/changes/" + strconv.Itoa(i)
-		e := batchEntry{in: in}
-		plan := plans[i]
-		for _, f := range problemFields(plan.Problems) {
-			errs = append(errs, field(p+f.Pointer, f.Code, f.Params))
-		}
-		e.plan = plan
-		if e.cur, e.exists, err = c.headRevisionOf(ch, info, plan.Name); err != nil {
+		e, found, mm, err := c.planOne(ch, info, in, plans[i], "/changes/"+strconv.Itoa(i))
+		if err != nil {
 			c.changesFailed(err)
 			return nil, false
 		}
-		switch {
-		case in.Op == "remove" && !e.exists:
-			errs = append(errs, field(p+"/target", "not_found.resource", map[string]any{"resource": model.OverlayKind, "id": in.Target}))
-		case in.Op == "put" && !e.exists && in.IfMatch != "":
-			errs = append(errs, field(p+"/if_match", "invalid_input.field_format", map[string]any{"expected": "no tag: the overlay is not there yet"}))
-		case e.exists && in.IfMatch == "":
-			errs = append(errs, field(p+"/if_match", "invalid_input.field_required", map[string]any{"message": "the overlay is there: name the tag you read it with"}))
-		case e.exists && !matchesETag(in.IfMatch, ItemETag(e.cur.RevNo)) && mismatch == nil:
-			mismatch = &batchMismatch{pointer: p + "/if_match", current: ItemETag(e.cur.RevNo)}
+		errs = append(errs, found...)
+		if mismatch == nil {
+			mismatch = mm
 		}
-		e.changes, e.status = plan.Changes, batchStatus(in.Op, e)
 		entries = append(entries, e)
 	}
 	if len(errs) > 0 {
@@ -167,6 +158,32 @@ func (c *call) planBatch(dk DefinitionKinds, info DefinitionKindInfo, ch *Defini
 		return nil, false
 	}
 	return entries, true
+}
+
+// planOne is one change of a batch as it was planned: the problems of its document and of the tag it names, at its place p.
+func (c *call) planOne(ch *DefinitionChanges, info DefinitionKindInfo, in overlayBatchChange, plan DefinitionPlan, p string) (batchEntry, []fieldError, *batchMismatch, error) {
+	e := batchEntry{in: in, plan: plan}
+	var errs []fieldError
+	for _, f := range problemFields(plan.Problems) {
+		errs = append(errs, field(p+f.Pointer, f.Code, f.Params))
+	}
+	var err error
+	if e.cur, e.exists, err = c.headRevisionOf(ch, info, plan.Name); err != nil {
+		return e, nil, nil, err
+	}
+	var mismatch *batchMismatch
+	switch {
+	case in.Op == "remove" && !e.exists:
+		errs = append(errs, field(p+"/target", "not_found.resource", map[string]any{"resource": model.OverlayKind, "id": in.Target}))
+	case in.Op == "put" && !e.exists && in.IfMatch != "":
+		errs = append(errs, field(p+"/if_match", "invalid_input.field_format", map[string]any{"expected": "no tag: the overlay is not there yet"}))
+	case e.exists && in.IfMatch == "":
+		errs = append(errs, field(p+"/if_match", "invalid_input.field_required", map[string]any{"message": "the overlay is there: name the tag you read it with"}))
+	case e.exists && !matchesETag(in.IfMatch, ItemETag(e.cur.RevNo)):
+		mismatch = &batchMismatch{pointer: p + "/if_match", current: ItemETag(e.cur.RevNo)}
+	}
+	e.changes, e.status = plan.Changes, batchStatus(in.Op, e)
+	return e, errs, mismatch, nil
 }
 
 // planBatchItems plans the changes: together when the kinds can (the numbers of new properties follow one another and the set is checked once), else one by one.

@@ -17,7 +17,14 @@ KG는 변경 시퀀스이고 버전은 확정 버전이에요(ADR-0009). 읽는 
 ### 1-1. KG 자원, 객체, 링크
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
-| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `history_floor`(읽을 수 있는 가장 오래된 변경 번호. KG를 통째로 읽는 호출자에게만)와 `history_floor_at`(그 시각. KG가 보이는 모든 호출자. 지운 적이 없으면 `null`. ADR-0240), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
+| `/v1/kgs`, `/v1/kgs/{kg}` | GET | KG: `hash_key`(`generation`, `needs_rekey`)와 `deletion`(열린 지우기 요청의 `id`와 `state`)도 말해요(ADR-0254). `id`, `alias`(`main`), `role`(`production`, `candidate`, `test`, `system`), `definition_set`(쓰는 정의 세트), `generation`, `head_change_seq`, `readable_through`(이 둘은 KG를 통째로 읽는 호출자에게만, ADR-0217), `history_floor`(읽을 수 있는 가장 오래된 변경 번호. KG를 통째로 읽는 호출자에게만)와 `history_floor_at`(그 시각. KG가 보이는 모든 호출자. 지운 적이 없으면 `null`. ADR-0240), `projection_state`. 후보 KG와 테스트 KG와 시스템 KG도 여기에 있어요 | 읽기(KG를 범위에 가진) | - | kg-storage |
+| `/v1/kgs` | POST | **구현(ADR-0254).** 빈 KG를 만들어요. 본문 `{name, role}`(`production`은 이름이 `main`)이고 `201`과 `Location`이에요. 이름이 겹치면 409. 해시 키 세대 2를 받아 곧바로 트라이얼을 받을 수 있어요 | `admin`(`manage_kgs`) | - | kg-operations |
+| `/v1/kgs/{kg}` | DELETE | **구현(ADR-0254).** KG를 지우는 요청을 만들어요(`If-Match`와 질의 `confirm`=KG 이름이 필요해요). 요청만 만들고 `202`와 `Location: /v1/kg-deletions/{id}`예요. 열린 요청이나 열린 실행이 있으면 409 | `admin` | 요청 자원 | kg-operations |
+| `/v1/kg-deletions`, `/v1/kg-deletions/{deletion_id}` | GET | **구현(ADR-0254).** 지우기 요청의 목록과 하나(`KD-000001`, 상태 `awaiting_approval`, `deleting`, `deleted`, `canceled`, `failed`, 등급 R3, 승인 요건) | 읽기 | - | kg-operations |
+| `/v1/kg-deletions/{deletion_id}:approve`, `:cancel` | POST | **구현(ADR-0254).** 승인(요청한 사람은 못 하고, 요건은 정의 제안의 R3과 같아요. 요건이 차면 `202`로 곧바로 지워요)과 승인 전의 거두기 | 승인은 `approver`, `model_steward`, `admin`. 거두기는 `admin` | - | kg-operations |
+| `/v1/kgs/{kg}/rekeys`, `/v1/kgs/{kg}/rekeys/{rekey_id}` | POST, GET | **구현(ADR-0254).** 해시 키 옮기기 작업(`RK-000001`): 만들기(`202`), 목록, 읽기. 열린 작업이나 실행이 있으면 409 | `admin` | 작업 | kg-operations |
+| `/v1/kgs/{kg}/rekeys/{rekey_id}:cancel` | POST | **구현(ADR-0254).** 작업을 조각 사이에서 멈춰요(`202`). 끝난 작업은 409 | `admin` | - | kg-operations |
+| `/v1/kgs/{kg}/graph-store:cancel` | POST | **구현(ADR-0254).** 도는 그래프 전체 복사를 멈춰요. 돌지 않으면 409 | `admin`, `operator` | - | kg-operations |
 | `/kgs/{kg}/objects:search` | POST | 객체를 찾는 하나뿐인 길(ADR-0253): `object_type`(`include_subtypes`), `trait`, `attributes`, `identifier`, `text`, `scope_id`, `sort`, `fields`, `shape`, `limit`, `cursor`. `data`는 찾은 객체의 배열이고 `counts_by_type`은 `meta`에 있어요. 숨김 속성으로 찾으면 `permission.hidden_attribute`로 거절해요. 안전함 | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects/{object_id}` | GET | `get`: `include`로 `attributes`, `identifiers`, `link_counts`, `evidence`, `provenance`. 속성별로 `value`, `unit`, `grade`, `basis`, `seen_at`, `stale` | 읽기 | - | kg-queries |
 | `/kgs/{kg}/objects:batch-get` | POST | 여러 객체를 한 번에 읽어요(`object_ids`, 같은 `include`). 합쳐진 옛 ID는 살아남은 객체로 답하고 항목의 `resolved_from`이 옛 ID를 말해요(ADR-0242). 안전함 | 읽기 | - | ADR-0016 |

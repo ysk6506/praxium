@@ -26,7 +26,10 @@ const rstCSV = "asset_id,serial_number,manufacturer\nS-100,SN-1,Example Corp\nS-
 
 // rstServe starts a server for the person of every role the routes of part 1 ask for, with the single approval a test deployment allows, an input folder and no
 // source definition.
-func rstServe(t *testing.T) *irwServer {
+func rstServe(t *testing.T) *irwServer { return rstServeWith(t, "-solo-approval") }
+
+// rstServeWith is rstServe with the flag of the single approval given or left out (an empty word leaves it out).
+func rstServeWith(t *testing.T, solo string) *irwServer {
 	t.Helper()
 	keys := filepath.Join(t.TempDir(), "keys", "master.key")
 	data := filepath.Join(t.TempDir(), "data") // the server reads the folder and does not make it: a deployment mounts it (a start flag, ADR-0254 decision 8)
@@ -34,8 +37,12 @@ func rstServe(t *testing.T) *irwServer {
 		t.Fatal(err)
 	}
 	dsn := pgstore.NewTestDatabase(t)
-	return irwServe(t, "-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", data, "-source-ingestion", "-secrets-key-file", keys,
-		"-source-inbox", t.TempDir(), "-instance-name", "rst-owner-0", "-solo-approval", "-dev-roles", "viewer,operator,editor,approver,admin")
+	args := []string{"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", data, "-source-ingestion", "-secrets-key-file", keys,
+		"-source-inbox", t.TempDir(), "-instance-name", "rst-owner-0", "-dev-roles", "viewer,operator,editor,approver,admin"}
+	if solo != "" {
+		args = append(args, solo)
+	}
+	return irwServe(t, args...)
 }
 
 // rstDo is one call with the headers given (name, value, ...); the body is JSON unless it is nil.
@@ -149,7 +156,7 @@ func rstRunEnd(t *testing.T, s *irwServer, id string) irwAnswer {
 	return a
 }
 
-// [REQ-1890] [REQ-1891] [REQ-1892] [REQ-1893] [REQ-1894] [REQ-1895] [REQ-1896] [REQ-1897] [REQ-1898] [REQ-1899] [REQ-1904]
+// [REQ-1890] [REQ-1891] [REQ-1892] [REQ-1893] [REQ-1894] [REQ-1895] [REQ-1896] [REQ-1897] [REQ-1898] [REQ-1899] [REQ-1900] [REQ-1904]
 // Every feature of part 1 runs over REST only, from a database with nothing in it: make the KG, define a file source, put its file in, explore, try the stored
 // definitions with no body, run, pause and resume, run again, reset the breaker, move the hash key, stop a copy that does not run, and ask for the deletion of the KG,
 // approve it and see the KG gone.
@@ -288,6 +295,43 @@ func TestRstEveryFeatureOfPartOneRunsOverRestFromNothing(t *testing.T) {
 	}
 	if r := rstDo(t, s, http.MethodGet, "/v1/kgs/main", ""); r.status != http.StatusNotFound {
 		t.Errorf("the KG after the deletion: %d %s", r.status, r.text)
+	}
+	s.irwNone(t)
+}
+
+// [REQ-1891]
+// Without the single approval of a test deployment, the person who asked for the deletion does not approve it: the approval is refused, the request goes on waiting with its
+// approvals still to come, the KG stays, and a request that is taken back leaves the KG as it was and lets a new request be made.
+func TestRstDeletionIsNotApprovedByTheOneWhoAskedAndCanBeTakenBack(t *testing.T) {
+	s := rstServeWith(t, "")
+	rstOK(t, "make the KG", rstDo(t, s, http.MethodPost, "/v1/kgs", "rst-kg-create-2", `{"name":"scratch","role":"test"}`), http.StatusCreated)
+	tag := rstDo(t, s, http.MethodGet, "/v1/kgs/scratch", "").header.Get("ETag")
+	req := rstDo(t, s, http.MethodDelete, "/v1/kgs/scratch?confirm=scratch", "", "", "If-Match", tag)
+	rstOK(t, "ask for the deletion", req, http.StatusAccepted)
+	if irwAt(req.doc, "data", "risk") != "R3" || irwAt(req.doc, "data", "approval_requirements") == nil {
+		t.Errorf("the request says what it needs: %s", req.text)
+	}
+	if r := rstDo(t, s, http.MethodPost, "/v1/kg-deletions/KD-000001:approve", "rst-approve-02", `{}`); r.status < 400 || r.status >= 500 {
+		t.Errorf("an approval by the one who asked: %d %s", r.status, r.text)
+	}
+	if one := rstDo(t, s, http.MethodGet, "/v1/kg-deletions/KD-000001", ""); irwAt(one.doc, "data", "state") != "awaiting_approval" {
+		t.Errorf("the request after the refused approval: %s", one.text)
+	}
+	list := rstDo(t, s, http.MethodGet, "/v1/kgs", "")
+	if !strings.Contains(list.text, `"KD-000001"`) {
+		t.Errorf("the list of KGs says nothing of the request: %s", list.text)
+	}
+	back := rstDo(t, s, http.MethodPost, "/v1/kg-deletions/KD-000001:cancel", "rst-cancel-02", `{}`)
+	if back.status != http.StatusOK || irwAt(back.doc, "data", "state") != "canceled" {
+		t.Fatalf("take the request back: %d %s", back.status, back.text)
+	}
+	if r := rstDo(t, s, http.MethodGet, "/v1/kgs/scratch", ""); r.status != http.StatusOK || irwAt(r.doc, "data", "deletion") != nil {
+		t.Errorf("the KG after the request was taken back: %d %s", r.status, r.text)
+	}
+	again := rstDo(t, s, http.MethodDelete, "/v1/kgs/scratch?confirm=scratch", "", "", "If-Match", rstDo(t, s, http.MethodGet, "/v1/kgs/scratch", "").header.Get("ETag"))
+	rstOK(t, "a new request", again, http.StatusAccepted)
+	if irwAt(again.doc, "data", "id") != "KD-000002" {
+		t.Errorf("the new request: %s", again.text)
 	}
 	s.irwNone(t)
 }

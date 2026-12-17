@@ -67,29 +67,29 @@ func TestRstOneMoveRunsForAKGAndTheFirstEndHolds(t *testing.T) {
 	}
 }
 
-// [REQ-1894] [REQ-1895]
+// [REQ-1891]
 func TestRstOneRequestToDeleteIsOpenForAKGAndItsCauseIsCleaned(t *testing.T) {
 	e, kg := pgiOpenKG(t)
-	req, err := e.st.OpenDeletionRequest(e.ctx, kg.ID, "main", "person-1", "the copy is not used", "hash-1", rstNow)
+	req, err := e.st.OpenDeletionRequest(e.ctx, DeletionAsk{KG: kg.ID, Name: "main", By: "person-1", Reason: "the copy is not used", ContentHash: "hash-1"}, rstNow)
 	if err != nil || req.State != DeletionAwaiting || req.KGName != "main" {
 		t.Fatalf("open: %+v %v", req, err)
 	}
-	if _, err := e.st.OpenDeletionRequest(e.ctx, kg.ID, "main", "person-2", "", "hash-1", rstNow); kernel.CodeOf(err) != kernel.CodeConflict {
+	if _, err := e.st.OpenDeletionRequest(e.ctx, DeletionAsk{KG: kg.ID, Name: "main", By: "person-2", ContentHash: "hash-1"}, rstNow); kernel.CodeOf(err) != kernel.CodeConflict {
 		t.Errorf("a second request of the KG: %v", err)
 	}
 	if open, found, err := e.st.OpenDeletionOf(e.ctx, kg.ID); err != nil || !found || open.No != req.No {
 		t.Errorf("the open request: %+v %v %v", open, found, err)
 	}
 	approvals := json.RawMessage(`[{"by":"person-3"}]`)
-	if err := e.st.MoveDeletion(e.ctx, req.No, DeletionAwaiting, DeletionDeleting, approvals, true, nil, rstNow); err != nil {
+	if err := e.st.MoveDeletion(e.ctx, DeletionMove{No: req.No, From: DeletionAwaiting, To: DeletionDeleting, Approvals: approvals, Solo: true}, rstNow); err != nil {
 		t.Fatal(err)
 	}
 	// a step from a state the request is not in any more is a conflict
-	if err := e.st.MoveDeletion(e.ctx, req.No, DeletionAwaiting, DeletionCanceled, nil, false, nil, rstNow); kernel.CodeOf(err) != kernel.CodeConflict {
+	if err := e.st.MoveDeletion(e.ctx, DeletionMove{No: req.No, From: DeletionAwaiting, To: DeletionCanceled}, rstNow); kernel.CodeOf(err) != kernel.CodeConflict {
 		t.Errorf("a step from an old state: %v", err)
 	}
 	end := &DeletionEnd{Code: "kg_deletion_failed", Text: "the step\nfailed"}
-	if err := e.st.MoveDeletion(e.ctx, req.No, DeletionDeleting, DeletionFailed, approvals, true, end, rstNow.Add(time.Second)); err != nil {
+	if err := e.st.MoveDeletion(e.ctx, DeletionMove{No: req.No, From: DeletionDeleting, To: DeletionFailed, Approvals: approvals, Solo: true, End: end}, rstNow.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.st.ReadDeletionRequest(e.ctx, req.No)
@@ -99,7 +99,7 @@ func TestRstOneRequestToDeleteIsOpenForAKGAndItsCauseIsCleaned(t *testing.T) {
 	if _, found, _ := e.st.OpenDeletionOf(e.ctx, kg.ID); found {
 		t.Error("a request that is over is open")
 	}
-	if _, err := e.st.OpenDeletionRequest(e.ctx, kg.ID, "main", "person-1", "", "hash-1", rstNow.Add(time.Minute)); err != nil {
+	if _, err := e.st.OpenDeletionRequest(e.ctx, DeletionAsk{KG: kg.ID, Name: "main", By: "person-1", ContentHash: "hash-1"}, rstNow.Add(time.Minute)); err != nil {
 		t.Errorf("a new request after the end: %v", err)
 	}
 	if list, err := e.st.ListDeletionRequests(e.ctx, DeletionFailed, 0, 10); err != nil || len(list) != 1 || list[0].No != req.No {

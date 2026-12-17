@@ -1,13 +1,92 @@
 // @vitest-environment happy-dom
 
-import { act } from "react";
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connection } from "./data";
 import { KgsScreen, RunScreen } from "./screens";
-import { type Answer, fakeApi } from "./test-support/fake-api";
-import { click, render, settle } from "./test-support/render";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The writes the screens got in ADR-0254: making an empty KG, asking to delete one, and running a run again.
+
+// ---- a small fake of the API and a way to draw and touch the screens (screens may not import test-support) ----
+
+interface Asked {
+  readonly method: string;
+  readonly path: string;
+  readonly search: string;
+  readonly body: unknown;
+  readonly headers: Readonly<Record<string, string>>;
+}
+interface Answer {
+  readonly status?: number;
+  readonly body?: unknown;
+  readonly headers?: Record<string, string>;
+}
+
+function fakeApi(routes: Record<string, Answer>): { asked: Asked[] } {
+  const asked: Asked[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const [pathname = "", ...rest] = String(input).split("?");
+    const method = init?.method ?? "GET";
+    const headers = new Headers(init?.headers);
+    asked.push({
+      method,
+      path: pathname,
+      search: decodeURIComponent(rest.length === 0 ? "" : `?${rest.join("?")}`),
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      headers: Object.fromEntries([...headers.entries()].map(([k, v]) => [k.toLowerCase(), v])),
+    });
+    const answer = routes[`${method} ${pathname}`];
+    if (answer === undefined) {
+      return new Response(
+        JSON.stringify({
+          type: "/v1/problems/not_found.resource",
+          title: "Not found",
+          detail: "Not found",
+          code: "not_found.resource",
+          fix: "Check the id.",
+          status: 404,
+          trace_id: "tr-1",
+        }),
+        { status: 404, headers: { "Content-Type": "application/problem+json" } },
+      );
+    }
+    return new Response(JSON.stringify(answer.body), {
+      status: answer.status ?? 200,
+      headers: { "Content-Type": "application/json", ...answer.headers },
+    });
+  });
+  return { asked };
+}
+
+async function render(
+  node: ReactElement,
+): Promise<{ container: HTMLElement; unmount(): Promise<void> }> {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(node));
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+async function settle(times = 5): Promise<void> {
+  for (let i = 0; i < times; i++)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+async function click(element: Element): Promise<void> {
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+}
 
 const meta = { trace_id: "tr-1" };
 
@@ -168,7 +247,7 @@ describe("[REQ-1891] the KG list asks to delete a KG", () => {
   });
 });
 
-describe("[REQ-1897] a run that is over is run again", () => {
+describe("[REQ-1898] a run that is over is run again", () => {
   const run = (stage: string) => ({
     id: "R-000007",
     kg: "main",

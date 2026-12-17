@@ -40,6 +40,9 @@ updates_docs:
   - docs/guides/definitions-and-upgrades.md
   - docs/design-docs/rest-api.md
 decision_hash: 80c7af5e951f8592
+amended_by:
+  - adr: "0254"
+    what: "`model apply`가 서버로 갈 때 오버레이마다 제안 하나가 아니라 파일 전체가 제안 하나(묶음)이다. 지우기와 만들기가 한 제안에 있어 위험 등급은 가장 높은 것이고 승인은 한 번이다"
 ---
 # ADR-0252 REST 검토에서 찾은 결함 일곱 가지를 고친다
 

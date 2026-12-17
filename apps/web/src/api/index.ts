@@ -31,6 +31,8 @@ export {
   getObjectType,
   getSyncRun,
   getToken,
+} from "./generated/operations";
+export {
   listKGs,
   listLayers,
   listLinkTypeBindings,
@@ -44,7 +46,7 @@ export {
   rerunSyncRun,
   searchObjects,
   startSyncRun,
-} from "./generated/operations";
+} from "./generated/operations-names-02";
 export type {
   AllowedAction,
   AttributeValue,

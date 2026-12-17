@@ -167,13 +167,22 @@ const operationFileName = (index: number): string =>
   `operations-${String(index + 1).padStart(2, "0")}.ts`;
 
 /**
+ * How many operation files one name list (barrel) re-exports. Biome writes a list that does not fit one line one name
+ * per line, so a single list of every name would pass the size limit of a file; the names are listed over several files.
+ */
+export const FILES_PER_BARREL = 8;
+
+const barrelFileName = (barrel: number): string =>
+  barrel === 0 ? "operations.ts" : `operations-names-${String(barrel + 1).padStart(2, "0")}.ts`;
+
+/**
  * The operation files: `operations-01.ts`, `operations-02.ts`... hold the functions in order of operation id, and
- * `operations.ts` re-exports every name, so callers import from one place.
+ * `operations.ts` (then `operations-names-02.ts`...) re-exports every name, so callers import from a few places.
  */
 export function generateOperationFiles(doc: OpenApiDocument): Record<string, string> {
   const entries = operationsOf(doc);
   const files: Record<string, string> = {};
-  const barrel: string[] = [];
+  const barrels: string[][] = [];
   for (let i = 0; i * OPERATIONS_PER_FILE < entries.length; i++) {
     const body = generateOperations(
       doc,
@@ -184,11 +193,17 @@ export function generateOperationFiles(doc: OpenApiDocument): Record<string, str
     const names = (kind: string): string[] =>
       [...body.matchAll(new RegExp(`^export ${kind} (\\w+)`, "gm"))].map((m) => m[1] as string);
     const from = `from "./${own.replace(/\.ts$/, "")}";`;
+    const at = Math.floor(i / FILES_PER_BARREL);
+    barrels[at] ??= [];
+    const barrel = barrels[at] as string[];
     barrel.push(`export { ${names("const").join(", ")} } ${from}`);
     const types = names("interface");
     if (types.length > 0) barrel.push(`export type { ${types.join(", ")} } ${from}`);
   }
-  files["operations.ts"] = `${barrel.join("\n")}\n`;
+  barrels.forEach((lines, barrel) => {
+    files[barrelFileName(barrel)] = `${lines.join("\n")}\n`;
+  });
+  if (barrels.length === 0) files["operations.ts"] = "\n";
   return files;
 }
 

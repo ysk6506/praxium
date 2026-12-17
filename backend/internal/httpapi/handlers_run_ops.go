@@ -29,6 +29,36 @@ type rerunBody struct {
 	Read   string   `json:"read"`
 }
 
+// rerunTarget reads the run to run again and the body of the request, and refuses a run that is not there, is not seen by the caller or is not over.
+func (c *call) rerunTarget(svc IngestService, text string) (ingestsvc.Run, rerunBody, bool) {
+	no, ok := c.runNumber(text)
+	if !ok {
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	run, err := svc.Get(c.r.Context(), no)
+	if err != nil {
+		c.ingestError(err, ingestRef{run: text})
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	if !c.newSight().run(run) {
+		c.notFound("sync-run", text)
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	var body rerunBody
+	if !c.readIdempotent(&body) {
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	if !ingestsvc.StageOver(run.Stage) {
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": text, "stage": run.Stage, "message": "the run is not over, so it cannot be run again"})
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	if body.Read != "" && body.Read != "full" && body.Read != "incremental" {
+		c.fail("invalid_input.field", nil, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))
+		return ingestsvc.Run{}, rerunBody{}, false
+	}
+	return run, body, true
+}
+
 // rerunSyncRun serves POST /v1/sync-runs/{run_id}:rerun: a run that is over is run again with the same KG, source and way of applying. The new run is a run of its
 // own (its Location); what the first run was told to accept is not carried over, a run again says it.
 func (c *call) rerunSyncRun() {
@@ -40,29 +70,8 @@ func (c *call) rerunSyncRun() {
 	if !ok {
 		return
 	}
-	no, ok := c.runNumber(text)
+	run, body, ok := c.rerunTarget(svc, text)
 	if !ok {
-		return
-	}
-	run, err := svc.Get(c.r.Context(), no)
-	if err != nil {
-		c.ingestError(err, ingestRef{run: text})
-		return
-	}
-	if !c.newSight().run(run) {
-		c.notFound("sync-run", text)
-		return
-	}
-	var body rerunBody
-	if !c.readIdempotent(&body) {
-		return
-	}
-	if !ingestsvc.StageOver(run.Stage) {
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": text, "stage": run.Stage, "message": "the run is not over, so it cannot be run again"})
-		return
-	}
-	if body.Read != "" && body.Read != "full" && body.Read != "incremental" {
-		c.fail("invalid_input.field", nil, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))
 		return
 	}
 	start := syncRunStartBody{KG: run.KG, Source: run.Source, Accept: body.Accept, Read: body.Read}
