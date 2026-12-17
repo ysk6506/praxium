@@ -169,7 +169,9 @@ func putTrialSource(ctx context.Context, tx *sql.Tx, sp pgschema.Space, in trial
 		return ref, dbErr(err, "look for the source in the record of the trial")
 	}
 	if !has {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO "+schema+"."+pgschema.TableSourceState+" ("+pgschema.ColKGID+", "+pgschema.ColSourceID+") VALUES ($1, $2)", kg.String(), source); err != nil {
+		// as a source put to the KG (AttachSource): the trial of a source the KG does not have computes only what the source's records reach
+		if _, err := tx.ExecContext(ctx, "INSERT INTO "+schema+"."+pgschema.TableSourceState+" ("+pgschema.ColKGID+", "+pgschema.ColSourceID+", full_compute) SELECT $1::text, $2::text, "+
+			pgschema.NewSourceFullComputeSQL(schema+"."+pgschema.TableSourceState, "$1::text"), kg.String(), source); err != nil {
 			return ref, dbErr(err, "put the source to the record of the trial")
 		}
 	}
