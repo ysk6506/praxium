@@ -113,6 +113,16 @@ func (s *trlServer) trlStart(t *testing.T, key, body string) (string, irwAnswer)
 	return id, a
 }
 
+// trlNo is the number of the trial an id (T-000003) names: the schema of the trial in the database is named by the number.
+func trlNo(t *testing.T, id string) int {
+	t.Helper()
+	n, err := strconv.Atoi(strings.TrimPrefix(id, "T-"))
+	if err != nil || !strings.HasPrefix(id, "T-") {
+		t.Fatalf("not the id of a trial: %q", id)
+	}
+	return n
+}
+
 // trlSchemas are the schemas of trials the database has.
 func (s *trlServer) trlSchemas(t *testing.T) []string {
 	t.Helper()
@@ -288,7 +298,7 @@ func TestTrlATrialIsCanceledAndGivesWayToARunWithoutAffectingIt(t *testing.T) {
 	}
 	irwWant(t, "a second trial of the source", s.irwCall(t, http.MethodPost, "/v1/trial-ingests", "trl-key-0025", trlBody(trlMapping(), "")), http.StatusTooManyRequests,
 		"rate_limited.concurrency")
-	if got := s.trlSchemas(t); len(got) != 1 || got[0] != "trial_"+id {
+	if got := s.trlSchemas(t); len(got) != 1 || got[0] != "trial_"+strconv.Itoa(trlNo(t, id)) {
 		t.Fatalf("the schema of the trial that runs: %v", got)
 	}
 	a = s.irwCall(t, http.MethodPost, "/v1/trial-ingests/"+id+":cancel", "trl-key-0026", "")

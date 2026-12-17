@@ -126,7 +126,7 @@ const onlyStartable = (sources: readonly IngestSource[]): string => {
 
 function StartRunForm(props: {
   readonly sources: readonly IngestSource[];
-  readonly onOpenRun: (id: number) => void;
+  readonly onOpenRun: (id: string) => void;
   readonly newKey?: () => string;
 }) {
   const { sources, onOpenRun, newKey } = props;
@@ -209,7 +209,7 @@ function StartRunForm(props: {
 export function StartSection(props: {
   readonly sources: readonly IngestSource[];
   readonly permission: StartPermission;
-  readonly onOpenRun: (id: number) => void;
+  readonly onOpenRun: (id: string) => void;
   readonly newKey?: () => string;
 }) {
   const { sources, permission, onOpenRun, newKey } = props;

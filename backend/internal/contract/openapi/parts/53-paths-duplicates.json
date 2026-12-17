@@ -190,6 +190,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "as_of": {
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "change_seq": 41,
                       "generation": 1,
                       "sealed_version": null,
@@ -243,6 +244,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -361,6 +365,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "as_of": {
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "change_seq": 41,
                       "generation": 1,
                       "sealed_version": null,
@@ -405,6 +410,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -508,6 +516,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -1286,6 +1297,9 @@
               }
             }
           },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -1309,6 +1323,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -1416,6 +1433,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }

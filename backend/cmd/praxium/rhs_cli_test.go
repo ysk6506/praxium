@@ -394,13 +394,13 @@ func TestRhsARunTakesTheBundleOfItsFollowingAndTheCommandSaysWhyItDidNotSucceed(
 		words []string
 	}{
 		{"a run that waits for the gate of its KG", cliDone{no: 7, res: ingest.FlowResult{Left: ingest.LeftGate}}, codeRunLeft,
-			[]string{"the run 7 is left where it is", "it waits (kg_gate_taken)", "run the same command again later"}},
+			[]string{"the run R-000007 is left where it is", "it waits (kg_gate_taken)", "run the same command again later"}},
 		{"a run that could not go on", cliDone{no: 8, res: ingest.FlowResult{Left: ingest.LeftStuck}, err: errors.New("the record of runs cannot be written")}, codeRunLeft,
 			[]string{"could not go on", "cannot be written"}},
 		{"a run that failed with its code", cliDone{no: 9, res: ingest.FlowResult{End: ingest.RunEnd{Stage: ingest.RunFailed, Code: string(ingest.CodeKGDefinitionsAhead),
-			Reason: "KG main writes with D-3"}}}, ingest.CodeKGDefinitionsAhead, []string{"the run 9 ended as failed", "KG main writes with D-3"}},
+			Reason: "KG main writes with D-3"}}}, ingest.CodeKGDefinitionsAhead, []string{"the run R-000009 ended as failed", "KG main writes with D-3"}},
 		{"a run that failed without a code", cliDone{no: 10, res: ingest.FlowResult{End: ingest.RunEnd{Stage: ingest.RunFailed}}}, "ingest_run_failed",
-			[]string{"the run 10 ended as failed", "no reason given"}},
+			[]string{"the run R-000010 ended as failed", "no reason given"}},
 	} {
 		problems, err := runOutcome(c.done)
 		if problems != 0 || kernel.CodeOf(err) != c.code {

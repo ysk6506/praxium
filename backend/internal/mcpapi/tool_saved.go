@@ -19,19 +19,20 @@ const (
 	maxSavedRows   = 200
 )
 
-// savedMetaSchema is the schema of meta of the answer of a saved query: where it was read and whether it was cut.
-const savedMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
-	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"values_truncated":{"type":"boolean"}},` +
-	`"required":["kg","generation","change_seq","result_complete","truncated","returned","values_truncated"],"additionalProperties":false}`
-
+// savedMeta is the meta of the answer of a saved query, with the keys the other tools of the interface have for the same things: where the rows were read (kg,
+// generation, change_seq: REST's as_of made short), whether they are whole (result_complete, truncated, returned, next_cursor: none, as the rows of a tool are
+// at most one page), and the columns of the rows (ADR-0253 decision 5: the rows are the data, the columns are in meta).
 type savedMeta struct {
-	KG              string `json:"kg"`
-	Generation      int64  `json:"generation"`
-	ChangeSeq       int64  `json:"change_seq"`
-	ResultComplete  bool   `json:"result_complete"`
-	Truncated       bool   `json:"truncated"`
-	Returned        int    `json:"returned"`
-	ValuesTruncated bool   `json:"values_truncated"`
+	kgName
+	Generation      int64   `json:"generation"`
+	ChangeSeq       int64   `json:"change_seq"`
+	Columns         any     `json:"columns"`
+	ElapsedMS       int64   `json:"elapsed_ms"`
+	ResultComplete  bool    `json:"result_complete"`
+	Truncated       bool    `json:"truncated"`
+	Returned        int     `json:"returned"`
+	NextCursor      *string `json:"next_cursor"`
+	ValuesTruncated bool    `json:"values_truncated"`
 }
 
 // paramSchema is the schema of the value of a param.
@@ -82,7 +83,7 @@ func columnSchema(t string) map[string]any {
 func savedInput(q QueryTool) json.RawMessage {
 	props := map[string]any{
 		"kg":     map[string]any{"type": "string", "description": "Name or id of the KG. Default main."},
-		"detail": map[string]any{"type": "string", "enum": []string{"brief", "full"}, "description": "brief is the default; full adds the elapsed time."},
+		"detail": map[string]any{"type": "string", "enum": []string{"brief", "full"}, "description": "brief is the default; the elapsed time is always in meta.elapsed_ms, so full changes nothing here."},
 	}
 	required := []string{}
 	for _, p := range q.Params {
@@ -100,7 +101,8 @@ func savedInput(q QueryTool) json.RawMessage {
 	return b
 }
 
-// savedOutput is the output schema a saved query makes: its columns, by name and type, and the rows as lists of cells in the order of the columns.
+// savedOutput is the output schema a saved query makes: the rows as the data (lists of cells in the order of the columns), and the columns, by name and type, in
+// meta.
 func savedOutput(q QueryTool) json.RawMessage {
 	cols, cells := []any{}, []any{}
 	for _, c := range q.Columns {
@@ -109,12 +111,14 @@ func savedOutput(q QueryTool) json.RawMessage {
 		cells = append(cells, columnSchema(c.Type))
 	}
 	n := len(q.Columns)
-	data := map[string]any{"type": "object", "properties": map[string]any{
-		"columns":   map[string]any{"type": "array", "prefixItems": cols, "minItems": n, "maxItems": n},
-		"rows":      map[string]any{"type": "array", "items": map[string]any{"type": "array", "prefixItems": cells, "minItems": n, "maxItems": n}},
-		"truncated": map[string]any{"type": "boolean"}, "elapsed_ms": map[string]any{"type": "integer"},
-	}, "required": []string{"columns", "rows", "truncated"}, "additionalProperties": false}
-	out := map[string]any{"type": "object", "properties": map[string]any{"meta": json.RawMessage(savedMetaSchema), "next": map[string]any{"type": "string"}, "data": data},
+	data := map[string]any{"type": "array", "items": map[string]any{"type": "array", "prefixItems": cells, "minItems": n, "maxItems": n}}
+	meta := map[string]any{"type": "object", "properties": map[string]any{
+		"kg": map[string]any{"type": "string"}, "kg_alias": map[string]any{"type": []string{"string", "null"}}, "generation": map[string]any{"type": "integer"}, "change_seq": map[string]any{"type": "integer"},
+		"columns":    map[string]any{"type": "array", "prefixItems": cols, "minItems": n, "maxItems": n},
+		"elapsed_ms": map[string]any{"type": "integer"}, "result_complete": map[string]any{"type": "boolean"}, "truncated": map[string]any{"type": "boolean"},
+		"returned": map[string]any{"type": "integer"}, "next_cursor": map[string]any{"type": []string{"string", "null"}}, "values_truncated": map[string]any{"type": "boolean"},
+	}, "required": []string{"kg", "kg_alias", "generation", "change_seq", "columns", "elapsed_ms", "result_complete", "truncated", "returned", "next_cursor", "values_truncated"}, "additionalProperties": false}
+	out := map[string]any{"type": "object", "properties": map[string]any{"meta": meta, "next": map[string]any{"type": "string"}, "data": data},
 		"required": []string{"meta", "next", "data"}, "additionalProperties": false}
 	b, _ := json.Marshal(out)
 	return b
@@ -165,7 +169,7 @@ func savedRows(ans QueryAnswer, maxBytes int) ([][]any, bool) {
 }
 
 func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
-	kg, full, params, p := savedParams(q, c)
+	kg, _, params, p := savedParams(q, c)
 	read := ReadNote{KG: kg}
 	if p != nil {
 		return Result{Problem: p, Read: read}
@@ -182,11 +186,13 @@ func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
 	if cols == nil {
 		cols = []QueryColumn{}
 	}
-	data := map[string]any{"columns": cols, "rows": rows, "truncated": cut}
-	if full {
-		data["elapsed_ms"] = ans.ElapsedMS
+	safe, valuesCut, err := safeData(rows)
+	var safeCols any
+	if err == nil {
+		var colsCut bool
+		safeCols, colsCut, err = safeData(cols)
+		valuesCut = valuesCut || colsCut
 	}
-	safe, valuesCut, err := safeData(data)
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
@@ -195,6 +201,6 @@ func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
 		next = savedNextCut
 	}
 	read.Count, read.Truncated = len(rows), cut
-	return Result{Structured: envelope{Meta: savedMeta{KG: kg, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq, ResultComplete: !cut, Truncated: cut, Returned: len(rows),
-		ValuesTruncated: valuesCut}, Next: next, Data: safe}, Read: read}
+	meta := savedMeta{kgName: deps.kgName(ctx, kg), Generation: ans.Generation, ChangeSeq: ans.ChangeSeq, Columns: safeCols, ResultComplete: !cut, Truncated: cut, Returned: len(rows), ValuesTruncated: valuesCut, ElapsedMS: int64(ans.ElapsedMS)}
+	return Result{Structured: envelope{Meta: meta, Next: next, Data: safe}, Read: read}
 }

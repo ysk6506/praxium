@@ -73,10 +73,22 @@ func (s *itemsDesk) plan(ctx context.Context, st *modelState, in httpapi.ItemsIn
 	for i, item := range in.Items {
 		p.readItem(i, item, byID, byName, seen, withTags)
 	}
+	p.explainStale(ctx, byID)
 	if len(p.shape) > 0 || p.missing != nil || in.DocumentsOnly {
 		return p, nil
 	}
 	return p, s.compileSet(ctx, p)
+}
+
+// explainStale says which fields of the stale item changed since the revision the caller read: the revisions of the item are kept, so the two documents are
+// compared. When the service cannot tell, the list stays nil and the answer leaves changed_fields out.
+func (p *itemPlan) explainStale(ctx context.Context, byID map[string]definitions.ResolvedItem) {
+	if p.stale == nil || p.st == nil {
+		return
+	}
+	if revs, err := p.st.svc.ItemHistory(ctx, p.stale.ItemID); err == nil {
+		p.stale.Changed = httpapi.ChangedSince(revs, p.stale.Sent, byID[p.stale.ItemID].RevNo)
+	}
 }
 
 // resolved is an item of the change set against the head: the id it has there (none for a new one), the item it names there when it
@@ -153,7 +165,7 @@ func (p *itemPlan) checkTag(i int, ifMatch string, have definitions.ResolvedItem
 	if ifMatch == "" {
 		p.problem(i, itemAt(i, "if_match"), "invalid_input.field_required", "an item that exists is stored with the tag it was read with", map[string]any{})
 	} else if ifMatch != httpapi.ItemETag(have.RevNo) && p.stale == nil {
-		p.stale = &httpapi.ItemsStale{Item: i, ItemID: have.ItemID, Current: httpapi.ItemETag(have.RevNo)}
+		p.stale = &httpapi.ItemsStale{Item: i, ItemID: have.ItemID, Current: httpapi.ItemETag(have.RevNo), Sent: ifMatch}
 	}
 }
 
@@ -376,7 +388,7 @@ func (p *itemPlan) problems() []httpapi.ItemProblem {
 	}
 	if p.stale != nil {
 		out = append(out, httpapi.ItemProblem{Item: p.stale.Item, Pointer: fmt.Sprintf("/items/%d/if_match", p.stale.Item), Code: "conflict.version_mismatch",
-			Params: map[string]any{"item_id": p.stale.ItemID, "current_etag": p.stale.Current}, Message: "the item has a newer revision than the one that was read"})
+			Params: map[string]any{"item_id": p.stale.ItemID, "current_etag": p.stale.Current}, Message: "the item has a newer revision than the one that was read", Changed: p.stale.Changed})
 	}
 	if p.taken != nil {
 		out = append(out, httpapi.ItemProblem{Item: p.taken.Item, Pointer: fmt.Sprintf("/items/%d/name", p.taken.Item), Code: "conflict.state_not_allowed",

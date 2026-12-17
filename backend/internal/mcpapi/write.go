@@ -13,27 +13,12 @@ const (
 	jsonMediaType    = "application/json"
 )
 
-// problemTitles are the short English titles by group, as the REST server has them.
-var problemTitles = map[string]string{
-	"auth": "Unauthorized", "permission": "Forbidden", "not_found": "Not found",
-	"invalid_input": "Invalid input", "conflict": "Conflict", "rate_limited": "Too many requests",
-	"blocked": "Blocked", "stale": "Stale", "server": "Server error",
-}
-
-// problemBody is the body of a refusal that is an HTTP matter (rfc 9457), the same shape the REST server answers.
-type problemBody struct {
-	Type    string         `json:"type"`
-	Title   string         `json:"title"`
-	Status  int            `json:"status"`
-	Code    string         `json:"code"`
-	Params  map[string]any `json:"params,omitempty"`
-	TraceID string         `json:"trace_id"`
-}
-
 // answer is where an HTTP answer is written: the writer and the trace id of the call.
 type answer struct {
 	w     http.ResponseWriter
 	trace string
+	// path is the path of the request: it is the `instance` of a problem the entrance answers with (RFC 9457), as on the routes of the REST door.
+	path string
 }
 
 // header sets the headers every answer of /mcp carries: JSON only, never cached, never sniffed.
@@ -68,10 +53,9 @@ func (a answer) problem(code string, params map[string]any) {
 	if entry.Status == http.StatusUnauthorized {
 		a.w.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	a.json(entry.Status, problemMediaType, problemBody{
-		Type: "/v1/problems/" + entry.Code, Title: problemTitles[entry.Group], Status: entry.Status,
-		Code: entry.Code, Params: params, TraceID: a.trace,
-	})
+	body := contract.NewErrorAnswer(entry.Code, params, a.trace, nil, nil)
+	body.Instance = a.path
+	a.json(entry.Status, problemMediaType, body)
 }
 
 // kgProblem answers with the problem the gate or the use case gave.
@@ -79,7 +63,21 @@ func (a answer) kgProblem(p *kgread.Problem) {
 	if p.RetryAfter > 0 {
 		a.w.Header().Set("Retry-After", itoa(p.RetryAfter))
 	}
-	a.problem(p.Code, p.Params)
+	var fields []contract.FieldProblem
+	for _, f := range p.Fields {
+		fields = append(fields, contract.FieldProblem{Pointer: f.Pointer, Code: f.Code, Params: f.Params})
+	}
+	entry, ok := contract.LookupProblem(p.Code)
+	if !ok {
+		a.problem(p.Code, p.Params)
+		return
+	}
+	if entry.Status == http.StatusUnauthorized {
+		a.w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	body := contract.NewErrorAnswer(entry.Code, p.Params, a.trace, fields, nil)
+	body.Instance = a.path
+	a.json(entry.Status, problemMediaType, body)
 }
 
 // rpcError answers an HTTP error with a JSON-RPC error body. id is the id of the request, when it had one.

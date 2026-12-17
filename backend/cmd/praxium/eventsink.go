@@ -4,13 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
@@ -44,14 +44,14 @@ func (e *eventSink) changed(c ingestsvc.RunChange) {
 	if c.End.Stage == ingest.RunSucceeded && c.Chunks == 0 { // the chunks of an open run of a stream were told as they were taken in (ADR-0228)
 		e.kgChanged(c, kg)
 	}
-	data := map[string]any{"run_id": c.Run, "source_id": c.Source, "state": state, "kg": kg}
+	data := map[string]any{"run_id": kernel.RunRef(c.Run), "source_id": c.Source, "state": state, "kg": kg}
 	if c.End.Stage == ingest.RunFailed && c.End.Class != "" {
 		data["end_class"] = string(c.End.Class)
 	}
 	if (c.End.Stage == ingest.RunFailed || c.End.Stage == ingest.RunCanceled) && events.ValidCode(c.End.Code) {
 		data["end_code"] = c.End.Code
 	}
-	e.append(kind, events.Resource{Type: "sync-runs", ID: strconv.FormatInt(c.Run, 10)}, kg, data)
+	e.append(kind, events.Resource{Type: "sync-runs", ID: kernel.RunRef(c.Run)}, kg, data)
 }
 
 // chunk is ingestsvc.Config.Chunk: a run of events was taken into the open run of its stream, and what it changed in the KG is told as a run of any other kind
@@ -91,7 +91,10 @@ func (e *eventSink) kgChanged(c ingestsvc.RunChange, kg string) {
 		e.lg.Warn("praxium could not read a KG to tell of its change", slog.String("kg", kg), slog.String("error", err.Error()))
 		return
 	}
-	data := map[string]any{"generation": info.Generation, "run_id": c.Run} // 0 for a chunk of an open run of a stream, which is no run of the record
+	data := map[string]any{"generation": info.Generation}
+	if c.Run != 0 { // a chunk of an open run of a stream is no run of the record
+		data["run_id"] = kernel.RunRef(c.Run)
+	}
 	if moved {
 		data["from_seq"], data["to_seq"] = c.Applied.FromSeq, c.Applied.ToSeq
 	}

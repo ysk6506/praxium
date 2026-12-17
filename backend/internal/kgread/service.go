@@ -401,7 +401,7 @@ var queryProblems = map[kernel.Code]queryProblem{
 	}},
 }
 
-// MetaOf turns an envelope of the queries into the meta of an answer (rest-api.md 3-2): the KG id is `kg`,
+// MetaOf turns an envelope of the queries into the meta of an answer (rest-api.md 3-2): the KG id is `kg` and its alias `kg_alias` (null when it has none),
 // volatile_as_of lies in as_of, and hidden, which only the reads of the snapshots (the difference of two versions) have, says whether anything was hidden.
 func MetaOf(env query.Envelope) map[string]any {
 	raw, _ := json.Marshal(env)

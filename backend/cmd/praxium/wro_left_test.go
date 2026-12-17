@@ -18,7 +18,7 @@ func TestWroTheMessageOfARunThatCouldNotGoOnHasNoSecretInIt(t *testing.T) {
 		t.Fatal("a run that is left is no success")
 	}
 	text := errText(err)
-	if !strings.Contains(text, "the run 4 is left where it is: it could not go on (") || !strings.Contains(text, "could not clean up") {
+	if !strings.Contains(text, "the run R-000004 is left where it is: it could not go on (") || !strings.Contains(text, "could not clean up") {
 		t.Errorf("the message: %q", text)
 	}
 	if strings.Contains(text, "pa55w0rd-example") {

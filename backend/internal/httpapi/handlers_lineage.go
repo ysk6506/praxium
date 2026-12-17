@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 )
 
@@ -281,5 +282,13 @@ func (c *call) traceKG(name, setHash string) (map[string]any, bool) {
 		c.failErr(err)
 		return nil, false
 	}
-	return map[string]any{"kg_id": kg.ID.String(), "definition_set": kg.DefinitionSetHash.String(), "built_with_these_definitions": kg.DefinitionSetHash.String() == setHash}, true
+	return map[string]any{"id": kg.ID.String(), "alias": aliasValue(kg), "definition_set": kg.DefinitionSetHash.String(), "built_with_these_definitions": kg.DefinitionSetHash.String() == setHash}, true
+}
+
+// aliasValue is the alias a KG answers to as an answer says it: "main" for the production KG, null for any other.
+func aliasValue(kg graph.KG) any {
+	if kg.Role == graph.RoleProduction {
+		return graph.MainAlias
+	}
+	return nil
 }

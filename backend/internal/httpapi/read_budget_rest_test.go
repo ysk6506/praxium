@@ -16,14 +16,16 @@ func TestTheHourlyBudgetOfObjectsIsSharedByTheRESTReads(t *testing.T) {
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	limits := kgread.NewAccountLimits(kgread.LimitSettings{ObjectsPerHour: 5}, clock)
 	w := buildKGWorld(t, kgOptions{limits: limits})
-	find := `/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=3`
-	if r := w.get(find); r.status != 200 {
+	find := func() reply {
+		return w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":3,"shape":"items"}`)
+	}
+	if r := find(); r.status != 200 {
 		t.Fatalf("the first read: %d %s", r.status, r.body)
 	}
-	if r := w.get(find); r.status != 200 {
+	if r := find(); r.status != 200 {
 		t.Fatalf("the second read (a read is counted when it is made): %d %s", r.status, r.body)
 	}
-	r := w.get(find)
+	r := find()
 	if r.status != 429 || r.json(t)["code"] != "rate_limited.compute_budget" {
 		t.Fatalf("over the budget: %d %s", r.status, r.body)
 	}
@@ -35,26 +37,26 @@ func TestTheHourlyBudgetOfObjectsIsSharedByTheRESTReads(t *testing.T) {
 			t.Errorf("%s: %d %s", target, r.status, r.body)
 		}
 	}
-	if r := w.post("/v1/kgs/main/queries:find", `{"object_type":"Rack","limit":2}`); r.status != 429 {
-		t.Errorf("queries:find: %d %s", r.status, r.body)
+	if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2}`); r.status != 429 {
+		t.Errorf("objects:search: %d %s", r.status, r.body)
 	}
 	if r := w.get("/v1/kgs/main"); r.status != 200 {
 		t.Errorf("a route that reads no object is not counted: %d", r.status)
 	}
 	clock.Advance(time.Hour + time.Second)
-	if r := w.get(find); r.status != 200 {
+	if r := find(); r.status != 200 {
 		t.Errorf("the hour has passed: %d %s", r.status, r.body)
 	}
 
 	// what another entry reads counts here: MCP holds the same limits in one server
 	limits.Read("test-user", 5)
-	if r := w.get(find); r.status != 429 {
+	if r := find(); r.status != 429 {
 		t.Errorf("the reads of another entry are not counted: %d %s", r.status, r.body)
 	}
 
 	free := buildKGWorld(t, kgOptions{})
 	for i := 0; i < 5; i++ {
-		if r := free.get(find); r.status != 200 {
+		if r := free.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":3,"shape":"items"}`); r.status != 200 {
 			t.Fatalf("a server with no limits: %d %s", r.status, r.body)
 		}
 	}

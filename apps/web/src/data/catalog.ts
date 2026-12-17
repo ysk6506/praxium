@@ -1,13 +1,13 @@
 /** What exists: the KGs, and the object types of the model with how many objects of each a KG holds. */
 import { useCallback } from "react";
 import {
-  askFind,
   getObjectType,
   type KG,
   listKGs,
   listObjectTypes,
   type ObjectType,
   type ObjectTypeSummary,
+  searchObjects,
 } from "../api";
 import { type AsyncResult, useAsync } from "./useAsync";
 
@@ -67,9 +67,9 @@ export function useTypeCatalog(kg: string): AsyncResult<readonly TypeEntry[]> {
     async (client: Parameters<typeof listKGs>[0]) => {
       const [types, found] = await Promise.all([
         listObjectTypes(client, { query: { limit: MAX_PAGE } }),
-        askFind(client, { path: { kg }, body: { shape: "summary" } }),
+        searchObjects(client, { path: { kg }, body: { shape: "summary" } }),
       ]);
-      return joinTypes(types.data, found.data.counts_by_type ?? []);
+      return joinTypes(types.data, found.meta.counts_by_type ?? []);
     },
     [kg],
   );

@@ -42,5 +42,5 @@ func printServerNext(out io.Writer, sourceID string, followed bool) {
 		"  curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
 		"    -H \"Idempotency-Key: %s-first-run-0001\" \\\n"+
 		"    -d '{\"kg\":\"main\",\"source_id\":%q,\"accept\":[\"first_apply\"]}'\n"+
-		"  curl -sS -H \"Authorization: Bearer $TOKEN\" \"$BASE/v1/sync-runs/<the number it answers with>\"\n", sourceID, sourceID)
+		"  curl -sS -H \"Authorization: Bearer $TOKEN\" \"$BASE/v1/sync-runs/<the id it answers with, such as R-000007>\"\n", sourceID, sourceID)
 }

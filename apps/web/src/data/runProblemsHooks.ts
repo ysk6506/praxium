@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { useToken } from "./connection";
 import { describeError, type ErrorView } from "./errors";
+import { runNo } from "./router";
 import { collectProblems, newProblems, PROBLEM_PAGE_SIZE, problemQuery } from "./runProblems";
 import { runsQuery } from "./runs";
 import { type AsyncResult, useAsync } from "./useAsync";
@@ -178,22 +179,22 @@ export function useRecordProblems(
 }
 
 /**
- * The number of a run of this source and KG newer than the run on the screen, when there is one. The problems the KG
+ * The id of a run of this source and KG newer than the run on the screen, when there is one. The problems the KG
  * holds are the newest run's, so a run that is not the newest shows a list that may have changed since. A read that
  * fails says nothing: the screen then does not claim the run is the newest.
  */
 export function useNewerRun(
   run: Pick<SyncRun, "id" | "kg" | "source_id">,
   settled: boolean,
-): number | undefined {
+): string | undefined {
   const { id, kg, source_id: sourceId } = run;
   const load = useCallback(
-    async (client: Requester): Promise<number | null> => {
+    async (client: Requester): Promise<string | null> => {
       const answer = await listSyncRuns(client, {
         query: runsQuery({ kg, source: sourceId, stage: "all" }, { limit: 1 }),
       });
       const newest = answer.data[0];
-      return newest !== undefined && newest.id > id ? newest.id : null;
+      return newest !== undefined && runNo(newest.id) > runNo(id) ? newest.id : null;
     },
     [id, kg, sourceId],
   );

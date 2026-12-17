@@ -136,12 +136,14 @@
               "type": "/v1/problems/invalid_input.limit_invalid",
               "title": "Invalid input",
               "status": 400,
+              "detail": "The limit is not a whole number from 1 to the maximum.",
               "code": "invalid_input.limit_invalid",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Send a limit inside that range and read more pages with the cursor.",
               "params": {
                 "min": 1,
                 "max": 1000
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -162,8 +164,10 @@
               "type": "/v1/problems/conflict.generation_changed",
               "title": "Conflict",
               "status": 409,
+              "detail": "The KG was restored to an earlier point, so the cursor or the event id of before no longer fits.",
               "code": "conflict.generation_changed",
-              "trace_id": "tr-0123456789abcdef"
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the current state again and start from there."
             }
           }
         }
@@ -184,11 +188,13 @@
               "type": "/v1/problems/permission.role_missing",
               "title": "Forbidden",
               "status": 403,
+              "detail": "You hold no role that may do this.",
               "code": "permission.role_missing",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Ask an administrator for a role that has the ability named in the problem, or use a token that holds it.",
               "params": {
                 "required": ["read"]
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -212,12 +218,14 @@
               "type": "/v1/problems/invalid_input.method_not_allowed",
               "title": "Invalid input",
               "status": 405,
+              "detail": "The path exists but not for the method this.",
               "code": "invalid_input.method_not_allowed",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Use one of the methods the contract gives for this path.",
               "params": {
                 "method": "POST",
                 "allowed": ["GET"]
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -238,11 +246,13 @@
               "type": "/v1/problems/invalid_input.not_acceptable",
               "title": "Invalid input",
               "status": 406,
+              "detail": "The server answers in JSON only and the Accept header does not allow it.",
               "code": "invalid_input.not_acceptable",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Send Accept: application/json, or leave the header out.",
               "params": {
                 "accept": "text/html"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -263,11 +273,13 @@
               "type": "/v1/problems/not_found.resource",
               "title": "Not found",
               "status": 404,
+              "detail": "The resource does not exist, or you may not read it.",
               "code": "not_found.resource",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.",
               "params": {
                 "resource": "object_type"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -288,11 +300,13 @@
               "type": "/v1/problems/invalid_input.body_too_large",
               "title": "Invalid input",
               "status": 413,
+              "detail": "The request body is larger than the limit.",
               "code": "invalid_input.body_too_large",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Send a smaller body of at most the limit bytes.",
               "params": {
                 "max_bytes": 1048576
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -313,11 +327,14 @@
               "type": "/v1/problems/conflict.version_mismatch",
               "title": "Conflict",
               "status": 412,
+              "detail": "The item changed after you read it.",
               "code": "conflict.version_mismatch",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the item again, merge your change into what is there now and send it with the new ETag.",
               "params": {
                 "current_etag": "\"rev-18\""
               },
-              "trace_id": "tr-0123456789abcdef"
+              "current_etag": "\"rev-18\""
             }
           }
         }
@@ -338,8 +355,10 @@
               "type": "/v1/problems/invalid_input.precondition_required",
               "title": "Invalid input",
               "status": 428,
+              "detail": "This change needs an If-Match header.",
               "code": "invalid_input.precondition_required",
-              "trace_id": "tr-0123456789abcdef"
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the item, then send its ETag in If-Match with the change."
             }
           }
         }
@@ -360,9 +379,22 @@
               "type": "/v1/problems/server.internal",
               "title": "Server error",
               "status": 500,
+              "detail": "The server failed in a way that is its own fault.",
               "code": "server.internal",
-              "trace_id": "tr-0123456789abcdef"
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Do not send the same request again. Report the trace_id to the operator of the server."
             }
+          }
+        }
+      },
+      "NotModified": {
+        "description": "Not modified: the If-None-Match tag is current. No body.",
+        "headers": {
+          "ETag": {
+            "$ref": "#/components/headers/ETag"
+          },
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
           }
         }
       },
@@ -388,11 +420,13 @@
               "type": "/v1/problems/rate_limited.requests",
               "title": "Too many requests",
               "status": 429,
+              "detail": "There are too many requests in the period.",
               "code": "rate_limited.requests",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Wait a few seconds (the Retry-After header) and send the request again; send fewer requests.",
               "params": {
                 "retry_after_seconds": 5
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -416,8 +450,10 @@
               "type": "/v1/problems/auth.token_missing",
               "title": "Unauthorized",
               "status": 401,
+              "detail": "The request has no bearer token.",
               "code": "auth.token_missing",
-              "trace_id": "tr-0123456789abcdef"
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Send the token in the Authorization header as Bearer <token>."
             }
           }
         }
@@ -444,11 +480,13 @@
               "type": "/v1/problems/server.unavailable",
               "title": "Server error",
               "status": 503,
+              "detail": "The server cannot answer now.",
               "code": "server.unavailable",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Try again after a short wait; if it stays so, ask the operator of the server.",
               "params": {
                 "reason": "starting"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -469,11 +507,13 @@
               "type": "/v1/problems/invalid_input.field",
               "title": "Invalid input",
               "status": 422,
+              "detail": "One or more fields of the input are wrong.",
               "code": "invalid_input.field",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read errors for the fields, correct each one and send the request again.",
               "params": {
                 "detail": "shape \"wide\" is not summary or items"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -494,11 +534,13 @@
               "type": "/v1/problems/invalid_input.unsupported_media_type",
               "title": "Invalid input",
               "status": 415,
+              "detail": "The request body is not in a media type this route takes.",
               "code": "invalid_input.unsupported_media_type",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Send the body as application/json.",
               "params": {
                 "content_type": "text/plain"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }

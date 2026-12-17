@@ -407,13 +407,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	if s.serveUI(w, r) {
 		return
 	}
-	c := &call{s: s, w: w, r: r, trace: traceOf(r.Context())}
-	if allowed := s.allowedMethods(r); len(allowed) > 0 {
-		w.Header().Set("Allow", joinMethods(allowed))
-		c.fail("invalid_input.method_not_allowed", map[string]any{"method": r.Method, "allowed": allowed})
-		return
-	}
-	c.notFound("route", c.r.URL.Path)
+	s.noRoute(&call{s: s, w: w, r: r, trace: traceOf(r.Context())})
 }
 
 // allowedMethods lists the methods the request's path has routes for.

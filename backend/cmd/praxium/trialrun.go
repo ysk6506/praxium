@@ -308,11 +308,11 @@ func (d *trialDesk) finish(j trialJob, out trialOutcome) {
 	if d.events == nil {
 		return
 	}
-	data := map[string]any{"trial_id": int(j.row.No), "source_id": j.row.Source, "kg": j.kg.String(), "stage": out.stage, "created_by": j.row.CreatedBy}
+	data := map[string]any{"trial_id": kernel.TrialRef(j.row.No), "source_id": j.row.Source, "kg": j.kg.String(), "stage": out.stage, "created_by": j.row.CreatedBy}
 	if out.end.Code != "" {
 		data["end_code"] = out.end.Code
 	}
-	if _, err := d.events.Append(events.KindTrialEnded, events.Resource{Type: "trial-ingests", ID: itoa(j.row.No)}, j.kg.String(), data); err != nil {
+	if _, err := d.events.Append(events.KindTrialEnded, events.Resource{Type: "trial-ingests", ID: kernel.TrialRef(j.row.No)}, j.kg.String(), data); err != nil {
 		d.log.Warn("an event of a trial could not be made", slog.String("error", err.Error()))
 	}
 }

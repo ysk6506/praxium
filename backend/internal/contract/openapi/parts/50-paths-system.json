@@ -39,6 +39,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": []
@@ -87,6 +90,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": []
@@ -135,6 +141,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": []
@@ -201,6 +210,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -262,6 +274,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "security": []

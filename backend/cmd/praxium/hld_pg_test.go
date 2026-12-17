@@ -240,7 +240,7 @@ func TestHldARefusedReadOfAKGSaysItsReasonInREST(t *testing.T) {
 	if code == 0 || !strings.Contains(errOut, "conflict.kg_schema_mismatch") || !strings.Contains(errOut, "make the KG again from the model") {
 		t.Fatalf("the command line says the code and what to do next: %d %s%s", code, out, errOut)
 	}
-	req, err := http.NewRequest(http.MethodPost, endpoint+"/v1/kgs/main/queries:find", strings.NewReader(`{"object_type":"Rack","limit":1}`))
+	req, err := http.NewRequest(http.MethodPost, endpoint+"/v1/kgs/main/objects:search", strings.NewReader(`{"object_type":"Rack","limit":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}

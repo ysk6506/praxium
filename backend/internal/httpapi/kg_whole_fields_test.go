@@ -62,7 +62,7 @@ func TestAKGWhichACallerReadsInPartIsNotToldWhatChangedOutOfItsSight(t *testing.
 	for _, c := range cases {
 		w := kwfWorld(t, c.scope)
 		one := okJSON(t, w.get("/v1/kgs/main"))["data"].(map[string]any)
-		if !kwfHas(one, kwfWholeFields, c.whole) || one["kg_id"] == nil || one["generation"] == nil || one["definition_set"] == nil {
+		if !kwfHas(one, kwfWholeFields, c.whole) || one["id"] == nil || one["generation"] == nil || one["definition_set"] == nil {
 			t.Errorf("%s: the KG: %v", c.name, one)
 		}
 		ex, _ := one["graph_export"].(map[string]any)
@@ -84,11 +84,11 @@ func TestAKGWhichACallerReadsInPartIsNotToldWhatChangedOutOfItsSight(t *testing.
 		// a read that is held to a version, or to a change number, goes on as before: the version is named by its id, the change number is the one the answer of a read
 		// says it is as of
 		id := v["kg_version_id"].(string)
-		if r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2&kg_version_id=" + id); r.status != 200 || okJSON(t, r)["meta"].(map[string]any)["as_of"].(map[string]any)["sealed_version"] != id {
+		if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2,"kg_version_id":"`+id+`"}`); r.status != 200 || okJSON(t, r)["meta"].(map[string]any)["as_of"].(map[string]any)["sealed_version"] != id {
 			t.Errorf("%s: a read at the version: %d %s", c.name, r.status, r.body)
 		}
-		asOf := okJSON(t, w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2"))["meta"].(map[string]any)["as_of"].(map[string]any)["change_seq"].(float64)
-		if r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2&change_seq=" + itoa(int64(asOf))); r.status != 200 {
+		asOf := okJSON(t, w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2}`))["meta"].(map[string]any)["as_of"].(map[string]any)["change_seq"].(float64)
+		if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2,"change_seq":`+itoa(int64(asOf))+`}`); r.status != 200 {
 			t.Errorf("%s: a read at the change number: %d %s", c.name, r.status, r.body)
 		}
 	}

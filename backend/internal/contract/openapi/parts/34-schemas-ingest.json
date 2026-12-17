@@ -886,13 +886,17 @@
         "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
         "properties": {
           "id": {
-            "type": "integer",
-            "description": "The number of the run; never given to another run.",
-            "minimum": 1
+            "type": "string",
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run, R- and the number with at least six digits (R-000007); never given to another run."
           },
           "kg": {
             "type": "string",
             "description": "The id of the KG the run writes."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
           },
           "source_id": {
             "type": "string",
@@ -997,6 +1001,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "kind",
           "trigger",
@@ -1190,13 +1195,17 @@
             "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
             "properties": {
               "id": {
-                "type": "integer",
-                "description": "The number of the run.",
-                "minimum": 1
+                "type": "string",
+                "pattern": "^R-[0-9]{6,}$",
+                "description": "The id of the run (R-000007)."
               },
               "kg": {
                 "type": "string",
                 "description": "The id of the KG the run writes."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               },
               "stage": {
                 "$ref": "#/components/schemas/SyncRunStage"
@@ -1212,7 +1221,7 @@
                 "format": "date-time"
               }
             },
-            "required": ["id", "kg", "stage", "started_at", "ended_at"]
+            "required": ["id", "kg", "kg_alias", "stage", "started_at", "ended_at"]
           },
           "windows": {
             "type": "array",
@@ -1595,10 +1604,31 @@
         },
         "required": ["dataset", "column", "score", "reasons", "has_identity"]
       },
-      "DatasetCandidates": {
+      "DatasetCandidatesAnswer": {
         "type": "object",
-        "description": "The datasets of a source that may give an attribute of an object type, the surest first.",
+        "description": "The datasets of a source that may give an attribute of an object type, the surest first, in data; the source, the type and the attribute asked about are in meta.",
         "properties": {
+          "data": {
+            "type": "array",
+            "description": "The datasets, the surest first; none when no dataset has a column for it.",
+            "items": {
+              "$ref": "#/components/schemas/DatasetCandidate"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DatasetCandidatesMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DatasetCandidatesMeta": {
+        "type": "object",
+        "description": "The meta of the datasets that may give an attribute: what was asked about and how much of the list this is.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
           "source": {
             "type": "string",
             "description": "The id of the source."
@@ -1611,28 +1641,11 @@
             "type": "string",
             "description": "The attribute."
           },
-          "datasets": {
-            "type": "array",
-            "description": "The datasets, the surest first; none when no dataset has a column for it.",
-            "items": {
-              "$ref": "#/components/schemas/DatasetCandidate"
-            }
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
           }
         },
-        "required": ["source", "object_type", "attribute", "datasets"]
-      },
-      "DatasetCandidatesAnswer": {
-        "type": "object",
-        "description": "The datasets that may give an attribute.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/DatasetCandidates"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/MappingSuggestionMeta"
-          }
-        },
-        "required": ["data", "meta"]
+        "required": ["trace_id", "source", "object_type", "attribute", "result_complete"]
       },
       "MappingSuggestionMeta": {
         "type": "object",
@@ -1912,9 +1925,9 @@
             "minimum": 0
           },
           "run_id": {
-            "type": "integer",
-            "description": "The run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. 0 when the capture was received before and its run is no longer known.",
-            "minimum": 0
+            "type": ["string", "null"],
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. null when the capture was received before and its run is no longer known."
           },
           "duplicate": {
             "type": "boolean",
@@ -2159,7 +2172,10 @@
               "type": "/v1/problems/invalid_input.accept_invalid",
               "title": "Invalid input",
               "status": 400,
+              "detail": "The accept list names a reason the safeguards do not give, or has too many entries.",
               "code": "invalid_input.accept_invalid",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Name only the reasons in the allowed list of the problem.",
               "params": {
                 "allowed": [
                   "computation_rules_changed",
@@ -2168,8 +2184,7 @@
                   "incomplete",
                   "mass_loss"
                 ]
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -2190,11 +2205,13 @@
               "type": "/v1/problems/conflict.ingest_run_open",
               "title": "Conflict",
               "status": 409,
+              "detail": "The source already has a run that is not over.",
               "code": "conflict.ingest_run_open",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Wait for run of the source to end, or cancel it, then start again.",
               "params": {
-                "run_id": 7
-              },
-              "trace_id": "tr-0123456789abcdef"
+                "run_id": "R-000007"
+              }
             }
           }
         }
@@ -2215,13 +2232,15 @@
               "type": "/v1/problems/conflict.state_not_allowed",
               "title": "Conflict",
               "status": 409,
+              "detail": "The current state of the resource does not allow this action.",
               "code": "conflict.state_not_allowed",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
               "params": {
                 "resource": "sync-run",
                 "id": "7",
                 "stage": "succeeded"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -2242,13 +2261,15 @@
               "type": "/v1/problems/server.feature_disabled",
               "title": "Server error",
               "status": 503,
+              "detail": "This server does not offer the feature this feature.",
               "code": "server.feature_disabled",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
               "params": {
                 "feature": "source_ingestion",
                 "flag": "-source-ingestion",
                 "store": "postgres"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }

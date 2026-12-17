@@ -83,6 +83,9 @@
               "minimum": 1,
               "maximum": 500
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -91,6 +94,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -105,15 +111,17 @@
                       "kind": "sync_run_succeeded",
                       "at": "2030-01-02T03:04:05Z",
                       "kg": "kg_main",
+                      "kg_alias": "main",
                       "resource": {
                         "type": "sync-runs",
-                        "id": "7"
+                        "id": "R-000007"
                       },
                       "data": {
-                        "run_id": 7,
+                        "run_id": "R-000007",
                         "source_id": "src_inventory",
                         "state": "succeeded",
-                        "kg": "kg_main"
+                        "kg": "kg_main",
+                        "kg_alias": "main"
                       }
                     }
                   ],
@@ -132,6 +140,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -161,8 +172,10 @@
                   "type": "/v1/problems/stale.since_too_old",
                   "title": "Stale",
                   "status": 410,
+                  "detail": "The event id is older than the events the server keeps.",
                   "code": "stale.since_too_old",
-                  "trace_id": "tr-0123456789abcdef"
+                  "trace_id": "tr-0123456789abcdef",
+                  "fix": "Read the state again and follow the events from the id you get."
                 }
               }
             }
@@ -303,8 +316,10 @@
                   "type": "/v1/problems/stale.since_too_old",
                   "title": "Stale",
                   "status": 410,
+                  "detail": "The event id is older than the events the server keeps.",
                   "code": "stale.since_too_old",
-                  "trace_id": "tr-0123456789abcdef"
+                  "trace_id": "tr-0123456789abcdef",
+                  "fix": "Read the state again and follow the events from the id you get."
                 }
               }
             }

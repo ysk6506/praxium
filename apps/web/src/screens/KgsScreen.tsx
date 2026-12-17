@@ -13,7 +13,7 @@ import { Async } from "./Async";
 
 function KgRow({ kg }: { readonly kg: KG }) {
   // The address and the API name a KG by its alias, or by its ID when it has none.
-  const href = routeHash({ page: "types", kg: kg.alias ?? kg.kg_id });
+  const href = routeHash({ page: "types", kg: kg.alias ?? kg.id });
   return (
     <Tr>
       <Td>
@@ -35,7 +35,7 @@ function KgRow({ kg }: { readonly kg: KG }) {
         )}
       </Td>
       <Td>
-        <Mono>{kg.kg_id}</Mono>
+        <Mono>{kg.id}</Mono>
       </Td>
       <Td>
         <Badge tone={kg.role === "production" ? "accent" : "neutral"} title={kg.role}>
@@ -84,7 +84,7 @@ export function KgsScreen() {
               </THead>
               <TBody>
                 {list.map((kg) => (
-                  <KgRow key={kg.kg_id} kg={kg} />
+                  <KgRow key={kg.id} kg={kg} />
                 ))}
               </TBody>
             </Table>

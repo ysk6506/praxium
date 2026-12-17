@@ -58,9 +58,9 @@ func (w *evmWorld) told(kind string) []map[string]any {
 
 func (w *evmWorld) runEvents() {
 	run := events.Resource{Type: "sync-runs", ID: "7"}
-	w.add(events.KindRunStarted, run, "main", map[string]any{"run_id": 7, "source_id": "src_racks", "kg": "main", "trigger": "manual"})
-	w.add(events.KindRunStage, run, "main", map[string]any{"run_id": 7, "source_id": "src_racks", "kg": "main", "from": "receiving", "to": "computing"})
-	w.add(events.KindRunProgress, run, "main", map[string]any{"run_id": 7, "source_id": "src_racks", "kg": "main", "stage": "receiving", "unit": "rows", "done": 40, "total": 100})
+	w.add(events.KindRunStarted, run, "main", map[string]any{"run_id": "R-000007", "source_id": "src_racks", "kg": "main", "trigger": "manual"})
+	w.add(events.KindRunStage, run, "main", map[string]any{"run_id": "R-000007", "source_id": "src_racks", "kg": "main", "from": "receiving", "to": "computing"})
+	w.add(events.KindRunProgress, run, "main", map[string]any{"run_id": "R-000007", "source_id": "src_racks", "kg": "main", "stage": "receiving", "unit": "rows", "done": 40, "total": 100})
 	w.add(events.KindVersionSealed, events.Resource{Type: "kgs", ID: "main"}, "main", map[string]any{"version_id": "ver_1", "version_no": 3, "seal_kind": "sync", "generation": 1})
 }
 

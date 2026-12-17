@@ -805,34 +805,6 @@
         },
         "required": ["class", "item_id", "code", "message"]
       },
-      "DefinitionConflictReport": {
-        "type": "object",
-        "description": "Every conflict of a branch with the main line now.",
-        "properties": {
-          "base_set_no": {
-            "type": "integer",
-            "description": "The base of the branch.",
-            "minimum": 0
-          },
-          "head_set_no": {
-            "type": "integer",
-            "description": "The head of the main line.",
-            "minimum": 0
-          },
-          "clear": {
-            "type": "boolean",
-            "description": "True when nothing stops the merge."
-          },
-          "conflicts": {
-            "type": "array",
-            "description": "The conflicts.",
-            "items": {
-              "$ref": "#/components/schemas/DefinitionConflict"
-            }
-          }
-        },
-        "required": ["base_set_no", "head_set_no", "clear", "conflicts"]
-      },
       "DefinitionImpact": {
         "type": "object",
         "description": "Something in use that a revert would break.",
@@ -1747,15 +1719,44 @@
         },
         "required": ["data", "meta"]
       },
-      "DefinitionConflictReportAnswer": {
+      "DefinitionConflictList": {
         "type": "object",
-        "description": "The conflicts of a branch.",
+        "description": "The conflicts of a branch with the main line now, as a list; the sets it was judged between and whether anything stops the merge are in meta.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/DefinitionConflictReport"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            },
+            "description": "The conflicts of this page; none when nothing stops the merge."
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "base_set_no": {
+                "type": "integer",
+                "description": "The base of the branch.",
+                "minimum": 0
+              },
+              "head_set_no": {
+                "type": "integer",
+                "description": "The head of the main line.",
+                "minimum": 0
+              },
+              "clear": {
+                "type": "boolean",
+                "description": "True when nothing stops the merge."
+              }
+            },
+            "required": ["trace_id", "result_complete", "base_set_no", "head_set_no", "clear"],
+            "description": "What is known about the answer itself."
           }
         },
         "required": ["data", "meta"]
@@ -2623,20 +2624,6 @@
           "ready"
         ]
       },
-      "DefinitionMergeQueue": {
-        "type": "object",
-        "description": "The merge queue.",
-        "properties": {
-          "queue": {
-            "type": "array",
-            "description": "In the order the merges go.",
-            "items": {
-              "$ref": "#/components/schemas/DefinitionQueueEntry"
-            }
-          }
-        },
-        "required": ["queue"]
-      },
       "DefinitionMergePolicies": {
         "type": "object",
         "description": "The table of risk grades, the floors, the limits of one principal and the automatic merge.",
@@ -2748,13 +2735,17 @@
       },
       "DefinitionMergeQueueAnswer": {
         "type": "object",
-        "description": "One proposal.",
+        "description": "The merge queue: the approved proposals in the order the merges go, in data.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/DefinitionMergeQueue"
+            "type": "array",
+            "description": "In the order the merges go.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionQueueEntry"
+            }
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]

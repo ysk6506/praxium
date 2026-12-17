@@ -120,8 +120,10 @@ func TestGqdACypherQueryIsReadOnTheCopyAndAuditedWithoutValues(t *testing.T) {
 		return falkorsink.FakeResult{Columns: []string{"n.praxium_name"}, Rows: [][]any{{"srv-1"}, {"srv-2"}, {"srv-3"}}}, ""
 	})
 	code, out := call("POST", "/v1/kgs/main/graph-store:query", body, "")
-	data := gsdData(out)
-	if code != http.StatusOK || len(data["rows"].([]any)) != 3 || data["truncated"] != false || data["columns"].([]any)[0] != "n.praxium_name" {
+	rows, _ := out["data"].([]any)
+	qmeta, _ := out["meta"].(map[string]any)
+	done, _ := qmeta["result_complete"].(map[string]any)
+	if code != http.StatusOK || len(rows) != 3 || done["truncated"] != false || qmeta["columns"].([]any)[0] != "n.praxium_name" {
 		t.Fatalf("a query: %d %v %s", code, out, s.errs())
 	}
 	g := out["meta"].(map[string]any)["graph"].(map[string]any)
@@ -139,7 +141,7 @@ func TestGqdACypherQueryIsReadOnTheCopyAndAuditedWithoutValues(t *testing.T) {
 	}
 	// the rows are cut at the limit the caller asked for
 	if code, out = call("POST", "/v1/kgs/main/graph-store:query", `{"query":"RETURN 1","params":{"name":"`+gqdSecret+`"},"max_rows":2}`, ""); code != http.StatusOK ||
-		len(gsdData(out)["rows"].([]any)) != 2 || gsdData(out)["truncated"] != true {
+		len(out["data"].([]any)) != 2 || out["meta"].(map[string]any)["result_complete"].(map[string]any)["truncated"] != true {
 		t.Fatalf("the rows are cut: %d %v", code, out)
 	}
 	for _, c := range []struct {
@@ -223,7 +225,7 @@ func TestGqdTheGradeOfTheCallerMustReachTheSensitivityOfTheGraph(t *testing.T) {
 		return falkorsink.FakeResult{Columns: []string{"x"}, Rows: [][]any{{1}}}, ""
 	})
 	// the store says nothing: its graphs hold open, so the caller of the open grade reads
-	if code, out := call("POST", "/v1/kgs/main/graph-store:query", `{"query":"RETURN 1"}`, ""); code != http.StatusOK || gsdData(out)["rows"].([]any)[0].([]any)[0] != 1.0 {
+	if code, out := call("POST", "/v1/kgs/main/graph-store:query", `{"query":"RETURN 1"}`, ""); code != http.StatusOK || out["data"].([]any)[0].([]any)[0] != 1.0 {
 		t.Fatalf("an open graph is read by the open grade: %d %v", code, out)
 	}
 	before := len(f.ROQueries())
@@ -280,8 +282,8 @@ func TestGqdTheToolOfMCPRunsTheQueryOnTheSameDesk(t *testing.T) {
 		t.Fatalf("the tool: %v", res)
 	}
 	sc, _ := res["structuredContent"].(map[string]any)
-	meta, data := sc["meta"].(map[string]any), sc["data"].(map[string]any)
-	if len(data["rows"].([]any)) != 2 || meta["graph"] != "g_main" || meta["applied_seq"] == nil || meta["loaded_at"] == nil || meta["schema_version"] != 1.0 {
+	meta, rows := sc["meta"].(map[string]any), sc["data"].([]any)
+	if len(rows) != 2 || meta["columns"].([]any)[0] != "x" || meta["graph"] != "g_main" || meta["applied_seq"] == nil || meta["loaded_at"] == nil || meta["schema_version"] != 1.0 {
 		t.Fatalf("the answer of the tool: %v", sc)
 	}
 	var mcp bool

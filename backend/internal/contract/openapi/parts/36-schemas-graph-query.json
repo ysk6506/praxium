@@ -31,37 +31,6 @@
         },
         "required": ["query"]
       },
-      "GraphQueryResult": {
-        "type": "object",
-        "description": "The rows of a Cypher query. A node is an object with _type node, id, labels and properties; a relationship an object with _type relationship, id, type, src, dst and properties; a path an object with _type path, nodes and relationships; a point an object with _type point, latitude and longitude. A float that is not finite is the text inf, -inf or nan.",
-        "properties": {
-          "columns": {
-            "type": "array",
-            "description": "The names of the columns.",
-            "items": {
-              "type": "string"
-            }
-          },
-          "rows": {
-            "type": "array",
-            "description": "The rows, each a list of values in the order of the columns.",
-            "items": {
-              "type": "array",
-              "items": {}
-            }
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "Whether the rows were cut at max_rows."
-          },
-          "elapsed_ms": {
-            "type": "integer",
-            "description": "How long the query took in FalkorDB.",
-            "minimum": 0
-          }
-        },
-        "required": ["columns", "rows", "truncated", "elapsed_ms"]
-      },
       "GraphQueryMeta": {
         "type": "object",
         "description": "The meta of the rows of a Cypher query: the graph they were read from and how current it is, as the meta node of the graph says.",
@@ -115,38 +84,34 @@
             ]
           },
           "result_complete": {
-            "type": "object",
-            "description": "How much was returned.",
-            "properties": {
-              "returned": {
-                "type": "integer",
-                "description": "How many rows.",
-                "minimum": 0
-              },
-              "truncated": {
-                "type": "boolean",
-                "description": "Whether the rows were cut."
-              },
-              "reason": {
-                "type": "null",
-                "description": "Always null: the answer says in truncated that it was cut."
-              },
-              "next_cursor": {
-                "type": "null",
-                "description": "Always null: a query has no pages."
-              }
-            },
-            "required": ["returned", "truncated", "reason", "next_cursor"]
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "columns": {
+            "type": "array",
+            "description": "The names of the columns.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "description": "How long the query took in FalkorDB.",
+            "minimum": 0
           }
         },
-        "required": ["trace_id", "graph", "result_complete"]
+        "required": ["trace_id", "graph", "result_complete", "columns", "elapsed_ms"]
       },
       "GraphQueryAnswer": {
         "type": "object",
-        "description": "The rows of a Cypher query.",
+        "description": "The rows of a Cypher query: the rows in data, each a list of values in the order of meta.columns. A node is an object with _type node, id, labels and properties; a relationship an object with _type relationship, id, type, src, dst and properties; a path an object with _type path, nodes and relationships; a point an object with _type point, latitude and longitude. A float that is not finite is the text inf, -inf or nan.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/GraphQueryResult"
+            "type": "array",
+            "description": "The rows, each a list of values in the order of the columns.",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
           },
           "meta": {
             "$ref": "#/components/schemas/GraphQueryMeta"

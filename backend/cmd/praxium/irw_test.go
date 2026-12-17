@@ -148,14 +148,14 @@ func irwAt(v any, keys ...string) any {
 	return v
 }
 
-// irwRunID is the number of the run an answer is about, as the path of its address has it.
+// irwRunID is the id of the run or the trial an answer is about (R-000007, T-000003), as the path of its address has it.
 func irwRunID(t *testing.T, a irwAnswer) string {
 	t.Helper()
-	n, ok := irwAt(a.doc, "data", "id").(float64)
-	if !ok {
+	id, ok := irwAt(a.doc, "data", "id").(string)
+	if !ok || !(strings.HasPrefix(id, "R-") || strings.HasPrefix(id, "T-")) {
 		t.Fatalf("no run in the answer: %d %s", a.status, a.text)
 	}
-	return strconv.FormatInt(int64(n), 10)
+	return id
 }
 
 // irwAwait waits until the run is over and gives its answer.
@@ -261,12 +261,12 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	other := s.irwCall(t, http.MethodPost, "/v1/sync-runs", "irw-key-0003", start)
 	irwWant(t, "a start of a source with a run open", other, http.StatusConflict, "conflict.ingest_run_open")
-	if got, _ := irwAt(other.doc, "params", "run_id").(float64); strconv.FormatInt(int64(got), 10) != id {
+	if got, _ := irwAt(other.doc, "params", "run_id").(string); got != id {
 		t.Errorf("the run that is open is %v, not %s", irwAt(other.doc, "params", "run_id"), id)
 	}
 
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?filter[source_id][equals]=src_api&filter[stage][in]=receiving,computing", "", "")
-	if items, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(items) != 1 || strconv.FormatFloat(irwAt(items[0], "id").(float64), 'f', 0, 64) != id {
+	if items, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(items) != 1 || irwAt(items[0], "id") != id {
 		t.Errorf("the runs of the source that are going: %d %s", a.status, a.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs/"+id, "", "")
@@ -283,8 +283,8 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	irwWant(t, "a cancel of a run that is over", s.irwCall(t, http.MethodPost, "/v1/sync-runs/"+id+":cancel", "irw-key-0005", ""), http.StatusConflict,
 		"conflict.state_not_allowed")
-	irwWant(t, "a run that is not there", s.irwCall(t, http.MethodGet, "/v1/sync-runs/99999", "", ""), http.StatusNotFound, "not_found.resource")
-	irwWant(t, "a cancel of a run that is not there", s.irwCall(t, http.MethodPost, "/v1/sync-runs/99999:cancel", "irw-key-0006", ""), http.StatusNotFound,
+	irwWant(t, "a run that is not there", s.irwCall(t, http.MethodGet, "/v1/sync-runs/R-099999", "", ""), http.StatusNotFound, "not_found.resource")
+	irwWant(t, "a cancel of a run that is not there", s.irwCall(t, http.MethodPost, "/v1/sync-runs/R-099999:cancel", "irw-key-0006", ""), http.StatusNotFound,
 		"not_found.resource")
 	s.irwNone(t, secret...)
 }
@@ -308,7 +308,7 @@ func TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged(t *
 		t.Fatalf("the run that accepted its first apply: %s", done.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sources/src_api", "", "")
-	if irwAt(a.doc, "data", "last_run", "stage") != "succeeded" || strconv.FormatFloat(irwAt(a.doc, "data", "last_run", "id").(float64), 'f', 0, 64) != accepted {
+	if irwAt(a.doc, "data", "last_run", "stage") != "succeeded" || irwAt(a.doc, "data", "last_run", "id") != accepted {
 		t.Errorf("the last run of the source: %s", a.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?limit=1", "", "")
@@ -337,9 +337,9 @@ func TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged(t *
 func TestIrwAServerWithoutTheFlagAnswersTheRoutesOfTheRunsThatItHasNoService(t *testing.T) {
 	s := irwServe(t)
 	for _, c := range []struct{ method, path, body string }{
-		{http.MethodGet, "/v1/sync-runs", ""}, {http.MethodGet, "/v1/sync-runs/1", ""}, {http.MethodGet, "/v1/sources", ""},
+		{http.MethodGet, "/v1/sync-runs", ""}, {http.MethodGet, "/v1/sync-runs/R-000001", ""}, {http.MethodGet, "/v1/sources", ""},
 		{http.MethodGet, "/v1/sources/src_api", ""}, {http.MethodPost, "/v1/sync-runs", `{"kg":"main","source_id":"src_api"}`},
-		{http.MethodPost, "/v1/sync-runs/1:cancel", ""},
+		{http.MethodPost, "/v1/sync-runs/R-000001:cancel", ""},
 	} {
 		irwWant(t, c.method+" "+c.path, s.irwCall(t, c.method, c.path, "irw-key-0021", c.body), http.StatusServiceUnavailable, "server.feature_disabled")
 	}

@@ -292,13 +292,17 @@
         "description": "One trial ingest: the flow of a run of a source, read with a definition that is not stored, in a schema of its own and up to where a run waits for its review. It writes nothing to a KG and nothing to the state of a source.",
         "properties": {
           "id": {
-            "type": "integer",
-            "minimum": 1,
-            "description": "The number of the trial."
+            "type": "string",
+            "pattern": "^T-[0-9]{6,}$",
+            "description": "The id of the trial, T- and the number with at least six digits (T-000003)."
           },
           "kg": {
             "type": "string",
             "description": "The id of the KG."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
           },
           "source_id": {
             "type": "string",
@@ -421,6 +425,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "stage",
           "read",

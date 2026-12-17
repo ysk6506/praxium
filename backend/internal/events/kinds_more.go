@@ -21,13 +21,16 @@ var (
 	progressUnits  = []string{"rows"}
 	trialEnds      = []string{"succeeded", "failed", "canceled"}
 	defaultKGField = Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}
+	// kgAliasField is the alias the KG answers to, which the answer gives beside every `kg` (ADR-0253 decision 4); the log keeps the id only and the alias is put in
+	// when the event is read.
+	kgAliasField = Field{Name: "kg_alias", Type: FieldCode, Optional: true, Meaning: "The alias the KG answers to (main for the production KG); null for a KG that has none."}
 )
 
 func runStageFields(extra ...Field) []Field {
 	f := []Field{
-		{Name: "run_id", Type: FieldInt, Meaning: "The id of the run, as GET /v1/sync-runs/{run_id} reads it."},
+		{Name: "run_id", Type: FieldID, Meaning: "The id of the run (R-000007), as GET /v1/sync-runs/{run_id} reads it."},
 		{Name: "source_id", Type: FieldID, Meaning: "The source the run reads."},
-		defaultKGField,
+		defaultKGField, kgAliasField,
 	}
 	return append(f, extra...)
 }
@@ -56,9 +59,9 @@ var moreKinds = []Kind{
 		Meaning: "A trial ingest is over: it read a source with a definition that is not stored and kept nothing in the KG. It is told only to the person who started it.",
 		Check:   "Read the trial (GET /v1/trial-ingests/{trial_id}) for what it found.",
 		Fields: []Field{
-			{Name: "trial_id", Type: FieldInt, Meaning: "The id of the trial, as GET /v1/trial-ingests/{trial_id} reads it."},
+			{Name: "trial_id", Type: FieldID, Meaning: "The id of the trial (T-000003), as GET /v1/trial-ingests/{trial_id} reads it."},
 			{Name: "source_id", Type: FieldID, Meaning: "The source the trial read."},
-			defaultKGField,
+			defaultKGField, kgAliasField,
 			{Name: "stage", Type: FieldEnum, Values: trialEnds, Meaning: "How it ended."},
 			{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code it ended with; left out when it succeeded."},
 			{Name: "created_by", Type: FieldID, Meaning: "Who started it; the event goes to that person only."}}},

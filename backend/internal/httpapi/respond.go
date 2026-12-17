@@ -5,10 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/contract"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
 const jsonMediaType = "application/json"
@@ -27,6 +30,8 @@ type call struct {
 	m *modelView
 	// release lets go of what the call opened (the definitions of a request that change them); it runs when the handler ends.
 	release func()
+	// kgRefs holds the KGs the call has named, by what was written (kgRef).
+	kgRefs map[string]kgread.KGRef
 }
 
 // v is the view of the model the call reads with: the one it took when it started, or, for a call made outside a route, the one the
@@ -44,7 +49,8 @@ func (c *call) writeJSON(status int, mediaType string, body any) {
 	if err != nil {
 		c.s.log.Error("cannot encode a response", "error", err, "trace_id", c.trace)
 		status, mediaType = http.StatusInternalServerError, problemMediaType
-		data = []byte(`{"type":"/v1/problems/server.internal","title":"Server error","status":500,"code":"server.internal","trace_id":"` + c.trace + `"}`)
+		fallback, _ := json.Marshal(contract.NewErrorAnswer("server.internal", nil, c.trace, nil, nil))
+		data = fallback
 	}
 	c.w.Header().Set("Content-Type", mediaType)
 	c.w.Header().Set("Content-Length", strconv.Itoa(len(data)))
@@ -63,6 +69,14 @@ type envelope struct {
 func (c *call) ok(data any, meta map[string]any) {
 	if meta == nil {
 		meta = map[string]any{}
+	}
+	// every list read by GET has an entity tag, made from what the caller reads (the trace id is not in it), and answers 304 to a tag that is still current
+	// (ADR-0253 decision 6); a list that sets its own tag keeps it
+	if c.r.Method == http.MethodGet && c.w.Header().Get("ETag") == "" && isList(data) {
+		raw, _ := json.Marshal(map[string]any{"data": data, "meta": meta})
+		if c.notModified(digestETag(raw)) {
+			return
+		}
 	}
 	meta["trace_id"] = c.trace
 	c.writeJSON(http.StatusOK, jsonMediaType, envelope{Data: data, Meta: meta})
@@ -133,4 +147,12 @@ func tagOf(data any) string {
 	}
 	sum := sha256.Sum256(raw)
 	return `"` + hex.EncodeToString(sum[:8]) + `"`
+}
+
+// isList says whether the data of an answer is a list.
+func isList(data any) bool {
+	if data == nil {
+		return false
+	}
+	return reflect.TypeOf(data).Kind() == reflect.Slice
 }

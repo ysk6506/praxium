@@ -1,6 +1,10 @@
 package observe
 
-import "time"
+import (
+	"time"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
 
 // The shapes the answers of the observability take, the same for the REST routes and the MCP tools (rest-api-resources-observability.md). Every list that may
 // be empty is an empty list, never null.
@@ -100,7 +104,7 @@ func (m Measured) View() map[string]any {
 // View is a raw signal.
 func (s Signal) View() map[string]any {
 	return map[string]any{"resource_kind": s.Kind, "resource_id": s.ID, "detail_key": viewText(s.Detail), "metric": s.Metric, "window": s.Window, "at": viewTime(s.At),
-		"value": s.Value, "numerator": s.Num, "denominator": s.Den, "run_id": s.Run, "definition_set": s.Set, "kg_version": viewText(s.Version), "change_seq": s.Seq}
+		"value": s.Value, "numerator": s.Num, "denominator": s.Den, "run_id": runRef(s.Run), "definition_set": s.Set, "kg_version": viewText(s.Version), "change_seq": s.Seq}
 }
 
 // View is the metric as the catalog gives it.
@@ -115,4 +119,12 @@ func (h Hint) View() map[string]any {
 		items = []HintItem{}
 	}
 	return map[string]any{"has_unhealthy_inputs": h.HasUnhealthyInputs, "worst_state": h.WorstState, "total": h.Total, "items": items}
+}
+
+// runRef is the id of a run as the API says it (R-000007), or nil for a signal that no run made.
+func runRef(no int64) any {
+	if no == 0 {
+		return nil
+	}
+	return kernel.RunRef(no)
 }

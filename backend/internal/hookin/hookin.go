@@ -412,7 +412,7 @@ func (q *request) receiveRecords() {
 	h.counts.add("accepted")
 	q.w.Header().Set("Content-Type", "application/json")
 	q.w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(q.w).Encode(map[string]any{"data": map[string]any{"accepted": true, "duplicate": duplicate, "run_id": run}, "meta": map[string]any{}})
+	_ = json.NewEncoder(q.w).Encode(map[string]any{"data": map[string]any{"accepted": true, "duplicate": duplicate, "run_id": runRefOf(run)}, "meta": map[string]any{}})
 }
 
 // checkJSON reads the body as a stream and keeps nothing of it: one JSON value, not deeper and not longer than the caps.
@@ -469,19 +469,15 @@ func (h *Handler) problem(w http.ResponseWriter, code string, params map[string]
 		secs := int((wait + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
 	}
-	body := struct {
-		Type    string         `json:"type"`
-		Title   string         `json:"title"`
-		Status  int            `json:"status"`
-		Code    string         `json:"code"`
-		Params  map[string]any `json:"params,omitempty"`
-		TraceID string         `json:"trace_id"`
-	}{"/v1/problems/" + entry.Code, titles[entry.Group], entry.Status, entry.Code, params, w.Header().Get("X-Trace-Id")}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(entry.Status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(w).Encode(contract.NewErrorAnswer(entry.Code, params, w.Header().Get("X-Trace-Id"), nil, nil))
 }
 
-var titles = map[string]string{
-	"auth": "Unauthorized", "invalid_input": "Invalid input", "rate_limited": "Too many requests", "stale": "Stale", "server": "Server error",
+// runRefOf is the id of the run an envelope was kept in (R-000007), or nil for an envelope that no run took.
+func runRefOf(no int64) any {
+	if no == 0 {
+		return nil
+	}
+	return kernel.RunRef(no)
 }

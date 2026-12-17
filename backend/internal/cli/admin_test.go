@@ -32,7 +32,7 @@ func admNewFake(t *testing.T) *admFake {
 		seen := admSeen{method: r.Method, path: r.URL.Path, query: r.URL.RawQuery, key: r.Header.Get("Idempotency-Key")}
 		_ = json.Unmarshal(raw, &seen.body)
 		f.got = append(f.got, seen)
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "application/problem+json")
 		switch {
 		case r.URL.Path == "/v1/tokens/current":
 			fmt.Fprint(w, `{"data":{"subject":{"id":"ada","kind":"person","display_name":"Ada","roles":["viewer"]},"token":{"id":"0123456789abcdef","state":"active","expires_at":"2030-04-02T00:00:00Z","last_used_at":null,"description":"d"}},"meta":{}}`)
@@ -40,7 +40,7 @@ func admNewFake(t *testing.T) *admFake {
 			w.WriteHeader(201)
 			fmt.Fprint(w, `{"data":{"id":"0123456789abcdef","owner":"ada","token":"pxm_0123456789abcdef_not-a-real-secret"},"meta":{}}`)
 		case r.URL.Path == "/v1/users/nobody:disable":
-			w.Header().Set("Content-Type", "application/problem+json")
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(404)
 			fmt.Fprint(w, `{"code":"not_found.resource","status":404,"title":"Not found","trace_id":"tr-1"}`)
 		case r.Method == "POST":

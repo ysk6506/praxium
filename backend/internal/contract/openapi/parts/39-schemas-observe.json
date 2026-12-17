@@ -286,9 +286,13 @@
               "kg": {
                 "type": "string",
                 "description": "The id of the KG."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               }
             },
-            "required": ["trace_id", "kg"]
+            "required": ["trace_id", "kg", "kg_alias"]
           }
         },
         "required": ["data", "meta"]
@@ -338,9 +342,22 @@
               }
             },
             "required": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          },
+          "matching": {
+            "type": "integer",
+            "description": "How many of them the filters of the list (or the question of the tool kg_health) matched.",
+            "minimum": 0
+          },
+          "by_kind": {
+            "type": "object",
+            "description": "How many of the matching resources there are of each kind of resource (source, dataset, feed, ...), only the kinds that have one.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
-        "required": ["total", "by_state"]
+        "required": ["total", "by_state", "matching", "by_kind"]
       },
       "HealthList": {
         "type": "object",
@@ -368,6 +385,10 @@
                 "type": "string",
                 "description": "The id of the KG."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "summary": {
                 "$ref": "#/components/schemas/HealthSummary"
               },
@@ -384,194 +405,7 @@
                 "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "result_complete", "kg", "summary", "some_hidden"]
-          }
-        },
-        "required": ["data", "meta"]
-      },
-      "HealthQueryRequest": {
-        "type": "object",
-        "description": "The input of the query health: one resource, or the resources of some kinds and states.",
-        "properties": {
-          "resource_kind": {
-            "type": "string",
-            "description": "The kind of the one resource to read; comes with resource_id.",
-            "enum": [
-              "source",
-              "dataset",
-              "feed",
-              "pipeline",
-              "object_type",
-              "attribute",
-              "link_type",
-              "kg"
-            ]
-          },
-          "resource_id": {
-            "type": "string",
-            "description": "The id of the one resource to read."
-          },
-          "resource_kinds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "A kind.",
-              "enum": [
-                "source",
-                "dataset",
-                "feed",
-                "pipeline",
-                "object_type",
-                "attribute",
-                "link_type",
-                "kg"
-              ]
-            },
-            "description": "Only the resources of these kinds."
-          },
-          "states": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "A state.",
-              "enum": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
-            },
-            "description": "Only the resources in these states."
-          },
-          "include": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "description": "What to add to one resource.",
-              "enum": ["checks", "downstream"]
-            },
-            "description": "downstream adds what depends on the resource; the checks come with every row."
-          },
-          "limit": {
-            "type": "integer",
-            "description": "How many resources at most; 100 when left out.",
-            "minimum": 0,
-            "maximum": 500
-          }
-        },
-        "required": [],
-        "additionalProperties": false
-      },
-      "HealthQueryData": {
-        "type": "object",
-        "description": "One resource, or the summary and the resources the question matched.",
-        "properties": {
-          "resource": {
-            "$ref": "#/components/schemas/HealthDetail"
-          },
-          "summary": {
-            "type": "object",
-            "description": "How many resources the caller sees and how many the question matched.",
-            "properties": {
-              "total": {
-                "type": "integer",
-                "description": "How many resources the caller sees.",
-                "minimum": 0
-              },
-              "by_state": {
-                "type": "object",
-                "description": "How many are in each state.",
-                "properties": {
-                  "healthy": {
-                    "type": "integer",
-                    "description": "How many are healthy.",
-                    "minimum": 0
-                  },
-                  "degraded": {
-                    "type": "integer",
-                    "description": "How many are degraded.",
-                    "minimum": 0
-                  },
-                  "failing": {
-                    "type": "integer",
-                    "description": "How many are failing.",
-                    "minimum": 0
-                  },
-                  "paused": {
-                    "type": "integer",
-                    "description": "How many are paused.",
-                    "minimum": 0
-                  },
-                  "unknown": {
-                    "type": "integer",
-                    "description": "How many are unknown.",
-                    "minimum": 0
-                  },
-                  "affected_upstream": {
-                    "type": "integer",
-                    "description": "How many are affected_upstream.",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "healthy",
-                  "degraded",
-                  "failing",
-                  "paused",
-                  "unknown",
-                  "affected_upstream"
-                ]
-              },
-              "matching": {
-                "type": "integer",
-                "description": "How many the question matched.",
-                "minimum": 0
-              },
-              "by_kind": {
-                "type": "object",
-                "description": "How many of those matched are of each kind.",
-                "additionalProperties": {
-                  "type": "integer"
-                }
-              }
-            },
-            "required": ["total", "by_state", "matching", "by_kind"]
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HealthRow"
-            },
-            "description": "The resources the question matched, up to the limit."
-          }
-        },
-        "required": []
-      },
-      "HealthQueryAnswer": {
-        "type": "object",
-        "description": "The answer of the query health.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/HealthQueryData"
-          },
-          "meta": {
-            "type": "object",
-            "description": "What is known about the answer itself.",
-            "properties": {
-              "trace_id": {
-                "type": "string",
-                "description": "The id of this call, for the audit record and the logs."
-              },
-              "truncated": {
-                "type": "boolean",
-                "description": "Whether the list was cut at its limit."
-              },
-              "some_hidden": {
-                "type": "boolean",
-                "description": "Whether the caller's scope hid some resources."
-              },
-              "hidden_count": {
-                "type": "integer",
-                "description": "How many were hidden; only for a caller whose scope is the whole.",
-                "minimum": 0
-              }
-            },
-            "required": ["trace_id"]
+            "required": ["trace_id", "result_complete", "kg", "kg_alias", "summary", "some_hidden"]
           }
         },
         "required": ["data", "meta"]
@@ -965,8 +799,9 @@
             "description": "The denominator of a ratio."
           },
           "run_id": {
-            "type": "integer",
-            "description": "The number of the run the point is of; 0 for the others."
+            "type": ["string", "null"],
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run the point is of; null for the others."
           },
           "definition_set": {
             "type": "integer",
@@ -1020,6 +855,10 @@
                 "type": "string",
                 "description": "The KG as the caller named it."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "truncated": {
                 "type": "boolean",
                 "description": "Whether more points matched than the limit (the same as result_complete.has_more)."
@@ -1031,7 +870,7 @@
                 "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "kg", "truncated", "result_complete"]
+            "required": ["trace_id", "kg", "kg_alias", "truncated", "result_complete"]
           }
         },
         "required": ["data", "meta"]
@@ -1194,9 +1033,13 @@
               "kg": {
                 "type": "string",
                 "description": "The KG the standing is about."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               }
             },
-            "required": ["trace_id", "result_complete", "kg"]
+            "required": ["trace_id", "result_complete", "kg", "kg_alias"]
           }
         },
         "required": ["data", "meta"]

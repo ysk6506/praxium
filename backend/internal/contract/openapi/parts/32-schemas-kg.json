@@ -5,9 +5,9 @@
         "type": "object",
         "description": "One KG.",
         "properties": {
-          "kg_id": {
+          "id": {
             "type": "string",
-            "description": "The id of the KG."
+            "description": "The id of the KG. A request names a KG by this id, by its name or by its alias; an answer tells it by id and alias."
           },
           "name": {
             "type": "string",
@@ -169,7 +169,7 @@
           }
         },
         "required": [
-          "kg_id",
+          "id",
           "name",
           "alias",
           "role",
@@ -281,6 +281,68 @@
           "health_hint": {
             "$ref": "#/components/schemas/HealthHint",
             "description": "Whether what the answer read has an input that is not healthy, and which. It is there when the server judges the health of its data (ADR-0203)."
+          },
+          "counts_by_type": {
+            "type": "array",
+            "description": "Search only: the matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
+            "items": {
+              "$ref": "#/components/schemas/TypeCount"
+            }
+          },
+          "object": {
+            "$ref": "#/components/schemas/ObjectRef",
+            "description": "Links and reachable set: the object the answer starts from."
+          },
+          "groups": {
+            "type": "array",
+            "description": "Links only: the links by link type, direction and peer type.",
+            "items": {
+              "$ref": "#/components/schemas/NeighborGroup"
+            }
+          },
+          "resolved_from": {
+            "type": "string",
+            "description": "Links and reachable set: the id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
+          },
+          "not_found": {
+            "type": "array",
+            "description": "Batch read only: the ids that are no object of this KG at this point, or that the caller may not read.",
+            "items": {
+              "type": "string",
+              "description": "An object id."
+            }
+          },
+          "from": {
+            "$ref": "#/components/schemas/GraphVersionRef",
+            "description": "Difference of two versions only: the version the difference starts from."
+          },
+          "to": {
+            "$ref": "#/components/schemas/GraphVersionRef",
+            "description": "Difference of two versions only: the version the difference ends at."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/GraphDiffCounts",
+            "description": "Difference of two versions only: how many objects and links were added, retired and changed, the whole difference and not this page."
+          },
+          "from_change_seq": {
+            "type": "integer",
+            "description": "Flapping states only: the first change number of the window."
+          },
+          "to_change_seq": {
+            "type": "integer",
+            "description": "Flapping states only: the last change number of the window."
+          },
+          "lines_read": {
+            "type": "integer",
+            "description": "Flapping states only: how many lines of the history were read."
+          },
+          "window_truncated": {
+            "type": "boolean",
+            "description": "Flapping states only: whether the window was cut."
+          },
+          "flapping_states": {
+            "type": "integer",
+            "description": "Flapping states only: how many flapping pairs of an object and an attribute there were in all; the groups hold the first few thousand of them."
           }
         },
         "required": [
@@ -367,32 +429,16 @@
         },
         "required": ["object_id", "object_type", "display_name", "matched_on"]
       },
-      "FindData": {
+      "FindAnswer": {
         "type": "object",
-        "description": "What find returns.",
+        "description": "The answer of the search of objects: the matches of this page in data (none in the summary shape), and the counts by type in meta.counts_by_type when they were asked for.",
         "properties": {
-          "counts_by_type": {
+          "data": {
             "type": "array",
-            "description": "The matches by object type. Only in the answer when it was asked for: always with shape=summary (the default), and with shape=items only when counts_by_type=true.",
-            "items": {
-              "$ref": "#/components/schemas/TypeCount"
-            }
-          },
-          "items": {
-            "type": "array",
-            "description": "The matches of this page; absent in the summary shape.",
+            "description": "The matches of this page; empty in the summary shape.",
             "items": {
               "$ref": "#/components/schemas/FindItem"
             }
-          }
-        }
-      },
-      "FindAnswer": {
-        "type": "object",
-        "description": "The answer of find.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/FindData"
           },
           "meta": {
             "$ref": "#/components/schemas/QueryMeta"
@@ -761,40 +807,16 @@
           "basis"
         ]
       },
-      "NeighborsData": {
+      "NeighborsAnswer": {
         "type": "object",
-        "description": "What neighbors returns.",
+        "description": "The answer of the links of an object: the links of this page in data; the object they start from, the count by kind of link and the id asked, when it was an old one, are in meta.",
         "properties": {
-          "object": {
-            "$ref": "#/components/schemas/ObjectRef"
-          },
-          "groups": {
+          "data": {
             "type": "array",
-            "description": "The neighbors by link type, direction and peer type.",
-            "items": {
-              "$ref": "#/components/schemas/NeighborGroup"
-            }
-          },
-          "items": {
-            "type": "array",
-            "description": "The neighbors of this page; absent in the summary shape.",
+            "description": "The links of this page; empty in the summary shape.",
             "items": {
               "$ref": "#/components/schemas/NeighborItem"
             }
-          },
-          "resolved_from": {
-            "type": "string",
-            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
-          }
-        },
-        "required": ["object", "groups"]
-      },
-      "NeighborsAnswer": {
-        "type": "object",
-        "description": "The answer of neighbors.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/NeighborsData"
           },
           "meta": {
             "$ref": "#/components/schemas/QueryMeta"
@@ -1093,6 +1115,10 @@
             "type": "string",
             "description": "The id of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "dry_run": {
             "type": "boolean",
             "description": "The request asked to write nothing."
@@ -1120,7 +1146,16 @@
             }
           }
         },
-        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
+        "required": [
+          "kg",
+          "kg_alias",
+          "dry_run",
+          "outcome",
+          "from",
+          "to",
+          "from_change_seq",
+          "leaving"
+        ]
       },
       "KGDefinitionsAcceptAnswer": {
         "type": "object",
@@ -1344,33 +1379,16 @@
         },
         "required": ["object_id", "object_type", "display_name", "depth"]
       },
-      "ReachData": {
+      "ReachAnswer": {
         "type": "object",
-        "description": "The body of the answer of the reachable set: the objects nearest first. Whether the answer was cut is in the meta.",
+        "description": "The answer of the reachable set: the objects reached, nearest first, in data; the object they were reached from is in meta.object.",
         "properties": {
-          "object": {
-            "$ref": "#/components/schemas/ObjectRef"
-          },
-          "items": {
+          "data": {
             "type": "array",
             "description": "The objects reached.",
             "items": {
               "$ref": "#/components/schemas/ReachItem"
             }
-          },
-          "resolved_from": {
-            "type": "string",
-            "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
-          }
-        },
-        "required": ["object", "items"]
-      },
-      "ReachAnswer": {
-        "type": "object",
-        "description": "The answer of the reachable set.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/ReachData"
           },
           "meta": {
             "$ref": "#/components/schemas/QueryMeta"
@@ -1575,6 +1593,10 @@
                 "type": "string",
                 "description": "The id of the KG."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to, or null for a KG that has none."
+              },
               "generation": {
                 "type": "integer",
                 "description": "Its generation."
@@ -1663,34 +1685,16 @@
         },
         "required": ["object_ids"]
       },
-      "BatchGetData": {
+      "BatchGetAnswer": {
         "type": "object",
-        "description": "What batch-get returns: the objects found, in the order of the ids asked, and the ids that were not found. An object the caller may not read is not told from one that does not exist. The old id of an object that was merged into another is answered with the survivor, which says it was asked by the old id (resolved_from), when the caller may read the survivor; there is an item for each id asked.",
+        "description": "The answer of batch-get: the objects found, in the order of the ids asked, each as get gives one, in data; the ids that were not found are in meta.not_found. An object the caller may not read is not told from one that does not exist. The old id of an object that was merged into another is answered with the survivor, which says it was asked by the old id (resolved_from), when the caller may read the survivor.",
         "properties": {
-          "items": {
+          "data": {
             "type": "array",
             "description": "The objects found, each as get gives one.",
             "items": {
               "$ref": "#/components/schemas/GetData"
             }
-          },
-          "not_found": {
-            "type": "array",
-            "description": "The ids that are no object of this KG at this point, or that the caller may not read.",
-            "items": {
-              "type": "string",
-              "description": "An object id."
-            }
-          }
-        },
-        "required": ["items", "not_found"]
-      },
-      "BatchGetAnswer": {
-        "type": "object",
-        "description": "The answer of batch-get.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/BatchGetData"
           },
           "meta": {
             "$ref": "#/components/schemas/QueryMeta"
@@ -1716,12 +1720,14 @@
               "type": "/v1/problems/conflict.kg_schema_mismatch",
               "title": "Conflict",
               "status": 409,
+              "detail": "The storage of the KG does not fit the definitions this server holds.",
               "code": "conflict.kg_schema_mismatch",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Follow what params.message says; an operator has to bring the storage and the definitions together.",
               "params": {
                 "reason": "generator_ahead",
                 "message": "the storage schema of the KG main was made by a newer build (generator 15, this build has 14), which this build cannot take back; restore the backup made before the upgrade, or use a build of that generator or a newer one"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }

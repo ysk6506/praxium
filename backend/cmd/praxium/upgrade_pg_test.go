@@ -114,7 +114,7 @@ func sorted(set map[string]bool) []string {
 func upgServers(t *testing.T, s *gsdServer) []string {
 	t.Helper()
 	var seen []string
-	code, out := s.gsdCall(t, &seen, http.MethodGet, "/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer", "", "")
+	code, out := s.gsdCall(t, &seen, http.MethodPost, "/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","shape":"items"}`, "")
 	if code != http.StatusOK {
 		t.Fatalf("the objects: %d %v", code, out)
 	}

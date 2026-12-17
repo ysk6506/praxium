@@ -1,13 +1,13 @@
 package main
 
 import (
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/events"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The events of what a run is doing and of the versions a KG seals (ADR-0224). The end of a run is told by eventsink.go; here are its start, the stages it comes
@@ -50,8 +50,8 @@ func (g *progressGate) forget(run int64) {
 // note is ingestsvc.Config.Note: a run started, came to a stage, or took in rows.
 func (e *eventSink) note(n ingestsvc.RunNote) {
 	kg := n.KG.String()
-	res := events.Resource{Type: "sync-runs", ID: strconv.FormatInt(n.Run, 10)}
-	data := map[string]any{"run_id": n.Run, "source_id": n.Source, "kg": kg}
+	res := events.Resource{Type: "sync-runs", ID: kernel.RunRef(n.Run)}
+	data := map[string]any{"run_id": kernel.RunRef(n.Run), "source_id": n.Source, "kg": kg}
 	switch {
 	case n.Started:
 		data["trigger"] = n.Trigger

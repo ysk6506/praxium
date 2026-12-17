@@ -196,7 +196,7 @@ export const PROBLEMS_NOTE =
 /** What to add to the note when the run is not over, or when the source has a run newer than this one. */
 export function problemsRunNotes(options: {
   readonly over: boolean;
-  readonly newerRun: number | undefined;
+  readonly newerRun: string | undefined;
 }): string[] {
   const notes: string[] = [];
   if (!options.over) {

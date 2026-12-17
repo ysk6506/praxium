@@ -395,18 +395,18 @@ curl -sS -X POST "$BASE/v1/sync-runs" \
   -d '{"kg":"main","source_id":"src_inventory","accept":["first_apply"]}'
 
 # 실행 읽기와 목록(최신순, 페이지마다 100개까지)
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs/7"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs/R-000007"
 curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs?filter[source_id][equals]=src_inventory&limit=20"
 
 # 취소 요청
-curl -sS -X POST "$BASE/v1/sync-runs/7:cancel" \
+curl -sS -X POST "$BASE/v1/sync-runs/R-000007:cancel" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: cancel-run-7-0001"
 
 # 소스의 레코드가 지금 가진 문제(KG를 읽는 역할. 종류로 거르고 페이지마다 100개까지)
 curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/record-problems?filter[kind][equals]=source_conflict"
 ```
 
-- 시작은 202이고 `Location`이 `/v1/sync-runs/7` 같은 주소예요. 실행은 백그라운드에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
+- 시작은 202이고 `Location`이 `/v1/sync-runs/R-000007` 같은 주소예요. 실행의 번호는 제안(`P-000001`)처럼 접두사가 붙은 글자예요(`R-`은 실행, 트라이얼은 `T-`). 번호만(`7`) 보내면 404예요. 실행은 백그라운드에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
 - 실행 목록은 `meta.result_complete.next_cursor`로 다음 페이지를 이어 읽고, `has_more`가 false이면 끝이에요. 페이지는 `limit`으로 1,000개까지 받아요. 뒤에 실행이 없으면 꽉 찬 페이지에도 `next_cursor`가 없어요. `total=true`를 붙이면 읽을 수 있는 가장 최근 5,000개 안에서 `total`을 세어 주고(그보다 많으면 null), 붙이지 않으면 `total`은 null이에요. `sort`와 `fields`도 써요. 기본은 최신순(`-id`)이고, 다른 정렬은 가장 최근 5,000개 안에서만 해요(잘렸으면 `reason`이 `sort_window`예요).
 - `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요. 같은 키로 보낸 앞의 호출이 아직 끝나지 않았을 때 다시 보내면 409 `conflict.request_in_progress`예요. 조금 기다렸다가 같은 키와 같은 본문으로 다시 보내면 끝난 호출의 답이 돌아와요. 같은 키에 다른 본문을 보내면 409 `conflict.idempotency_key_reused`예요.
 - 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
@@ -467,7 +467,7 @@ spec:
 - 지연은 신호 `stream_lag_s`(받은 때부터 적용이 끝난 때까지 가장 오래 기다린 이벤트의 초, 파이프라인 단위)로 봐요. 같은 1분 점으로 `stream_events_received`와 `stream_events_applied`(데이터셋마다 건수)와 `stream_failures`(실패한 실행 수)가 있어요. 점은 서버 메모리에서 모아 분이 지나면 쓰므로 서버가 갑자기 죽으면 그 분의 점은 없을 수 있어요(이벤트와 열린 실행은 데이터베이스에 있어서 잃지 않아요).
 - 확인을 기다리는 실행, 안전장치가 이유를 댄 실행, 실패한 실행은 조각이 아니라 보통의 실행으로 목록에 남고, 그 소스의 열린 실행을 먼저 닫아요. 실패한 소스는 다음 시도까지 기다리는 시간이 실패마다 두 배가 돼요(최대 1분).
 - 입구의 감사는 요청마다가 아니라 호출자, 소스, 데이터셋마다 1분에 한 줄(`stream_events_received`: 요청 수, 받은 수, 중복 수)이에요. 그 분이 지난 뒤 같은 호출자의 다음 요청이나 서버의 주기적인 쓰기(10초)가 쓰고, 서버가 내려갈 때 남은 줄을 써요. 서버가 갑자기 죽으면 그 분의 줄은 없을 수 있어요.
-- 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`의 `run_id`는 0이고 `objects_changed`에는 `run_id`가 없어요.
+- 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`와 `objects_changed`에는 `run_id`가 없어요.
 
 ### Kafka 소스를 운영하기 (ADR-0231)
 
@@ -848,8 +848,8 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
-- 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
-- 저장한 질의를 REST로 저장하거나 지우면(`POST /v1/saved-queries`, `PUT`과 `DELETE /v1/saved-queries/{id}`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
+- 저장한 질의의 실행과 실행 계획은 KG의 경로 밑에만 있어요(`POST /v1/kgs/{kg}/saved-queries/{id}:run`, `:explain`). 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
+- 저장한 질의를 REST로 저장하거나 지우면(`POST /v1/saved-queries`, `PUT`과 `DELETE /v1/saved-queries/{id}`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 이 규칙은 `-store-data-dir`이 있는 서버에 모두 같아요. 폴더가 새것이고 비어 있어도 첫 질의부터 제안이에요(ADR-0208). 데이터 폴더가 없는 서버(`-store-data-dir` 없음)만 정의 저장소가 없어서 질의를 표에 바로 저장하고 201로 답해요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
 
 ## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
 

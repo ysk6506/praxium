@@ -143,13 +143,11 @@ func TestHealthOfOneResourceWithWhatIsDownstream(t *testing.T) {
 	}
 }
 
-// [REQ-187] [REQ-150] the predefined queries health and quality answer in the shape of the contract.
+// [REQ-187] [REQ-150] the predefined query quality answers in the shape of the contract; health is read by its one route, GET health.
 func TestTheQueriesHealthAndQuality(t *testing.T) {
 	w := obsWorld(t)
 	validator := contractValidator(t)
 	for _, c := range []struct{ target, template, body string }{
-		{"/v1/kgs/main/queries:health", "/v1/kgs/{kg}/queries:health", `{"states":["failing"]}`},
-		{"/v1/kgs/main/queries:health", "/v1/kgs/{kg}/queries:health", `{"resource_kind":"feed","resource_id":"f_servers","include":["downstream"]}`},
 		{"/v1/kgs/main/queries:quality", "/v1/kgs/{kg}/queries:quality", `{"metrics":["attribute_fill"],"compare":true}`},
 		{"/v1/kgs/main/queries:quality", "/v1/kgs/{kg}/queries:quality", `{}`},
 		{"/v1/metrics:query", "/v1/metrics:query", `{"kg":"main","metrics":["records_received"]}`},
@@ -170,16 +168,14 @@ func TestTheQueriesHealthAndQuality(t *testing.T) {
 		t.Errorf("the comparison of the two versions: %+v", series)
 	}
 	pts := okJSON(t, w.post("/v1/metrics:query", `{"metrics":["records_received"]}`))["data"].([]any)
-	if len(pts) != 1 || pts[0].(map[string]any)["run_id"] != float64(7) {
+	if len(pts) != 1 || pts[0].(map[string]any)["run_id"] != "R-000007" {
 		t.Errorf("the signals: %+v", pts)
 	}
 	for _, c := range []struct{ target, body, code string }{
-		{"/v1/kgs/main/queries:health", `{"states":["sad"]}`, "invalid_input.field"},
 		{"/v1/kgs/main/queries:quality", `{"metrics":["run_result"]}`, "invalid_input.field"},
 		{"/v1/metrics:query", `{"metrics":["nothing_here"]}`, "invalid_input.field"},
 		{"/v1/metrics:query", `{"resource_kind":"feed"}`, "invalid_input.field"},
 		{"/v1/metrics:query", `{"since":"yesterday"}`, "invalid_input.field"},
-		{"/v1/kgs/no-such-kg/queries:health", `{}`, "not_found.resource"},
 	} {
 		if r := w.post(c.target, c.body); r.status < 400 || r.code(t) != c.code {
 			t.Errorf("%s %s: %d %s", c.target, c.body, r.status, r.body)
@@ -235,8 +231,8 @@ func TestTheObjectivesAndWhereTheyStand(t *testing.T) {
 func TestTheHintOnTheAnswersOfTheKG(t *testing.T) {
 	w := obsWorld(t)
 	validator := contractValidator(t)
-	r := w.post("/v1/kgs/main/queries:find", `{"object_type":"PhysicalServer","limit":2,"shape":"items"}`)
-	if err := validator.ValidateResponse("POST", "/v1/kgs/{kg}/queries:find", r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
+	r := w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","limit":2,"shape":"items"}`)
+	if err := validator.ValidateResponse("POST", "/v1/kgs/{kg}/objects:search", r.status, r.header.Get("Content-Type"), r.headers, r.body); err != nil {
 		t.Fatalf("%v: %s", err, r.body)
 	}
 	hint := okJSON(t, r)["meta"].(map[string]any)["health_hint"].(map[string]any)
@@ -247,14 +243,14 @@ func TestTheHintOnTheAnswersOfTheKG(t *testing.T) {
 	if cause := items[0].(map[string]any)["cause"].(map[string]any); cause["resource_id"] != "src_servers" || cause["check"] != "run_failed" {
 		t.Errorf("the cause: %+v", cause)
 	}
-	ok := okJSON(t, w.post("/v1/kgs/main/queries:find", `{"object_type":"Rack","limit":2,"shape":"items"}`))["meta"].(map[string]any)["health_hint"].(map[string]any)
+	ok := okJSON(t, w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2,"shape":"items"}`))["meta"].(map[string]any)["health_hint"].(map[string]any)
 	if ok["has_unhealthy_inputs"] != false {
 		t.Errorf("a healthy type: %+v", ok)
 	}
-	// the short form of the read carries it too
-	g := okJSON(t, w.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&limit=1"))["meta"].(map[string]any)
+	// the links of an object carry it too
+	g := okJSON(t, w.get("/v1/kgs/main/objects/"+sampleRackID+"/links"))["meta"].(map[string]any)
 	if g["health_hint"] == nil {
-		t.Errorf("the meta of the short form: %+v", g)
+		t.Errorf("the meta of the links: %+v", g)
 	}
 }
 
@@ -266,13 +262,13 @@ func TestWithoutObservabilityTheRoutesSayUnavailable(t *testing.T) {
 			t.Errorf("%s: %d", target, r.status)
 		}
 	}
-	if r := w.post("/v1/kgs/main/queries:health", `{}`); r.status != 503 {
-		t.Errorf("health query: %d", r.status)
+	if r := w.post("/v1/kgs/main/queries:health", `{}`); r.status != 404 && r.status != 405 {
+		t.Errorf("the removed health question answered %d", r.status)
 	}
 	if r := w.get("/v1/metrics"); r.status != 200 {
 		t.Errorf("catalog: %d", r.status)
 	}
-	if r := w.post("/v1/kgs/main/queries:find", `{"object_type":"Rack","limit":1,"shape":"items"}`); strings.Contains(string(r.body), "health_hint") {
+	if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":1,"shape":"items"}`); strings.Contains(string(r.body), "health_hint") {
 		t.Errorf("a hint with no observability: %s", r.body)
 	}
 }

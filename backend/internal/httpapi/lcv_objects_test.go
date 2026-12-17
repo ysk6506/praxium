@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -16,12 +15,12 @@ import (
 
 // The sort and the fields of the list of objects and of links, and batch-get over REST (ADR-0223). Every helper starts with lcv.
 
-// lcvItems is the items of the data of an answer of find or neighbors.
+// lcvItems is the rows of the data of an answer of search or links.
 func lcvItems(t *testing.T, r reply) []map[string]any {
 	t.Helper()
-	data, _ := r.json(t)["data"].(map[string]any)
 	var out []map[string]any
-	for _, it := range data["items"].([]any) {
+	rows, _ := r.json(t)["data"].([]any)
+	for _, it := range rows {
 		out = append(out, it.(map[string]any))
 	}
 	return out
@@ -38,26 +37,33 @@ func lcvField(items []map[string]any, field string) []string {
 // [REQ-1304] [REQ-1300]
 func TestLcvTheListOfObjectsIsSortedAndTheCursorKeepsTheOrder(t *testing.T) {
 	w := newKGHarness(t)
-	const base = "/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&sort=-display_name"
-	r := w.get(base + "&limit=100")
+	const search = "/v1/kgs/main/objects:search"
+	body := func(limit int, cursor string) string {
+		b := map[string]any{"object_type": "PhysicalServer", "sort": []string{"-display_name"}, "limit": limit, "shape": "items"}
+		if cursor != "" {
+			b["cursor"] = cursor
+		}
+		out, _ := json.Marshal(b)
+		return string(out)
+	}
+	r := w.post(search, body(100, ""))
 	whole := lcvField(lcvItems(t, r), "display_name")
 	if r.status != 200 || len(whole) != 12 || whole[0] <= whole[11] {
 		t.Fatalf("falling by name: %d %v", r.status, whole)
 	}
 	var paged []string
-	target := base + "&limit=5"
+	cursor := ""
 	for pages := 0; ; pages++ {
-		r = w.get(target)
+		r = w.post(search, body(5, cursor))
 		paged = append(paged, lcvField(lcvItems(t, r), "display_name")...)
 		rc := r.json(t)["meta"].(map[string]any)["result_complete"].(map[string]any)
-		cursor, _ := rc["next_cursor"].(string)
+		cursor, _ = rc["next_cursor"].(string)
 		if (cursor != "") != (rc["has_more"] == true) {
 			t.Fatalf("has_more %v and the cursor %q", rc["has_more"], cursor)
 		}
 		if cursor == "" {
 			break
 		}
-		target = base + "&limit=5&cursor=" + url.QueryEscape(cursor)
 		if pages > 5 {
 			t.Fatal("the pages do not end")
 		}
@@ -65,23 +71,18 @@ func TestLcvTheListOfObjectsIsSortedAndTheCursorKeepsTheOrder(t *testing.T) {
 	if strings.Join(paged, ",") != strings.Join(whole, ",") {
 		t.Errorf("by fives: %v\nwhole %v", paged, whole)
 	}
-	if r := w.get(base + "&sort=colour"); r.status != 400 || r.code(t) != "invalid_input.sort_field_unknown" {
+	if r := w.post(search, `{"object_type":"PhysicalServer","sort":["colour"]}`); r.status != 400 || r.code(t) != "invalid_input.sort_field_unknown" {
 		t.Errorf("a sort that is none: %d %s", r.status, r.body)
 	}
-	if r := w.get(base + "&cursor=" + url.QueryEscape("not a cursor")); r.status != 400 {
+	if r := w.post(search, body(5, "not a cursor")); r.status != 400 {
 		t.Errorf("a cursor that is not one: %d", r.status)
-	}
-	// the same sort asked by POST gives the same order
-	q := w.post("/v1/kgs/main/queries:find", `{"object_type":"PhysicalServer","sort":["-display_name"],"limit":100,"shape":"items"}`)
-	if got := lcvField(lcvItems(t, q), "display_name"); strings.Join(got, ",") != strings.Join(whole, ",") {
-		t.Errorf("by POST: %v", got)
 	}
 }
 
 // [REQ-1305]
 func TestLcvTheListOfObjectsGivesTheAttributesOfFieldsSoThatNoGetIsNeededForEachRow(t *testing.T) {
 	w := newKGHarness(t)
-	r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&fields=model&limit=3")
+	r := w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","fields":["model"],"limit":3,"shape":"items"}`)
 	items := lcvItems(t, r)
 	if r.status != 200 || len(items) != 3 {
 		t.Fatalf("%d %s", r.status, r.body)
@@ -92,12 +93,12 @@ func TestLcvTheListOfObjectsGivesTheAttributesOfFieldsSoThatNoGetIsNeededForEach
 			t.Errorf("the attributes of %v: %v", it["display_name"], it["attributes"])
 		}
 	}
-	if r := w.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&fields=colour"); r.status != 400 || r.code(t) != "invalid_input.fields_unknown" {
+	if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","fields":["colour"],"shape":"items"}`); r.status != 400 || r.code(t) != "invalid_input.fields_unknown" {
 		t.Errorf("a field that is none: %d %s", r.status, r.body)
 	}
 	// above the grade of the caller the value is masked, as get masks it
 	low := buildKGWorld(t, kgOptions{restricted: true}, access.RoleViewer)
-	masked := lcvItems(t, low.get("/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer&fields=model&limit=2"))
+	masked := lcvItems(t, low.post("/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","fields":["model"],"limit":2,"shape":"items"}`))
 	if len(masked) != 2 {
 		t.Fatalf("items %v", masked)
 	}
@@ -163,8 +164,8 @@ func TestLcvBatchGetReadsManyObjectsInTheOrderOfTheIds(t *testing.T) {
 	a, b, rack := w.firstOf("PhysicalServer"), w.firstOf("Site"), w.firstOf("Rack")
 	gone := "obj_00000000000000000000000000000000"
 	r := lcvBatch(w, lcvIDsJSON(rack, gone, a, b, rack))
-	data := r.json(t)["data"].(map[string]any)
-	items := data["items"].([]any)
+	body := r.json(t)
+	items, _ := body["data"].([]any)
 	if r.status != 200 || len(items) != 3 {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
@@ -173,7 +174,7 @@ func TestLcvBatchGetReadsManyObjectsInTheOrderOfTheIds(t *testing.T) {
 			t.Errorf("item %d is %v, want %s", i, got, id)
 		}
 	}
-	if nf := data["not_found"].([]any); len(nf) != 1 || nf[0] != gone {
+	if nf := body["meta"].(map[string]any)["not_found"].([]any); len(nf) != 1 || nf[0] != gone {
 		t.Errorf("not_found: %v", nf)
 	}
 	// each object is the object of get
@@ -202,7 +203,7 @@ func TestLcvBatchGetTakesAtMostAHundredIds(t *testing.T) {
 	if r.status != 422 && r.status != 400 {
 		t.Fatalf("101 ids: %d %s", r.status, r.body)
 	}
-	if r := lcvBatch(w, lcvIDsJSON(ids[:100]...)); r.status != 200 || len(r.json(t)["data"].(map[string]any)["not_found"].([]any)) != 100 {
+	if r := lcvBatch(w, lcvIDsJSON(ids[:100]...)); r.status != 200 || len(r.json(t)["meta"].(map[string]any)["not_found"].([]any)) != 100 {
 		t.Errorf("100 ids: %d", r.status)
 	}
 }
@@ -213,7 +214,7 @@ func TestLcvBatchGetCountsTheObjectsItReturnsInTheHourlyBudget(t *testing.T) {
 	limits := kgread.NewAccountLimits(kgread.LimitSettings{ObjectsPerHour: 5}, clock)
 	w := buildKGWorld(t, kgOptions{limits: limits})
 	var racks []string
-	for _, it := range lcvItems(t, w.get("/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=4")) {
+	for _, it := range lcvItems(t, w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":4,"shape":"items"}`)) {
 		racks = append(racks, it["object_id"].(string))
 	}
 	limits = kgread.NewAccountLimits(kgread.LimitSettings{ObjectsPerHour: 5}, clock)
@@ -251,12 +252,13 @@ func TestLcvBatchGetIsReadByTheRolesThatReadAndKeepsTheScopeOfTheCaller(t *testi
 	rack, server := all.firstOf("Rack"), all.firstOf("PhysicalServer")
 	racksOnly := scopedWorld(t, access.Scope{Members: []access.Member{{Kind: access.MemberType, ID: "Rack"}}})
 	r := racksOnly.post("/v1/kgs/main/objects:batch-get", lcvIDsJSON(rack, server))
-	data := r.json(t)["data"].(map[string]any)
-	if r.status != 200 || len(data["items"].([]any)) != 1 || len(data["not_found"].([]any)) != 1 || data["not_found"].([]any)[0] != server {
+	body := r.json(t)
+	meta, _ := body["meta"].(map[string]any)
+	if r.status != 200 || len(body["data"].([]any)) != 1 || len(meta["not_found"].([]any)) != 1 || meta["not_found"].([]any)[0] != server {
 		t.Errorf("a caller of the racks only: %d %s", r.status, r.body)
 	}
 	missing := racksOnly.post("/v1/kgs/main/objects:batch-get", lcvIDsJSON("obj_00000000000000000000000000000000"))
-	if got := missing.json(t)["data"].(map[string]any)["not_found"].([]any); len(got) != 1 {
+	if got := missing.json(t)["meta"].(map[string]any)["not_found"].([]any); len(got) != 1 {
 		t.Errorf("an id of nothing: %s", missing.body)
 	}
 }

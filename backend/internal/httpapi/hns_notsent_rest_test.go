@@ -16,7 +16,7 @@ func TestHnsTheValuesNotSentAreAWarningOfTheRunAndTheListAndTheirWordsOnlyToWhoM
 	edit := func(r *ingestsvc.Run) {
 		r.Report.Datasets = append(r.Report.Datasets, ingestsvc.ReportDataset{Dataset: "ds_drives", Coverage: "incomplete", NotSent: []ingestsvc.NotSent{{Count: 4, Reason: reason}}})
 	}
-	for _, path := range []string{"/v1/sync-runs/7", "/v1/sync-runs"} {
+	for _, path := range []string{"/v1/sync-runs/R-000007", "/v1/sync-runs"} {
 		first := func(role access.Role) (map[string]any, map[string]any) {
 			e := wroServerOf(t, role, edit)
 			r := e.sscGet(path)

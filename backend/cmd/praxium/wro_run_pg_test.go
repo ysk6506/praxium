@@ -454,7 +454,7 @@ func (s *irwServer) wroWarned(t *testing.T) irwAnswer {
 	t.Helper()
 	var one irwAnswer
 	for i := 0; i < 100; i++ {
-		one = s.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
+		one = s.irwCall(t, http.MethodGet, "/v1/sync-runs/R-000001", "", "")
 		if w, _ := irwAt(one.doc, "data", "warnings").([]any); len(w) > 0 {
 			break
 		}
@@ -481,7 +481,7 @@ func TestWroTheWarningOfACopyThatFailedIsStillThereWhenTheServerStartsAgain(t *t
 	first.stop()
 	// the same store and the same name: what is read now was kept by the first server
 	again := irwServe(t, first.line...)
-	one := again.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
+	one := again.irwCall(t, http.MethodGet, "/v1/sync-runs/R-000001", "", "")
 	wroCheckCopyWarning(t, "the run after the restart", irwAt(one.doc, "data", "warnings"))
 	list := again.irwCall(t, http.MethodGet, "/v1/sync-runs", "", "")
 	items, _ := irwAt(list.doc, "data").([]any)

@@ -233,11 +233,11 @@ describe("[REQ-779] the section says what the list is", () => {
     const open = problemsRunNotes({ over: false, newerRun: undefined });
     expect(open).toHaveLength(1);
     expect(open[0]).toContain("한 번 다시 읽습니다");
-    const newer = problemsRunNotes({ over: true, newerRun: 12 });
+    const newer = problemsRunNotes({ over: true, newerRun: "R-000012" });
     expect(newer).toHaveLength(1);
-    expect(newer[0]).toContain("실행 12");
+    expect(newer[0]).toContain("실행 R-000012");
     expect(newer[0]).toContain("이 실행 뒤에 바뀌었을 수 있습니다");
-    expect(problemsRunNotes({ over: false, newerRun: 12 })).toHaveLength(2);
+    expect(problemsRunNotes({ over: false, newerRun: "R-000012" })).toHaveLength(2);
   });
 
   it("counts what is shown against the whole, with the kind named under a filter", () => {

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -83,4 +84,11 @@ func TestMain(m *testing.M) {
 		sort.Strings(list)
 		panic("the problems the server sent are not what the catalogue of error codes says (ADR-0225):\n  " + strings.Join(list, "\n  "))
 	}
+}
+
+// problemOf reads the problem document of an error body (ADR-0253); a body that is not one reads as an empty one.
+func problemOf(body []byte) contract.ErrorAnswer {
+	var a contract.ErrorAnswer
+	_ = json.Unmarshal(body, &a)
+	return a
 }

@@ -34,7 +34,7 @@ func TestAKGOutsideTheGrantsIsNotFoundOnEveryRoute(t *testing.T) {
 	gone := w.get("/v1/kgs/nothing")
 	for _, target := range []string{
 		"/v1/kgs/main",
-		"/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2",
+		"/v1/kgs/main/objects/" + sampleRackID,
 		"/v1/kgs/main/graph-versions",
 		"/v1/kgs/main/schema",
 	} {
@@ -47,7 +47,7 @@ func TestAKGOutsideTheGrantsIsNotFoundOnEveryRoute(t *testing.T) {
 	if r := op.get("/v1/kgs/main/flapping-states"); r.status != 404 {
 		t.Errorf("flapping states: %d %s", r.status, r.body)
 	}
-	if r := w.post("/v1/kgs/main/queries:find", `{"object_type":"Rack","limit":2}`); r.status != 404 {
+	if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2}`); r.status != 404 {
 		t.Errorf("find: %d %s", r.status, r.body)
 	}
 }
@@ -59,7 +59,7 @@ func TestAKGInsideTheGrantsIsReadAsBefore(t *testing.T) {
 		if r := w.get("/v1/kgs"); len(r.json(t)["data"].([]any)) != 1 {
 			t.Errorf("%s: the list: %s", ref, r.body)
 		}
-		for _, target := range []string{"/v1/kgs/main", "/v1/kgs/main/objects?filter[object_type][equals]=Rack&limit=2", "/v1/kgs/main/graph-versions", "/v1/kgs/main/schema"} {
+		for _, target := range []string{"/v1/kgs/main", "/v1/kgs/main/objects/" + sampleRackID, "/v1/kgs/main/graph-versions", "/v1/kgs/main/schema"} {
 			if r := w.get(target); r.status != 200 {
 				t.Errorf("%s by %s: %d %s", target, ref, r.status, r.body)
 			}

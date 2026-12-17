@@ -85,18 +85,18 @@ func TestTheSourceScopeCoversTheDefinitionAndTheRunsOfASource(t *testing.T) {
 	if runs.status != 200 {
 		t.Fatalf("the runs: %d %s", runs.status, runs.body)
 	}
-	if got := sscIDs(t, runs, "id"); len(got) != 1 || got[0] != "7" {
+	if got := sscIDs(t, runs, "id"); len(got) != 1 || got[0] != "R-000007" {
 		t.Errorf("the runs: %v %s", got, runs.body)
 	}
-	if r := e.sscGet("/v1/sync-runs/7"); r.status != 200 {
+	if r := e.sscGet("/v1/sync-runs/R-000007"); r.status != 200 {
 		t.Errorf("the run in scope: %d %s", r.status, r.body)
 	}
-	if r := e.sscGet("/v1/sync-runs/8"); r.status != 404 {
+	if r := e.sscGet("/v1/sync-runs/R-000008"); r.status != 404 {
 		t.Errorf("the run out of scope: %d %s", r.status, r.body)
 	}
 	// a grant of a source in another KG does not hold for the runs of this one
 	e = sscServer(t, access.Grant{Scope: access.Scope{KGs: []string{"other-kg"}, Members: []access.Member{{Kind: access.MemberSource, ID: "src_inventory"}}}})
-	if r := e.sscGet("/v1/sync-runs/7"); r.status != 404 {
+	if r := e.sscGet("/v1/sync-runs/R-000007"); r.status != 404 {
 		t.Errorf("the run of another KG: %d %s", r.status, r.body)
 	}
 }
@@ -129,7 +129,7 @@ func TestRecordProblemsAreForTheCallerOfTheWholeKGAndTheSource(t *testing.T) {
 func TestTheTallyOfARunIsOfTheTypesTheCallerReads(t *testing.T) {
 	src := access.Member{Kind: access.MemberSource, ID: "src_inventory"}
 	tally := func(e *irEnv) []string {
-		r := e.sscGet("/v1/sync-runs/7")
+		r := e.sscGet("/v1/sync-runs/R-000007")
 		if r.status != 200 {
 			t.Fatalf("the run: %d %s", r.status, r.body)
 		}

@@ -66,7 +66,7 @@ func TestKGDuplicatesListsAndReadsCandidates(t *testing.T) {
 		t.Fatalf("the second page: %v", rest)
 	}
 	one, isErr, text := callTool(t, rg, "kg_duplicates", map[string]any{"kg": "main-kg", "candidate_id": first})
-	cand, _ := one["data"].(map[string]any)["candidate"].(map[string]any)
+	cand, _ := one["data"].(map[string]any) // one candidate is the data itself, as REST gives it
 	if isErr || cand == nil || len(cand["objects"].([]any)) != 2 || cand["objects"].([]any)[0].(map[string]any)["attributes"] == nil {
 		t.Fatalf("one candidate with its objects: %v %s", isErr, text)
 	}

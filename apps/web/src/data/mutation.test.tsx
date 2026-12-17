@@ -200,12 +200,14 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
         body: {
           type: "/v1/problems/invalid_input.field",
           title: "Invalid input",
-          status: 422,
+          detail: "Invalid input",
           code: "invalid_input.field",
+          fix: "Fix the fields.",
+          status: 422,
           trace_id: "tr-9",
           errors: [
-            { pointer: "/name", code: "invalid_input.field_required" },
-            { pointer: "/roles/0", code: "invalid_input.field_format" },
+            { pointer: "/name", code: "invalid_input.field_required", message: "required" },
+            { pointer: "/roles/0", code: "invalid_input.field_format", message: "format" },
           ],
         },
       },
@@ -218,8 +220,8 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
       expect(state.error.kind).toBe("input");
       expect(state.error.title).toBe("요청이 올바르지 않습니다");
       expect(state.issues).toEqual([
-        { pointer: "/name", code: "invalid_input.field_required" },
-        { pointer: "/roles/0", code: "invalid_input.field_format" },
+        { pointer: "/name", code: "invalid_input.field_required", message: "required" },
+        { pointer: "/roles/0", code: "invalid_input.field_format", message: "format" },
       ]);
     }
     await hook.unmount();
@@ -232,12 +234,14 @@ describe("[REQ-408] a failure comes in words and with the fields the server name
         status: 412,
         problem: true,
         body: {
-          type: "x",
+          type: "/v1/problems/conflict.version_mismatch",
           title: "Conflict",
-          status: 412,
+          detail: "Conflict",
           code: "conflict.version_mismatch",
+          fix: "Read it again.",
+          status: 412,
           trace_id: "t",
-          params: { current_etag: '"rev-9"' },
+          current_etag: '"rev-9"',
         },
       },
       "POST /v1/users/u2:disable": problem(428, "invalid_input.precondition_required"),

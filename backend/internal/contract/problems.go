@@ -10,6 +10,10 @@ type ProblemCode struct {
 	Group   string `json:"group"`
 	Status  int    `json:"status"`
 	Meaning string `json:"meaning"`
+	// Message and Fix are the words of the code with no params (ADR-0253): what happened and what the caller does next. A problem the server sends has the same
+	// words with its params filled in.
+	Message string `json:"message"`
+	Fix     string `json:"fix"`
 	// Params are the keys the params of a problem of this code may have (ADR-0225, REQ-1320); a problem has no other key. The words a screen shows are its
 	// own: it builds them from the code and these keys.
 	Params []string `json:"params"`
@@ -152,7 +156,7 @@ func ReasonCodes() []ReasonCode {
 
 // entry gives a row of the table its params, as a copy.
 func (r problemRow) entry() ProblemCode {
-	return ProblemCode{Code: r.Code, Group: r.Group, Status: r.Status, Meaning: r.Meaning, Params: append([]string{}, problemParams[r.Code]...)}
+	return ProblemCode{Code: r.Code, Group: r.Group, Status: r.Status, Meaning: r.Meaning, Message: MessageOf(r.Code, nil), Fix: FixOf(r.Code, nil), Params: append([]string{}, problemParams[r.Code]...)}
 }
 
 // problemParams are the keys of the params of each code (ADR-0225). Every code of the catalogue has a row, an empty one for a code that has no params, and a
@@ -163,12 +167,12 @@ var problemParams = map[string][]string{
 	"auth.token_expired":                     {},
 	"auth.token_invalid":                     {},
 	"auth.webhook_invalid":                   {},
-	"permission.role_missing":                {"required", "ability", "reason", "reasons", "item", "items", "message", "held_roles"},
-	"permission.not_in_scope":                {"reason", "kg", "items", "graph_max_sensitivity", "required", "ability", "message", "held_roles"},
-	"permission.self_approval":               {"reason", "items", "required", "ability", "message", "held_roles"},
-	"permission.hidden_attribute":            {"detail"},
-	"permission.mcp_not_allowed":             {},
-	"not_found.resource":                     {"resource", "id", "item"},
+	"permission.role_missing":                {"required", "ability", "reason", "reasons", "item", "items", "message", "held_roles", "missing"},
+	"permission.not_in_scope":                {"reason", "kg", "items", "graph_max_sensitivity", "required", "ability", "message", "held_roles", "missing"},
+	"permission.self_approval":               {"reason", "items", "required", "ability", "message", "held_roles", "missing"},
+	"permission.hidden_attribute":            {"detail", "missing"},
+	"permission.mcp_not_allowed":             {"reason", "required", "held_roles", "missing"},
+	"not_found.resource":                     {"resource", "id", "item", "fix"},
 	"invalid_input.field":                    {"message", "reason", "detail", "field", "omitted"},
 	"invalid_input.field_format":             {"expected", "reason", "item", "message"},
 	"invalid_input.field_required":           {"field"},
@@ -187,7 +191,7 @@ var problemParams = map[string][]string{
 	"invalid_input.fields_unknown":           {"detail", "field", "allowed"},
 	"invalid_input.include_unknown":          {"include", "allowed", "detail"},
 	"invalid_input.body_too_large":           {"max_bytes"},
-	"invalid_input.method_not_allowed":       {"method", "allowed"},
+	"invalid_input.method_not_allowed":       {"method", "allowed", "fix"},
 	"invalid_input.not_acceptable":           {"accept"},
 	"invalid_input.unsupported_media_type":   {"content_type"},
 	"invalid_input.webhook_body":             {"reason"},

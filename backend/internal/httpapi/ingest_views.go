@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The views of the runs and the sources (ADR-0135). Each is made of the fields the contract names and nothing else, so a field the service
@@ -9,6 +11,14 @@ import (
 // how a source is reached: the service gives none of them to a reader.
 
 // textOrNil is a text, or null when it is empty.
+// runRefOf is the id of a run as the API says it, or nil for the number 0, which is no run (an envelope that was kept before any run took it has none).
+func runRefOf(no int64) any {
+	if no == 0 {
+		return nil
+	}
+	return kernel.RunRef(no)
+}
+
 func textOrNil(s string) any {
 	if s == "" {
 		return nil
@@ -30,11 +40,28 @@ func runView(r ingestsvc.Run) map[string]any {
 		end = o.End
 	}
 	return map[string]any{
-		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
+		"id": kernel.RunRef(r.ID), "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": reportView(r.Report), "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
+}
+
+// reportView is the report of a run as the API says it: as the runner made it, with the run in it named by its id (R-000007) like everywhere else; a report that
+// is no run's (a trial's) has null there.
+func reportView(rep ingestsvc.Report) any {
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		return rep
+	}
+	var view map[string]any
+	if json.Unmarshal(raw, &view) != nil {
+		return rep
+	}
+	if n, ok := view["run"].(float64); ok {
+		view["run"] = runRefOf(int64(n))
+	}
+	return view
 }
 
 // GuardViews are the reasons of the safeguards of a run with the report it has, as the contract says them (a trial ingest shows them as a run does).
@@ -91,7 +118,7 @@ func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	}
 	var last any
 	if r := s.LastRun; r != nil {
-		last = map[string]any{"id": r.ID, "kg": r.KG, "stage": r.Stage, "started_at": timeText(r.StartedAt), "ended_at": timeText(r.EndedAt)}
+		last = map[string]any{"id": kernel.RunRef(r.ID), "kg": r.KG, "stage": r.Stage, "started_at": timeText(r.StartedAt), "ended_at": timeText(r.EndedAt)}
 	}
 	windows := make([]map[string]any, 0, len(s.Windows))
 	for _, w := range s.Windows {
@@ -163,4 +190,29 @@ func applyModeView(stored string) string {
 		return "after_review"
 	}
 	return stored
+}
+
+// The views above name the KG of a run as the record has it; the answer gives it as every answer does, the id and the alias (ADR-0253 decision 4).
+
+// runOut is runView with the KG as kg and kg_alias.
+func (c *call) runOut(r ingestsvc.Run) map[string]any {
+	v := runView(r)
+	c.putKG(v, "kg")
+	return v
+}
+
+// sourceOut is sourceView with the KG of its last run as kg and kg_alias.
+func (c *call) sourceOut(s ingestsvc.SourceInfo) map[string]any {
+	v := sourceView(s)
+	if last, ok := v["last_run"].(map[string]any); ok {
+		c.putKG(last, "kg")
+	}
+	return v
+}
+
+// trialOut is trialView with the KG as kg and kg_alias.
+func (c *call) trialOut(t TrialIngest, samples bool, ov overlapsShown) map[string]any {
+	v := trialView(t, samples, ov)
+	c.putKG(v, "kg")
+	return v
 }

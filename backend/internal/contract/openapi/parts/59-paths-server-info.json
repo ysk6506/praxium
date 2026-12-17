@@ -43,6 +43,7 @@
                       "kgs": [
                         {
                           "kg": "kg-63033b0ca389c35a",
+                          "kg_alias": "main",
                           "name": "main",
                           "generator": 16,
                           "state": "ready"
@@ -59,6 +60,7 @@
                       "kgs": [
                         {
                           "kg": "kg-63033b0ca389c35a",
+                          "kg_alias": "main",
                           "name": "main",
                           "history_floor": 1200,
                           "history_floor_at": "2026-01-02T03:04:05Z",

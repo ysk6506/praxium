@@ -2,8 +2,10 @@ package mcpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
+	"github.com/ysk6506/praxium/backend/internal/contract"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
@@ -205,7 +207,7 @@ func (ex *exchange) toolResult(res Result) (toolResult, bool) {
 	}
 	if res.Problem != nil {
 		out.IsError = true
-		out.Content = []contentBlock{{Type: "text", Text: problemText(res.Problem)}}
+		out.Content = []contentBlock{{Type: "text", Text: problemText(res.Problem, ex.a.trace)}}
 		return out, true
 	}
 	text, err := json.Marshal(res.Structured)
@@ -217,24 +219,21 @@ func (ex *exchange) toolResult(res Result) (toolResult, bool) {
 	return out, true
 }
 
-// problemText is the JSON text of a refusal of a tool: the code of the catalogue, its params and fields (the words of
-// the caller in them cleaned), and a fixed line of what to do.
-func problemText(p *kgread.Problem) string {
-	body := map[string]any{"code": p.Code}
-	if len(p.Params) > 0 {
-		body["params"] = cleanValue(p.Params)
-	}
-	if len(p.Fields) > 0 {
-		fields := make([]any, 0, len(p.Fields))
-		for _, f := range p.Fields {
-			entry := map[string]any{"pointer": cleanValue(f.Pointer), "code": f.Code}
-			if len(f.Params) > 0 {
-				entry["params"] = cleanValue(f.Params)
-			}
-			fields = append(fields, entry)
+// problemText is the JSON text of a refusal of a tool: the one error body of the API (contract.ErrorAnswer: code, message, fix, params and the entries of the
+// wrong fields), with the words of the caller in the params and the fields cleaned.
+func problemText(p *kgread.Problem, trace string) string {
+	params, _ := cleanValue(p.Params).(map[string]any)
+	var fields []contract.FieldProblem
+	for _, f := range p.Fields {
+		entry := contract.FieldProblem{Pointer: fmt.Sprint(cleanValue(f.Pointer)), Code: f.Code}
+		if len(f.Params) > 0 {
+			entry.Params, _ = cleanValue(f.Params).(map[string]any)
 		}
-		body["errors"] = fields
+		fields = append(fields, entry)
 	}
-	text, _ := json.Marshal(map[string]any{"error": body, "next": "Correct the call as the error says and call again."})
+	if len(params) == 0 {
+		params = nil
+	}
+	text, _ := json.Marshal(contract.NewErrorAnswer(p.Code, params, trace, fields, nil))
 	return string(text)
 }

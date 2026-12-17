@@ -332,6 +332,16 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	if r.header.Get("ETag") != `"r5"` || r.json(t)["params"].(map[string]any)["current_etag"] != `"r5"` || r.json(t)["params"].(map[string]any)["item"] != 0.0 {
 		t.Errorf("the tag of a stale item: %v %s", r.header, r.body)
 	}
+	// [REQ-1864] changed_fields is what the service found between the revision the caller read and the current one, and it is left out when the service cannot
+	// tell: an empty list would say that nothing changed
+	if _, told := r.json(t)["changed_fields"]; told {
+		t.Errorf("a stale item whose earlier revision is unknown has no changed_fields: %s", r.body)
+	}
+	fake.err = &httpapi.ItemsStale{Item: 0, ItemID: "item-0000000000000001", Current: `"r5"`, Sent: `"r4"`, Changed: []string{"/connection/base_url", "/tags/0"}}
+	r = e.irPost("/v1/proposals", diChange, "key-00000096")
+	if got, _ := r.json(t)["changed_fields"].([]any); len(got) != 2 || got[0] != "/connection/base_url" || got[1] != "/tags/0" {
+		t.Errorf("a stale item says the values that changed: %s", r.body)
+	}
 	fake.err = &httpapi.ItemsNeedConnection{Item: 2, Reasons: []string{"auth"}}
 	r = e.irPost("/v1/proposals", diChange, "key-00000097")
 	if p := r.json(t)["params"].(map[string]any); p["ability"] != "run_sources" || p["item"] != 2.0 || p["required"].([]any)[0] != "operator" {

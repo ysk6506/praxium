@@ -159,6 +159,9 @@ func TestErrorExamplesUseOnlyCataloguedCodes(t *testing.T) {
 		if example["type"] != "/v1/problems/"+code {
 			t.Errorf("%s: type %v does not point at the code", where, example["type"])
 		}
+		if example["detail"] == nil || example["fix"] == nil || example["title"] == nil {
+			t.Errorf("%s: the example of %s has no title, no detail or no fix", where, code)
+		}
 		seen[code] = true
 	}
 	walkResponses(t, root, doc, check)

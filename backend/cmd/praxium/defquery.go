@@ -167,3 +167,13 @@ func (q *queryDefs) stored(ctx context.Context, st *modelState, setNo int64, cha
 
 // errBusy is a definition store that another praxium holds now.
 var errBusy = errors.New("the definition store is in use by another praxium command; try again in a moment")
+
+// queryDefsFor is the definition store the saved queries and the edge definitions are items of: that of the data folder, also when the folder is new and holds no
+// definitions yet (ADR-0195, ADR-0208). Without a data folder they are in the table alone and nil is the answer. A new folder must not be told apart: a query saved
+// in the first hour of an install would skip the proposal, the risk grade and the approval that every other save has.
+func queryDefsFor(dir string, d wiring, f *following) savedquery.Definitions {
+	if dir == "" {
+		return nil
+	}
+	return newQueryDefs(dir, d, f)
+}

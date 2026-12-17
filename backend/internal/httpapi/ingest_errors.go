@@ -75,7 +75,7 @@ func streamProblem(err error) (string, map[string]any, bool) {
 // openRunParams are the params of the answer to a start that met a run that is not over: the run, and, when the run waits for a person (ADR-0218), why and
 // when to send again, so that a sender that was refused knows to keep what it sent.
 func openRunParams(no ingestsvc.RunID, err error) map[string]any {
-	params := map[string]any{"run_id": no}
+	params := map[string]any{"run_id": kernel.RunRef(no)}
 	var open *ingestsvc.OpenRunError
 	if !errors.As(err, &open) || open.Reason == "" {
 		return params

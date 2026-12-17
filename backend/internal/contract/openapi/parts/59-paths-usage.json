@@ -161,6 +161,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -169,6 +172,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -186,7 +192,7 @@
                       "object_type": "PhysicalServer",
                       "attribute": "name",
                       "saved_query": null,
-                      "kgs": ["main"],
+                      "kgs": [{ "kg": "kg-63033b0ca389c35a", "kg_alias": "main" }],
                       "reads": 12,
                       "first_read_at": "2030-01-01T09:00:00Z",
                       "last_read_at": "2030-01-02T03:04:05Z"
@@ -215,6 +221,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -247,12 +256,21 @@
       "get": {
         "operationId": "listUnreadItems",
         "summary": "See what nobody reads",
-        "description": "The object types, attributes and feeds of the definitions that no caller read in the window (REQ-189). A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
+        "description": "A list with a row for each object type, attribute or feed of the definitions that no caller read in the window (REQ-189); kind says which and status whether it is known that nobody read it. A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
         "tags": ["definitions"],
         "x-required-role": ["admin", "auditor"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
           {
             "name": "days",
             "in": "query",
@@ -315,53 +333,82 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UnreadItemsAnswer"
+                  "$ref": "#/components/schemas/UnreadItemList"
                 },
                 "example": {
-                  "data": {
-                    "object_types": ["Switch"],
-                    "attributes": [
-                      {
-                        "object_type": "PhysicalServer",
-                        "attribute": "serial"
-                      }
-                    ],
-                    "feeds": [
-                      {
-                        "id": "f_switches",
-                        "object_type": "Switch",
-                        "item_id": "item-0123456789abcdee",
-                        "attributes": ["name"]
-                      }
-                    ],
-                    "undetermined": {
-                      "object_types": [],
-                      "attributes": [],
-                      "feeds": []
+                  "data": [
+                    {
+                      "kind": "object_type",
+                      "status": "unread",
+                      "object_type": "Switch",
+                      "attribute": null,
+                      "feed_id": null,
+                      "item_id": null,
+                      "feed_attributes": null
+                    },
+                    {
+                      "kind": "attribute",
+                      "status": "unread",
+                      "object_type": "PhysicalServer",
+                      "attribute": "serial",
+                      "feed_id": null,
+                      "item_id": null,
+                      "feed_attributes": null
+                    },
+                    {
+                      "kind": "feed",
+                      "status": "unread",
+                      "object_type": "Switch",
+                      "attribute": null,
+                      "feed_id": "f_switches",
+                      "item_id": "item-0123456789abcdee",
+                      "feed_attributes": ["name"]
                     }
-                  },
+                  ],
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 3,
+                      "total": 3,
+                      "total_relation": "eq",
+                      "truncated": false,
+                      "has_more": false
+                    },
+                    "window": {
+                      "since": "2029-12-03T03:04:05Z",
+                      "until": null,
+                      "lines_read": 40,
+                      "truncated": false,
+                      "truncated_records": [],
+                      "ad_hoc_statements": 0
+                    },
                     "definition_set": {
                       "set_no": 13,
                       "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-                    },
-                    "since": "2029-12-03T03:04:05Z",
-                    "until": null,
-                    "lines_read": 40,
-                    "truncated": false,
-                    "truncated_records": [],
-                    "ad_hoc_statements": 0
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           }
+        },
+        "x-list-exempt": {
+          "fields": "A row is a few small fields; there is nothing to leave out.",
+          "filter": "days already narrows the window; the answer is that window read whole.",
+          "sort": "The rows come in one fixed order: what nobody read first, then what is undetermined."
         }
       }
     },
@@ -414,6 +461,15 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -446,6 +502,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -454,30 +513,46 @@
                   "$ref": "#/components/schemas/FlappingStatesAnswer"
                 },
                 "example": {
-                  "data": {
-                    "groups": [
-                      {
-                        "object_type": "PhysicalServer",
-                        "attribute": "power_state",
-                        "objects": 3,
-                        "flips": 11,
-                        "example_object_ids": ["obj_0123456789abcdef0123456789"]
-                      }
-                    ],
+                  "data": [
+                    {
+                      "object_type": "PhysicalServer",
+                      "attribute": "power_state",
+                      "objects": 3,
+                      "flips": 11,
+                      "example_object_ids": ["obj_0123456789abcdef0123456789"]
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "main",
+                    "kg_alias": "main",
                     "from_change_seq": 4100,
                     "to_change_seq": 5100,
                     "lines_read": 812,
-                    "truncated": false,
-                    "flapping_states": 3
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef",
-                    "kg": "main"
+                    "window_truncated": false,
+                    "flapping_states": 3,
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           }
+        },
+        "x-list-exempt": {
+          "fields": "Each group is a few small fields; there is nothing to leave out.",
+          "filter": "The window and min_flips already narrow the groups; the answer is one window read whole.",
+          "sort": "The groups are in one fixed order: most flips first."
         }
       }
     }

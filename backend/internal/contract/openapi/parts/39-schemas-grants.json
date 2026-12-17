@@ -312,6 +312,10 @@
             "type": ["string", "null"],
             "description": "The knowledge graph it concerns."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "outcome": {
             "type": "string",
             "description": "allowed, denied, ok, refused or failed.",

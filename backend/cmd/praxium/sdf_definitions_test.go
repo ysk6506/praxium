@@ -81,6 +81,9 @@ func TestSdfASourceAndAMappingAreWrittenLikeEveryOtherDefinition(t *testing.T) {
 	}
 	if st, out, _ = s.call("PUT", "/v1/source-definitions/src_a", changed, "If-Match", `"r9"`); st != 412 {
 		t.Errorf("a change with a tag that is not the current one: %d %v", st, out)
+	} else if _, told := out["changed_fields"]; told {
+		// [REQ-1864] r9 is no revision of the item, so the server cannot say what changed and says nothing (an empty list would say that nothing changed)
+		t.Errorf("a tag that names no revision gets no changed_fields: %v", out)
 	}
 	st, out, hdr = s.call("PUT", "/v1/source-definitions/src_a", changed, "If-Match", `"r1"`)
 	if st != 200 || hdr.Get("ETag") != `"r2"` || kdsData(out)["state"] != "merged" {

@@ -7,6 +7,7 @@
  */
 import type { QueryObject, SyncRun, SyncRunStage, SyncRunStart } from "../api";
 import type { ErrorView } from "./errors";
+import { runRef } from "./router";
 
 /** The tones a stage is shown in; the screen maps them to its badges. A tone never stands alone: the stage has a name. */
 export type StageTone = "accent" | "ok" | "danger" | "warn" | "neutral";
@@ -122,7 +123,7 @@ export const endClassName = (endClass: string): string => nameOf(END_CLASS_NAMES
 export const RUN_POLL_MS = 3000;
 
 /** What a screen reader is told when the stage of a run changes. */
-export const stageChangeMessage = (id: number, from: string, to: string): string =>
+export const stageChangeMessage = (id: string, from: string, to: string): string =>
   `실행 ${id}의 단계가 바뀌었습니다. 이전: ${stageName(from)}, 지금: ${stageName(to)}.`;
 
 /** The safeguard reasons a start may accept (`accept`), in the order the form lists them. */
@@ -417,11 +418,10 @@ const ROLE_VERB: Readonly<Record<Exclude<RunAction, "read">, string>> = {
   discard: "버리",
 };
 
-/** The number of the run an error says is open (`conflict.ingest_run_open`), when it says one. */
-export function openRunOf(error: Pick<ErrorView, "code" | "params">): number | undefined {
+/** The id of the run an error says is open (`conflict.ingest_run_open`), when it says one. */
+export function openRunOf(error: Pick<ErrorView, "code" | "params">): string | undefined {
   if (error.code !== "conflict.ingest_run_open") return undefined;
-  const no = error.params?.run_id;
-  return typeof no === "number" && Number.isInteger(no) && no >= 1 ? no : undefined;
+  return runRef(error.params?.run_id as string | undefined);
 }
 
 /**

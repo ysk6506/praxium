@@ -151,7 +151,7 @@ func qrServer(t *testing.T, svc *qrFake, kind access.SubjectKind, grade func(acc
 	}
 	logs := &bytes.Buffer{}
 	cfg := httpapi.Config{Registry: reg, Authenticator: qrAuth{kind: kind, roles: roles}, Clock: kernel.NewManualClock(qrAt), IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", QueryGrade: grade}
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", QueryGrade: grade, KGs: mainKGSource(t, reg)}
 	if svc != nil {
 		cfg.SavedQueries = svc
 	}
@@ -215,17 +215,17 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	if sq, _ := irData(t, r)["saved_query"].(map[string]any); r.status != http.StatusOK || r.header.Get("ETag") != `"r2"` || sq["revision"] != 2.0 {
 		t.Fatalf("a new revision: %d %s", r.status, r.body)
 	}
-	r = qrSend(e, http.MethodPost, "/v1/saved-queries/servers-in-rack:run", `{"kg":"main","params":{"rack_name":"rack-a-01"},"max_rows":50}`)
-	e.irFits("POST", "/v1/saved-queries/{query_id}:run", r)
-	d = irData(t, r)
-	if r.status != http.StatusOK || len(d["rows"].([]any)) != 2 || d["truncated"] != false || r.json(t)["meta"].(map[string]any)["as_of"].(map[string]any)["change_seq"] != 5.0 {
+	r = qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:run", `{"params":{"rack_name":"rack-a-01"},"max_rows":50}`)
+	e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:run", r)
+	meta := r.json(t)["meta"].(map[string]any)
+	if rows, _ := r.json(t)["data"].([]any); r.status != http.StatusOK || len(rows) != 2 || meta["result_complete"].(map[string]any)["truncated"] != false || meta["as_of"].(map[string]any)["change_seq"] != 5.0 {
 		t.Fatalf("a call: %d %s", r.status, r.body)
 	}
 	if c := f.calls[0]; c.ID != "servers-in-rack" || c.KG != "main" || c.Params["rack_name"] != "rack-a-01" || c.MaxRows != 50 || c.Caller.Account != "caller-1" || !c.Caller.Human || c.Caller.AdHoc {
 		t.Errorf("what the service was asked: %+v", c)
 	}
-	r = qrSend(e, http.MethodPost, "/v1/saved-queries/servers-in-rack:explain", `{"params":{"rack_name":"x"}}`)
-	e.irFits("POST", "/v1/saved-queries/{query_id}:explain", r)
+	r = qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:explain", `{"params":{"rack_name":"x"}}`)
+	e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:explain", r)
 	if plan, _ := irData(t, r)["plan"].([]any); r.status != http.StatusOK || len(plan) != 1 {
 		t.Fatalf("a plan: %d %s", r.status, r.body)
 	}
@@ -236,7 +236,7 @@ func TestQrEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	}
 	r = qrSend(e, http.MethodPost, "/v1/kgs/main/queries:run", `{"sql":"SELECT serial FROM machine WHERE serial = $1","args":["SN-A"]}`)
 	e.irFits("POST", "/v1/kgs/{kg}/queries:run", r)
-	if r.status != http.StatusOK || len(irData(t, r)["rows"].([]any)) != 2 || f.adhoc[0].SQL == "" || f.adhoc[0].Args[0] != "SN-A" || f.adhoc[0].KG != "main" || !f.adhoc[0].Caller.AdHoc {
+	if r.status != http.StatusOK || len(r.json(t)["data"].([]any)) != 2 || f.adhoc[0].SQL == "" || f.adhoc[0].Args[0] != "SN-A" || f.adhoc[0].KG != "main" || !f.adhoc[0].Caller.AdHoc {
 		t.Fatalf("a free-form query: %d %s", r.status, r.body)
 	}
 	r = qrSend(e, http.MethodPost, "/v1/kgs/main/queries:explain", `{"sql":"SELECT 1"}`)
@@ -296,7 +296,7 @@ func TestQrACallCarriesTheGradeAndARefusalIsToldByItsCode(t *testing.T) {
 	f := qrNew()
 	e := qrServer(t, f, access.SubjectPerson, func(access.Subject) model.Sensitivity { return model.SensitivityRestricted }, access.RoleViewer)
 	f.saved["servers-in-rack"] = httpapi.SavedQueryInfo{Doc: json.RawMessage(qrDef), ID: "servers-in-rack", Revision: 1, Status: "ok", CheckedAt: qrAt, CreatedAt: qrAt, UpdatedAt: qrAt}
-	qrSend(e, http.MethodPost, "/v1/saved-queries/servers-in-rack:run", `{}`)
+	qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:run", `{}`)
 	if f.calls[0].Caller.Grade != model.SensitivityRestricted {
 		t.Errorf("the grade of the call: %q", f.calls[0].Caller.Grade)
 	}
@@ -318,8 +318,8 @@ func TestQrACallCarriesTheGradeAndARefusalIsToldByItsCode(t *testing.T) {
 			"invalid_input.field", ""},
 	} {
 		f.refusal = c.err
-		r := qrSend(e, http.MethodPost, "/v1/saved-queries/servers-in-rack:run", `{}`)
-		e.irFits("POST", "/v1/saved-queries/{query_id}:run", r)
+		r := qrSend(e, http.MethodPost, "/v1/kgs/main/saved-queries/servers-in-rack:run", `{}`)
+		e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:run", r)
 		params, _ := r.json(t)["params"].(map[string]any)
 		if r.status != c.status || r.code(t) != c.code || (c.reason != "" && params["reason"] != c.reason) {
 			t.Errorf("%v: %d %s", c.err, r.status, r.body)
@@ -368,7 +368,7 @@ func TestQrAFreeFormQueryIsForAPersonWithTheRole(t *testing.T) {
 // [REQ-595] A server without the service says so, with one code, for every route that needs it.
 func TestQrWithoutTheServiceTheRoutesSaySo(t *testing.T) {
 	e := qrServer(t, nil, access.SubjectPerson, nil, access.RoleEditor, access.RoleOperator)
-	for _, c := range [][3]string{{"GET", "/v1/saved-queries", ""}, {"POST", "/v1/saved-queries/x:run", `{}`}, {"POST", "/v1/kgs/main/queries:run", `{"sql":"SELECT 1"}`}} {
+	for _, c := range [][3]string{{"GET", "/v1/saved-queries", ""}, {"POST", "/v1/kgs/main/saved-queries/x:run", `{}`}, {"POST", "/v1/kgs/main/queries:run", `{"sql":"SELECT 1"}`}} {
 		if r := qrSend(e, c[0], c[1], c[2]); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" || irParams(t, r)["flag"] != "-queries" {
 			t.Errorf("%s %s: %d %s", c[0], c[1], r.status, r.body)
 		}
@@ -386,7 +386,7 @@ func TestQrASavedQueryRunsUnderTheKGPathAndKeepsItsPin(t *testing.T) {
 		t.Fatalf("a save: %d %s", r.status, r.body)
 	}
 	r = qrSend(e, http.MethodPost, "/v1/kgs/kg-one/saved-queries/servers-in-rack:run",
-		`{"kg":"ignored","params":{"rack_name":"rack-a-01"},"kg_version_id":"kv_00000000000000000000000000000001","generation":3}`)
+		`{"params":{"rack_name":"rack-a-01"},"kg_version_id":"kv_00000000000000000000000000000001","generation":3}`)
 	e.irFits("POST", "/v1/kgs/{kg}/saved-queries/{query_id}:run", r)
 	if r.status != http.StatusOK {
 		t.Fatalf("a call under the path of a KG: %d %s", r.status, r.body)

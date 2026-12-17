@@ -12,6 +12,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The routes of what comes into a source from outside, and of what is done to what a source gave: the ingestion envelope (REQ-123,
@@ -92,12 +93,12 @@ func (c *call) pushEnvelope() {
 		c.ingestError(err, ingestRef{kg: pushKG, source: env.SourceID, dataset: env.DatasetID})
 		return
 	}
-	c.audit("envelope_received", "source_id", env.SourceID, "dataset_id", env.DatasetID, "capture_id", env.CaptureID, "records", res.Records, "run_id", res.Run, "duplicate", res.Duplicate)
+	c.audit("envelope_received", "source_id", env.SourceID, "dataset_id", env.DatasetID, "capture_id", env.CaptureID, "records", res.Records, "run_id", runRefOf(res.Run), "duplicate", res.Duplicate)
 	if res.Run != 0 {
-		c.w.Header().Set("Location", "/v1/sync-runs/"+strconv.FormatInt(res.Run, 10))
+		c.w.Header().Set("Location", "/v1/sync-runs/"+kernel.RunRef(res.Run))
 	}
 	c.accepted(map[string]any{"capture_id": env.CaptureID, "accepted": res.Records - res.Rejected, "rejected": res.Rejected, "redacted_again": 0,
-		"run_id": res.Run, "duplicate": res.Duplicate}, map[string]any{})
+		"run_id": runRefOf(res.Run), "duplicate": res.Duplicate}, map[string]any{})
 }
 
 // MaxStreamBytes is the most bytes of the body of a push of changes the entrance reads.
@@ -232,13 +233,13 @@ func (c *call) startRefresh() {
 		c.ingestError(err, ingestRef{kg: kg, source: body.Source})
 		return
 	}
-	c.audit("refresh_started", "run_id", no, "kg", kg, "source_id", body.Source, "datasets", len(body.Targets))
+	c.audit("refresh_started", "run_id", kernel.RunRef(no), "kg", kg, "source_id", body.Source, "datasets", len(body.Targets))
 	run, err := svc.Get(c.r.Context(), no)
 	if err != nil {
 		c.ingestError(err, ingestRef{run: strconv.FormatInt(no, 10)})
 		return
 	}
-	c.w.Header().Set("Location", "/v1/sync-runs/"+strconv.FormatInt(no, 10))
+	c.w.Header().Set("Location", "/v1/sync-runs/"+kernel.RunRef(no))
 	data, meta := c.runAnswer(run)
 	c.accepted(data, meta)
 }

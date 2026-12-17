@@ -124,7 +124,7 @@ function RunFilters({
   const change = (next: Partial<RunsView>): void =>
     set(runsViewParams({ ...view, ...next }), "push");
   const sourceIds = sources.map((s) => s.id);
-  const kgNames = (kgs.state.data ?? []).map((k) => k.alias ?? k.kg_id);
+  const kgNames = (kgs.state.data ?? []).map((k) => k.alias ?? k.id);
   const kept = (current: string | undefined, known: readonly string[]) =>
     current !== undefined && !known.includes(current) ? [{ value: current, label: current }] : [];
   return (
@@ -294,7 +294,7 @@ function RunsSection(props: {
 
 export interface RunsScreenProps {
   /** Where to go once a run is started: its own screen. */
-  readonly onOpenRun: (id: number) => void;
+  readonly onOpenRun: (id: string) => void;
   /** Makes the `Idempotency-Key` of a start; tests give a counter. */
   readonly newKey?: () => string;
 }

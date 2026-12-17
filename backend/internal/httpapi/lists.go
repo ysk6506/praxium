@@ -282,7 +282,7 @@ func errorCodeList(dk DefinitionKinds) *listDef {
 func errorCodeEntries(dk DefinitionKinds) []map[string]any {
 	var out []map[string]any
 	for _, p := range contract.ProblemCodes() {
-		out = append(out, map[string]any{"code": p.Code, "group": p.Group, "status": p.Status, "kind": "problem", "meaning": p.Meaning, "params": p.Params})
+		out = append(out, map[string]any{"code": p.Code, "group": p.Group, "status": p.Status, "kind": "problem", "meaning": p.Meaning, "message": p.Message, "fix": p.Fix, "params": p.Params})
 	}
 	type check struct {
 		meaning string

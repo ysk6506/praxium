@@ -123,6 +123,10 @@
             "type": "string",
             "description": "The KG the root cause is in."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "state": {
             "type": "string",
             "description": "open, or resolved when the root cause is gone.",
@@ -209,6 +213,7 @@
         "required": [
           "issue_id",
           "kg",
+          "kg_alias",
           "state",
           "root_kind",
           "root_id",
@@ -253,6 +258,10 @@
                 "type": "string",
                 "description": "The KG the alerts are about."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "some_hidden": {
                 "type": "boolean",
                 "description": "Whether some alert of the KG is hidden from the caller."
@@ -265,7 +274,7 @@
                 "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "result_complete", "kg", "some_hidden"]
+            "required": ["trace_id", "result_complete", "kg", "kg_alias", "some_hidden"]
           }
         },
         "required": ["data", "meta"]
@@ -449,6 +458,10 @@
             "type": "string",
             "description": "The KG the root cause is in."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "state": {
             "type": "string",
             "description": "open, or resolved when the root cause is gone.",
@@ -556,6 +569,7 @@
         "required": [
           "issue_id",
           "kg",
+          "kg_alias",
           "state",
           "root_kind",
           "root_id",

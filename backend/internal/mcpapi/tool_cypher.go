@@ -29,19 +29,24 @@ const cypherInput = `{"type":"object","properties":{` + kgProps + `,` +
 	`"timeout_ms":{"type":"integer","minimum":1,"maximum":10000,"description":"The time FalkorDB may work on the query. Default 5000."}` +
 	`},"required":["query"],"additionalProperties":false}`
 
-const cypherMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"graph":{"type":"string"},"kg_version_id":{"type":["string","null"]},"applied_seq":{"type":"integer"},` +
+// The data of kg_cypher is the rows, as REST gives them (ADR-0253 decision 5): each row is a list of values in the order of meta.columns; whether the rows were
+// cut, the copy they were read on and how long the query ran are in meta.
+const cypherMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"graph":{"type":"string"},"columns":{"type":"array","items":{"type":"string"}},` +
+	`"elapsed_ms":{"type":"integer"},"next_cursor":{"type":["string","null"]},"kg_version_id":{"type":["string","null"]},"applied_seq":{"type":"integer"},` +
 	`"generation":{"type":"integer"},"loaded_at":{"type":["string","null"]},"schema_version":{"type":"integer"},"max_sensitivity":{"type":"string"},` +
 	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"values_truncated":{"type":"boolean"}},` +
-	`"required":["kg","graph","kg_version_id","applied_seq","generation","loaded_at","schema_version","max_sensitivity","result_complete","truncated","returned","values_truncated"],"additionalProperties":false}`
+	`"required":["kg","kg_alias","graph","columns","elapsed_ms","kg_version_id","applied_seq","generation","loaded_at","schema_version","max_sensitivity","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
 
-const cypherDataSchema = `{"type":"object","properties":{"columns":{"type":"array","items":{"type":"string"}},"rows":{"type":"array","items":{"type":"array","items":{}}},` +
-	`"truncated":{"type":"boolean"},"elapsed_ms":{"type":"integer"}},"required":["columns","rows","truncated"],"additionalProperties":false}`
+const cypherDataSchema = `{"type":"array","items":{"type":"array","items":{}}}`
 
 const cypherOutput = `{"type":"object","properties":{"meta":` + cypherMetaSchema + `,"next":{"type":"string"},"data":` + cypherDataSchema + `},"required":["meta","next","data"],"additionalProperties":false}`
 
 type cypherMeta struct {
-	KG              string  `json:"kg"`
+	kgName
 	Graph           string  `json:"graph"`
+	Columns         any     `json:"columns"`
+	ElapsedMS       int64   `json:"elapsed_ms"`
+	NextCursor      *string `json:"next_cursor"`
 	KGVersionID     *string `json:"kg_version_id"`
 	AppliedSeq      int64   `json:"applied_seq"`
 	Generation      int64   `json:"generation"`
@@ -72,7 +77,7 @@ func runCypher(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p}
 	}
-	kg, full, p := kgAndDetail(obj)
+	kg, _, p := kgAndDetail(obj)
 	if p != nil {
 		return Result{Problem: p}
 	}
@@ -97,7 +102,7 @@ func runCypher(ctx context.Context, deps ToolDeps, c Call) Result {
 	if p != nil {
 		return Result{Problem: p, Read: read}
 	}
-	return cypherResult(ans, kg, full, deps.maxBytes(), read)
+	return cypherResult(ans, deps.kgName(ctx, kg), deps.maxBytes(), read)
 }
 
 // cypherRequest reads the arguments of the call into a request that is checked and within what an agent may ask.
@@ -130,17 +135,19 @@ func cypherRequest(c Call, obj map[string]json.RawMessage, kg string) (kgread.Cy
 }
 
 // cypherResult is the answer of the tool: the rows within the limits, and the meta that says how old the copy is.
-func cypherResult(ans kgread.CypherAnswer, kg string, full bool, maxBytes int, read ReadNote) Result {
+func cypherResult(ans kgread.CypherAnswer, kg kgName, maxBytes int, read ReadNote) Result {
 	rows, cut := cypherRows(ans, maxBytes)
 	cols := ans.Columns
 	if cols == nil {
 		cols = []string{}
 	}
-	data := map[string]any{"columns": cols, "rows": rows, "truncated": cut}
-	if full {
-		data["elapsed_ms"] = ans.ElapsedMS
+	safe, valuesCut, err := safeData(rows)
+	var safeCols any
+	if err == nil {
+		var colsCut bool
+		safeCols, colsCut, err = safeData(cols)
+		valuesCut = valuesCut || colsCut
 	}
-	safe, valuesCut, err := safeData(data)
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
@@ -150,9 +157,10 @@ func cypherResult(ans kgread.CypherAnswer, kg string, full bool, maxBytes int, r
 	}
 	g := ans.Graph
 	read.Count, read.Truncated = len(rows), cut
-	return Result{Structured: envelope{Meta: cypherMeta{KG: kg, Graph: g.Name, KGVersionID: optionalText(g.KGVersionID), AppliedSeq: g.AppliedSeq, Generation: g.Generation,
+	meta := cypherMeta{kgName: kg, Graph: g.Name, Columns: safeCols, KGVersionID: optionalText(g.KGVersionID), AppliedSeq: g.AppliedSeq, Generation: g.Generation,
 		LoadedAt: optionalText(g.LoadedAt), SchemaVersion: g.SchemaVersion, MaxSensitivity: g.MaxSensitivity, ResultComplete: !cut, Truncated: cut, Returned: len(rows),
-		ValuesTruncated: valuesCut}, Next: next, Data: safe}, Read: read}
+		ValuesTruncated: valuesCut, ElapsedMS: ans.ElapsedMS}
+	return Result{Structured: envelope{Meta: meta, Next: next, Data: safe}, Read: read}
 }
 
 // cypherRows keeps the rows of the answer within the limits, the first rows first.

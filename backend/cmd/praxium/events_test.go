@@ -64,11 +64,11 @@ func TestEventsASucceededRunMakesTheChangeOfItsKGAndItsOwnEvent(t *testing.T) {
 	}
 	d := got[0].Data
 	counts, _ := d["counts"].([]events.Count)
-	if d["from_seq"] != int64(10) || d["to_seq"] != int64(14) || d["volatile_written"] != 5 || d["run_id"] != int64(7) || len(counts) != 2 ||
+	if d["from_seq"] != int64(10) || d["to_seq"] != int64(14) || d["volatile_written"] != 5 || d["run_id"] != "R-000007" || len(counts) != 2 ||
 		counts[0] != (events.Count{Kind: "link", Type: "MOUNTED_IN", Change: "added", Rows: 2}) {
 		t.Fatalf("the change of the KG: %+v", d)
 	}
-	if got[1].Resource != (events.Resource{Type: "sync-runs", ID: "7"}) || got[1].Data["state"] != "succeeded" || got[1].Data["source_id"] != "src_inventory" {
+	if got[1].Resource != (events.Resource{Type: "sync-runs", ID: "R-000007"}) || got[1].Data["state"] != "succeeded" || got[1].Data["source_id"] != "src_inventory" {
 		t.Fatalf("the event of the run: %+v", got[1])
 	}
 	sink2, log2, c2 := eventSinkFor(t)

@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
@@ -25,9 +26,11 @@ func writeLine(out io.Writer, format string, args ...any) {
 
 // cliShown is what is shown of a run.
 type cliShown struct {
-	no       int64
-	source   string
-	kg       string
+	no     int64
+	source string
+	kg     string
+	// kgRef is the KG as an answer names it, the id and the alias, whatever the flag called it (the lines of text keep the name of the flag).
+	kgRef    kgread.KGRef
 	res      ingest.FlowResult
 	problems []pgingest.RecordProblem
 	total    int
@@ -64,7 +67,7 @@ func printWaiting(out io.Writer, r ingest.RunReport) {
 // printRun prints a run for a person.
 func printRun(out io.Writer, s cliShown) {
 	r := s.res.Report
-	writeLine(out, "ingest run=%d source=%s kg=%s end=%s at=%s", s.no, s.source, s.kg, s.endText(), r.At)
+	writeLine(out, "ingest run=%s source=%s kg=%s end=%s at=%s", kernel.RunRef(s.no), s.source, s.kg, s.endText(), r.At)
 	if s.res.End.Stage == "" {
 		return
 	}
@@ -221,9 +224,10 @@ func printRunJSON(out io.Writer, s cliShown) {
 	}
 	outcome := s.outcomeOf()
 	text, _ := json.Marshal(struct {
-		Run           int64                   `json:"run"`
+		Run           string                  `json:"run"`
 		Source        string                  `json:"source"`
 		KG            string                  `json:"kg"`
+		KGAlias       any                     `json:"kg_alias"`
 		Stage         string                  `json:"stage,omitempty"`
 		Code          string                  `json:"code,omitempty"`
 		Reason        string                  `json:"reason,omitempty"`
@@ -236,9 +240,17 @@ func printRunJSON(out io.Writer, s cliShown) {
 		Problems      []cliJSONProblem        `json:"problems"`
 		ProblemsTotal int                     `json:"problems_total"`
 		FalkorDB      *cliJSONFalkor          `json:"falkordb,omitempty"`
-	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
+	}{Run: kernel.RunRef(s.no), Source: s.source, KG: s.jsonKG(), KGAlias: s.kgRef.AliasValue(), Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
 		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
+}
+
+// jsonKG is the KG of the JSON answer: its id, as the REST answers give it; the name the flag used when the KG cannot be found.
+func (s cliShown) jsonKG() string {
+	if s.kgRef.ID != "" {
+		return s.kgRef.ID
+	}
+	return s.kg
 }
 
 // cliJSONFalkor is the copy into FalkorDB as -json gives it.
@@ -279,6 +291,6 @@ func stageLimitStopped(verdict string) bool {
 
 // stageLimitError says what to do about a run that the stage limit stopped: more -accept does not help, the limit does.
 func stageLimitError(no int64) error {
-	return kernel.Errorf(ingest.CodeGuardStop, "the run %d was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
-		"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", no)
+	return kernel.Errorf(ingest.CodeGuardStop, "the run %s was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
+		"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", kernel.RunRef(no))
 }

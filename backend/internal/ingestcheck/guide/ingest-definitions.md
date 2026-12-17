@@ -392,7 +392,7 @@ praxium catalog value-types                 # 값 타입과 다듬는 규칙
 7절의 첫 실행이 낸 출력이다(시각은 생략했다).
 
 ```
-ingest run=1 source=src_my_servers kg=main end=succeeded at=…
+ingest run=R-000001 source=src_my_servers kg=main end=succeeded at=…
   dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=4 modified=0 unchanged=0 deleted=0 unseen=0 returned=0 duplicates=0 released=0
   identify bound=4 new_objects=4 new_keys=4 dropped=0 unresolved=0 lost_claims=0 left=0 unsettled=0
   … (expand, recompute, links, isolate의 줄)
@@ -536,7 +536,7 @@ praxium ingest run -store-dsn-file db.dsn -source source.json -mapping mapping.j
 출력은 5절의 것이다. `S-0004`의 상태 `점검`이 허용 값에 없다. 상태는 식별 키가 아니므로 서버 `db-02`는 만들어지고(`diff object PhysicalServer added=4`) `power_state`만 비었다. `skipped=1`은 합계 줄이다. `map`에 `"점검": "unknown"`을 더하고 같은 명령을 다시 실행하면 레코드는 그대로(`unchanged=4`)이고 `db-02`의 `power_state`가 `unknown`이 되며, `problem` 줄 없이 `completed without problems`로 끝난다. 매핑을 바꾼 뒤의 첫 실행은 바뀌지 않은 행의 문제도 지금 매핑으로 다시 계산하기 때문이다(6절).
 
 ```
-ingest run=2 source=src_my_servers kg=main end=succeeded at=…
+ingest run=R-000002 source=src_my_servers kg=main end=succeeded at=…
   dataset ds_servers coverage=complete pages=1 records=4 unreadable=0 skipped=1 added=0 modified=0 unchanged=4 deleted=0 unseen=0 returned=0 duplicates=0 released=0
   …
   diff rows=0 chunks=0 fingerprint=000000000000 retired_objects=0

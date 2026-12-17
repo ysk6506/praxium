@@ -366,7 +366,7 @@ func (c *call) itemsError(err error) {
 			map[string]any{"item": need.Item, "reasons": nonNilStrings(need.Reasons)})
 	case errors.As(err, &stale):
 		c.w.Header().Set("ETag", stale.Current)
-		c.fail("conflict.version_mismatch", map[string]any{"item": stale.Item, "item_id": stale.ItemID, "current_etag": stale.Current})
+		c.failWith("conflict.version_mismatch", map[string]any{"item": stale.Item, "item_id": stale.ItemID, "current_etag": stale.Current}, stale.Changed, nil)
 	case errors.As(err, &taken):
 		c.fail("conflict.state_not_allowed", map[string]any{"resource": "definition-item", "reason": "name_taken", "item": taken.Item, "kind": taken.Kind,
 			"name": taken.Name, "item_id": taken.ItemID})

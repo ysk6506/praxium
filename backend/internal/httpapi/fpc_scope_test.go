@@ -64,10 +64,10 @@ func TestFpsAProposalOfAKGTheCallerDoesNotReadIsAProposalThatIsNotThere(t *testi
 			t.Errorf("%s does not list it to the caller who reads: %v", list, out)
 		}
 	}
-	if _, out = f.call("ap-other", "GET", "/v1/merge-queue", "", ""); len(dfcData(out)["queue"].([]any)) != 0 {
+	if _, out = f.call("ap-other", "GET", "/v1/merge-queue", "", ""); len(dfcList(out)) != 0 {
 		t.Errorf("the queue lists it: %v", out)
 	}
-	if _, out = f.call("ap1", "GET", "/v1/merge-queue", "", ""); len(dfcData(out)["queue"].([]any)) != 1 {
+	if _, out = f.call("ap1", "GET", "/v1/merge-queue", "", ""); len(dfcList(out)) != 1 {
 		t.Errorf("the queue does not list it to the caller who reads: %v", out)
 	}
 	if st, out = f.call("ed1", "POST", "/v1/proposals/"+id+":merge", dfcAction+"merge", `{}`); st != 200 {

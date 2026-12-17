@@ -81,7 +81,7 @@ func (c *call) acceptDefinitions() {
 	if got.Outcome == AcceptDone {
 		c.audit("kg_definitions_accepted", "kg", got.KG, "definition_set_no", got.To.SetNo, "from_change_seq", got.FromSeq)
 	}
-	c.ok(acceptView(got, body.DryRun), nil)
+	c.ok(c.acceptView(got, body.DryRun), nil)
 }
 
 // acceptRefused answers a refusal: the state of the KG, else the mapping of the reads (the storage's reason, a KG that is not there).
@@ -99,7 +99,7 @@ func (c *call) acceptRefused(kg string, err error) {
 }
 
 // acceptView is the data of the answer.
-func acceptView(a KGAccepted, dryRun bool) map[string]any {
+func (c *call) acceptView(a KGAccepted, dryRun bool) map[string]any {
 	var from any
 	if a.Outcome == AcceptDone {
 		from = a.FromSeq
@@ -110,8 +110,10 @@ func acceptView(a KGAccepted, dryRun bool) map[string]any {
 		leaving = append(leaving, map[string]any{"type_no": l.TypeNo, "object_type": nullable(l.Type), "attribute_nos": attrs, "whole_type": l.Whole,
 			"objects": l.Objects, "estimated": l.Estimated})
 	}
-	return map[string]any{"kg": a.KG, "dry_run": dryRun, "outcome": a.Outcome, "from": sideView(a.From), "to": sideView(a.To),
+	out := map[string]any{"kg": a.KG, "dry_run": dryRun, "outcome": a.Outcome, "from": sideView(a.From), "to": sideView(a.To),
 		"from_change_seq": from, "leaving": leaving}
+	c.putKG(out, "kg")
+	return out
 }
 
 func sideView(s KGDefinitionSide) map[string]any {

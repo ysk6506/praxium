@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestIngestRestEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 	r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
 	e.irFits("POST", "/v1/sync-runs", r)
 	data := irData(t, r)
-	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/8" || data["id"] != 8.0 || data["stage"] != "receiving" ||
+	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/R-000008" || data["id"] != "R-000008" || data["stage"] != "receiving" ||
 		data["ended_at"] != nil || data["end"] != nil || data["source_id"] != "src_inventory" || r.header.Get("X-Trace-Id") == "" {
 		t.Fatalf("a start: %d %v %s", r.status, r.header, r.body)
 	}
@@ -43,19 +44,19 @@ func TestIngestRestEveryRouteAnswersWhatTheContractSays(t *testing.T) {
 		}
 	}
 
-	r = e.get("/v1/sync-runs/8")
+	r = e.get("/v1/sync-runs/R-000008")
 	e.irFits("GET", "/v1/sync-runs/{run_id}", r)
-	if r.status != http.StatusOK || irData(t, r)["id"] != 8.0 {
+	if r.status != http.StatusOK || irData(t, r)["id"] != "R-000008" {
 		t.Errorf("a read of the run: %d %s", r.status, r.body)
 	}
 
-	r = e.irPost("/v1/sync-runs/8:cancel", "", "key-00000002")
+	r = e.irPost("/v1/sync-runs/R-000008:cancel", "", "key-00000002")
 	e.irFits("POST", "/v1/sync-runs/{run_id}:cancel", r)
 	if r.status != http.StatusAccepted || irData(t, r)["cancel_asked_at"] == nil || irData(t, r)["stage"] != "receiving" || len(fake.cancels) != 1 || fake.cancels[0] != 8 {
 		t.Errorf("a cancel: %d %s %v", r.status, r.body, fake.cancels)
 	}
-	if lines := e.irAudits(); len(lines) != 2 || lines[0]["event"] != "sync_run_started" || lines[0]["run_id"] != 8.0 || lines[0]["actor"] != "test-user" ||
-		lines[0]["source_id"] != "src_inventory" || lines[1]["event"] != "sync_run_cancel_asked" || lines[1]["run_id"] != 8.0 || lines[1]["trace_id"] != r.header.Get("X-Trace-Id") {
+	if lines := e.irAudits(); len(lines) != 2 || lines[0]["event"] != "sync_run_started" || lines[0]["run_id"] != "R-000008" || lines[0]["actor"] != "test-user" ||
+		lines[0]["source_id"] != "src_inventory" || lines[1]["event"] != "sync_run_cancel_asked" || lines[1]["run_id"] != "R-000008" || lines[1]["trace_id"] != r.header.Get("X-Trace-Id") {
 		t.Errorf("the audit lines of a start and a cancel: %v", lines)
 	}
 
@@ -93,7 +94,7 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 		if role == access.RoleOperator {
 			runs = http.StatusAccepted
 		}
-		for _, target := range []string{"/v1/sources", "/v1/sources/src_inventory", "/v1/sync-runs", "/v1/sync-runs/7"} {
+		for _, target := range []string{"/v1/sources", "/v1/sources/src_inventory", "/v1/sync-runs", "/v1/sync-runs/R-000007"} {
 			if r := e.get(target); r.status != reads {
 				t.Errorf("%s reads %s with %d, want %d", role, target, r.status, reads)
 			}
@@ -101,7 +102,7 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 		if r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001"); r.status != runs {
 			t.Errorf("%s starts a run with %d, want %d", role, r.status, runs)
 		}
-		if r := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000002"); r.status != runs {
+		if r := e.irPost("/v1/sync-runs/R-000007:cancel", "", "key-00000002"); r.status != runs {
 			t.Errorf("%s cancels a run with %d, want %d", role, r.status, runs)
 		}
 		if runs == http.StatusForbidden && (len(fake.starts) != 0 || len(fake.cancels) != 0 || len(e.irAudits()) != 0) {
@@ -109,8 +110,8 @@ func TestIngestRestEachRoleMayDoWhatTheRoleTableSays(t *testing.T) {
 		}
 	}
 	e := irServer(t, irNewFake(), access.RoleOperator)
-	for _, smp := range []sample{{method: "GET", target: "/v1/sources"}, {method: "GET", target: "/v1/sync-runs/7"}, {method: "POST", target: "/v1/sync-runs", body: irStartBody},
-		{method: "POST", target: "/v1/sync-runs/7:cancel"}} {
+	for _, smp := range []sample{{method: "GET", target: "/v1/sources"}, {method: "GET", target: "/v1/sync-runs/R-000007"}, {method: "POST", target: "/v1/sync-runs", body: irStartBody},
+		{method: "POST", target: "/v1/sync-runs/R-000007:cancel"}} {
 		if r := e.send(smp, false); r.status != http.StatusUnauthorized {
 			t.Errorf("%s %s without a token: %d", smp.method, smp.target, r.status)
 		}
@@ -159,19 +160,19 @@ func TestIngestRestACancelIsKeptOnceAndRefusedForARunThatIsOver(t *testing.T) {
 	fake.irPut(irRun(7, "src_inventory", "receiving"))
 	fake.irPut(irRun(8, "src_inventory", "succeeded"))
 	e := irServer(t, fake, access.RoleOperator)
-	first := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000001")
-	second := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000001")
+	first := e.irPost("/v1/sync-runs/R-000007:cancel", "", "key-00000001")
+	second := e.irPost("/v1/sync-runs/R-000007:cancel", "", "key-00000001")
 	if first.status != http.StatusAccepted || second.status != http.StatusAccepted || second.header.Get("Idempotent-Replayed") != "true" || len(fake.cancels) != 1 || len(e.irAudits()) != 1 {
 		t.Errorf("a cancel twice with one key: %d %d cancels=%v audits=%d", first.status, second.status, fake.cancels, len(e.irAudits()))
 	}
-	over := e.irPost("/v1/sync-runs/8:cancel", "", "key-00000002")
+	over := e.irPost("/v1/sync-runs/R-000008:cancel", "", "key-00000002")
 	e.irFits("POST", "/v1/sync-runs/{run_id}:cancel", over)
 	if over.status != http.StatusConflict || over.code(t) != "conflict.state_not_allowed" || irParams(t, over)["stage"] != "succeeded" || len(fake.cancels) != 1 {
 		t.Errorf("a cancel of a run that is over: %d %s", over.status, over.body)
 	}
 	fake.irFailing("Cancel", 0, kernel.Errorf(ingestsvc.CodeRunStage, "the run ended in the meantime"))
-	race := e.irPost("/v1/sync-runs/7:cancel", "", "key-00000003")
-	if race.status != http.StatusConflict || race.code(t) != "conflict.state_not_allowed" || irParams(t, race)["id"] != "7" {
+	race := e.irPost("/v1/sync-runs/R-000007:cancel", "", "key-00000003")
+	if race.status != http.StatusConflict || race.code(t) != "conflict.state_not_allowed" || irParams(t, race)["id"] != "R-000007" {
 		t.Errorf("a run that ended between the read and the cancel: %d %s", race.status, race.body)
 	}
 }
@@ -194,13 +195,13 @@ func TestIngestRestTheMetaSaysWhatTheCallerMayDo(t *testing.T) {
 		return actions[0].(map[string]any)
 	}
 	operator, viewer := irServer(t, fake, access.RoleOperator), irServer(t, fake, access.RoleViewer)
-	if a := action(operator, "/v1/sync-runs/7"); a["action"] != "cancel" || a["allowed"] != true || a["reason_code"] != nil {
+	if a := action(operator, "/v1/sync-runs/R-000007"); a["action"] != "cancel" || a["allowed"] != true || a["reason_code"] != nil {
 		t.Errorf("an operator, a run going on: %v", a)
 	}
-	if a := action(operator, "/v1/sync-runs/8"); a["allowed"] != false || a["reason_code"] != "conflict.state" {
+	if a := action(operator, "/v1/sync-runs/R-000008"); a["allowed"] != false || a["reason_code"] != "conflict.state" {
 		t.Errorf("an operator, a run that is over: %v", a)
 	}
-	if a := action(viewer, "/v1/sync-runs/7"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
+	if a := action(viewer, "/v1/sync-runs/R-000007"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
 		t.Errorf("a viewer, a run going on: %v", a)
 	}
 	if a := action(operator, "/v1/sources/src_inventory"); a["action"] != "start" || a["allowed"] != true {
@@ -225,7 +226,12 @@ func TestIngestRestTheListOfRunsIsCutAndContinuedByACursor(t *testing.T) {
 		t.Helper()
 		var out []float64
 		for _, item := range r.json(t)["data"].([]any) {
-			out = append(out, item.(map[string]any)["id"].(float64))
+			ref := item.(map[string]any)["id"].(string)
+			no, err := strconv.ParseFloat(strings.TrimPrefix(ref, "R-"), 64)
+			if err != nil {
+				t.Fatalf("a run id is R- and a number: %s", ref)
+			}
+			out = append(out, no)
 		}
 		return out
 	}
@@ -362,7 +368,7 @@ func TestIngestRestTheSourcesAreListedAndReadWithoutHowTheyAreReached(t *testing
 	}
 	one := irData(t, e.get("/v1/sources/src_inventory"))
 	run := one["last_run"].(map[string]any)
-	if one["adapter"] != "http" || run["id"] != 7.0 || run["stage"] != "succeeded" || one["datasets"].([]any)[0].(map[string]any)["id"] != "ds_servers" || len(one) != 11 {
+	if one["adapter"] != "http" || run["id"] != "R-000007" || run["stage"] != "succeeded" || one["datasets"].([]any)[0].(map[string]any)["id"] != "ds_servers" || len(one) != 11 {
 		t.Errorf("a source with a run: %v", one)
 	}
 	billing := irData(t, e.get("/v1/sources/src_billing"))
@@ -412,7 +418,7 @@ func TestIngestRestARunThatIsOverSaysHowItEnded(t *testing.T) {
 	e := irServer(t, fake, access.RoleViewer)
 	end := func(no string) any {
 		t.Helper()
-		r := e.get("/v1/sync-runs/" + no)
+		r := e.get("/v1/sync-runs/R-00000" + no)
 		e.irFits("GET", "/v1/sync-runs/{run_id}", r)
 		return irData(t, r)["end"]
 	}
@@ -428,7 +434,7 @@ func TestIngestRestARunThatIsOverSaysHowItEnded(t *testing.T) {
 	if got := end("4"); got != nil {
 		t.Errorf("a run going on has an end: %v", got)
 	}
-	if accept := irData(t, e.get("/v1/sync-runs/2"))["accept"].([]any); len(accept) != 0 {
+	if accept := irData(t, e.get("/v1/sync-runs/R-000002"))["accept"].([]any); len(accept) != 0 {
 		t.Errorf("the accept of a run that accepted nothing: %v", accept)
 	}
 }

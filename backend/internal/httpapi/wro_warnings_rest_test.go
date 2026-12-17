@@ -63,7 +63,7 @@ func TestWroTheWarningsOfARunAreGivenByTheRunAndTheListAndTheirWordsOnlyToWhoMay
 		}
 		return data.(map[string]any)["warnings"].([]any)
 	}
-	for _, path := range []string{"/v1/sync-runs/7", "/v1/sync-runs"} {
+	for _, path := range []string{"/v1/sync-runs/R-000007", "/v1/sync-runs"} {
 		seen := src(wroServer(t, access.RoleOperator, warnings), path)
 		first, second := seen[0].(map[string]any), seen[1].(map[string]any)
 		cause, _ := first["cause"].(map[string]any)
@@ -81,7 +81,7 @@ func TestWroTheWarningsOfARunAreGivenByTheRunAndTheListAndTheirWordsOnlyToWhoMay
 			t.Errorf("%s: a viewer is given %v", path, hidden)
 		}
 	}
-	if none := src(wroServer(t, access.RoleViewer, nil), "/v1/sync-runs/7"); len(none) != 0 {
+	if none := src(wroServer(t, access.RoleViewer, nil), "/v1/sync-runs/R-000007"); len(none) != 0 {
 		t.Errorf("a run with no warning has %v", none)
 	}
 }

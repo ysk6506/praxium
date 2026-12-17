@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Exit codes of the client. A problem's group decides the code, so a script
@@ -29,20 +30,25 @@ var groupExit = map[string]int{
 	"blocked": ExitBlocked, "stale": ExitStale, "server": ExitServer,
 }
 
-// ProblemError is a problem+json answer of the server.
+// ProblemError is the problem document of an answer of the server (RFC 9457 with its extension members, ADR-0253).
 type ProblemError struct {
-	Status  int            `json:"status"`
-	Code    string         `json:"code"`
-	Title   string         `json:"title"`
-	TraceID string         `json:"trace_id"`
-	Params  map[string]any `json:"params"`
-	Errors  []FieldProblem `json:"errors"`
+	Status      int            `json:"status"`
+	Code        string         `json:"code"`
+	Detail      string         `json:"detail"`
+	Fix         string         `json:"fix"`
+	TraceID     string         `json:"trace_id"`
+	Params      map[string]any `json:"params"`
+	Errors      []FieldProblem `json:"errors"`
+	CurrentETag string         `json:"current_etag"`
+	// ChangedFields is nil when the server did not say what changed (a 412 that cannot tell).
+	ChangedFields []string `json:"changed_fields"`
 }
 
 // FieldProblem is one wrong field of a request, as the server names it.
 type FieldProblem struct {
 	Pointer string         `json:"pointer"`
 	Code    string         `json:"code"`
+	Message string         `json:"message"`
 	Params  map[string]any `json:"params"`
 }
 
@@ -52,10 +58,26 @@ func (p *ProblemError) Error() string {
 	if why := p.Cause(); why != "" {
 		head += ": " + why
 	}
+	line := fmt.Sprintf("%s (HTTP %d, trace %s)", head, p.Status, p.TraceID)
 	if p.TraceID == "" {
-		return fmt.Sprintf("%s (HTTP %d)", head, p.Status)
+		line = fmt.Sprintf("%s (HTTP %d)", head, p.Status)
 	}
-	return fmt.Sprintf("%s (HTTP %d, trace %s)", head, p.Status, p.TraceID)
+	if p.Fix != "" {
+		line += "\nfix: " + p.Fix
+	}
+	return line + p.changedLine()
+}
+
+// changedLine says what changed since the caller read the item, only when the server said (ADR-0253 decision 2). A list that is not there is "the server does
+// not know" and says nothing; an empty list is "no value differs".
+func (p *ProblemError) changedLine() string {
+	switch {
+	case p.ChangedFields == nil:
+		return ""
+	case len(p.ChangedFields) == 0:
+		return "\nchanged since you read it: no value differs"
+	}
+	return "\nchanged since you read it: " + strings.Join(p.ChangedFields, ", ")
 }
 
 // Group is the part of the code before the dot.

@@ -146,7 +146,7 @@ func TestEobAVersionedRunAndAVolatileRunTellTheirObjectsApart(t *testing.T) {
 	}
 	got = r.told(c)
 	if len(got) != 1 || got[0].Data["type"] != "PhysicalServer" || got[0].Data["change"] != events.ChangeVolatile || len(got[0].Data["object_ids"].([]string)) != 2 ||
-		got[0].Data["run_id"] != int64(6) {
+		got[0].Data["run_id"] != "R-000006" {
 		t.Fatalf("the events of the volatile run: %+v", got)
 	}
 	if got := r.told(ingestsvc.RunChange{Run: 8, KG: r.kg.ID}); len(got) != 0 {
