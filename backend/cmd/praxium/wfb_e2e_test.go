@@ -65,6 +65,7 @@ func wfbCall(t *testing.T, endpoint, method, path, token, body string, headers .
 		}
 		out := wfbReply{status: resp.StatusCode, header: resp.Header, text: string(raw)}
 		_ = json.Unmarshal(raw, &out.doc)
+		wfbHeld(t, method, path, out)
 		return out
 	}
 }
@@ -185,6 +186,28 @@ func TestWfbAccessOverRestFromANewInstallation(t *testing.T) {
 	wfbWant(t, "no token id", wfbCall(t, ep, "POST", target, root, `{}`), 422)
 	wfbWant(t, "a grace too long", wfbCall(t, ep, "POST", target, root, fmt.Sprintf(`{"token_id":%q,"grace_seconds":999999}`, oldID)), 422)
 	wfbWant(t, "an account that is a user", wfbCall(t, ep, "POST", "/v1/system-accounts/ada:rotate-token", root, fmt.Sprintf(`{"token_id":%q}`, oldID)), http.StatusNotFound)
+	// what is not found is named: the token (a token of another account is not found for this one), or the account
+	unknown := wfbCall(t, ep, "POST", target, root, `{"token_id":"tok_unknown"}`)
+	wfbWant(t, "a token that does not exist", unknown, http.StatusNotFound)
+	if unknown.at("params", "id") != "tok_unknown" || unknown.at("params", "resource") != "token" || !strings.Contains(fmt.Sprint(unknown.at("detail")), "tok_unknown") || strings.Contains(fmt.Sprint(unknown.at("detail")), "rotate-token") {
+		t.Fatalf("the refusal names the token, not the route: %s", unknown.text)
+	}
+	wfbWant(t, "a second account", wfbCall(t, ep, "POST", "/v1/system-accounts", root, `{"name":"other","roles":["ingester"]}`), http.StatusCreated)
+	foreign := wfbCall(t, ep, "POST", "/v1/tokens", root, `{"owner":"other","roles":["ingester"],"expires_in_days":30}`)
+	wfbWant(t, "a token of the second account", foreign, http.StatusCreated)
+	foreignID := foreign.at("data", "id").(string)
+	other := wfbCall(t, ep, "POST", target, root, fmt.Sprintf(`{"token_id":%q}`, foreignID))
+	wfbWant(t, "a token of another account is not found for this one", other, http.StatusNotFound)
+	if other.at("params", "id") != foreignID || other.at("params", "resource") != "token" {
+		t.Fatalf("the refusal names the token: %s", other.text)
+	}
+	wfbWant(t, "a user's token", wfbCall(t, ep, "POST", target, root, fmt.Sprintf(`{"token_id":%q}`, fresh.at("data", "id").(string))), http.StatusNotFound)
+	missing := wfbCall(t, ep, "POST", "/v1/system-accounts/nobody:rotate-token", root, fmt.Sprintf(`{"token_id":%q}`, oldID))
+	wfbWant(t, "an account that does not exist", missing, http.StatusNotFound)
+	if missing.at("params", "id") != "nobody" || missing.at("params", "resource") != "system_account" {
+		t.Fatalf("the refusal names the account: %s", missing.text)
+	}
+	wfbWant(t, "the token of the other account was not touched", wfbCall(t, ep, "GET", "/v1/tokens/"+foreignID, root, ""), 200)
 	rotated := wfbCall(t, ep, "POST", target, root, fmt.Sprintf(`{"token_id":%q,"grace_seconds":3600}`, oldID))
 	wfbWant(t, "rotate", rotated, http.StatusCreated)
 	newSecret, newID := rotated.at("data", "token").(string), rotated.at("data", "id").(string)

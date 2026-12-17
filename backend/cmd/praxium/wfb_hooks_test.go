@@ -275,13 +275,15 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	lead := wfbUser(t, ep, root, "lead", "operator")
 	cond := wfbUser(t, ep, root, "cond", "operator")
 	view := wfbUser(t, ep, root, "vera", "viewer")
-	grant := func(subject, scope, grade string) {
+	grant := func(subject, role, scope, grade string) {
 		t.Helper()
-		body := fmt.Sprintf(`{"subject_id":%q,"role":"operator","scope":%s,"max_grade":%q,"reason":"reads the raw records"}`, subject, scope, grade)
+		body := fmt.Sprintf(`{"subject_id":%q,"role":%q,"scope":%s,"max_grade":%q,"reason":"reads the raw records"}`, subject, role, scope, grade)
 		wfbWant(t, "grant to "+subject, wfbCall(t, ep, "POST", "/v1/grants", root, body), http.StatusCreated)
 	}
-	grant("lead", `{"kgs":["main"]}`, "confidential")
-	grant("cond", `{"kgs":["main"],"object_conditions":{"org.team":["red"]}}`, "open")
+	edi := wfbUser(t, ep, root, "edi", "editor")
+	grant("lead", "operator", `{"kgs":["main"]}`, "confidential")
+	grant("edi", "editor", `{"kgs":["main"]}`, "confidential")
+	grant("cond", "operator", `{"kgs":["main"],"object_conditions":{"org.team":["red"]}}`, "open")
 	wfbSync(t, ep, ops)
 
 	path := "/v1/kgs/main/sources/src_api/datasets/ds_servers/raw-records"
@@ -313,6 +315,23 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	more := wfbFieldValues(t, wfbCall(t, ep, "GET", path, lead, ""), 0)
 	if more["rack"][0] != "RK-7" || more["owner_contact"][0] != "ops-1@example.test" || more["api_token"][1] != "secret_name" || more["memo"][1] != "undeclared_column" {
 		t.Errorf("the cells for a grant of confidential: %v", more)
+	}
+	// the raw records follow the grade of the caller, as every read of the KG does (an editor whose grant reaches confidential reads the restricted and the
+	// confidential columns the declaration names); the sample of the source is a preview for exploring it and stays at the lowest grade, whoever asks
+	editor := wfbCall(t, ep, "GET", path, edi, "")
+	wfbWant(t, "an editor with a grant of confidential reads", editor, 200)
+	if cells := wfbFieldValues(t, editor, 0); cells["rack"][0] != "RK-7" || cells["owner_contact"][0] != "ops-1@example.test" || cells["api_token"][1] != "secret_name" || cells["memo"][1] != "undeclared_column" {
+		t.Errorf("the cells for an editor with a grant of confidential: %v", cells)
+	}
+	sample := wfbCall(t, ep, "POST", "/v1/sources/src_api:introspect", edi, `{"dataset_id":"ds_servers"}`)
+	wfbWant(t, "the sample of the same source", sample, 200)
+	for _, shown := range []string{"RK-7", "ops-1@example.test", "tok-live-1"} {
+		if strings.Contains(sample.text, shown) {
+			t.Errorf("the sample shows %q, which the lowest grade does not read", shown)
+		}
+	}
+	if !strings.Contains(sample.text, "***") || !strings.Contains(sample.text, "sn-1") {
+		t.Errorf("the sample shows the open columns and ***, not the others: %s", sample.text)
 	}
 	// the page and its cursor
 	page := wfbCall(t, ep, "GET", path+"?limit=1", ops, "")
@@ -356,7 +375,22 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	if leadMasks["rack"]["masked"] != false || leadMasks["owner_contact"]["masked"] != false || leadMasks["memo"]["reason"] != "undeclared_column" || leadMasks["api_token"]["reason"] != "secret_name" {
 		t.Fatalf("the masks of a grant of confidential: %v", leadMasks)
 	}
-	wfbWant(t, "masks for a viewer", wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", view, ""), 200)
+	// a column the declaration says nothing of is told to be undeclared (no sensitivity), never open
+	if byName["memo"]["sensitivity"] != nil || byName["memo"]["reason"] != "undeclared_column" || byName["rack"]["sensitivity"] != "restricted" || byName["asset_id"]["sensitivity"] != "open" {
+		t.Errorf("the sensitivity the declaration gives, and none for a column it does not judge: %v %v %v", byName["memo"], byName["rack"], byName["asset_id"])
+	}
+	// the list of the masks holds names and words, so a caller who may not read the values (a viewer holds no right to inspect the source, and the records are refused to
+	// it) reads it all the same
+	viewMasks := wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", view, "")
+	wfbWant(t, "masks for a viewer", viewMasks, 200)
+	if rows, _ := viewMasks.at("data").([]any); len(rows) != 7 {
+		t.Errorf("the viewer reads the seven columns: %s", viewMasks.text)
+	}
+	for _, v := range []string{"RK-7", "ops-1@example.test", "tok-live-1", "sn-1", "SV1"} {
+		if strings.Contains(viewMasks.text, v) {
+			t.Errorf("a value %q is in the masks a viewer reads", v)
+		}
+	}
 
 	audit := wfbCall(t, ep, "GET", "/v1/audit-records?limit=200", root, "")
 	if strings.Count(audit.text, "read_raw_data") < 2 {

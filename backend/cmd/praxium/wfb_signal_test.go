@@ -107,6 +107,11 @@ func TestWfbASignalStartsARunAndSignalsDuringARunMakeOneMoreAndARefusedRunIsOnTh
 	for _, id := range []string{"sig_2", "sig_3", "sig_4"} {
 		wfbWant(t, "a signal during the run", wfbSignal(t, ep, "src_api", token, id), http.StatusAccepted)
 	}
+	again := wfbSignal(t, ep, "src_api", token, "sig_2")
+	wfbWant(t, "a signal sent again", again, http.StatusAccepted)
+	if again.at("data", "duplicate") != true || again.at("data", "accepted") != true || got.at("data", "duplicate") != false {
+		t.Fatalf("the same Webhook-Id again is a duplicate, and the first was not: %s %s", got.text, again.text)
+	}
 	time.Sleep(3 * time.Second)
 	if runs := wfbRunsOf(t, ep, ops, "src_api"); len(runs) != 1 {
 		t.Fatalf("signals during an open run start no run: %d runs", len(runs))

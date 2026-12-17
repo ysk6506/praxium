@@ -123,6 +123,8 @@ var problemTexts = map[string]problemText{
 		"Try again in a few seconds."},
 	"stale.min_seq_not_reached": {"The replica has not reached the change number you wait for.",
 		"Try again, or ask without min_seq."},
+	"stale.run_open": {"The source has a run that is not over, so the records were not taken.",
+		"Send the same call again after the Retry-After seconds; the run may be waiting for a person to confirm it."},
 	"stale.source_not_receiving": {"The source is stopped or does not receive now.",
 		"Send the call again later, or ask an operator to start the source."},
 	"server.feature_disabled": {"This server does not offer the feature {feature}.",

@@ -163,7 +163,7 @@ func (c *call) listRawRecords() {
 
 // maskView is one column in the list of what is masked.
 func maskView(m ingestsvc.RawMask) map[string]any {
-	v := map[string]any{"name": m.Name, "position": m.Position, "sensitivity": m.Sensitivity, "masked": m.Reason != "", "reason": nil}
+	v := map[string]any{"name": m.Name, "position": m.Position, "sensitivity": textOrNil(m.Sensitivity), "masked": m.Reason != "", "reason": nil}
 	if m.Reason != "" {
 		v["reason"] = m.Reason
 	}
@@ -198,7 +198,7 @@ func (c *call) listFieldMasks() {
 	d := &listDef{filters: map[string][]string{"masked": opsEqIn, "reason": opsEqIn, "sensitivity": opsEqIn}, sorts: []string{"name", "position"}, defSort: []string{"position"}}
 	for _, m := range view.Masks {
 		v := maskView(m)
-		d.rows = append(d.rows, row{id: m.Name, out: v, vals: map[string]any{"masked": strconv.FormatBool(v["masked"].(bool)), "reason": textOf(v["reason"]), "sensitivity": v["sensitivity"]}})
+		d.rows = append(d.rows, row{id: m.Name, out: v, vals: map[string]any{"masked": strconv.FormatBool(v["masked"].(bool)), "reason": textOf(v["reason"]), "sensitivity": textOf(v["sensitivity"])}})
 	}
 	c.serveList(finishFields(d, "masked", "name", "position", "reason", "sensitivity"), "field-masks."+kg+"."+source+"."+dataset, "", c.kgRef(kg).Fields())
 }

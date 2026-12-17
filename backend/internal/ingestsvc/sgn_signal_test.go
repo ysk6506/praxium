@@ -1,6 +1,8 @@
 package ingestsvc_test
 
 import (
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -180,44 +182,123 @@ func sgnRuns(notes []ingestsvc.SignalNote) []int64 {
 	return out
 }
 
-// [REQ-1919]
-// A source that something holds (an operator put it on hold) starts no run for a signal, which waits; the cause that refused the run is on the source and is told once to
-// the audit while it does not change; and when the source is let go the run starts and the cause is gone.
-func TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo(t *testing.T) {
-	e := svcOpen(t)
-	e.sgnSource("held")
-	notes := &sgnNotes{}
-	var held atomic.Bool
-	held.Store(true)
-	s := e.sgnService(50*time.Millisecond, notes, func(c *ingestsvc.Config) { c.Hold = func(string) bool { return held.Load() } })
+// sgnLog is a log the lines of a service are kept in.
+type sgnLog struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
 
-	if err := s.Signal(e.ctx, "held", "nudge", "msg_1"); err != nil {
+func (l *sgnLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *sgnLog) count(text string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Count(l.buf.String(), text)
+}
+
+// [REQ-1919]
+// A source that something holds (an operator put it on hold) starts no run for a signal, which waits and is seen waiting the whole time, whether the source never ran or
+// ran before; the cause that refused the run is on the source and is told once to the audit and the log while it does not change; the hold is not asked again at every look but
+// after a wait that grows; and when the source is let go the run starts and the cause is gone.
+func TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo(t *testing.T) {
+	for _, ran := range []bool{false, true} {
+		name := map[bool]string{false: "a source that never ran", true: "a source that ran"}[ran]
+		t.Run(name, func(t *testing.T) {
+			e := svcOpen(t)
+			e.sgnSource("held")
+			notes, logs := &sgnNotes{}, &sgnLog{}
+			var held atomic.Bool
+			var asked atomic.Int64
+			s := e.sgnService(50*time.Millisecond, notes, func(c *ingestsvc.Config) {
+				c.Log = slog.New(slog.NewTextHandler(logs, nil))
+				c.Hold = func(string) bool { asked.Add(1); return held.Load() }
+			})
+			if ran {
+				no, err := s.Start(e.ctx, "svc", "held", []string{"first_apply"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.sgnEnd(s, no)
+				time.Sleep(100 * time.Millisecond)
+			}
+			held.Store(true)
+			if err := s.Signal(e.ctx, "held", "nudge", "msg_1"); err != nil {
+				t.Fatal(err)
+			}
+			base := asked.Load()
+			for i := 0; i < 5; i++ {
+				if started, err := s.AnswerSignals(e.ctx); err != nil || len(started) != 0 {
+					t.Fatalf("a held source starts no run: %v, %v", started, err)
+				}
+				info, err := s.Source(e.ctx, "held")
+				if err != nil || info.Signal == nil || !info.Signal.Pending || info.Signal.Ref != "nudge/msg_1" || info.Signal.Refused == nil ||
+					info.Signal.Refused.Code != string(ingestsvc.CodeSourceHeld) || info.Signal.Refused.Reason == "" {
+					t.Fatalf("the signal waits all the time and the source says why (look %d): %+v, %v", i, info.Signal, err)
+				}
+			}
+			if n := asked.Load() - base; n != 1 {
+				t.Errorf("the hold was asked %d times in five looks: the next try waits", n)
+			}
+			if logs.count("did not start the run a signal asks for") != 1 || logs.count("holds the first run") != 0 {
+				t.Errorf("the refusal is logged once and no start was made for it")
+			}
+			if got := notes.all(); len(got) != 1 || got[0].Refused == nil || got[0].Ref != "nudge/msg_1" {
+				t.Fatalf("the refusal is told once: %+v", got)
+			}
+
+			held.Store(false)
+			svcEventually(t, "the signal did not take effect when the source was let go", func() bool {
+				started, err := s.AnswerSignals(e.ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(started) == 1 {
+					e.sgnEnd(s, started[0])
+				}
+				return len(started) == 1
+			})
+			if info, _ := s.Source(e.ctx, "held"); info.Signal == nil || info.Signal.Pending || info.Signal.Refused != nil {
+				t.Fatalf("nothing waits and nothing refuses: %+v", info.Signal)
+			}
+		})
+	}
+}
+
+// [REQ-1919]
+// While the run of a mark is being made (the mark is off the record for that moment) a reader still sees the signal waiting, and a start that is refused after all (here by a
+// hold that came between the first look and the start) puts the mark back with its time.
+func TestSgnASignalIsSeenWaitingWhileItsRunIsMade(t *testing.T) {
+	e := svcOpen(t)
+	e.sgnSource("racing")
+	var calls atomic.Int64
+	var during atomic.Value
+	var s *ingestsvc.Service
+	s = e.sgnService(50*time.Millisecond, &sgnNotes{}, func(c *ingestsvc.Config) {
+		c.Hold = func(string) bool {
+			if calls.Add(1) == 1 { // the first look is free
+				return false
+			}
+			info, _ := s.Source(e.ctx, "racing")
+			during.Store(info.Signal)
+			return true // the start is refused
+		}
+	})
+	if err := s.Signal(e.ctx, "racing", "nudge", "msg_1"); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 3; i++ {
-		if started, err := s.AnswerSignals(e.ctx); err != nil || len(started) != 0 {
-			t.Fatalf("a held source starts no run: %v, %v", started, err)
-		}
+	if started, err := s.AnswerSignals(e.ctx); err != nil || len(started) != 0 {
+		t.Fatalf("the start is refused: %v, %v", started, err)
 	}
-	info, err := s.Source(e.ctx, "held")
-	if err != nil || info.Signal == nil || !info.Signal.Pending || info.Signal.Refused == nil || info.Signal.Refused.Code != string(ingestsvc.CodeSourceHeld) || info.Signal.Refused.Reason == "" {
-		t.Fatalf("the signal waits and the source says why: %+v, %v", info.Signal, err)
+	if g, _ := during.Load().(*ingestsvc.SourceSignal); g == nil || !g.Pending || g.Ref != "nudge/msg_1" {
+		t.Fatalf("a reader sees the signal waiting while its run is made: %+v", g)
 	}
-	if page, _ := s.List(e.ctx, ingestsvc.Filter{Source: "held", Limit: 10}); len(page.Runs) != 0 {
-		t.Fatalf("no run was opened: %d", len(page.Runs))
-	}
-	if got := notes.all(); len(got) != 1 || got[0].Refused == nil || got[0].Ref != "nudge/msg_1" {
-		t.Fatalf("the refusal is told once: %+v", got)
-	}
-
-	held.Store(false)
-	started, err := s.AnswerSignals(e.ctx)
-	if err != nil || len(started) != 1 {
-		t.Fatalf("the signal takes effect when the source is let go: %v, %v", started, err)
-	}
-	e.sgnEnd(s, started[0])
-	if info, _ := s.Source(e.ctx, "held"); info.Signal == nil || info.Signal.Pending || info.Signal.Refused != nil {
-		t.Fatalf("nothing waits and nothing refuses: %+v", info.Signal)
+	info, err := s.Source(e.ctx, "racing")
+	if err != nil || info.Signal == nil || !info.Signal.Pending || info.Signal.Ref != "nudge/msg_1" || info.Signal.Refused == nil {
+		t.Fatalf("the mark is back and the cause is told: %+v, %v", info.Signal, err)
 	}
 }
 

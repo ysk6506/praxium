@@ -12438,13 +12438,17 @@
             ]
           },
           "sensitivity": {
-            "description": "The sensitivity the declaration gives the column; open when it gives none.",
+            "description": "The sensitivity the declaration gives the column; null when it gives none (the column is undeclared, which is not the same as open: in a dataset that declares some columns it is masked with the reason undeclared_column until its sensitivity is said).",
             "enum": [
               "open",
               "restricted",
-              "confidential"
+              "confidential",
+              null
             ],
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -20510,6 +20514,7 @@
           "stale.history_expired",
           "stale.min_seq_not_reached",
           "stale.projection_not_ready",
+          "stale.run_open",
           "stale.since_too_old",
           "stale.source_not_receiving"
         ],
@@ -20736,6 +20741,10 @@
             "status": 503
           },
           "stale.projection_not_ready": {
+            "group": "stale",
+            "status": 503
+          },
+          "stale.run_open": {
             "group": "stale",
             "status": 503
           },
@@ -56052,6 +56061,9 @@
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
@@ -56596,7 +56608,7 @@
     },
     "/v1/sources/{source_id}/webhooks/{webhook_id}:receive": {
       "post": {
-        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and says that the source changed: the server starts a run of the source through the same start as POST /v1/sync-runs (trigger webhook_signal, trigger_ref the webhook id and the Webhook-Id), so every refusal of a start applies; signals that come while a run of the source is going on, or soon after one began, are one signal that waits and one run follows (GET /v1/sources/{source_id} says what waits and why a run was refused, in signal). The 202 answers that the signal was taken, not that a run started. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid, whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true. The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped (disabled in its definition, or on hold) answers stale.source_not_receiving with Retry-After and takes no signal. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
+        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and says that the source changed: the server starts a run of the source through the same start as POST /v1/sync-runs (trigger webhook_signal, trigger_ref the webhook id and the Webhook-Id), so every refusal of a start applies; signals that come while a run of the source is going on, or soon after one began, are one signal that waits and one run follows (GET /v1/sources/{source_id} says what waits and why a run was refused, in signal). The 202 answers that the signal was taken, not that a run started. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid (with the header WWW-Authenticate: Webhook, the same on every refusal), whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true, for a webhook of the kind signal as for one of the kind records (a signal remembers the Webhook-Id for a day, not across a restart of the server, and a signal taken twice is one signal that waits all the same). The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped (disabled in its definition, or on hold) answers stale.source_not_receiving with Retry-After and takes no signal. A webhook of the kind records whose source has a run that is not over (it reads records, or waits for a person to confirm it) answers 503 stale.run_open with Retry-After 30 and takes nothing: send the same message again. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
         "operationId": "receiveWebhook",
         "parameters": [
           {
@@ -58998,6 +59010,9 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

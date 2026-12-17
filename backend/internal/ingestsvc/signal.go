@@ -27,6 +27,10 @@ const (
 	// (whoever started it) the run of a mark may start: a source that is signalled again and again is read once in this time.
 	DefaultSignalTick   = time.Second
 	DefaultSignalWindow = 10 * time.Second
+	// signalBackoffMin and signalBackoffMax are how long a mark whose run was refused is left alone before the next try: the first wait is the minimum and each refusal for the
+	// same cause doubles it up to the maximum. A run that ends, and a new mark, end the wait, since what refused the run may be gone then.
+	signalBackoffMin = 2 * time.Second
+	signalBackoffMax = 30 * time.Second
 )
 
 // SignalStore is the record of runs that can keep the mark of a signal. It is the record the service has in its Store when it can; a server that has none refuses the signal.
@@ -70,11 +74,78 @@ type signalBook struct {
 	last map[string]SignalRefusal
 	// refs is where the first signal that waits came from, for each source.
 	refs map[string]string
-	wake chan struct{}
+	// until and step are when a source whose run was refused is tried again and how long the last wait was; trying are the marks that are taken off while their run is
+	// being made, by source (they are still waiting for a reader of the source).
+	until  map[string]time.Time
+	step   map[string]time.Duration
+	trying map[string]signalTry
+	wake   chan struct{}
 }
 
 func newSignalBook() *signalBook {
-	return &signalBook{last: map[string]SignalRefusal{}, refs: map[string]string{}, wake: make(chan struct{}, 1)}
+	return &signalBook{last: map[string]SignalRefusal{}, refs: map[string]string{}, until: map[string]time.Time{}, step: map[string]time.Duration{},
+		trying: map[string]signalTry{}, wake: make(chan struct{}, 1)}
+}
+
+// waiting says that the source is in the wait that follows a refusal.
+func (b *signalBook) waiting(source string, now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return now.Before(b.until[source])
+}
+
+// backOff starts the next wait of a source whose run was refused: twice the last, from the minimum to the maximum.
+func (b *signalBook) backOff(source string, now time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	step := min(max(2*b.step[source], signalBackoffMin), signalBackoffMax)
+	b.step[source], b.until[source] = step, now.Add(step)
+}
+
+// settled ends the waiting of a source whose run started.
+func (b *signalBook) settled(source string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.until, source)
+	delete(b.step, source)
+}
+
+// kick ends every wait and wakes the look: something that may have lifted a refusal happened (a run ended).
+func (b *signalBook) kick() {
+	b.mu.Lock()
+	clear(b.until)
+	clear(b.step)
+	b.mu.Unlock()
+	select {
+	case b.wake <- struct{}{}:
+	default:
+	}
+}
+
+// tryOf and endTry keep that the mark of a source is off while its run is made, so that a reader sees it waiting all the time.
+func (b *signalBook) tryOf(source string, since time.Time, ref string) {
+	b.mu.Lock()
+	b.trying[source] = signalTry{since: since, ref: ref}
+	b.mu.Unlock()
+}
+
+func (b *signalBook) endTry(source string) {
+	b.mu.Lock()
+	delete(b.trying, source)
+	b.mu.Unlock()
+}
+
+func (b *signalBook) tryingOf(source string) (signalTry, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	t, ok := b.trying[source]
+	return t, ok
+}
+
+// signalTry is a mark that is off for the moment its run is made: its time and where it came from.
+type signalTry struct {
+	since time.Time
+	ref   string
 }
 
 // firstRef keeps where a signal came from unless a signal of the source waits already.
@@ -247,19 +318,41 @@ func (s *Service) AnswerSignals(ctx context.Context) ([]RunID, error) {
 	return started, nil
 }
 
-// answerSignal starts the run of one mark when it may start: no run of the source in the KG is open, and the last run of it began longer ago than the window. The mark is taken
-// before the start, so a signal that comes while the run is made is kept for the next one; a start that is refused puts the mark back and tells the cause.
+// answerSignal starts the run of one mark when it may start: no run of the source in the KG is open, the last run of it began longer ago than the window, nothing that
+// refuses every start (a hold, the windows of the source, its breaker, its definition) is there now, and the wait that follows a refusal is over. The mark stays until the run is
+// made: it is taken just before the start, so a signal that comes while the run is made is kept for the next one, and while it is off a reader still sees it waiting (tryOf); a
+// start that is refused puts it back with its time, tells the cause and waits longer before the next try.
 func (s *Service) answerSignal(ctx context.Context, st SignalStore, p ingest.PendingSignal) (RunID, bool) {
-	recent, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: p.KG, Source: p.Source, Limit: 1})
-	if err != nil || (len(recent) > 0 && (!recent[0].Stage.Over() || s.cfg.Clock.Now().Before(recent[0].StartedAt.Add(s.signalWindow())))) {
+	now := s.cfg.Clock.Now()
+	if s.signals.waiting(p.Source, now) {
+		return 0, false
+	}
+	if s.signalWaitsForRuns(ctx, p, now) {
 		return 0, false // a run is going on, or one began a moment ago: the mark waits and the next look answers it
 	}
+	if err := s.signalBlocked(ctx, p.Source); err != nil {
+		s.refuseSignal(p, err, now)
+		return 0, false
+	}
+	return s.startSignalRun(ctx, st, p, now)
+}
+
+// signalWaitsForRuns says whether the runs of the source keep the mark waiting: one is not over, or one began less than the window ago (or they cannot be read).
+func (s *Service) signalWaitsForRuns(ctx context.Context, p ingest.PendingSignal, now time.Time) bool {
+	recent, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{KG: p.KG, Source: p.Source, Limit: 1})
+	return err != nil || (len(recent) > 0 && (!recent[0].Stage.Over() || now.Before(recent[0].StartedAt.Add(s.signalWindow()))))
+}
+
+// startSignalRun takes the mark off and starts the run for it; a start that is refused puts the mark back.
+func (s *Service) startSignalRun(ctx context.Context, st SignalStore, p ingest.PendingSignal, now time.Time) (RunID, bool) {
 	taken, ok, err := st.TakeSignal(ctx, p.KG, p.Source)
 	if err != nil || !ok {
 		return 0, false
 	}
-	mode, reason := s.signalMode(ctx, p.Source)
 	ref := s.signals.takeRef(p.Source)
+	s.signals.tryOf(p.Source, taken.Since, ref)
+	defer s.signals.endTry(p.Source)
+	mode, reason := s.signalMode(ctx, p.Source)
 	no, err := s.startRun(ctx, runStart{kg: p.KG.String(), source: p.Source, mode: mode, reason: reason, trigger: ingest.TriggerWebhookSignal, ref: ref})
 	if err != nil {
 		s.signals.putRefBack(p.Source, ref)
@@ -267,16 +360,42 @@ func (s *Service) answerSignal(ctx context.Context, st SignalStore, p ingest.Pen
 			s.cfg.Log.Error("praxium could not put the mark of a signal back", slog.String("source", p.Source), slog.String("error", ingest.CauseText(perr)))
 		}
 		if _, open := ExistingRun(err); !open {
-			s.noteSignalRefused(p, err)
+			s.refuseSignal(p, err, now)
 		}
 		return 0, false
 	}
 	s.signals.clear(p.Source)
+	s.signals.settled(p.Source)
 	s.cfg.Log.Info("praxium started the run a signal asks for", slog.Int64("run", no), slog.String("source", p.Source), slog.String("kg", p.KG.String()))
 	if s.cfg.Signaled != nil {
 		s.cfg.Signaled(SignalNote{Source: p.Source, KG: p.KG.String(), Ref: ref, Run: no})
 	}
 	return no, true
+}
+
+// signalBlocked says why no start of the source would be accepted now, from what every start asks first (the definition, the hold, the windows, the breaker), without opening
+// anything: a mark whose source is held is not tried again and again, which would log what a start logs each time. A source the definitions lack is left to the start to name.
+func (s *Service) signalBlocked(ctx context.Context, source string) error {
+	defined, err := s.defined(ctx)
+	if err != nil {
+		return nil
+	}
+	for _, src := range defined {
+		if src.ID != source {
+			continue
+		}
+		if src.Disabled {
+			return errSourceDisabled(source)
+		}
+		return s.mayReach(src)
+	}
+	return nil
+}
+
+// refuseSignal keeps the cause of a refusal for the source to say and starts the wait before the next try.
+func (s *Service) refuseSignal(p ingest.PendingSignal, err error, now time.Time) {
+	s.noteSignalRefused(p, err)
+	s.signals.backOff(p.Source, now)
 }
 
 // signalMode is how the run of a signal is applied: the way the schedule of the source says (after review when it asks for it), at once otherwise.
@@ -331,6 +450,13 @@ func (s *Service) signalOf(ctx context.Context, src ingest.Source) (*SourceSigna
 	}
 	if len(marks) > 0 {
 		out.Pending, out.Since, out.Ref = true, marks[0].Since, s.signals.refOf(src.ID)
+	} else if try, ok := s.signals.tryingOf(src.ID); ok { // the mark is off for the moment a run is being made for it
+		out.Pending, out.Since, out.Ref = true, try.since, try.ref
 	}
 	return out, nil
+}
+
+// errSourceDisabled is the refusal of a start of a source that its definition disables.
+func errSourceDisabled(source string) error {
+	return kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
 }

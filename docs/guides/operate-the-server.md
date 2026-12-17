@@ -99,6 +99,7 @@ curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: rotate-f
 
 - 자기 역할은 자기가 바꾸지 못해요(`-solo-approval`로 띄운 서버만 달라요). 마지막 관리자에게서 `admin`을 빼는 변경과, 로그인 제공자(SSO)가 역할을 정하는 사람의 변경은 409예요. 역할이 줄면 그 사용자의 토큰도 같은 순간 줄어요.
 - 교체한 토큰을 쓰는 프로그램에는 새 토큰을 전하고, 옛 토큰이 멈추기 전에 바꿔요. 유예가 0이면 옛 토큰은 바로 멈춰요. 교체한 옛 토큰에는 `replaced_by`와 `rotated_at`이 남아 `GET /v1/tokens`에서 보여요. 새 토큰의 값은 로그와 감사에 남지 않아요.
+- 없는 계정은 404이고 `params.id`가 계정 이름이에요. 없는 토큰과 다른 계정의 토큰은 같은 404이고 `params.id`가 요청한 토큰 ID예요. 이미 교체했거나 폐기했거나 만료한 토큰은 409예요.
 - 명령줄은 `praxium admin account rotate-token <계정> --token-id <옛 토큰 ID> --grace-seconds 3600`이에요.
 
 ## 4. 토큰을 잃었을 때
@@ -567,7 +568,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 
 ### 수집해 둔 원본 레코드 읽기 (ADR-0256)
 
-소스에서 받아 둔 줄을 그대로 읽는 길이에요. 소스를 살펴볼 수 있는 역할(`editor`, `operator`, `admin`)이고 그 KG를 통째로 읽을 수 있는 호출자만 읽어요. 칸마다 값을 보여도 되는지는 소스 정의가 칸에 적은 민감 등급과 호출자의 부여 한도가 정해요. 가려진 칸은 값이 `null`이고 `reason`이 이유예요: `sensitivity_above_limit`(등급이 호출자의 한도보다 높아요), `undeclared_column`(다른 칸은 등급을 적었는데 이 칸은 적지 않았어요), `secret_name`(이름이 비밀번호나 토큰 모양이라 누구에게나 가려요), `redacted_at_intake`(받을 때 내용을 지웠어요). 타입이나 행 조건으로 좁은 부여만 가진 호출자는 일부 줄이 아니라 아무 줄도 받지 못하고 403 `permission.not_in_scope`(`no_whole_read`)예요. 읽을 때마다 감사 기록에 `read_raw_data`가 남고 값은 없어요. 주소와 id는 지어낸 것이에요.
+소스에서 받아 둔 줄을 그대로 읽는 길이에요. 소스를 살펴볼 수 있는 역할(`editor`, `operator`, `admin`)이고 그 KG를 통째로 읽을 수 있는 호출자만 읽어요. 칸마다 값을 보여도 되는지는 소스 정의가 칸에 적은 민감 등급과 호출자의 부여 한도(`max_grade`)가 정해요. 한도가 `open`이면 `open`으로 적은 칸만, `confidential`까지 받았으면 `restricted`와 `confidential`로 적은 칸도 보여요(KG의 다른 읽기와 같아요). 소스를 살펴볼 때 쓰는 샘플(`:introspect`)은 미리 보기라서 부여와 상관없이 가장 낮은 등급에 고정이라, 같은 호출자에게 샘플은 `***`인 칸이 원본 레코드에서는 값으로 보일 수 있어요. 칸의 목록(`field-masks`)은 값이 없어서 `inspect_sources`가 없어도(`viewer`도) 읽고, 등급을 적지 않은 칸은 `sensitivity`가 `null`이에요(`open`이 아니에요). 가려진 칸은 값이 `null`이고 `reason`이 이유예요: `sensitivity_above_limit`(등급이 호출자의 한도보다 높아요), `undeclared_column`(다른 칸은 등급을 적었는데 이 칸은 적지 않았어요), `secret_name`(이름이 비밀번호나 토큰 모양이라 누구에게나 가려요), `redacted_at_intake`(받을 때 내용을 지웠어요). 타입이나 행 조건으로 좁은 부여만 가진 호출자는 일부 줄이 아니라 아무 줄도 받지 못하고 403 `permission.not_in_scope`(`no_whole_read`)예요. 읽을 때마다 감사 기록에 `read_raw_data`가 남고 값은 없어요. 주소와 id는 지어낸 것이에요.
 
 ```
 # 칸마다 가려지는지와 이유(값은 없어요). 명령줄: praxium kg raw-records src_inventory ds_servers --masks
@@ -617,7 +618,7 @@ praxium secret webhook-delete crm/changed -data-dir /var/lib/praxium
 - id는 `<소스 id>/<웹훅 id>`이고 `-kind`는 증명의 종류(`hmac`, `header_token`, `basic`, `url_token`)예요. 값은 `hmac`이면 `whsec_…`, 아니면 토큰이에요. Basic의 사용자 이름은 웹훅 id예요.
 - `webhook-rotate`는 새 버전을 더하고 옛 버전도 `webhook-retire`로 폐기할 때까지 확인해서, 보내는 쪽을 바꾸는 동안 끊기지 않아요.
 - **웹훅 키 파일**은 처음 만들 때 사용자 설정 폴더 아래 `praxium/keys/<데이터 폴더의 식별자>.webhook.key`로 만들어요. `-secrets-key-file`로 위치를 정해요. 마스터 키와 별개이고 서로 대신하지 못해요. 따로 백업해 둬요. 잃으면 웹훅의 키를 다시 만들어요. 데이터 폴더 안에는 둘 수 없어요.
-- 서버가 데이터 폴더를 사용하는 동안은 이 명령도 못 써요(마스터 키 명령과 같아요).
+- 서버가 데이터 폴더를 사용하는 동안에도 이 명령을 쓸 수 있어요. 명령과 서버(REST)는 같은 코드와 같은 파일 잠금으로 웹훅의 비밀 파일을 써서 한쪽이 쓰는 동안 다른 쪽은 기다리고, 한쪽이 만든 키를 다른 쪽이 바로 읽어요. 서버가 다음 호출부터 새 키로 확인해요. 시험(`TestWfbTheKeysOfTheWebhooksAreMadeAndReadOverRestAndByTheSameCommands`)이 서버가 도는 동안 이 명령으로 키를 바꾸고 REST로 읽어요.
 - 웹훅의 비밀은 데이터 폴더의 `webhook-secrets.json`에 있어요. 접속 시크릿의 `secrets.json`에는 들어가지 않아서, 이 기능이 없는 옛 프로그램으로 되돌려도 `secrets.json`은 그대로 열려요. 두 파일과 두 키 파일을 함께 백업해요. `praxium secret list`와 `show`는 접속 시크릿만 보여 줘요.
 
 **REST로 하기 (ADR-0256).** 서버가 `-source-ingestion`으로 떠 있으면 같은 일을 소스 밑의 경로로 해요. `operator`와 `admin`이 바꾸고 `auditor`도 읽어요. 키의 값은 발급과 교체의 응답에 한 번만 있고 목록과 한 건 읽기에는 없어요. 서버는 `-webhook-key-file`로 웹훅 키 파일의 위치를 받아요(주지 않으면 위의 기본 자리). 파일이 없으면 처음 발급할 때 서버가 만들고 응답의 `key_file_created`가 true이니 그때 백업해요. 아래의 소스와 웹훅 id는 지어낸 것이에요.
@@ -633,12 +634,12 @@ curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-ret
 curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" "$BASE/v1/sources/crm/webhook-keys/changed"
 ```
 
-명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 처음 결과를 돌려줘요. `signal` 종류는 "소스가 바뀌었으니 다시 읽어라"는 뜻이고, 서버가 `POST /v1/sync-runs`와 같은 시작으로 그 소스의 실행을 열어요(ADR-0256). 그래서 소스가 받는 거절이 그대로 걸려요: 정의에서 끈 소스, 보류한 소스, 창 밖, 차단기가 열린 소스, 열린 실행이 있는 소스, 첫 실행의 검토. 신호에 대한 답 202는 신호를 받았다는 확인일 뿐이에요. 실행이 열렸는지는 실행 목록(`trigger`가 `webhook_signal`, `trigger_ref`가 `<웹훅 id>/<Webhook-Id>`)과 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal`)로 봐요.
+명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 답해요. 레코드 웹훅은 처음 결과를 돌려주고, 신호 웹훅은 서버가 하루 동안 기억해서 표시를 다시 하지 않아요(서버를 다시 시작하면 잊지만 신호가 두 번 받혀도 기다리는 신호는 하나라서 실행이 더 열리지 않아요). 레코드 웹훅의 소스에 끝나지 않은 실행이 있으면(레코드를 읽는 중이거나 사람의 확인을 기다리는 중) 아무것도 받지 않고 503 `stale.run_open`과 `Retry-After: 30`으로 답해요. 같은 메시지를 다시 보내요. `signal` 종류는 "소스가 바뀌었으니 다시 읽어라"는 뜻이고, 서버가 `POST /v1/sync-runs`와 같은 시작으로 그 소스의 실행을 열어요(ADR-0256). 그래서 소스가 받는 거절이 그대로 걸려요: 정의에서 끈 소스, 보류한 소스, 창 밖, 차단기가 열린 소스, 열린 실행이 있는 소스, 첫 실행의 검토. 신호에 대한 답 202는 신호를 받았다는 확인일 뿐이에요. 실행이 열렸는지는 실행 목록(`trigger`가 `webhook_signal`, `trigger_ref`가 `<웹훅 id>/<Webhook-Id>`)과 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal`)로 봐요.
 
 - **합쳐요.** 소스에 열린 실행이 있거나 마지막 실행이 시작된 지 10초가 지나지 않았으면 신호는 기다려요. 기다리는 동안 온 신호는 모두 하나예요. 실행이 끝나고 10초가 지나면 실행이 하나만 더 열려요. 신호가 몇 번 와도 실행이 쌓이지 않아요.
-- **거절 원인이 소스에 보여요.** 창 밖, 차단기, 정의에서 끔 같은 이유로 실행이 열리지 못하면 신호는 기다리고 `signal.last_refusal`에 원인과 시각이 남아요. 원인이 사라지면 실행이 열려요. 열린 실행 때문에 기다리는 것은 거절이 아니에요. 원인이 바뀔 때 감사에 `webhook_signal_refused` 한 줄이 남고, 실행이 열릴 때마다 `webhook_signal_run`이 남아요.
+- **거절 원인이 소스에 보여요.** 창 밖, 차단기, 정의에서 끔 같은 이유로 실행이 열리지 못하면 신호는 기다리고 `signal.last_refusal`에 원인과 시각이 남아요. 원인이 사라지면 실행이 열려요. 기다리는 동안 `signal.pending`은 계속 true예요. 같은 원인으로 거절된 소스는 서버가 2초, 4초로 늘려 30초까지 기다렸다가 다시 보고(실행이 하나 끝나면 바로 다시 봐요), 원인이 바뀔 때만 로그와 감사에 한 줄을 남겨요. 열린 실행 때문에 기다리는 것은 거절이 아니에요. 원인이 바뀔 때 감사에 `webhook_signal_refused` 한 줄이 남고, 실행이 열릴 때마다 `webhook_signal_run`이 남아요.
 - **보류한 소스는 신호를 받지 않아요.** 사람이 보류한 소스(비밀이 샌 경우와 일시 정지)와 정의에서 끈 소스에는 입구가 503 `stale.source_not_receiving`과 `Retry-After: 60`으로 답해요. 보낸 쪽이 받지 않았음을 알고 나중에 다시 보내라는 뜻이에요. 보류하기 전에 이미 받은 신호는 남아 있다가 보류가 풀리면 실행이 열려요.
-- **알려진 한계.** `trigger_ref`와 거절 원인은 신호를 받은 서버의 메모리에 있어요. 다른 서버가 연 실행이나 서버를 다시 시작한 뒤의 실행은 `trigger`만 말해요. 기다리는 신호의 시각은 데이터베이스에 있어서 잃지 않아요. 10초는 고정값이고 플래그가 없어요.
+- **알려진 한계(임시).** 실행의 `trigger_ref`는 실행 기록에 저장돼서 서버를 다시 시작해도 남아요. 아직 실행이 되지 않은 신호의 출처(`signal.pending_ref`)와 거절 원인은 신호를 받은 서버의 메모리에 있어서 서버를 다시 시작하면 사라지고, 다른 서버가 연 실행은 `trigger_ref`가 비어 있을 수 있어요. 기다리는 신호의 시각은 데이터베이스에 있어서 잃지 않아요. 저장하려면 마이그레이션이 필요해서 W5a가 main에 들어간 뒤에 더해요(ADR-0256 결정 8). 10초는 고정값이고 플래그가 없어요.
 
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 

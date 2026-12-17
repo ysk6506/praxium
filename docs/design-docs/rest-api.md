@@ -185,7 +185,7 @@ Content-Type: application/merge-patch+json
 | `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed`, `conflict.ingest_run_open`, `conflict.ingest_config_error`, `conflict.kg_schema_mismatch` |
 | `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate`, `rate_limited.ingest_stream_full` |
 | `blocked` | 409 | 차단 사유가 있어요(`blockers`에 사유 목록) | `blocked.proposal` |
-| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.history_expired`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
+| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.history_expired`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving`, `stale.run_open` |
 | `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable`, `server.feature_disabled`, `server.ingest_service_closed` |
 
 **켜지 않은 기능.** 이 서버의 구성에 없는 기능(플래그를 주지 않았거나 저장소가 맞지 않음)은 어느 경로든 503 `server.feature_disabled`로 답해요(ADR-0214). `params.feature`가 기능, `params.flag`가 켜는 플래그, `params.store`가 필요한 저장소예요. 서버를 다시 띄워야 바뀌니 다시 시도하지 않아요.

@@ -32,7 +32,7 @@ type RawRow struct {
 	Fields  []RawField
 }
 
-// RawMask is one column of the dataset: where it stands, how sensitive the declaration says it is ("open" when it says nothing) and why it is left out for
+// RawMask is one column of the dataset: where it stands, how sensitive the declaration says it is (empty when it says nothing: such a column is undeclared, and is not told to be open) and why it is left out for
 // this reader, or empty when it is shown.
 type RawMask struct {
 	Name        string
@@ -58,11 +58,7 @@ func (s *Service) RawView(ctx context.Context, kg, source string, q RawRecordQue
 	}
 	masks := make([]RawMask, len(page.Dataset.Columns))
 	for i, col := range page.Dataset.Columns {
-		sens := col.Sensitivity
-		if sens == "" {
-			sens = string(model.SensitivityOpen)
-		}
-		masks[i] = RawMask{Name: col.Name, Position: i + 1, Sensitivity: sens, Reason: page.Dataset.ColumnMask(col.Name, level)}
+		masks[i] = RawMask{Name: col.Name, Position: i + 1, Sensitivity: col.Sensitivity, Reason: page.Dataset.ColumnMask(col.Name, level)}
 	}
 	rows := make([]RawRow, 0, len(page.Records))
 	for _, r := range page.Records {

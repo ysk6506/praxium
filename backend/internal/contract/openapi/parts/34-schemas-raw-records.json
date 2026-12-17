@@ -116,9 +116,9 @@
             "description": "Its place among the columns of the declaration, from 1."
           },
           "sensitivity": {
-            "type": "string",
-            "description": "The sensitivity the declaration gives the column; open when it gives none.",
-            "enum": ["open", "restricted", "confidential"]
+            "type": ["string", "null"],
+            "description": "The sensitivity the declaration gives the column; null when it gives none (the column is undeclared, which is not the same as open: in a dataset that declares some columns it is masked with the reason undeclared_column until its sensitivity is said).",
+            "enum": ["open", "restricted", "confidential", null]
           },
           "masked": {
             "type": "boolean",

@@ -271,7 +271,7 @@ func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
 	}
 	if plan.Source.Disabled {
-		return nil, kernel.Errorf(CodeSourceDisabled, "the source %q is disabled in its definition; store it without \"disabled\": true to run it", source)
+		return nil, errSourceDisabled(source)
 	}
 	reaches := via.reaches()
 	if err := refuseReadOfStreamOnly(plan.Source, reaches); err != nil {

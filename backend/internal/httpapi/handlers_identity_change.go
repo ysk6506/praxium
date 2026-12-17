@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The reads and changes of one user, and the rotation of a token of a service account (ADR-0256).
@@ -147,15 +148,36 @@ func (c *call) rotateToken() {
 		c.fail("invalid_input.field_required", map[string]any{"field": "token_id"}, field("/token_id", "invalid_input.field_required", map[string]any{}))
 		return
 	}
-	out, err := dir.RotateToken(c.r.Context(), c.subject, access.RotateRequest{
+	out, ok := c.rotated(dir, access.RotateRequest{
 		Account: account, TokenID: body.TokenID, Grace: grace, Lifetime: time.Duration(body.ExpiresInDays) * 24 * time.Hour, Description: body.Description,
 	})
-	if err != nil {
-		c.idError(err)
+	if !ok {
 		return
 	}
 	view := tokenView(out.New.Info)
 	view["token"] = out.New.Secret
 	c.idem.secret = true
 	c.createdWith(view, map[string]any{"replaced": tokenView(out.Old), "grace_seconds": int(grace / time.Second)})
+}
+
+// rotated rotates the token and answers what stops it, naming what is not found: the account or the token (a token of another account is not found for this one).
+func (c *call) rotated(dir access.Directory, req access.RotateRequest) (access.RotatedToken, bool) {
+	if _, err := dir.GetPrincipal(c.r.Context(), access.SubjectSystemAccount, req.Account); err != nil {
+		if kernel.CodeOf(err) == kernel.CodeNotFound {
+			c.notFound("system_account", req.Account)
+		} else {
+			c.idError(err)
+		}
+		return access.RotatedToken{}, false
+	}
+	out, err := dir.RotateToken(c.r.Context(), c.subject, req)
+	switch {
+	case kernel.CodeOf(err) == kernel.CodeNotFound:
+		c.notFound("token", req.TokenID)
+	case err != nil:
+		c.idError(err)
+	default:
+		return out, true
+	}
+	return access.RotatedToken{}, false
 }
