@@ -177,3 +177,16 @@ func TestWroAWarningOfOneDatasetIsOneOfTheWarningsOfTheOutcome(t *testing.T) {
 		t.Errorf("the words of a reader who may not read them: %+v", c)
 	}
 }
+
+// [REQ-1817] A temporary directory that cannot be written in is a setting of the server: its class is config, its code is its own, and the fixed words say what to give
+// the server.
+func TestWroATemporaryDirectoryThatCannotBeWrittenInIsAConfigWithAHint(t *testing.T) {
+	err := kernel.Errorf(CodeTempDirUnwritable, "praxium cannot write in its temporary directory /x")
+	class, code := ClassifyRunError(err)
+	if class != EndConfig || code != "temp_dir_unwritable" {
+		t.Errorf("class %s code %s", class, code)
+	}
+	if reason := RunErrorReason(err); !strings.Contains(reason, "TMPDIR") || !strings.Contains(reason, "emptyDir") {
+		t.Errorf("the reason: %q", reason)
+	}
+}

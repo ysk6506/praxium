@@ -20,7 +20,7 @@ func diskSpools(dir string) ingest.SpoolFiles {
 		}
 		made, err := os.MkdirTemp(dir, "praxium-derived-*")
 		if err != nil {
-			return nil, kernel.Errorf(kernel.CodeInternal, "no directory for the spools: %v", err)
+			return nil, tmpDirError(dir, err)
 		}
 		return &diskSpool{dir: filepath.Clean(made)}, nil
 	}
@@ -31,7 +31,7 @@ type diskSpool struct{ dir string }
 func (d *diskSpool) Create() (ingest.SpoolPiece, error) {
 	f, err := os.CreateTemp(d.dir, "spool-*.run")
 	if err != nil {
-		return nil, kernel.Errorf(kernel.CodeInternal, "the spool of a derived dataset could not make a file: %v", err)
+		return nil, tmpDirError(d.dir, err)
 	}
 	return f, nil
 }
@@ -52,10 +52,16 @@ func checkSpoolDir(dir string) error {
 	}
 	made, err := os.MkdirTemp(dir, "praxium-probe-*")
 	if err != nil {
-		return kernel.Errorf(kernel.CodeInternal, "praxium cannot write in its temporary directory %s (%v): the runs of a source with a join refinement need it. "+
-			"Give it a writable temporary directory, or point TMPDIR at a directory it can write (on the command line: TMPDIR=/path praxium ...). On Kubernetes, with readOnlyRootFilesystem kept on, mount one:\n%s", dir, err, tmpVolumeHint)
+		return tmpDirError(dir, err)
 	}
 	return os.Remove(made)
+}
+
+// tmpDirError is the error of a temporary directory that cannot be written in, for the check before a run and for the run and the trial that meet it later: the
+// code says it is the setting of the server (ingest.CodeTempDirUnwritable, class config), and the words say which directory, why, and how to mend it.
+func tmpDirError(dir string, err error) error {
+	return kernel.Errorf(ingest.CodeTempDirUnwritable, "praxium cannot write in its temporary directory %s (%v): the runs of a source with a join refinement need it. "+
+		"Give it a writable temporary directory, or point TMPDIR at a directory it can write (on the command line: TMPDIR=/path praxium ...). On Kubernetes, with readOnlyRootFilesystem kept on, mount one:\n%s", dir, err, tmpVolumeHint)
 }
 
 // tmpVolumeHint is what the error of checkSpoolDir shows to put in the manifest of the server.

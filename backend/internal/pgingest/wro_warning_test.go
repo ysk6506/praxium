@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -65,5 +66,26 @@ func TestWroAWarningToldAfterTheEndIsKeptWithTheRunAndReadBack(t *testing.T) {
 	}
 	if err := e.st.AddRunWarning(e.ctx, l.No, ingest.RunWarning{}); kernel.CodeOf(err) != kernel.CodeInvalidValue {
 		t.Errorf("a warning without a code: %v", err)
+	}
+}
+
+// [REQ-1818] The words of why the last copy of a KG failed are kept in the state of the copy, taken out of the shapes of a secret, read back as they were kept, and
+// gone when the next try goes through.
+func TestWroTheCauseOfTheLastCopyIsKeptWithItsStateAndGoneWhenTheNextTryGoesThrough(t *testing.T) {
+	e, kg := pgiOpenKG(t)
+	at := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	failed := graph.ExportState{Graph: "praxium_main", Code: "falkordb_query_failed", At: at, Cause: "ERR Out of memory with password=hunter2hunter2"}
+	if err := e.st.KeepExport(e.ctx, kg.ID, "falkordb:a", failed); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := e.st.ExportState(e.ctx, kg.ID, "falkordb:a")
+	if err != nil || !ok || got.OK || !strings.Contains(got.Cause, "Out of memory") || strings.Contains(got.Cause, "hunter2hunter2") {
+		t.Fatalf("the failed state reads %+v %v %v", got, ok, err)
+	}
+	if err := e.st.KeepExport(e.ctx, kg.ID, "falkordb:a", graph.ExportState{OK: true, Graph: "praxium_main", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := e.st.ExportState(e.ctx, kg.ID, "falkordb:a"); !got.OK || got.Cause != "" {
+		t.Errorf("a try that went through keeps no cause: %+v", got)
 	}
 }

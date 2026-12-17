@@ -46,9 +46,15 @@ type irwAnswer struct {
 var irwClient = &http.Client{Timeout: 20 * time.Second}
 
 // irwServe starts a server with the arguments given after those of the development subject; it is stopped when the test ends.
-func irwServe(t *testing.T, args ...string) *irwServer {
+func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, nil, args...) }
+
+// irwServeWith is irwServe with a change of the wiring the server is given (nil changes none).
+func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
+	if tune != nil {
+		tune(&d)
+	}
 	files := d.env.ReadFile
 	d.env.ReadFile = func(path string) ([]byte, error) {
 		if data, err := files(path); err == nil {

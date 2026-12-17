@@ -461,8 +461,8 @@ func (s *irwServer) wroWarned(t *testing.T) irwAnswer {
 	return one
 }
 
-// [REQ-1816] [REQ-1810] The warning of a copy that failed is kept with the run in the database: a server that is started again over the same store reads it in the run
-// and in the list, with the cause taken out of the secrets, and it is there once.
+// [REQ-1816] [REQ-1810] [REQ-1818] The warning of a copy that failed is kept with the run in the database: a server that is started again over the same store reads it in the run
+// and in the list, with the cause taken out of the secrets, and it is there once; the KG says why its last copy failed from the state of the copy, kept in the database too.
 func TestWroTheWarningOfACopyThatFailedIsStillThereWhenTheServerStartsAgain(t *testing.T) {
 	f := falkorsink.NewFake(t, "", fkoPassword)
 	f.SetFault(func(args []string) string {
@@ -475,6 +475,7 @@ func TestWroTheWarningOfACopyThatFailedIsStillThereWhenTheServerStartsAgain(t *t
 	first := trlUp(t, false, "viewer,editor,operator", "-falkordb-addr", f.Addr(), "-falkordb-password-file", pw)
 	first.trlFirstRun(t)
 	wroCheckCopyWarning(t, "the first server", irwAt(first.wroWarned(t).doc, "data", "warnings"))
+	wroCheckExportCause(t, "the KG of the first server", first.irwCall(t, http.MethodGet, "/v1/kgs/main", "", ""))
 	first.stop()
 	// the same store and the same name: what is read now was kept by the first server
 	again := irwServe(t, first.line...)
@@ -486,9 +487,58 @@ func TestWroTheWarningOfACopyThatFailedIsStillThereWhenTheServerStartsAgain(t *t
 		t.Fatalf("the list of runs after the restart: %s", list.text)
 	}
 	wroCheckCopyWarning(t, "the list after the restart", items[0].(map[string]any)["warnings"])
+	// the KG says why its last copy failed from the same record: the words are not lost with the memory of the server
+	wroCheckExportCause(t, "the KG after the restart", again.irwCall(t, http.MethodGet, "/v1/kgs/main", "", ""))
 	var kept string
 	if err := first.db.QueryRow("SELECT counts -> 'outcome_warnings' ->> 0 FROM sync_run WHERE run_no = 1").Scan(&kept); err != nil || strings.Contains(kept, fkoPassword) || !strings.Contains(kept, "Out of memory") {
 		t.Errorf("what the record keeps: %q %v", kept, err)
 	}
 	again.irwNone(t, fkoPassword)
+}
+
+// [REQ-1817]
+// A trial of a source with a derived dataset, on a server whose temporary directory cannot be written in any more, fails as a setting of the server and not as a fault
+// of the product: the class is config, the code says the directory, and the fixed words say what to give the server. A run ends the same way.
+func TestWroATrialThatCannotWriteInTheTemporaryDirectoryFailsAsAConfigAndSaysHowToMendIt(t *testing.T) {
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := trlUpWith(t, func(d *wiring) { d.tmpDir = tmp }, false, "viewer,editor,operator")
+	s.trlFirstRun(t)
+	// the directory was there when the server started (it refuses to start without it) and is gone now
+	if err := os.RemoveAll(tmp); err != nil {
+		t.Fatal(err)
+	}
+	derived := `{"kind":"mapping","name":"src_api","body":{"version":1,"id":"src_api","refinements":[{"id":"r_servers","input":"ds_servers","ops":[{"op":"dedupe","columns":["asset_id"]}]}],"feeds":[` +
+		impFeed("f_src_api", "r_servers") + `]}}`
+	id, a := s.trlStart(t, "wro-key-trial-tmpdir", trlBody(derived, ""))
+	if id == "" {
+		t.Fatalf("a start: %d %s", a.status, a.text)
+	}
+	done := s.wroEnd(t, "/v1/trial-ingests/"+id)
+	if irwAt(done.doc, "data", "stage") != "failed" || irwAt(done.doc, "data", "end", "class") != "config" || irwAt(done.doc, "data", "end", "code") != "temp_dir_unwritable" {
+		t.Fatalf("the end of the trial: %s", done.text)
+	}
+	reason, _ := irwAt(done.doc, "data", "end", "reason").(string)
+	for _, word := range []string{"temporary directory", "TMPDIR", "emptyDir"} {
+		if !strings.Contains(reason, word) {
+			t.Errorf("the reason does not say %q: %s", word, reason)
+		}
+	}
+	if text, _ := irwAt(done.doc, "data", "end", "cause", "text").(string); !strings.Contains(text, tmp) {
+		t.Errorf("the cause does not name the directory: %q", text)
+	}
+}
+
+// wroCheckExportCause is the answer about a KG whose last copy ran out of memory: the copy is not ok, the code says why, and the cause has the words of FalkorDB
+// with the password taken out.
+func wroCheckExportCause(t *testing.T, what string, a irwAnswer) {
+	t.Helper()
+	ex, _ := irwAt(a.doc, "data", "graph_export").(map[string]any)
+	cause, _ := ex["cause"].(map[string]any)
+	text, _ := cause["text"].(string)
+	if ex["ok"] != false || ex["code"] != "falkordb_query_failed" || cause["shown"] != true || !strings.Contains(text, "Out of memory") || strings.Contains(a.text, fkoPassword) {
+		t.Errorf("%s: the copy is %v", what, ex)
+	}
 }

@@ -22,7 +22,7 @@ updates_docs:
 amends:
   - adr: "0238"
     what: 임시 폴더를 쓸 수 있는지 보는 일을 서버만이 아니라 명령줄 `ingest run`도 같은 함수로 한다(결정 10), 원인 글에 세부 코드와 대상을 더한다(결정 1)
-decision_hash: 82081634f276c48a
+decision_hash: 9de4182e73da584c
 ---
 # ADR-0250 실행의 결과를 읽는 쪽마다 같은 모양으로 주고, 실패의 원인에 세부 코드와 대상을 싣는다
 
@@ -56,7 +56,7 @@ ADR-0238은 실패의 원인을 한 방식으로 남겼다. 그 뒤 실제 API �
 9. **명령줄도 같은 임시 폴더 확인을 한다(ADR-0238 결정 10의 변경).** `checkSpoolDir`를 서버와 명령줄이 같이 쓴다. 파생 데이터셋(`derive`)이 있는 소스를 실행하기 전에 확인해, 쓸 수 없으면 읽기를 시작하기 전에 폴더 이름, 이유, `TMPDIR`을 쓸 수 있는 곳으로 두라는 안내와 함께 멈춘다. 파생 데이터셋이 없으면 임시 폴더를 쓰지 않으므로 확인하지 않는다. 파생 데이터셋인지는 소스 정의의 데이터셋이 아니라 컴파일된 계획에서 본다.
 10. **안내서.** 읽을 수 없는 줄의 이유는 `record-problems`가 아니라 보고의 `samples`(`-json`의 `report.datasets[].samples`, 웹의 "읽지 못한 줄")에 있고 그 이유는 줄에 레코드가 없기 때문이라고 쓴다. 실패의 원인을 읽는 법(어느 세부 코드가 무엇인지, 무엇을 고치는지)을 안내서에 표로 둔다.
 
-11. **경고는 실행 기록에 영구히 남는다.** 같은 `OutcomeOf`가 만든 `warnings[]`(`code`, `dataset`, `cause`)를 실행 하나(`GET /v1/sync-runs/{id}`), 실행 목록, 시험 실행(`GET /v1/trial-ingests/{id}`)의 응답이 그대로 준다. FalkorDB 복사 실패는 실행이 끝난 뒤에 알게 되므로, 복사의 결과가 나오는 자리(`falkorCopy.ended`)에서 곧바로 `AddRunWarning`으로 그 실행의 기록(`sync_run.counts`의 `outcome_warnings`)에 쓴다. 끝, 원인, 샘플과 같은 기록이므로 마이그레이션은 없고, 서버를 다시 띄워도, 오래된 실행이어도 같은 경고가 나온다. 쓰기는 자기 트랜잭션이고 임대(lease)를 잡지 않는다(실행은 이미 끝났다). 같은 `code`와 `dataset`의 경고는 새 것으로 바뀌고(복사를 다시 시도해도 둘이 되지 않는다), 원인 글은 쓰기 전에 `CleanCause`를 거친다. 기록을 쓰지 못하면 로그에 남기고 실행의 끝은 바뀌지 않는다. 서버의 메모리에 따로 두는 경고는 없다(읽는 곳은 기록 하나이다). 경고의 원인 글도 끝 원인과 같은 규칙으로 소스를 들여다볼 수 없는 호출자에게는 `shown`이 false이다. 시험 실행은 FalkorDB로 복사하지 않으므로 `warnings`가 늘 빈 목록이다.
+11. **경고는 실행 기록에 영구히 남는다.** 같은 `OutcomeOf`가 만든 `warnings[]`(`code`, `dataset`, `cause`)를 실행 하나(`GET /v1/sync-runs/{id}`), 실행 목록, 시험 실행(`GET /v1/trial-ingests/{id}`)의 응답이 그대로 준다. FalkorDB 복사 실패는 실행이 끝난 뒤에 알게 되므로, 복사의 결과가 나오는 자리(`falkorCopy.ended`)에서 곧바로 `AddRunWarning`으로 그 실행의 기록(`sync_run.counts`의 `outcome_warnings`)에 쓴다. 끝, 원인, 샘플과 같은 기록이므로 마이그레이션은 없고, 서버를 다시 띄워도, 오래된 실행이어도 같은 경고가 나온다. 쓰기는 자기 트랜잭션이고 임대(lease)를 잡지 않는다(실행은 이미 끝났다). 같은 `code`와 `dataset`의 경고는 새 것으로 바뀌고(복사를 다시 시도해도 둘이 되지 않는다), 원인 글은 쓰기 전에 `CleanCause`를 거친다. 기록을 쓰지 못하면 로그에 남기고 실행의 끝은 바뀌지 않는다. 경고는 복사의 결과가 나온 뒤에 쓰므로 실행이 끝난 바로 뒤 아주 짧은 동안은 성공한 실행의 `warnings`가 비어 있을 수 있다(안내서에 적었다). 서버의 메모리에 따로 두는 경고는 없다(읽는 곳은 기록 하나이다). 경고의 원인 글도 끝 원인과 같은 규칙으로 소스를 들여다볼 수 없는 호출자에게는 `shown`이 false이다. 시험 실행은 FalkorDB로 복사하지 않으므로 `warnings`가 늘 빈 목록이다.
 12. **데이터셋 하나에 대한 이유가 들어갈 자리.** 경고의 `dataset`이 그 자리이다. 실행 전체의 경고는 `dataset`이 null이고, 데이터셋 하나의 경고는 그 데이터셋의 id를 담는다. 새 이유(예를 들어 어떤 값이 왜 걸러져 수집이 온전하지 않았는지)는 코드와 원인 글을 가진 경고 하나로 `OutcomeInput.Warnings`에 더하면(`ingest.DatasetWarning`) 모든 읽는 쪽이 같은 모양으로 받는다. 읽는 쪽마다 따로 만들지 않는다.
 13. **웹은 서버가 정한 것을 그린다.** 웹 실행 화면은 `end.cause`와 `warnings[].cause`와 `report.datasets[].samples`의 `shown`과 `items`를 있는 그대로 그린다. 샘플을 거르거나 읽을 수 있는지를 다시 판단하는 코드는 없고(`data/runCause.ts`는 코드의 이름만 붙인다), 누가 읽을 수 있는지는 서버만 정한다.
 14. **PostgreSQL 소스의 오류에도 대상(`host:port`)을 싣는다.** HTTP 소스와 같이, 연결이 실패한 원인(`connect_refused`, `connect_failed`, `dns`, `tls`, `timeout`, `auth_rejected`, `policy_denied`)에 정의의 호스트와 포트를 싣는다. 사용자, 비밀번호, DSN, 데이터베이스 이름, 연결의 매개변수는 싣지 않고 고정 문구(`reason`)에도 싣지 않는다. 원인 글은 `CleanCause`를 한 번 더 거친다. ADR-0093이 오류의 고정 문구에 호스트를 담지 않는다고 한 것은 그대로이다. 원인은 소스를 들여다볼 수 있는 호출자만 읽고, 그 호출자는 소스 정의의 호스트도 읽는다.
@@ -70,9 +70,13 @@ ADR-0238은 실패의 원인을 한 방식으로 남겼다. 그 뒤 실제 API �
     | REST 실행 하나 | `GET /v1/sync-runs/{id}`의 `end`, `report.datasets[].samples`, `warnings` | 기록의 경고. 서버를 다시 띄워도 있다 |
     | REST 실행 목록 | `GET /v1/sync-runs`의 각 실행(`fields`에 `warnings`를 줄 수 있다) | 같다 |
     | 시험 실행 결과 | `GET /v1/trial-ingests/{id}` | 시험 실행은 복사하지 않으므로 늘 `[]` |
+    | REST KG 보기 | `GET /v1/kgs/{kg}`의 `graph_export.cause` | 복사의 상태 표(`kg_export_cursor.cause`)에서 읽는다. 서버를 다시 띄워도 있다 |
     | 명령줄 글 | `praxium ingest run`의 `cause:`, `warning ...:`, `unreadable ...` 줄 | 실행이 끝난 뒤 읽은 기록의 경고 |
     | 명령줄 `-json` | `end`, `warnings`, `report` | 같다 |
     | 웹 실행 화면 | `RunScreen`의 끝 원인, 읽지 못한 줄, "경고" | 응답의 `warnings`를 그대로 그린다 |
+
+18. **KG의 `graph_export.cause`도 기록에 남긴다.** 마지막 복사가 실패한 글은 ADR-0238 결정 3에서 서버의 메모리에 두었고 서버를 다시 띄우면 널이 되어 `ok`와 `code`만 남았다. 복사는 실행 말고도(다시 적재, 요청한 복사) 일어나므로 실행의 경고에서 읽지 않고, 복사의 상태를 적는 표 `kg_export_cursor`에 열 `cause`를 더한다(마이그레이션 0035, 기본값이 빈 글인 확장 단계). `ExportState.Cause`를 복사가 상태를 쓰는 같은 자리(`falkorsink.Exporter.Sync`, 시작도 못 한 실패의 `keepFailure`)에서 함께 쓰고, 글은 `cmd/praxium`이 `ingest.CauseText`로 만들어 넘기며(`falkorsink`는 `ingest`를 가져오지 않는다) 저장할 때 `CleanCause`를 한 번 더 거친다. 성공한 시도는 빈 글을 쓴다. 읽는 곳은 `KGGraph` 하나이고 서버의 메모리 맵(`causes`)은 없앴다. 이것이 ADR-0238 결정 3의 FalkorDB 복사 항목("서버 프로세스의 메모리, 열을 더하지 않는다")과 결과의 "서버를 다시 띄우면 다음 시도까지 널"을 바꾼다. 실행의 경고(결정 11)는 그 실행이 끝난 뒤의 복사를, `graph_export.cause`는 KG의 마지막 시도를 말한다.
+19. **서버가 쓸 수 없는 임시 폴더는 `config`이다.** 파생 데이터셋의 조각을 만들 폴더(`diskSpools`)에 쓸 수 없으면 실행과 시험 실행 모두 `class: config`, `code: temp_dir_unwritable`(`ingest.CodeTempDirUnwritable`)로 끝나고, 시작할 때의 확인(`checkSpoolDir`)도 같은 코드이다. 전에는 `internal`(`product`)로 끝나 제품의 결함처럼 보였다. 고정 문구는 쓸 수 있는 임시 폴더를 주고 Kubernetes에서는 `/tmp`에 `emptyDir`를 붙이라고 말하며, 원인 글은 폴더를 말한다.
 
 ## 이유
 
@@ -105,6 +109,8 @@ ADR-0238은 실패의 원인을 한 방식으로 남겼다. 그 뒤 실제 API �
 - 시크릿이 없는 실행은 `source_secret_unavailable`(종류 `config`)로 실패한다. 전에는 입력이 없는 것처럼 빈 채로 끝났다.
 - 원인 글이 `(세부 코드, 호스트:포트, status N, 이유)`를 가진다. 질의 문자열과 시크릿의 값은 없다.
 - 시험 실행의 실패에 원인이 나온다.
+- KG의 `graph_export.cause`는 서버를 다시 띄워도 남는다(마이그레이션 0035로 `kg_export_cursor.cause` 열이 더해졌다).
+- 임시 폴더에 쓸 수 없는 실행과 시험 실행은 `config`, `temp_dir_unwritable`로 실패한다.
 - 응답에 `warnings`가 더해졌다(실행, 실행 목록, 시험 실행). 경고는 실행 기록에 남아 서버를 다시 띄워도 읽힌다. 계약(OpenAPI)에 `SyncRunWarning`이 더해졌고 웹 클라이언트를 다시 만들었다. 계약의 필드가 더해진 것뿐이라 읽는 쪽은 그대로 쓸 수 있다.
 - PostgreSQL 소스의 연결 실패 원인이 `(세부 코드, 호스트:포트)`를 가진다.
 - 스트림 실행의 보고가 조각들의 읽을 수 없는 줄을 합쳐 10개까지 보인다.

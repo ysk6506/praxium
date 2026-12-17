@@ -261,13 +261,13 @@ func (g *graphDesk) KGGraph(ctx context.Context, kg graph.KG) (httpapi.KGGraph, 
 	if err != nil { // a name that cannot be used: the binding is told, and there is no copy to tell of
 		return out, nil
 	}
-	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID), Stale: g.cp.isStale(kg.ID), Cause: g.cp.causeOf(kg.ID)}
+	e := &httpapi.GraphExport{Via: p.via, Graph: p.graph, Running: g.cp.isRunning(kg.ID), Stale: g.cp.isStale(kg.ID)}
 	st, found, err := g.cp.keeper.ExportState(ctx, kg.ID, p.key)
 	if err != nil {
 		return out, err
 	}
 	if found {
-		e.Tried, e.Loaded, e.OK, e.Code, e.Whole = !st.At.IsZero(), st.Loaded, st.OK, st.Code, st.Full
+		e.Tried, e.Loaded, e.OK, e.Code, e.Whole, e.Cause = !st.At.IsZero(), st.Loaded, st.OK, st.Code, st.Full, st.Cause
 		e.Nodes, e.Relationships, e.Removed, e.Seq, e.Generation, e.At = st.Nodes, st.Relations, st.Removed, st.Seq, st.Generation, st.At
 	}
 	out.Export = e
