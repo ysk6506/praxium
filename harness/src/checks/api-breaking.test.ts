@@ -171,6 +171,50 @@ describe("breaking changes against the base [REQ-143]", () => {
       },
     };
     expect(keys(base(), fresh)).toEqual([]);
+    const nested = (extra: JsonObject | undefined, needed: string[]): JsonObject => {
+      const doc = body(false);
+      const schema = asObject(
+        asObject(
+          asObject(asObject(op(doc, "/v1/things", "get").requestBody).content)["application/json"],
+        ).schema,
+      );
+      if (extra !== undefined) asObject(schema.properties).steps = extra;
+      schema.required = needed;
+      return doc;
+    };
+    const steps: JsonObject = {
+      type: "array",
+      description: "x",
+      items: {
+        type: "object",
+        description: "x",
+        required: ["op"],
+        properties: { op: { type: "string", description: "x" } },
+      },
+    };
+    expect(keys(nested(undefined, []), nested(steps, []))).toEqual([]);
+    expect(keys(nested(undefined, []), nested(steps, ["steps"]))).toContain(
+      "GET /v1/things body application/json /steps",
+    );
+    const emptySteps = { ...steps, items: { type: "object", description: "x", properties: {} } };
+    expect(keys(nested(emptySteps, []), nested(steps, []))).toEqual([
+      "GET /v1/things body application/json /steps[]/op",
+    ]);
+    // a value schema of a map that already existed is not a new optional field: a client that sends the map can meet the new required key
+    const withMap = (valueSchema: JsonObject | undefined): JsonObject => {
+      const map: JsonObject = { type: "object", description: "x" };
+      if (valueSchema !== undefined) map.additionalProperties = valueSchema;
+      return nested(map, []);
+    };
+    const mapValue: JsonObject = {
+      type: "object",
+      description: "x",
+      required: ["k"],
+      properties: { k: { type: "string", description: "x" } },
+    };
+    expect(keys(withMap(undefined), withMap(mapValue))).toContain(
+      "GET /v1/things body application/json /steps/*/k",
+    );
   });
 
   test("oneOf: the fields of the branches are on the surface, and a field of one branch is optional", () => {

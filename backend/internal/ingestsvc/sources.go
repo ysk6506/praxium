@@ -147,7 +147,7 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 		info.Connection = &c
 	}
 	for _, d := range src.Datasets {
-		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode, Capabilities: DatasetCapabilities(src.Adapter, d)})
+		info.Datasets = append(info.Datasets, SourceDataset{ID: d.ID, Name: d.Name, Kind: d.Kind, ReceiveMode: d.ReceiveMode, Capabilities: SourceDatasetCapabilities(src, d)})
 	}
 	recent, err := s.cfg.Store.ListRuns(ctx, ingest.RunFilter{Source: src.ID, Limit: SchedulePause})
 	if err != nil {

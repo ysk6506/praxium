@@ -20,6 +20,8 @@ export function sampledDatasets(report: SyncRunReport): SampledDataset[] {
 
 const WARNING_NAMES: Readonly<Record<string, string>> = {
   graph_copy_failed: "FalkorDB로 복사하지 못했습니다. 다음 실행이 그래프를 따라잡습니다.",
+  values_not_sent:
+    "앞 단계에서 받은 값 일부를 다음 요청에 보내지 못해, 이 데이터셋은 소스가 가진 전부가 아닙니다.",
 };
 
 /** What a warning of a run is about, in words; the code itself for one that has no words yet. */

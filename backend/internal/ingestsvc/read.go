@@ -24,6 +24,15 @@ type RunTime = ingest.ReportTime
 // Outcome is how a run ended with its cause, as every reader gives it (ADR-0250).
 type Outcome = ingest.RunOutcome
 
+// OutcomeWarning is one warning of an outcome (ADR-0250), as the readers that are not a run (the trial ingest) give it.
+type OutcomeWarning = ingest.OutcomeWarning
+
+// ReportDataset is the line of one dataset in the report of a run.
+type ReportDataset = ingest.ReportDataset
+
+// NotSent is how many values a dataset did not send in a request, and the fixed words of why (ADR-0251), in the line of the dataset in the report.
+type NotSent = ingest.NotSent
+
 // OutcomeInput is what an outcome is made of, for a reader that is not a run (the trial ingest, which has nothing after its end to warn of).
 type OutcomeInput = ingest.OutcomeInput
 

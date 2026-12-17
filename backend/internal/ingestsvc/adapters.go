@@ -1,6 +1,10 @@
 package ingestsvc
 
-import "github.com/ysk6506/praxium/backend/internal/ingest"
+import (
+	"slices"
+
+	"github.com/ysk6506/praxium/backend/internal/ingest"
+)
 
 // AdapterInfo is what one adapter of the sources is, for a person who writes a source definition (REQ-485): the fields of its
 // connection and of its datasets, the kinds of authentication and of pagination it reads, and what it can do. It is fixed by the
@@ -79,9 +83,26 @@ func DatasetCapabilities(adapter string, ds ingest.Dataset) []string {
 	return out
 }
 
+// SourceDatasetCapabilities is DatasetCapabilities for a dataset of the source: a dataset that reads a step of a read of the source reads with
+// POST when a step of that read is a POST (ADR-0251), which its own fields do not show.
+func SourceDatasetCapabilities(src ingest.Source, ds ingest.Dataset) []string {
+	caps := DatasetCapabilities(src.Adapter, ds)
+	if ds.Read == "" || slices.Contains(caps, CapabilityPostRead) {
+		return caps
+	}
+	for _, rd := range src.Reads {
+		if rd.ID == ds.Read && (rd.PostReads || stepsSendPost(rd.Steps)) {
+			return append(caps, CapabilityPostRead)
+		}
+	}
+	return caps
+}
+
 // stepsPost says that a step of the dataset's own steps sends a POST.
-func stepsPost(ds ingest.Dataset) bool {
-	for _, st := range ds.Steps {
+func stepsPost(ds ingest.Dataset) bool { return stepsSendPost(ds.Steps) }
+
+func stepsSendPost(steps []ingest.Step) bool {
+	for _, st := range steps {
 		if st.Request != nil && st.Request.Method == ingest.MethodPost {
 			return true
 		}

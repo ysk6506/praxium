@@ -179,6 +179,7 @@ func printInitNext(out io.Writer, dir string, files []exampleFile) {
 		"   (the server grades and approves it as a proposal; before any server runs on the folder, the first install writes it directly:\n"+
 		"   praxium ingest import -data-dir <the data folder of the server> -source <source.json> -mapping <mapping.json>)\n"+
 		"   curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
+		"     -H \"Idempotency-Key: <id of the source>-first-run-0001\" \\\n"+
 		"     -d '{\"kg\":\"main\",\"source_id\":\"<id of the source>\",\"accept\":[\"first_apply\"]}'\n")
 	fmt.Fprintf(out, "\nThe format of the two definitions, field by field, is in %s.\n", path.Join(dir, "ingest-definitions.md"))
 }

@@ -28,6 +28,8 @@ type ReceivedDataset struct {
 	Problems map[string]int
 	// Samples are the lines of the dataset that could not be read, with why (ADR-0238).
 	Samples []LineSample
+	// NotSent is how many values of the steps before were not sent in a request, for each reason.
+	NotSent []NotSent
 	// Derive is what the making of a derived dataset did with its inputs (ADR-0196); nil for a dataset of the source.
 	Derive *DeriveCount
 	// Fates is what became of the rows the run staged of the dataset (the census of the cleaning); nil while the run has not got that far.
@@ -153,6 +155,10 @@ type ReportDataset struct {
 	// Samples are the first lines of the dataset that could not be read, with the parser's reason, the column and the place; the count is Unreadable (ADR-0238). Left out for a dataset with none. The list is
 	// empty for a caller who does not read the whole KG.
 	Samples *LineSamples `json:"samples,omitempty"`
+	// NotSent is how many values of the steps before a request did not take, for each reason (fixed words, never a value). A dataset with some is not what the
+	// source has, and the outcome of the run tells it as a warning of the dataset (NotSentWarning). The words are left out for a caller who may not inspect the
+	// source, with the counts.
+	NotSent []NotSent `json:"not_sent,omitempty"`
 	// Fates is what became of the rows the run staged of the dataset: used, filtered by a rule, a problem, or unused, which add up to Records (REQ-117, REQ-480).
 	// It is there once the run has cleaned.
 	Fates *ReportFates `json:"fates,omitempty"`
@@ -266,6 +272,13 @@ func (r RunReport) WithoutSamples() RunReport {
 		if ds[i].Samples != nil {
 			ds[i].Samples = &LineSamples{Count: ds[i].Samples.Count, Items: []LineSample{}}
 		}
+		if len(ds[i].NotSent) > 0 { // the counts stay, the words of why go
+			hidden := make([]NotSent, len(ds[i].NotSent))
+			for j, n := range ds[i].NotSent {
+				hidden[j] = NotSent{Count: n.Count}
+			}
+			ds[i].NotSent = hidden
+		}
 	}
 	r.Datasets = ds
 	return r
@@ -313,7 +326,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 		c := diffs[d.Dataset]
 		line := ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
 			Coverage: string(d.Coverage), Read: d.Read, PostRead: d.PostRead, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
-			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive, Samples: SamplesOf(d.Samples)}
+			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive, Samples: SamplesOf(d.Samples), NotSent: d.NotSent}
 		if f := d.Fates; f != nil {
 			line.Fates = &ReportFates{Used: f.Used, Filtered: f.Filtered, Problem: f.Problem, Unused: f.Unused}
 			if f.Total() != d.Records {
