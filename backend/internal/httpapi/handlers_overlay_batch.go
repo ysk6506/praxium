@@ -127,18 +127,15 @@ func (c *call) planBatch(dk DefinitionKinds, info DefinitionKindInfo, ch *Defini
 	var entries []batchEntry
 	var errs []fieldError
 	var mismatch *batchMismatch
+	plans, err := planBatchItems(c, dk, body)
+	if err != nil {
+		c.planFailed(err, model.OverlayKind, "")
+		return nil, false
+	}
 	for i, in := range body.Changes {
 		p := "/changes/" + strconv.Itoa(i)
 		e := batchEntry{in: in}
-		var raw json.RawMessage
-		if in.Op == "put" {
-			raw = in.Document
-		}
-		plan, err := dk.Plan(c.r.Context(), model.OverlayKind, in.Target, raw, in.Op == "remove")
-		if err != nil {
-			c.planFailed(err, model.OverlayKind, in.Target)
-			return nil, false
-		}
+		plan := plans[i]
 		for _, f := range problemFields(plan.Problems) {
 			errs = append(errs, field(p+f.Pointer, f.Code, f.Params))
 		}
@@ -170,6 +167,29 @@ func (c *call) planBatch(dk DefinitionKinds, info DefinitionKindInfo, ch *Defini
 		return nil, false
 	}
 	return entries, true
+}
+
+// planBatchItems plans the changes: together when the kinds can (the numbers of new properties follow one another and the set is checked once), else one by one.
+func planBatchItems(c *call, dk DefinitionKinds, body overlayBatchBody) ([]DefinitionPlan, error) {
+	items := make([]OverlayPlanItem, len(body.Changes))
+	for i, in := range body.Changes {
+		items[i] = OverlayPlanItem{Target: in.Target, Remove: in.Op == "remove"}
+		if in.Op == "put" {
+			items[i].Body = in.Document
+		}
+	}
+	if bp, ok := dk.(OverlayBatchPlanner); ok {
+		return bp.PlanOverlays(c.r.Context(), items)
+	}
+	plans := make([]DefinitionPlan, len(items))
+	for i, it := range items {
+		plan, err := dk.Plan(c.r.Context(), model.OverlayKind, it.Target, it.Body, it.Remove)
+		if err != nil {
+			return nil, err
+		}
+		plans[i] = plan
+	}
+	return plans, nil
 }
 
 type batchMismatch struct{ pointer, current string }

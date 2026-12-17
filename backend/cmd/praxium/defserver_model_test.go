@@ -150,9 +150,9 @@ const (
 	dseRack       = `{"type":"Rack","properties":[{"name":"org.rack_label","value_type":"string"}]}`
 )
 
-// [REQ-1847]
+// [REQ-1847] [REQ-1903]
 // The same two files, the first adding three overlays and the second changing one, adding a property to it and leaving one out, give the same stored organization properties and the
-// same next number when they are applied to a folder and when they are applied to a server: a removal is a proposal of its own that waits for the people the grade asks for.
+// same next number when they are applied to a folder and when they are applied to a server: the changes of one file are one proposal (ADR-0254), whose grade is the highest of them, so one with a removal waits for the people that grade asks for.
 func TestDseApplyOverAServerLeavesWhatADirectApplyLeaves(t *testing.T) {
 	d := modelWiring(t)
 	direct := filepath.Join(t.TempDir(), "direct")
@@ -175,7 +175,7 @@ func TestDseApplyOverAServerLeavesWhatADirectApplyLeaves(t *testing.T) {
 		}
 		if step.removes {
 			held, _ := dseHeld(t, served)
-			if _, has := held["ov.ot.site"]; !has || !strings.Contains(out, "removal of the overlay of ot.site: proposal") {
+			if _, has := held["ov.ot.site"]; !has || !strings.Contains(out, "(one proposal): proposal") || !strings.Contains(out, "risk grade R3") {
 				t.Fatalf("a removal waits in review and the overlay stays until it is merged: %v\n%s", held, out)
 			}
 			if n := dseWalk(t, hs, out); n != 1 {
@@ -212,7 +212,7 @@ func equalHeld(a, b map[string]string) bool {
 }
 
 // [REQ-1856]
-// The same file sent three times through "model apply" leaves one proposal for each target: the second and the third say "already proposed", use no further property number, and
+// The same file sent three times through "model apply" leaves one proposal for the file (ADR-0254): the second and the third say "already proposed", use no further property number, and
 // what the merge of the one proposal leaves is what one direct apply of the file leaves, down to the numbers and the next number.
 func TestDseApplyRunThreeTimesOverAServerLeavesOneProposal(t *testing.T) {
 	d := modelWiring(t)
@@ -232,7 +232,7 @@ func TestDseApplyRunThreeTimesOverAServerLeavesOneProposal(t *testing.T) {
 			first = out
 			continue
 		}
-		if strings.Count(out, "already proposed") != 2 || dseProposal.MatchString(out) {
+		if strings.Count(out, "already proposed") != 1 || dseProposal.MatchString(out) {
 			t.Fatalf("run %d opens a proposal again:\n%s", run, out)
 		}
 	}
@@ -243,10 +243,10 @@ func TestDseApplyRunThreeTimesOverAServerLeavesOneProposal(t *testing.T) {
 			open++
 		}
 	}
-	if open != 2 {
-		t.Fatalf("%d proposals are open after three runs, want one for each of the two targets: %v", open, list)
+	if open != 1 {
+		t.Fatalf("%d proposals are open after three runs, want the one for the file: %v", open, list)
 	}
-	if n := dseWalk(t, hs, first); n != 2 {
+	if n := dseWalk(t, hs, first); n != 1 {
 		t.Fatalf("the proposals that wait: %d\n%s", n, first)
 	}
 	want, wantNext := dseHeld(t, direct)
