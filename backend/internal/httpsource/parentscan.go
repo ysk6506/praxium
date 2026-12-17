@@ -95,7 +95,7 @@ const (
 	whyUp        = "a value is a step that goes up (. or ..)"
 	whySlash     = "a value has a slash or a backslash, which a step of a path has not: take the last part of a link with the transform last_segment (or the part you need with match)"
 	whyUnprint   = "a value has a character that is not printable ASCII"
-	whyEncoded   = "a value has an encoded slash, dot or backslash (%2f, %2e, %5c), which a step of a path has not: decode it with the transform match or map, or take the part you need with last_segment or match"
+	whyEncoded   = "a value has an encoded slash, dot or backslash (%2f, %2e, %5c), which a step of a path has not: take the part you need with the transform last_segment or match, or ask the source for values that are not encoded"
 	whySeparator = "a value has the separator of the batch"
 )
 
