@@ -40,7 +40,7 @@ func rvtStartLocal(t *testing.T, dsn string, flags ...string) *localRun {
 		r.base = "http://" + ln.Addr().String()
 	case code := <-r.done:
 		t.Fatalf("local ended with %d: %s %s", code, stdoutText(), stderrText())
-	case <-time.After(60 * time.Second):
+	case <-patience(t, 60*time.Second):
 		t.Fatalf("local did not listen: %s", stderrText())
 	}
 	for i := 0; !strings.Contains(stdoutText(), "Ctrl+C"); i++ {

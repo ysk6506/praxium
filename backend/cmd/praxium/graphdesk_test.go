@@ -18,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -44,6 +45,7 @@ func gsdServe(t *testing.T, dsn string, extra ...string) *gsdServer {
 // gsdServeWith starts the server as gsdServe does, with the wiring changed by tweak.
 func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gsdServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	if tweak != nil {
 		tweak(&d)
@@ -59,7 +61,7 @@ func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gs
 	services := make(chan *ingestsvc.Service, 1)
 	d.ingestReady = func(s *ingestsvc.Service) { services <- s }
 	errFile, errText := logFile(t)
-	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText}
+	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText, t: t}
 	args := append([]string{"api", "serve", "-addr", "127.0.0.1:0", "-mode", "development", "-dev-token-file", "/dev-token", "-dev-roles", "admin,operator",
 		"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn)}, extra...)
 	go func() { s.done <- execute(args, &bytes.Buffer{}, errFile, d) }()
@@ -69,13 +71,13 @@ func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gs
 		out.base = "http://" + ln.Addr().String()
 	case code := <-s.done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	if slices.Contains(extra, "-source-ingestion") {
 		select {
 		case s.svc = <-services:
-		case <-time.After(30 * time.Second):
+		case <-patience(t, 30*time.Second):
 			t.Fatalf("the server gave no service of the runs: %s", errText())
 		}
 	}

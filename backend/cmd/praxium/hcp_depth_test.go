@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -28,6 +29,7 @@ type hcpAPI struct {
 
 func hcpNewAPI(t *testing.T) *hcpAPI {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	a := &hcpAPI{hits: map[string]int{}}
 	link := func(p string) string { return `{"@odata.id":"/v1` + p + `"}` }
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
