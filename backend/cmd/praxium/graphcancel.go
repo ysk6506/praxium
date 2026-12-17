@@ -73,21 +73,21 @@ func (g *graphDesk) CancelRebuild(ctx context.Context, ref string) (graph.KG, er
 	return kg, nil
 }
 
-// drop removes the graph of a KG from the graph store it is copied into, when it is copied anywhere; a KG that is copied nowhere has none.
-func (c *falkorCopy) drop(ctx context.Context, kg graph.KG) error {
+// drop removes the graph of a KG from the graph store it is copied into, and says its name; a KG that is copied nowhere has none (the name is empty).
+func (c *falkorCopy) drop(ctx context.Context, kg graph.KG) (string, error) {
 	p, ok, err := c.place(ctx, kg)
 	if !ok || err != nil {
-		return err
+		return "", err
 	}
 	defer c.lock(kg.ID)()
 	cfg, err := c.connection(ctx, p)
 	if err != nil {
-		return err
+		return p.graph, err
 	}
 	run, err := falkorsink.Dial(ctx, cfg)
 	if err != nil {
-		return err
+		return p.graph, err
 	}
 	defer func() { _ = run.Close() }()
-	return run.DeleteGraph(ctx, p.graph)
+	return p.graph, run.DeleteGraph(ctx, p.graph)
 }

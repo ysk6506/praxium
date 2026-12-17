@@ -327,12 +327,14 @@ function RunWarnings({ run }: { readonly run: SyncRun }) {
 function RunBody(props: {
   readonly run: SyncRun;
   readonly cancelAllowed: boolean;
+  readonly rerunAllowed: boolean;
   readonly confirmAllowed: boolean;
   readonly discardAllowed: boolean;
   readonly permission: StartPermission;
   readonly newKey?: () => string;
 }) {
-  const { run, cancelAllowed, confirmAllowed, discardAllowed, permission, newKey } = props;
+  const { run, cancelAllowed, rerunAllowed, confirmAllowed, discardAllowed, permission, newKey } =
+    props;
   const over = isRunOver(run.stage);
   return (
     <>
@@ -372,7 +374,7 @@ function RunBody(props: {
             />
           </div>
         ) : null}
-        {over && permission === "allowed" ? (
+        {rerunAllowed ? (
           <div className="mt-4">
             <RerunRun id={run.id} newKey={newKey} />
           </div>
@@ -427,6 +429,7 @@ export function RunScreen({ id, newKey }: RunScreenProps) {
           <RunBody
             run={detail.run}
             cancelAllowed={actionAllowed(detail.actions, "cancel")}
+            rerunAllowed={actionAllowed(detail.actions, "rerun")}
             confirmAllowed={actionAllowed(detail.actions, "confirm")}
             discardAllowed={actionAllowed(detail.actions, "discard")}
             permission={permission}

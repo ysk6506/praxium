@@ -82,6 +82,9 @@ type wiring struct {
 	pid func() int
 	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
 	pools *poolCount
+	// rekeyTune cuts the move of a KG to the hash key of the installation into small steps; zero is what a deployment runs. The tests give a small chunk and a function
+	// that is told of each chunk written, to stop a move between two chunks.
+	rekeyTune rekeyTune
 }
 
 // systemWiring is the wiring of the real process.

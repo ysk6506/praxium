@@ -203,6 +203,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "approvals": [],
                     "approval_requirements": {
                       "complete": false,
@@ -361,6 +362,7 @@
                       "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "ended_at": null,
                       "error": null,
+                      "graph_store_copy": null,
                       "approvals": [],
                       "approval_requirements": {
                         "complete": false,
@@ -468,6 +470,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "approvals": [],
                     "approval_requirements": {
                       "complete": false,
@@ -591,6 +594,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "approvals": [],
                     "approval_requirements": {
                       "complete": false,
@@ -646,6 +650,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "approvals": [],
                     "approval_requirements": {
                       "complete": false,
@@ -775,6 +780,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": "2030-01-02T03:05:05Z",
                     "error": null,
+                    "graph_store_copy": null,
                     "approvals": [],
                     "approval_requirements": {
                       "complete": false,
@@ -2499,6 +2505,144 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}:retry": {
+      "post": {
+        "operationId": "retryKGDeletion",
+        "summary": "Take up a deletion that failed",
+        "description": "Goes on with a deletion that failed (the copy of the KG in a graph store could not be removed, or the store could not delete the KG) with the approvals it has; no new approval is asked. With leave_graph_copy true the KG is deleted although the copy cannot be removed, and the request then names the copy that stays, for the operator of the graph store to remove. The answer is the request in the state deleting; read it until it is deleted or failed. For administrators.",
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "deletion_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the request: KD- and six digits.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Whether to leave the copy in the graph store when it cannot be removed; an empty object means to try to remove it.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "How to take it up.",
+                "properties": {
+                  "leave_graph_copy": {
+                    "type": "boolean",
+                    "description": "True deletes the KG even when the copy in a graph store cannot be removed. The default is false."
+                  }
+                }
+              },
+              "example": {
+                "leave_graph_copy": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The request, back in the state deleting; the deletion goes on in the background.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                },
+                "example": {
+                  "data": {
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "state": "deleting",
+                    "risk": "R3",
+                    "requested_by": "u-alice",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "approvals": [],
+                    "approval_requirements": {
+                      "complete": false,
+                      "required": [],
+                      "missing": []
+                    }
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

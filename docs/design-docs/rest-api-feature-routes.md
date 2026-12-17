@@ -20,7 +20,7 @@ follows:
 |---|---|
 | KG 자원(운영, 후보, 테스트, 시스템), 세대, 읽기 워터마크, 해시 키 세대와 지우기 요청 | `GET /v1/kgs`, `GET /v1/kgs/{kg}` |
 | 빈 KG 만들기(`admin`. ADR-0254) | `POST /v1/kgs` |
-| KG 지우기 요청(`If-Match`와 `confirm`이 필요해요. 요청만 만들고 R3 승인이 모이면 지워요. ADR-0254), 요청의 목록과 읽기, 승인, 거두기 | `DELETE /v1/kgs/{kg}`, `GET /v1/kg-deletions`, `GET /v1/kg-deletions/{deletion_id}`, `POST /v1/kg-deletions/{deletion_id}:approve`, `POST /v1/kg-deletions/{deletion_id}:cancel` |
+| KG 지우기 요청(`If-Match`와 `confirm`이 필요해요. 요청만 만들고 R3 승인이 모이면 지워요. ADR-0254), 요청의 목록과 읽기, 승인, 거두기, 멈춘 삭제를 다시 하기(`:retry`. 그래프 저장소의 복사본을 못 지우면 KG를 두고 멈춰요) | `DELETE /v1/kgs/{kg}`, `GET /v1/kg-deletions`, `GET /v1/kg-deletions/{deletion_id}`, `POST /v1/kg-deletions/{deletion_id}:approve`, `POST /v1/kg-deletions/{deletion_id}:cancel`, `POST /v1/kg-deletions/{deletion_id}:retry` |
 | 해시 키 옮기기 작업(`admin`. 만들기, 목록, 읽기, 취소. ADR-0254) | `POST /v1/kgs/{kg}/rekeys`, `GET /v1/kgs/{kg}/rekeys`, `GET /v1/kgs/{kg}/rekeys/{rekey_id}`, `POST /v1/kgs/{kg}/rekeys/{rekey_id}:cancel` |
 | 새 KG 생성(테스트 KG) | 없음. 후보 KG는 드라이 런이 만들어요. 사람이 테스트 KG를 만드는 방법은 정하지 않았어요 |
 | 확정 버전의 목록과 한 버전(실행기의 의미 버전, 해시 규칙의 버전 포함) | `GET /v1/kgs/{kg}/graph-versions`, `GET /v1/kgs/{kg}/graph-versions/{kg_version_id}` |

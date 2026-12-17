@@ -279,14 +279,22 @@ describe("[REQ-1898] a run that is over is run again", () => {
     },
     warnings: [],
   });
-  const routes = (roles: string[], stage: string): Record<string, Answer> => ({
+  // the server says what may be done now; the screen does not work it out from the roles and the stage
+  const routes = (roles: string[], stage: string, rerun: boolean): Record<string, Answer> => ({
     "GET /v1/tokens/current": who(roles),
     "GET /v1/sync-runs/R-000007": {
       body: {
         data: run(stage),
         meta: {
           ...meta,
-          allowed_actions: [{ action: "cancel", allowed: false, reason_code: null }],
+          allowed_actions: [
+            { action: "cancel", allowed: false, reason_code: "conflict.state_not_allowed" },
+            {
+              action: "rerun",
+              allowed: rerun,
+              reason_code: rerun ? null : "permission.role_missing",
+            },
+          ],
         },
       },
     },
@@ -300,8 +308,8 @@ describe("[REQ-1898] a run that is over is run again", () => {
     },
   });
 
-  it("offers it to an operator, sends it, and opens the new run", async () => {
-    const api = fakeApi(routes(["viewer", "operator"], "succeeded"));
+  it("offers it when the answer allows it, sends it, and opens the new run", async () => {
+    const api = fakeApi(routes(["viewer", "operator"], "succeeded", true));
     const view = await render(<RunScreen id={"R-000007"} />);
     await settle();
     await click(button(view.container, "다시 실행"));
@@ -313,17 +321,25 @@ describe("[REQ-1898] a run that is over is run again", () => {
     await view.unmount();
   });
 
-  it("does not offer it for a run that is not over, or to someone who is not an operator", async () => {
-    fakeApi(routes(["viewer", "operator"], "receiving"));
+  it("does not offer it when the answer does not allow it, whatever the roles and the stage say", async () => {
+    fakeApi(routes(["viewer", "operator"], "succeeded", false));
+    const refused = await render(<RunScreen id={"R-000007"} />);
+    await settle();
+    expect(button(refused.container, "다시 실행")).toBeUndefined();
+    await refused.unmount();
+    vi.unstubAllGlobals();
+    fakeApi(routes(["viewer", "operator"], "receiving", false));
     const running = await render(<RunScreen id={"R-000007"} />);
     await settle();
     expect(button(running.container, "다시 실행")).toBeUndefined();
     await running.unmount();
-    vi.unstubAllGlobals();
-    fakeApi(routes(["viewer"], "succeeded"));
-    const viewer = await render(<RunScreen id={"R-000007"} />);
+  });
+
+  it("offers it to whoever the answer allows, without looking at the roles", async () => {
+    fakeApi(routes(["viewer"], "succeeded", true));
+    const view = await render(<RunScreen id={"R-000007"} />);
     await settle();
-    expect(button(viewer.container, "다시 실행")).toBeUndefined();
-    await viewer.unmount();
+    expect(button(view.container, "다시 실행")).toBeDefined();
+    await view.unmount();
   });
 });

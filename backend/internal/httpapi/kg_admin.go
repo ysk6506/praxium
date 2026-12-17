@@ -27,6 +27,9 @@ type KGAdmin interface {
 	// ApproveDeletion keeps the approvals of a request that waits; when execute is true the deletion starts in the background.
 	ApproveDeletion(ctx context.Context, no int64, approvals []definitions.Approval, solo, execute bool) (KGDeletion, error)
 	CancelDeletion(ctx context.Context, no int64) (KGDeletion, error)
+	// RetryDeletion takes up a deletion that failed (its approvals stay) and starts it again in the background. With leaveGraphCopy the KG is deleted even when the copy in
+	// a graph store cannot be removed; the copy then stays and the request names it.
+	RetryDeletion(ctx context.Context, no int64, leaveGraphCopy bool) (KGDeletion, error)
 	// StartRekey starts the job that moves the KG to the hash key of the installation.
 	StartRekey(ctx context.Context, kg graph.KG, by string) (KGRekey, error)
 	Rekey(ctx context.Context, kg graph.KGID, no int64) (KGRekey, error)
@@ -62,6 +65,9 @@ type KGDeletion struct {
 	EndedAt     *time.Time
 	ErrorCode   string
 	ErrorText   string
+	// GraphCopy says what became of the copy in a graph store: "" while it is not known, none, removed, left or not_removed. GraphName names the copy.
+	GraphCopy string
+	GraphName string
 }
 
 // KGRekey is a job that moves a KG to the hash key of the installation.

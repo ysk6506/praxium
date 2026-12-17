@@ -191,11 +191,23 @@ func (c *call) answerSource(svc IngestService, id string, extra map[string]any) 
 	}
 	view := c.sourceOut(source)
 	c.addSourceControl(view, id)
-	meta := map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}}
+	meta := map[string]any{"allowed_actions": c.sourceActions(id, view, source)}
 	for k, v := range extra {
 		meta[k] = v
 	}
 	c.ok(view, meta)
+}
+
+// sourceActions are the actions an operator may take on a source now: start, pause (while it is not paused), resume (while it is), and reset the breaker (while it is
+// open). A person who may not run sources is told so by the reason of each entry, as for the actions of a run. The view is the one addSourceControl filled.
+func (c *call) sourceActions(id string, view map[string]any, source ingestsvc.SourceInfo) []allowedAction {
+	paused, _ := view["paused"].(bool)
+	return []allowedAction{
+		c.ingestAction("start", "source", id, true),
+		c.ingestAction("pause", "source", id, !paused),
+		c.ingestAction("resume", "source", id, paused),
+		c.ingestAction("reset-breaker", "source", id, !source.BreakerUntil.IsZero()),
+	}
 }
 
 // addSourceControl puts what an operator did to a source into its view: paused (the pause of this API) and held (any hold, a leaked secret's included).

@@ -82,6 +82,23 @@
             },
             "required": ["code", "message"]
           },
+          "graph_store_copy": {
+            "type": ["object", "null"],
+            "description": "What became of the copy of the KG in a graph store; null while the deletion has not got that far. A copy that could not be removed stops the deletion with the KG still there (state failed, state not_removed); a retry goes on, and a retry that leaves the copy deletes the KG and names the copy that stays, for the operator of the graph store to remove.",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["none", "removed", "left", "not_removed"],
+                "description": "none: the KG was copied nowhere. removed: the copy is gone. left: the KG is deleted and the copy stays. not_removed: the copy could not be removed, so the KG is not deleted."
+              },
+              "name": {
+                "type": ["string", "null"],
+                "description": "The name of the graph that holds the copy; null when there is none."
+              }
+            },
+            "required": ["state", "name"],
+            "additionalProperties": false
+          },
           "approvals": {
             "type": "array",
             "description": "The approvals that were given.",
@@ -133,7 +150,8 @@
           "content_hash",
           "ended_at",
           "error",
-          "approvals"
+          "approvals",
+          "graph_store_copy"
         ],
         "additionalProperties": false
       },

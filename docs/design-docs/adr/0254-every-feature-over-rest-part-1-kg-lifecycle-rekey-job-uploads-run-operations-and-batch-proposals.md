@@ -6,6 +6,9 @@ enforced_by:
   - backend/cmd/praxium/rst_e2e_pg_test.go
   - backend/cmd/praxium/rst_model_batch_test.go
   - backend/cmd/praxium/rst_graphcancel_test.go
+  - backend/cmd/praxium/rst_rekey_pg_test.go
+  - backend/cmd/praxium/rst_deletecopy_pg_test.go
+  - backend/cmd/praxium/rst_breaker_pg_test.go
   - backend/internal/pgingest/rst_kgadmin_test.go
   - backend/internal/filesource/pages_scale_test.go
   - apps/web/src/rst-screen.test.tsx
@@ -25,7 +28,7 @@ updates_docs:
 amends:
   - adr: "0252"
     what: "`model apply`가 서버로 갈 때 오버레이마다 제안 하나가 아니라 파일 전체가 제안 하나(묶음)이다. 지우기와 만들기가 한 제안에 있어 위험 등급은 가장 높은 것이고 승인은 한 번이다"
-decision_hash: 39699b0e739122f2
+decision_hash: bcd2a45ffd62a0f6
 ---
 # ADR-0254 제품의 기능은 REST만으로 끝까지 된다 (1부)
 
@@ -60,8 +63,11 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | `GET /v1/kg-deletions`, `GET /v1/kg-deletions/{deletion_id}` | 요청의 목록과 하나. 번호는 `KD-000001`. 상태 `awaiting_approval`, `deleting`, `deleted`, `canceled`, `failed` |
 | `POST /v1/kg-deletions/{deletion_id}:approve` | 승인한다(`approver`, `model_steward`, `admin`). 요건이 아직 모자라면 `200`, 채워져 삭제가 시작되면 `202` |
 | `POST /v1/kg-deletions/{deletion_id}:cancel` | 승인 전에 요청을 거둔다(`admin`). 거두면 KG는 그대로이고 새 요청을 만들 수 있다 |
+| `POST /v1/kg-deletions/{deletion_id}:retry` | 실패한 삭제를 이미 받은 승인으로 다시 한다(`admin`, 본문 `leave_graph_copy`). `202`로 요청이 `deleting`이 되고 삭제는 뒤에서 돈다. 실패하지 않은 요청은 409 |
 
-**곧바로 삭제하고 보존 기간을 두지 않는다.** 보존 기간 뒤 삭제와 곧바로 삭제 가운데 곧바로를 택했다. 이유는 다섯 가지이다. (가) 숙고는 되돌릴 수 있는 앞쪽에 있다: 이름 확인, ETag, 사람 둘의 승인, 승인 전의 취소. 보존 기간은 되돌릴 수 없는 일 뒤에 숙고를 두는 것이라 앞쪽의 장치를 약하게 만든다. (나) KG는 소스에서 다시 만들 수 있는 파생물이다. 정의, 소스, 시크릿은 KG 밖에 있고 지워지지 않는다. (다) 지우려는 이유가 값의 폐기(민감한 값이 들어 있음)일 때 보존 기간은 그 값을 더 오래 두는 것이다. (라) 보존하려면 닫힌 KG를 읽기 전용으로 두고 되살리는 길과 기간이 지나면 치우는 일꾼을 더 만들어야 하는데, 되살리는 길은 데이터베이스의 백업과 시점 복구가 이미 하는 일이다(`postgres-operations.md`). (마) 삭제는 저장소에 이미 있는 여러 단계의 안전한 삭제(`pgstore.DeleteKG`)를 쓴다: 첫 단계에서 KG가 닫히고(읽기, 쓰기, 수집 거절) 중간에 서버가 죽어도 시작할 때 이어서 끝낸다. 그래프 저장소에 복사본이 있으면 그것도 지우되, 복사본을 지우지 못해도 삭제는 계속한다(복사본은 KG에서 다시 만드는 것이라 KG가 없으면 쓸 곳이 없다).
+**곧바로 삭제하고 보존 기간을 두지 않는다.** 보존 기간 뒤 삭제와 곧바로 삭제 가운데 곧바로를 택했다. 이유는 다섯 가지이다. (가) 숙고는 되돌릴 수 있는 앞쪽에 있다: 이름 확인, ETag, 사람 둘의 승인, 승인 전의 취소. 보존 기간은 되돌릴 수 없는 일 뒤에 숙고를 두는 것이라 앞쪽의 장치를 약하게 만든다. (나) KG는 소스에서 다시 만들 수 있는 파생물이다. 정의, 소스, 시크릿은 KG 밖에 있고 지워지지 않는다. (다) 지우려는 이유가 값의 폐기(민감한 값이 들어 있음)일 때 보존 기간은 그 값을 더 오래 두는 것이다. (라) 보존하려면 닫힌 KG를 읽기 전용으로 두고 되살리는 길과 기간이 지나면 치우는 일꾼을 더 만들어야 하는데, 되살리는 길은 데이터베이스의 백업과 시점 복구가 이미 하는 일이다(`postgres-operations.md`). (마) 삭제는 저장소에 이미 있는 여러 단계의 안전한 삭제(`pgstore.DeleteKG`)를 쓴다: 첫 단계에서 KG가 닫히고(읽기, 쓰기, 수집 거절) 중간에 서버가 죽어도 시작할 때 이어서 끝낸다. 그래프 저장소에 복사본이 있으면 KG보다 먼저 그것을 지운다. 복사본을 지우지 못하면 아래처럼 삭제를 멈춘다.
+
+**그래프 저장소의 복사본을 못 지우면 조용히 넘기지 않는다.** 처음에는 복사본을 못 지워도 삭제를 계속하기로 했으나, 그러면 지운 KG의 값이 복사본으로 남는데 아무도 모른다. 그래서 복사본을 못 지우면 **KG를 지우지 않고 멈춘다.** 요청은 `failed`가 되고 `error.code`는 `graph_store.copy_not_removed`, `error.message`는 원인(`ingest.CleanCause`로 비밀의 모양을 뺀 글)과 할 일(저장소가 답하면 다시 하거나, 복사본을 두고 지우거나)을 말하며, 요청의 `graph_store_copy`가 `{state: "not_removed", name: <복사본의 이름>}`이다. KG는 그대로 읽고 쓸 수 있다(삭제의 첫 단계가 KG를 닫기 전에 멈춘다). 다시 하는 길은 `:retry`이다: 이미 받은 승인으로 같은 삭제를 다시 하고(승인을 새로 받지 않는다), 저장소가 답하면 복사본과 KG가 지워진다(`graph_store_copy.state`가 `removed`). 저장소를 기다릴 수 없으면 본문 `{"leave_graph_copy": true}`로 다시 한다: 복사본을 두고 KG만 지우고, 요청의 `graph_store_copy`가 `{state: "left", name}`이라 그래프 저장소의 운영자가 그 이름의 그래프를 직접 지울 수 있다. 복사본이 없는 KG는 `none`이다. 삭제의 끝마다 감사 기록에 `kg_deletion_ended`(행위자는 서버, 대상은 KG, 결과는 `ok`나 `failed`, 자세한 내용에 `deletion_id`, `state`, `graph_copy`, `graph_name`, 실패면 `error_code`와 비밀을 뺀 `cause`)가 남고, `:retry`는 `kg_deletion_retried`(`leave_graph_copy`)를 남긴다. 서버가 삭제 도중 멈췄다 다시 뜨면 `deleting`인 요청을 이어서 하되 복사본은 두지 않는다(`leave_graph_copy`는 한 번의 호출에서만 뜻이 있다).
 
 삭제 도중 실행이 시작되면(요청 뒤에 열렸다면) 삭제는 충돌 코드로 `failed`가 되고 요청은 닫힌다. 실행을 기다리거나 취소하고 다시 요청한다. 감사 기록에 `kg_deletion_requested`, `kg_deletion_approved`, `kg_deletion_canceled`를 남기고 값은 싣지 않는다. 삭제의 끝(성공, 실패)은 요청 자원의 `state`, `ended_at`, `error`가 말한다.
 
@@ -71,9 +77,9 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 |---|---|
 | `POST /v1/kgs/{kg}/rekeys` | 작업을 만든다(`202`, `Location`). 열린 작업이나 열린 실행이 있으면 409. 이미 설치의 키로 해시된 KG는 옮길 행이 없다고 `result.already: true`로 끝낸다 |
 | `GET /v1/kgs/{kg}/rekeys`, `GET /v1/kgs/{kg}/rekeys/{rekey_id}` | 작업의 목록과 하나. 번호 `RK-000001`. 상태 `running`, `succeeded`, `failed`, `canceled`, 옮긴 객체와 링크의 수, 봉인한 버전, 원인 |
-| `POST /v1/kgs/{kg}/rekeys/{rekey_id}:cancel` | 취소를 요청한다(`202`). 작업은 조각 사이에서 멈추고 `canceled`가 된다. 끝난 작업은 409. 다시 만들면 옮긴 행은 두고 나머지를 옮긴다 |
+| `POST /v1/kgs/{kg}/rekeys/{rekey_id}:cancel` | 취소를 요청한다(`202`). 작업은 조각 사이에서 멈추고 `canceled`가 된다. 끝난 작업은 409. 멈추면 쓴 조각은 그대로 두고 KG는 전과 같게 읽힌다. 다시 만들면 나머지를 옮긴다 |
 
-`admin`이 한다(`manage_kgs`). 작업은 서버 안에서 돌고 **명령줄 `praxium ingest rekey`와 같은 함수(`moveKG`)가 행을 옮긴다.** 명령줄은 여전히 데이터베이스를 직접 열어 그 함수를 부르고(서버가 없을 때의 길), 서버가 도는 동안 두 길이 겹치지 않는 것은 KG의 임차권이 지킨다. 취소는 작업을 돌리는 서버 안에서만 멈춘다(문맥을 끝낸다): 그 서버가 아닌 쪽에서 온 취소는 요청이 기록되기만 하고, 서버가 죽어 끊긴 작업은 다음 시작 때 `failed`(`server_stopped`)가 되어 다시 만들 수 있다. 감사 기록에 `kg_rekey_started`, `kg_rekey_cancel_asked`를 남긴다.
+`admin`이 한다(`manage_kgs`). 작업은 서버 안에서 돌고 **명령줄 `praxium ingest rekey`와 같은 함수(`moveKG`)가 행을 옮긴다.** 명령줄은 여전히 데이터베이스를 직접 열어 그 함수를 부르고(서버가 없을 때의 길), 서버가 도는 동안 두 길이 겹치지 않는 것은 KG의 임차권이 지킨다. 옮기기는 조각을 이어 쓰는 한 번의 적용이고 읽는 쪽은 마지막 조각을 쓰기 전에는 새 행을 보지 못한다. 조각 사이에서 멈추면(취소, 실패, 서버가 죽음) 그 적용은 반쯤 쓴 채로 남고 KG는 전과 같게 읽힌다. 멈춘 KG는 새 세대의 키를 이미 받았고 옮기지 못한 행이 남아 있다(행마다 어느 키로 해시했는지가 변경 번호로 가려진다). KG의 읽기는 `hash_key.needs_rekey: true`로 "다시 옮기라"고 말한다(가장 나중 작업이 `canceled`나 `failed`일 때). **새 작업은 반쯤 쓴 적용을 이어 간다**: 옮긴 행은 두고 나머지만 옮겨 마지막 조각에서 적용을 끝내고 버전을 봉인하며, 끝나면 `needs_rekey`가 `false`이다. 이 일을 위해 옮기기의 적용 번호는 `rekey-`로 시작하고(`graph.Applier.Rekey`), 다른 적용이 반쯤 쓴 채일 때는 이어 가지 않고 `graph_apply_in_progress`로 거절한다(수집 실행이 쓴 조각은 옮기기가 건드리지 않는다). 반쯤 쓴 적용이 있는 동안에는 그 KG의 수집 실행이 같은 이유로 거절되므로, `needs_rekey`가 `true`이면 작업을 다시 만든다. 취소는 작업을 돌리는 서버 안에서만 멈춘다(문맥을 끝낸다): 그 서버가 아닌 쪽에서 온 취소는 요청이 기록되기만 하고, 서버가 죽어 끊긴 작업은 다음 시작 때 `failed`(`server_stopped`)가 되어 다시 만들 수 있다. 감사 기록에 `kg_rekey_started`, `kg_rekey_cancel_asked`를 남긴다.
 
 ### 결정 4. 그래프 저장소 다시 적재를 취소한다
 
@@ -103,6 +109,10 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | `POST /v1/sources/{source_id}:pause` | 소스를 멈춘다(보류). 운영자가 직접 보류한 것은 비밀이 샌 것으로 보류한 것과 같은 장치(`SourceHolds`)이고, 시작과 일정과 스트림이 모두 이를 지킨다. 돌고 있는 실행은 취소를 요청한다(`meta.runs_cancel_asked`) |
 | `POST /v1/sources/{source_id}:resume` | 직접 멈춘 것을 푼다. 시크릿 때문에 보류한 것은 풀지 않는다 |
 | `POST /v1/sources/{source_id}:reset-breaker` | 연달아 실패해 열린 차단기를 닫는다(`meta.breaker_was_open`). 차단기는 서버의 메모리에 있다 |
+
+**서버를 다시 띄우면 차단기는 닫힌다.** 차단기가 연달아 실패를 세는 값과 열린 때는 서버 프로세스의 메모리에 있고 저장하지 않는다. 그래서 서버가 다시 뜨면 모든 소스의 차단기가 닫히고 실패를 처음부터 센다. 여러 서버가 돌면 서버마다 자기 차단기를 가진다(`:reset-breaker`는 응답한 서버의 것만 닫는다). 이것이 허용되는 까닭은 차단기가 소스를 보호하는 속도 조절일 뿐 사실의 기록이 아니기 때문이다: 닫힌 채 다시 뜨면 소스는 다시 시도되고, 계속 실패하면 다섯 번 뒤에 다시 열린다. 반대로 **멈춤(`:pause`)은 보류 장치에 저장되어 재시작을 넘는다.** 소스의 읽기는 지금 서버가 아는 상태를 말한다: `breaker_open_until`은 차단기가 지금 열려 있을 때만 시각이 있고(닫혔거나 재시작했거나 풀었으면 `null`), `paused`와 `held`는 보류 장치를 읽은 값이다. `:reset-breaker`의 응답은 닫은 뒤의 소스이다.
+
+**지금 할 수 있는 동작은 `meta.allowed_actions`가 말한다.** 실행의 읽기는 `cancel`(끝나지 않았을 때)과 `rerun`(끝났을 때)을, 소스의 읽기와 `:pause`, `:resume`, `:reset-breaker`의 응답은 `start`, `pause`(멈추지 않았을 때), `resume`(멈췄을 때), `reset-breaker`(차단기가 열려 있을 때)를 말하고, 호출자에게 역할이 없으면 사유 코드와 함께 `allowed: false`이다. 웹의 실행 화면은 "같은 설정으로 다시 실행" 단추를 `rerun`이 허용인지로만 정하고 역할과 단계를 스스로 따지지 않는다.
 
 **다시 실행을 `:rerun`으로 한 이유.** 같은 소스로 `POST /v1/sync-runs`를 다시 보내도 되지만, 그러면 호출자가 옛 실행의 KG와 소스와 적용 방식을 읽어 다시 써야 하고 "이것을 다시 했다"는 관계가 감사에 남지 않는다. 실행의 다른 동작(`:cancel`, `:confirm`, `:discard`)과 같은 자리에 있고, 안전장치 수락(`accept`)은 옛 실행에서 이어받지 않고 본문으로만 받는다(한 번 받아들인 위험을 자동으로 되풀이하지 않는다). 권한은 `run_sources`(`operator`)이다. 소스의 읽기에는 `paused`(이 경로로 멈춤), `held`(보류 전체)가 더해지고 `breaker_open_until`은 전부터 있다. 감사 기록에 `sync_run_rerun`, `source_paused`, `source_resumed`, `source_breaker_reset`을 남긴다.
 
@@ -150,15 +160,16 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | KG 만들기 | `POST /v1/kgs` | 없음 | KG 목록의 "새 KG" | 없음 | 빈 KG를 만든다 |
 | KG 상태 읽기 | `GET /v1/kgs`, `GET /v1/kgs/{kg}` | 없음 | KG 목록(해시 키 옮기기 필요, 지우기 요청 표시) | 없음 | 상태, 해시 키 세대, 지우기 요청을 보인다 |
 | KG 지우기 요청 | `DELETE /v1/kgs/{kg}` | 없음 | KG 목록의 "지우기 요청"(이름 다시 입력) | 없음 | If-Match와 이름 확인으로 R3 요청을 만든다 |
-| 지우기 승인과 취소 | `GET /v1/kg-deletions`, `GET .../{deletion_id}`, `POST .../{deletion_id}:approve`, `POST .../{deletion_id}:cancel` | 없음 | 없음 | 없음 | 승인되면 곧바로 실제로 지운다 |
+| 지우기 승인, 취소, 다시 하기 | `GET /v1/kg-deletions`, `GET .../{deletion_id}`, `POST .../{deletion_id}:approve`, `:cancel`, `:retry` | 없음 | 없음 | 없음 | 승인되면 곧바로 실제로 지운다. 복사본을 못 지워 멈춘 삭제는 `:retry`로 이어 간다 |
 | 해시 키 옮기기 | `POST /v1/kgs/{kg}/rekeys` | `ingest rekey`(같은 함수 `moveKG`를 부른다) | 없음 | 없음 | 작업을 만들어 행을 옮긴다 |
 | 옮기기 상태와 취소 | `GET /v1/kgs/{kg}/rekeys`, `GET .../{rekey_id}`, `POST .../{rekey_id}:cancel` | 없음 | 없음 | 없음 | 진행을 보고 조각 사이에서 멈춘다 |
 | 그래프 저장소 적재 취소 | `POST /v1/kgs/{kg}/graph-store:cancel` | 없음 | 없음 | 없음 | 도는 전체 복사를 멈춘다 |
+| 지울 때 그래프 저장소가 안 될 때 | 그래프 저장소에 복사된 KG를 지우는 요청을 승인하는 동안 저장소가 모든 명령에 오류로 답하게 하면(오류의 글에 `token=…` 모양의 값을 넣는다) 요청이 `failed`, `error.code`가 `graph_store.copy_not_removed`, `graph_store_copy.state`가 `not_removed`이고 글에 비밀이 없으며 KG는 그대로 읽힌다. 감사 기록에 `kg_deletion_ended`(`failed`, `graph_copy: not_removed`)가 비밀 없이 남는다. 저장소가 답하는 동안의 `:retry`는 복사본과 KG를 지우고(`removed`), 저장소가 안 답하는데 `leave_graph_copy`로 다시 하면 KG만 지우고 `left`와 복사본의 이름을 말한다. 끝난 요청의 `:retry`는 409이다 |
 | 파일 올리기 | `POST /v1/sources/{source_id}/uploads` | 없음 | 없음 | 없음 | 입력 폴더에 놓는 것과 같다 |
 | 올린 파일 보기 | `GET /v1/sources/{source_id}/uploads` | 없음 | 없음 | 없음 | 데이터셋마다 폴더의 파일 |
 | 파일 소스의 표본 | `POST /v1/sources/{source_id}:introspect` | 없음 | 없음 | 없음 | 올린 파일의 열과 가린 표본 |
 | 후보 없는 트라이얼 | `POST /v1/trial-ingests`(`source_id`만) | 없음 | 없음 | 없음 | 저장된 정의를 그대로 시험한다 |
-| 다시 실행 | `POST /v1/sync-runs/{run_id}:rerun` | 없음 | 실행 화면의 "같은 설정으로 다시 실행" | 없음 | 같은 KG, 소스, 적용 방식으로 새 실행 |
+| 다시 실행 | `POST /v1/sync-runs/{run_id}:rerun` | 없음 | 실행 화면의 "같은 설정으로 다시 실행"(`allowed_actions`의 `rerun`으로 정함) | 없음 | 같은 KG, 소스, 적용 방식으로 새 실행 |
 | 소스 멈춤과 풂 | `POST /v1/sources/{source_id}:pause`, `:resume` | 없음 | 없음 | 없음 | 시작, 일정, 스트림을 멈추거나 푼다 |
 | 차단기 풀기 | `POST /v1/sources/{source_id}:reset-breaker` | 없음 | 없음 | 없음 | 열린 차단기를 닫는다 |
 | 모델 변경 묶음 | `POST /v1/type-overlays:batch`, 단건 경로 | `model apply`(서버로 갈 때 묶음 하나) | 없음 | 없음 | 한 제안, 한 승인, 한 트랜잭션 |
@@ -173,13 +184,13 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | 기능 | 시험이 REST만으로 하는 일 |
 |---|---|
 | KG 수명 | `POST /v1/kgs`로 KG를 만들고 `GET`으로 `hash_key.generation: 2`를 읽는다. 이름이 겹치면 409, 이름이 틀리면 4xx. `DELETE`는 `If-Match` 없이 428, 이름이 틀리면 400. 올바르게 하면 202와 `KD-000001`, 등급 R3. 같은 KG에 두 번째 요청은 409. 승인하면 KG가 사라져 `GET /v1/kgs/main`이 404이고 요청은 `deleted`이다. 단독 승인을 끈 서버에서는 요청한 사람의 승인이 거절되고, 요청을 거두면 KG가 그대로이며 새 요청이 `KD-000002`로 만들어진다 |
-| 해시 키 옮기기 | 만든 KG에 `POST .../rekeys`(202) → `GET`으로 `succeeded`와 `result.already: true`. 끝난 작업의 취소는 409이다. 행을 실제로 옮기는 일은 명령줄과 같은 함수를 쓰는 기존 시험(`rekey`)이 본다 |
+| 해시 키 옮기기 | 만든 KG에 `POST .../rekeys`(202) → `GET`으로 `succeeded`와 `result.already: true`. 끝난 작업의 취소는 409이다. 실제 행의 이동도 REST로 본다: 첫 세대의 KG(업그레이드가 남기는 상태이고 REST로는 만들 수 없어 시험이 데이터베이스를 그 상태로 둔 것이 REST 아닌 유일한 단계이다)에 비밀 값이 있는 행을 읽혀 두고 `POST .../rekeys`로 옮겨 `succeeded`, 옮긴 객체의 수, 봉인한 버전을 읽는다. 옮긴 뒤 같은 객체 번호로 읽으면 같은 값이고, 같은 파일을 다시 읽는 실행은 행을 바꾸지 않고 객체를 늘리지 않는다. 조각 사이에서 멈춘 옮기기(시험은 조각을 한 행으로 하고 첫 조각 뒤에 붙잡는다)는 `canceled`로 끝나고 KG는 같게 읽히며 `needs_rekey: true`라고 말한다. 다시 만든 작업은 나머지 행을 옮겨 `succeeded`이고 `needs_rekey`가 `false`가 되며 같은 파일의 실행은 행을 바꾸지 않는다 |
 | 적재 취소 | 돌지 않는 복사에 `:cancel`이 409이다. 도는 복사를 멈추는 장치는 단위 시험이 본다 |
 | 파일 올리기 | 파일 소스의 정의를 `POST /v1/source-definitions`와 `/v1/mapping-definitions`로 만들고 파일을 `uploads`로 올려 `201`(이름은 정의가 말하는 `servers.csv`). 같은 이름을 다시 올리면 `replaced: true`, 형식이 틀리면 415, 정의에 없는 데이터셋은 4xx. 올린 파일 목록이 `present: true`이다 |
 | 표본과 후보 없는 트라이얼 | `:introspect`가 올린 파일의 열을 보이고, `source_id`만으로 `POST /v1/trial-ingests`가 202이며 끝나면 `succeeded`이다. 빈 KG에서도 된다 |
 | 실행, 다시 실행 | 파일 소스의 첫 실행이 확인을 기다리면 `:confirm`으로 적용해 `succeeded`. 끝난 실행에 `:rerun`이 202이고 새 번호, `meta.rerun_of`가 옛 실행이다 |
 | 멈춤과 풂 | `:pause` 뒤에 소스가 `paused`와 `held`이고 새 실행이 시작되지 않으며, `:resume` 뒤에 풀린다 |
-| 차단기 | `:reset-breaker`가 200이고 `meta.breaker_was_open`을 말한다 |
+| 차단기 | 파일이 없는 소스의 실행을 다섯 번 실패시켜 차단기를 열면 소스의 읽기가 `breaker_open_until`과 허용된 `reset-breaker`를 말하고 새 실행은 시작되지 않는다. `:reset-breaker`가 200이고 `meta.breaker_was_open: true`, 응답의 소스는 `breaker_open_until: null`이며 `reset-breaker`는 허용이 아니다. 다시 풀면 `breaker_was_open: false`이다. 멈춤과 풂 뒤에 `pause`와 `resume`의 허용이 바뀐다 |
 | 묶음 제안 | `:batch`로 추가 셋을 보내면 제안 하나이고 승인과 병합으로 셋이 모두 저장되며 속성 번호가 겹치지 않는다. 같은 묶음을 다시 보내면 `already_proposed: true`이다. 추가와 지우기의 묶음은 R3이다. 틀린 문서나 틀린 `if_match`가 있는 묶음은 아무것도 만들지 않고 틀린 자리를 말한다. 집합을 되돌리면 묶음이 만든 것이 모두 되돌아간다 |
 
 여기에 더해 명령줄 시험(`model apply`를 서버로 세 번)은 제안이 하나뿐임을 본다. 웹 시험은 KG 목록의 만들기와 지우기 요청(이름 다시 입력, 읽은 ETag), 실행 화면의 다시 실행을 본다.
@@ -204,8 +215,8 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 
 ## 결과
 
-- 계약의 연산이 18개 늘고(KG 수명 10, 적재 취소 1, 올리기 2, 다시 실행 1, 멈춤·풂·차단기 3, 묶음 1), `POST /v1/trial-ingests`의 본문이 느슨해진다(깨지 않는다). 계약을 깨는 변경은 없다. 예정 목록에 있던 올리기, 멈춤, 풂의 세 줄은 구현되어 목록에서 빠진다.
+- 계약의 연산이 19개 늘고(KG 수명 11, 적재 취소 1, 올리기 2, 다시 실행 1, 멈춤·풂·차단기 3, 묶음 1), `POST /v1/trial-ingests`의 본문이 느슨해진다(깨지 않는다). 계약을 깨는 변경은 없다. 예정 목록에 있던 올리기, 멈춤, 풂의 세 줄은 구현되어 목록에서 빠진다.
 - 새 능력 `manage_kgs`(`admin`)가 접근 제어 표에 생긴다.
-- 마이그레이션 0036이 두 표를 더한다(`kg_rekey_job`, `kg_deletion_request`).
+- 마이그레이션 0036이 두 표를 더한다(`kg_rekey_job`, `kg_deletion_request`). 지우기 요청의 표에는 그래프 저장소의 복사본이 어떻게 되었는지(`graph_copy`, `graph_name`)가 있다.
 - `model apply`가 서버로 갈 때 제안 하나를 만든다(전에는 오버레이마다 하나). 단건 경로는 그대로이다.
-- 남는 위험과 한계: 파일 올리기의 형식 확인은 파서가 읽는 형식인지를 보는 확인이라 형식이 맞아 보이는 깨진 행은 올라가고 트라이얼이나 실행이 읽을 때 문제로 말한다. 입력 폴더가 여러 서버에 나뉘면(서버가 여러 대) 올린 파일은 그 서버의 폴더에만 있다(서버가 입력 폴더를 한 곳에 둔다는 전제는 전과 같다). 보류의 범위는 서버 하나의 일정이 아니라 소스 전체이고 차단기는 서버의 메모리에 있다. 해시 키 옮기기의 취소는 작업을 돌리는 서버에서만 멈춘다. KG를 지울 때 그래프 저장소의 복사본은 지우는 데 최선을 다하지만 못 지워도 삭제는 계속된다.
+- 남는 위험과 한계: 파일 올리기의 형식 확인은 파서가 읽는 형식인지를 보는 확인이라 형식이 맞아 보이는 깨진 행은 올라가고 트라이얼이나 실행이 읽을 때 문제로 말한다. 입력 폴더가 여러 서버에 나뉘면(서버가 여러 대) 올린 파일은 그 서버의 폴더에만 있다(서버가 입력 폴더를 한 곳에 둔다는 전제는 전과 같다). 보류의 범위는 서버 하나의 일정이 아니라 소스 전체이고, 차단기는 서버의 메모리에 있어 서버를 다시 띄우면 닫힌다(결정 6). 해시 키 옮기기의 취소는 작업을 돌리는 서버에서만 멈춘다. KG를 지울 때 그래프 저장소의 복사본을 못 지우면 삭제는 KG를 두고 멈추고 `failed`로 말하며, `:retry`로 다시 하거나 복사본을 두고 지울 수 있다. 복사본을 두고 지운 경우 그 복사본은 그래프 저장소의 운영자가 지운다.

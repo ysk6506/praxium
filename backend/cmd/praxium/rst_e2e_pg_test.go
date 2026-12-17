@@ -30,6 +30,12 @@ func rstServe(t *testing.T) *irwServer { return rstServeWith(t, "-solo-approval"
 
 // rstServeWith is rstServe with the flag of the single approval given or left out (an empty word leaves it out).
 func rstServeWith(t *testing.T, solo string) *irwServer {
+	s, _ := rstServeTuned(t, solo, nil)
+	return s
+}
+
+// rstServeTuned is rstServeWith with a change of the wiring of the server and more flags, and it gives the connection string of the database too.
+func rstServeTuned(t *testing.T, solo string, tune func(*wiring), more ...string) (*irwServer, string) {
 	t.Helper()
 	keys := filepath.Join(t.TempDir(), "keys", "master.key")
 	data := filepath.Join(t.TempDir(), "data") // the server reads the folder and does not make it: a deployment mounts it (a start flag, ADR-0254 decision 8)
@@ -42,7 +48,8 @@ func rstServeWith(t *testing.T, solo string) *irwServer {
 	if solo != "" {
 		args = append(args, solo)
 	}
-	return irwServe(t, args...)
+	args = append(args, more...)
+	return irwServeWith(t, tune, args...), dsn
 }
 
 // rstDo is one call with the headers given (name, value, ...); the body is JSON unless it is nil.

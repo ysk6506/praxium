@@ -30,7 +30,7 @@ changes no hash on an upgrade, until this command moves it.
 The command checks that the stored hash of every row that holds a confidential value is the one the fixed key gives, writes those rows again
 with the new hash (one change number for each chunk, with no entry in the list of changes, so no value is seen to change and no program that
 follows the KG is told of one), and seals a version. It stops, and moves nothing further, at a row whose hash is neither the old nor the new one.
-Run again after a stop or a cut-off: a row that is moved is left, and the command goes on with the rest.
+Run again after a stop or a cut-off: the rows that are moved are left, and the command goes on with the rest (the readers of the KG see the moved rows only when the last is written).
 
 Keep a copy of the key file somewhere safe: a KG of the new generation cannot be read into, or checked, without it, and a new key would hash every
 confidential value anew. Stop the runs of the KG first: the command refuses while one is going on.
@@ -170,6 +170,28 @@ type moveParts struct {
 	reg   *model.Registry
 	clock kernel.Clock
 	ids   kernel.IDGenerator
+	tune  rekeyTune
+}
+
+// rekeyTune is how a move is cut into steps. The zero value is what a deployment runs; the tests give a small chunk and a function that is told of each chunk written,
+// to stop a move between two chunks.
+type rekeyTune struct {
+	chunkRows  int
+	afterChunk func(ctx context.Context)
+}
+
+// chunkTold is a store that tells of each chunk written.
+type chunkTold struct {
+	graph.Store
+	after func(ctx context.Context)
+}
+
+func (s chunkTold) ApplyChunk(ctx context.Context, w graph.ChunkWrite) error {
+	if err := s.Store.ApplyChunk(ctx, w); err != nil {
+		return err
+	}
+	s.after(ctx)
+	return nil
 }
 
 // moveKG takes the lease, gives the KG the new generation and rewrites its rows, and seals a version when a row was written (its number, else 0). A context
@@ -179,7 +201,11 @@ func moveKG(ctx context.Context, p moveParts, kg graph.KG, key *secrets.MasterKe
 	if err != nil {
 		return graph.RekeyResult{}, 0, err
 	}
-	a, err := graph.NewApplier(p.store, p.reg, installKeys{key: key}, p.clock, p.ids, graph.Options{Semantic: ingestsvc.Semantic})
+	store := p.store
+	if p.tune.afterChunk != nil {
+		store = chunkTold{Store: store, after: p.tune.afterChunk}
+	}
+	a, err := graph.NewApplier(store, p.reg, installKeys{key: key}, p.clock, p.ids, graph.Options{Semantic: ingestsvc.Semantic, ChunkRows: p.tune.chunkRows})
 	if err != nil {
 		return graph.RekeyResult{}, 0, err
 	}

@@ -10,7 +10,8 @@
 --
 -- kg_deletion_request is a request to delete a KG, which waits for the approvals its grade asks for and then deletes the KG at once. It keeps the id and the name of the
 -- KG with no foreign key, so that the request outlives the KG it deleted and still says what was deleted, by whom and with whose approval. The approvals are the
--- records of the people who approved (who, the roles they approved with, when), never a value of the KG.
+-- records of the people who approved (who, the roles they approved with, when), never a value of the KG. graph_copy and graph_name say what became of the copy of the KG in
+-- a graph store: removed, or left behind when an operator asked for the KG to go with the copy still there, or not removed (then the KG is not deleted either).
 --
 -- Each number sequence belongs to its table, so that it goes when the table goes. This is an expand step: it only adds two tables.
 CREATE SEQUENCE kg_rekey_job_no;
@@ -48,7 +49,9 @@ CREATE TABLE kg_deletion_request (
     solo          boolean     NOT NULL DEFAULT false,
     ended_at      timestamptz,
     error_code    text        NOT NULL DEFAULT '',
-    error_text    text        NOT NULL DEFAULT ''
+    error_text    text        NOT NULL DEFAULT '',
+    graph_copy    text        NOT NULL DEFAULT '' CHECK (graph_copy IN ('', 'none', 'removed', 'left', 'not_removed')),
+    graph_name    text        NOT NULL DEFAULT ''
 );
 -- one open request for a KG: a second request for the same KG is the request that is there
 CREATE UNIQUE INDEX kg_deletion_request_open ON kg_deletion_request (kg_id) WHERE state IN ('awaiting_approval', 'deleting');

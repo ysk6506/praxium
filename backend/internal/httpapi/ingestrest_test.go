@@ -185,29 +185,44 @@ func TestIngestRestTheMetaSaysWhatTheCallerMayDo(t *testing.T) {
 	fake.sources = irSources()
 	fake.irPut(irRun(7, "src_inventory", "receiving"))
 	fake.irPut(irRun(8, "src_inventory", "failed"))
-	action := func(e *irEnv, target string) map[string]any {
+	action := func(e *irEnv, target, name string) map[string]any {
 		t.Helper()
 		r := e.get(target)
 		actions, _ := r.json(t)["meta"].(map[string]any)["allowed_actions"].([]any)
-		if r.status != http.StatusOK || len(actions) != 1 {
+		if r.status != http.StatusOK {
 			t.Fatalf("%s: %d %s", target, r.status, r.body)
 		}
-		return actions[0].(map[string]any)
+		for _, a := range actions {
+			if a.(map[string]any)["action"] == name {
+				return a.(map[string]any)
+			}
+		}
+		t.Fatalf("%s: no action %s in %s", target, name, r.body)
+		return nil
 	}
 	operator, viewer := irServer(t, fake, access.RoleOperator), irServer(t, fake, access.RoleViewer)
-	if a := action(operator, "/v1/sync-runs/R-000007"); a["action"] != "cancel" || a["allowed"] != true || a["reason_code"] != nil {
+	if a := action(operator, "/v1/sync-runs/R-000007", "cancel"); a["allowed"] != true || a["reason_code"] != nil {
 		t.Errorf("an operator, a run going on: %v", a)
 	}
-	if a := action(operator, "/v1/sync-runs/R-000008"); a["allowed"] != false || a["reason_code"] != "conflict.state" {
+	if a := action(operator, "/v1/sync-runs/R-000007", "rerun"); a["allowed"] != false || a["reason_code"] != "conflict.state" {
+		t.Errorf("an operator, rerun of a run going on: %v", a)
+	}
+	if a := action(operator, "/v1/sync-runs/R-000008", "cancel"); a["allowed"] != false || a["reason_code"] != "conflict.state" {
 		t.Errorf("an operator, a run that is over: %v", a)
 	}
-	if a := action(viewer, "/v1/sync-runs/R-000007"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
+	if a := action(operator, "/v1/sync-runs/R-000008", "rerun"); a["allowed"] != true || a["reason_code"] != nil {
+		t.Errorf("an operator, rerun of a run that is over: %v", a)
+	}
+	if a := action(viewer, "/v1/sync-runs/R-000007", "cancel"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
 		t.Errorf("a viewer, a run going on: %v", a)
 	}
-	if a := action(operator, "/v1/sources/src_inventory"); a["action"] != "start" || a["allowed"] != true {
+	if a := action(viewer, "/v1/sync-runs/R-000008", "rerun"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
+		t.Errorf("a viewer, rerun of a run that is over: %v", a)
+	}
+	if a := action(operator, "/v1/sources/src_inventory", "start"); a["allowed"] != true {
 		t.Errorf("an operator, a source: %v", a)
 	}
-	if a := action(viewer, "/v1/sources/src_inventory"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
+	if a := action(viewer, "/v1/sources/src_inventory", "start"); a["allowed"] != false || a["reason_code"] != "forbidden.role" {
 		t.Errorf("a viewer, a source: %v", a)
 	}
 }

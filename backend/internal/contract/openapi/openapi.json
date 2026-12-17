@@ -16754,6 +16754,37 @@
               "null"
             ]
           },
+          "graph_store_copy": {
+            "additionalProperties": false,
+            "description": "What became of the copy of the KG in a graph store; null while the deletion has not got that far. A copy that could not be removed stops the deletion with the KG still there (state failed, state not_removed); a retry goes on, and a retry that leaves the copy deletes the KG and names the copy that stays, for the operator of the graph store to remove.",
+            "properties": {
+              "name": {
+                "description": "The name of the graph that holds the copy; null when there is none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "none: the KG was copied nowhere. removed: the copy is gone. left: the KG is deleted and the copy stays. not_removed: the copy could not be removed, so the KG is not deleted.",
+                "enum": [
+                  "none",
+                  "removed",
+                  "left",
+                  "not_removed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "name"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "id": {
             "description": "The id of the request: KD- and six digits.",
             "type": "string"
@@ -16817,7 +16848,8 @@
           "content_hash",
           "ended_at",
           "error",
-          "approvals"
+          "approvals",
+          "graph_store_copy"
         ],
         "type": "object"
       },
@@ -38426,6 +38458,7 @@
                       "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                       "ended_at": null,
                       "error": null,
+                      "graph_store_copy": null,
                       "id": "KD-000001",
                       "kg": "kg-63033b0ca389c35a",
                       "kg_alias": null,
@@ -38537,6 +38570,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "id": "KD-000001",
                     "kg": "kg-63033b0ca389c35a",
                     "kg_alias": null,
@@ -38664,6 +38698,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "id": "KD-000001",
                     "kg": "kg-63033b0ca389c35a",
                     "kg_alias": null,
@@ -38719,6 +38754,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "id": "KD-000001",
                     "kg": "kg-63033b0ca389c35a",
                     "kg_alias": null,
@@ -38854,6 +38890,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": "2030-01-02T03:05:05Z",
                     "error": null,
+                    "graph_store_copy": null,
                     "id": "KD-000001",
                     "kg": "kg-63033b0ca389c35a",
                     "kg_alias": null,
@@ -38930,6 +38967,148 @@
           }
         },
         "summary": "Cancel a request to delete a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}:retry": {
+      "post": {
+        "description": "Goes on with a deletion that failed (the copy of the KG in a graph store could not be removed, or the store could not delete the KG) with the approvals it has; no new approval is asked. With leave_graph_copy true the KG is deleted although the copy cannot be removed, and the request then names the copy that stays, for the operator of the graph store to remove. The answer is the request in the state deleting; read it until it is deleted or failed. For administrators.",
+        "operationId": "retryKGDeletion",
+        "parameters": [
+          {
+            "description": "The id of the request: KD- and six digits.",
+            "in": "path",
+            "name": "deletion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "leave_graph_copy": false
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "How to take it up.",
+                "properties": {
+                  "leave_graph_copy": {
+                    "description": "True deletes the KG even when the copy in a graph store cannot be removed. The default is false.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Whether to leave the copy in the graph store when it cannot be removed; an empty object means to try to remove it.",
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "deleting"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The request, back in the state deleting; the deletion goes on in the background.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Take up a deletion that failed",
         "tags": [
           "kg"
         ],
@@ -39292,6 +39471,7 @@
                     "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
                     "ended_at": null,
                     "error": null,
+                    "graph_store_copy": null,
                     "id": "KD-000001",
                     "kg": "kg-63033b0ca389c35a",
                     "kg_alias": null,

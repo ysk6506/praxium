@@ -58,6 +58,7 @@ var requestSamples = map[string]sampleSpec{
 	"GET /v1/kg-deletions/{deletion_id}":          {Status: http.StatusServiceUnavailable},
 	"POST /v1/kg-deletions/{deletion_id}:approve": {Status: http.StatusForbidden},
 	"POST /v1/kg-deletions/{deletion_id}:cancel":  {Status: http.StatusForbidden},
+	"POST /v1/kg-deletions/{deletion_id}:retry":   {Status: http.StatusForbidden},
 	"POST /v1/kgs/{kg}/rekeys":                    {Status: http.StatusForbidden},
 	"GET /v1/kgs/{kg}/rekeys":                     {Status: http.StatusForbidden},
 	"GET /v1/kgs/{kg}/rekeys/{rekey_id}":          {Status: http.StatusForbidden},

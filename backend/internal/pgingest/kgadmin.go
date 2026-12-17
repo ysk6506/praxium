@@ -215,9 +215,13 @@ type DeletionRequest struct {
 	EndedAt   time.Time
 	ErrorCode string
 	ErrorText string
+	// GraphCopy says what became of the copy of the KG in a graph store: "" while it is not known, "none" (the KG was copied nowhere), "removed", "left" (the KG is
+	// deleted and the copy remains) or "not_removed" (the copy could not be removed, so the KG was not deleted). GraphName is the name of the copy, when there is one.
+	GraphCopy string
+	GraphName string
 }
 
-const deletionColumns = `request_no, kg_id, kg_name, state, requested_by, reason, requested_at, content_hash, approvals, solo, ended_at, error_code, error_text`
+const deletionColumns = `request_no, kg_id, kg_name, state, requested_by, reason, requested_at, content_hash, approvals, solo, ended_at, error_code, error_text, graph_copy, graph_name`
 
 func scanDeletion(row interface{ Scan(...any) error }) (DeletionRequest, error) {
 	var (
@@ -226,7 +230,7 @@ func scanDeletion(row interface{ Scan(...any) error }) (DeletionRequest, error) 
 		ended sql.NullTime
 		appr  []byte
 	)
-	if err := row.Scan(&d.No, &kg, &d.KGName, &d.State, &d.RequestedBy, &d.Reason, &d.RequestedAt, &d.ContentHash, &appr, &d.Solo, &ended, &d.ErrorCode, &d.ErrorText); err != nil {
+	if err := row.Scan(&d.No, &kg, &d.KGName, &d.State, &d.RequestedBy, &d.Reason, &d.RequestedAt, &d.ContentHash, &appr, &d.Solo, &ended, &d.ErrorCode, &d.ErrorText, &d.GraphCopy, &d.GraphName); err != nil {
 		return DeletionRequest{}, err
 	}
 	id, err := kernel.ParseID[graph.KGKind](kg)
@@ -329,15 +333,15 @@ func (s *Store) MoveDeletion(ctx context.Context, m DeletionMove, now time.Time)
 	no, from, to, approvals, solo, end := m.No, m.From, m.To, m.Approvals, m.Solo, m.End
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		var ended any
-		var code, text string
+		var code, text, copied, graphName string
 		if end != nil {
-			ended, code, text = now.UTC(), end.Code, ingest.CleanCause(end.Text)
+			ended, code, text, copied, graphName = now.UTC(), end.Code, ingest.CleanCause(end.Text), end.GraphCopy, end.GraphName
 		}
 		if len(approvals) == 0 {
 			approvals = json.RawMessage("[]")
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE kg_deletion_request SET state = $3, approvals = $4, solo = $5, ended_at = $6, error_code = $7, error_text = $8 WHERE request_no = $1 AND state = $2`,
-			no, from, to, []byte(approvals), solo, ended, code, text)
+		res, err := tx.ExecContext(ctx, `UPDATE kg_deletion_request SET state = $3, approvals = $4, solo = $5, ended_at = $6, error_code = $7, error_text = $8, graph_copy = $9, graph_name = $10 WHERE request_no = $1 AND state = $2`,
+			no, from, to, []byte(approvals), solo, ended, code, text, copied, graphName)
 		if err != nil {
 			return dbErr(err, "write the request")
 		}
@@ -348,5 +352,5 @@ func (s *Store) MoveDeletion(ctx context.Context, m DeletionMove, now time.Time)
 	})
 }
 
-// DeletionEnd is the end of a request: the code and the words of a failure, empty for the others.
-type DeletionEnd struct{ Code, Text string }
+// DeletionEnd is the end of a request: the code and the words of a failure, empty for the others, and what became of the copy in a graph store (DeletionRequest.GraphCopy).
+type DeletionEnd struct{ Code, Text, GraphCopy, GraphName string }

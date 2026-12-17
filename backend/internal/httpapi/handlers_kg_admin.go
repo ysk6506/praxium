@@ -29,6 +29,7 @@ func kgAdminRoutes() []routeSpec {
 		get("/v1/kg-deletions/{deletion_id}", reader, (*call).getKGDeletion),
 		{method: "POST", path: "/v1/kg-deletions/{deletion_id}:approve", roles: approvers, handle: (*call).approveKGDeletion, mux: "/v1/kg-deletions/{deletion_action}"},
 		{method: "POST", path: "/v1/kg-deletions/{deletion_id}:cancel", roles: admins, handle: (*call).cancelKGDeletion, mux: "/v1/kg-deletions/{deletion_action}"},
+		{method: "POST", path: "/v1/kg-deletions/{deletion_id}:retry", roles: admins, handle: (*call).retryKGDeletion, mux: "/v1/kg-deletions/{deletion_action}"},
 		post("/v1/kgs/{kg}/rekeys", admins, (*call).startKGRekey),
 		get("/v1/kgs/{kg}/rekeys", admins, (*call).listKGRekeys),
 		get("/v1/kgs/{kg}/rekeys/{rekey_id}", admins, (*call).getKGRekey),
@@ -155,6 +156,10 @@ func (c *call) deletionView(d KGDeletion) map[string]any {
 	if d.State == "awaiting_approval" {
 		view["approval_requirements"] = approvalRequirementsView(deletionNeed(), deletionProposal(d))
 	}
+	view["graph_store_copy"] = nil
+	if d.GraphCopy != "" {
+		view["graph_store_copy"] = map[string]any{"state": d.GraphCopy, "name": textOrNil(d.GraphName)}
+	}
 	return view
 }
 
@@ -171,6 +176,7 @@ func (c *call) deletionMeta(d KGDeletion) map[string]any {
 	return map[string]any{"allowed_actions": []allowedAction{
 		c.abilityHint("approve", access.AbilityApprove, "kg-deletion", kernel.DeletionRef(d.No), waiting),
 		c.abilityHint("cancel", access.AbilityManageKGs, "kg-deletion", kernel.DeletionRef(d.No), waiting),
+		c.abilityHint("retry", access.AbilityManageKGs, "kg-deletion", kernel.DeletionRef(d.No), d.State == "failed"),
 	}}
 }
 
@@ -305,6 +311,39 @@ func (c *call) approveKGDeletion() {
 		return
 	}
 	c.ok(c.deletionView(d), c.deletionMeta(d))
+}
+
+type deletionRetryBody struct {
+	LeaveGraphCopy bool `json:"leave_graph_copy"`
+}
+
+// retryKGDeletion serves POST /v1/kg-deletions/{deletion_id}:retry: a deletion that failed (the copy in a graph store could not be removed, or the store could not delete
+// the KG) goes on with the approvals it has. With leave_graph_copy the KG is deleted although the copy cannot be removed; the request then names the copy that stays,
+// for the operator of the graph store to remove.
+func (c *call) retryKGDeletion() {
+	svc, ok := c.kgAdminService()
+	if !ok {
+		return
+	}
+	id, ok := c.actionID("deletion_action", "retry")
+	if !ok {
+		return
+	}
+	no, ok := c.deletionNumber(id)
+	if !ok {
+		return
+	}
+	var body deletionRetryBody
+	if !c.readIdempotent(&body) {
+		return
+	}
+	d, err := svc.RetryDeletion(c.r.Context(), no, body.LeaveGraphCopy)
+	if err != nil {
+		c.kgAdminError(err, "kg-deletion", id)
+		return
+	}
+	c.audit("kg_deletion_retried", "deletion_id", id, "kg", d.KG, "leave_graph_copy", body.LeaveGraphCopy)
+	c.accepted(c.deletionView(d), c.deletionMeta(d))
 }
 
 func (c *call) cancelKGDeletion() {
