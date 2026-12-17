@@ -343,12 +343,12 @@ func (s *splServer) splServers(t *testing.T) map[string]string { return s.splLis
 // splList are the live objects of a type, by the name they show.
 func (s *splServer) splList(t *testing.T, objectType string) map[string]string {
 	t.Helper()
-	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/objects?limit=100&filter%5Bobject_type%5D%5Bequals%5D="+objectType, "", "")
+	a := s.splCall(t, http.MethodPost, "/v1/kgs/main/objects:search", "", `{"object_type":"`+objectType+`","shape":"items","limit":100}`)
 	if a.status != http.StatusOK {
 		t.Fatalf("the list of %s: %d %s", objectType, a.status, a.text)
 	}
 	out := map[string]string{}
-	list, _ := irwAt(a.doc, "data", "items").([]any)
+	list, _ := irwAt(a.doc, "data").([]any)
 	for _, x := range list {
 		m, _ := x.(map[string]any)
 		name, _ := m["display_name"].(string)
@@ -360,8 +360,8 @@ func (s *splServer) splList(t *testing.T, objectType string) map[string]string {
 // splCount is how many live objects of a type the KG has: unlike splList it counts two objects that show one name as two.
 func (s *splServer) splCount(t *testing.T, objectType string) int {
 	t.Helper()
-	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/objects?limit=100&filter%5Bobject_type%5D%5Bequals%5D="+objectType, "", "")
-	list, _ := irwAt(a.doc, "data", "items").([]any)
+	a := s.splCall(t, http.MethodPost, "/v1/kgs/main/objects:search", "", `{"object_type":"`+objectType+`","shape":"items","limit":100}`)
+	list, _ := irwAt(a.doc, "data").([]any)
 	return len(list)
 }
 
