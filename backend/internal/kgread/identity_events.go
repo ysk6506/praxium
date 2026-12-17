@@ -26,6 +26,8 @@ type IdentityEventItem struct {
 	Objects  [2]*query.GetData
 	// Reverted says a later split of the absorbed object is in the history, so there is nothing to revert.
 	Reverted bool
+	// KeyLines are the key lines of the merge, each with the object the split gives it to (the read of one event of a merge that can be reverted).
+	KeyLines []duplicates.KeyLine
 }
 
 // IdentityEventListInput is a list of events: the filters and where the page before it ended (the id of the last event).
@@ -160,10 +162,7 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 	}
 	var out []IdentityEventItem
 	for _, n := range chunk {
-		a, b := views[n.ev.Retired.String()], views[n.ev.Into.String()]
-		if n.ev.Kind == graph.EventMerge && a == nil {
-			a = s.readBefore(ctx, req, n.ev)
-		}
+		a, b := s.readEnds(ctx, req, n, all, views)
 		if !whole && (a == nil || b == nil) {
 			continue
 		}
@@ -176,6 +175,55 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 		out = append(out, it)
 	}
 	return out, meta, nil
+}
+
+// readEnds are the two objects of an event as the caller reads them: the absorbed object of a merge as it stood before the merge, and the survivor, when it went into another
+// object since, as it stood before that merge.
+func (s *Service) readEnds(ctx context.Context, req Request, n numbered, all []numbered, views map[string]*query.GetData) (a, b *query.GetData) {
+	a, b = views[n.ev.Retired.String()], views[n.ev.Into.String()]
+	if n.ev.Kind != graph.EventMerge {
+		if b == nil {
+			b = s.readBeforeMerged(ctx, req, n, all)
+		}
+		return a, b
+	}
+	if a == nil {
+		a = s.readBefore(ctx, req, n.ev)
+	}
+	if b == nil {
+		if outer, ok := outerMerge(n, all); ok {
+			b = s.readBefore(ctx, req, outer.ev)
+		}
+	}
+	return a, b
+}
+
+// readBeforeMerged reads the object a split gave the absorbed object back from when it is not live, because it went into another object before the split: as it stood before
+// that merge.
+func (s *Service) readBeforeMerged(ctx context.Context, req Request, n numbered, all []numbered) *query.GetData {
+	var found numbered
+	ok := false
+	for _, o := range all {
+		if o.ev.Kind == graph.EventMerge && o.ev.Retired == n.ev.Into && o.ev.Seq < n.ev.Seq && (!ok || o.ev.Seq > found.ev.Seq) {
+			found, ok = o, true
+		}
+	}
+	if !ok {
+		return nil
+	}
+	return s.readBefore(ctx, req, found.ev)
+}
+
+// outerMerge is the merge that took the survivor of a merge into another object after it, when nobody has split that one.
+func outerMerge(n numbered, all []numbered) (numbered, bool) {
+	var found numbered
+	ok := false
+	for _, o := range all {
+		if o.ev.Kind == graph.EventMerge && o.ev.Retired == n.ev.Into && o.ev.Seq > n.ev.Seq && !revertedBy(o, all) && (!ok || o.ev.Seq < found.ev.Seq) {
+			found, ok = o, true
+		}
+	}
+	return found, ok
 }
 
 // readBefore reads the absorbed object of a merge as the caller reads it at the change before the merge; nil when the caller does not read it or that change is not readable.
@@ -224,6 +272,12 @@ func (s *Service) IdentityEventGet(ctx context.Context, req Request, id string) 
 			return zero, p
 		}
 		if len(items) == 1 {
+			if items[0].Event.Kind == graph.EventMerge && !items[0].Reverted {
+				var lp *Problem
+				if items[0].KeyLines, lp = s.eventKeyLines(ctx, req, items[0].Event); lp != nil {
+					return zero, lp
+				}
+			}
 			return Result[IdentityEventItem]{Data: items[0], Meta: meta, Count: 1}, nil
 		}
 	}
@@ -238,18 +292,38 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 			moved = append(moved, map[string]any{"old_link_id": m.Old.String(), "new_link_id": m.New.String()})
 		}
 	}
-	retired, into := duplicateObject(it.Event.Retired.String(), it.Objects[0]), duplicateObject(it.Event.Into.String(), it.Objects[1])
+	retired, into := duplicateObject(it.Event.Retired.String(), it.Objects[0], ""), duplicateObject(it.Event.Into.String(), it.Objects[1], "")
 	out := map[string]any{"event_id": it.ID, "kind": string(it.Event.Kind), "change_seq": it.Event.Seq, "object_type": it.TypeName, "retired": retired, "into": into,
 		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted}
 	if full {
 		out["link_map"] = moved
+		if len(it.KeyLines) > 0 {
+			out["key_lines"] = it.KeyLines
+		}
 	}
 	return out
 }
 
+// eventKeyLines are the key lines of the merge an event tells of; none when the book of the decisions cannot tell them.
+func (s *Service) eventKeyLines(ctx context.Context, req Request, ev graph.IdentityEvent) ([]duplicates.KeyLine, *Problem) {
+	sc, ok := s.Duplicates.(DuplicateSplitScout)
+	if !ok {
+		return nil, nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return nil, p
+	}
+	lines, err := sc.MergeKeyLines(ctx, kg, ev.Retired.String(), ev.Into.String())
+	if err != nil {
+		return nil, s.Refuse(req, err)
+	}
+	return lines, nil
+}
+
 // IdentityRevertDraft makes the row that turns the pair of a merge into different: the proposal of it is what a revert is. The event must be a merge nobody has split, and
 // the caller reads both objects.
-func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reason string) (Result[DuplicateDraft], *Problem) {
+func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reason string, assign []DuplicateKeyAssignment) (Result[DuplicateDraft], *Problem) {
 	var zero Result[DuplicateDraft]
 	got, p := s.IdentityEventGet(ctx, req, id)
 	if p != nil {
@@ -261,7 +335,7 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 	}
 	t, ok := s.Registry.ObjectTypeByName(it.TypeName)
 	if !ok || it.Objects[1] == nil {
-		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "identity_event", "id": id, "reason": "object_gone"}}
+		return zero, s.revertRefused(ctx, req, id, it)
 	}
 	a, b := duplicates.Pair(it.Event.Retired, it.Event.Into)
 	c := duplicates.Candidate{ID: duplicates.CandidateID(t.ID.String(), a, b), Type: t.ID.String(), A: a, B: b, Verdict: duplicates.VerdictDecided, State: duplicates.StateDecided}
@@ -270,5 +344,23 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		cand.Objects = it.Objects
 	}
 	row := Result[DuplicateItem]{Data: cand, Meta: got.Meta, Reads: got.Reads, Count: 1}
-	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)}, false)
+	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason), KeyAssignments: assign}, false)
+}
+
+// revertRefused says why a merge cannot be reverted: when its survivor went into another object since, and its survivor cannot be read, the merge that has to be
+// reverted first is named by its event id; otherwise an object of the pair is gone.
+func (s *Service) revertRefused(ctx context.Context, req Request, id string, it IdentityEventItem) *Problem {
+	params := map[string]any{"resource": "identity_event", "id": id, "reason": "object_gone"}
+	if book, p := s.ReadyIdentityEvents(); p == nil {
+		if all, p := s.eventsOf(ctx, req, book); p == nil {
+			for _, n := range all {
+				if n.id == id {
+					if outer, ok := outerMerge(n, all); ok {
+						params["reason"], params["revert_first"] = "outer_merge_first", outer.id
+					}
+				}
+			}
+		}
+	}
+	return &Problem{Code: "conflict.state_not_allowed", Params: params}
 }

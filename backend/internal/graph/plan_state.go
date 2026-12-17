@@ -377,22 +377,31 @@ func (c *stateCheck) identifiers(ctx context.Context) error {
 		}
 	}
 	for _, w := range c.p.idents {
-		if _, ok, err := c.typeOf(ctx, w.Object); err != nil {
-			return err
-		} else if !ok {
-			return invalid("identifier for object %s that is not live", w.Object)
-		}
-		if w.Close {
-			continue
-		}
-		recs, err := c.snap.Identifiers(ctx, w.Scheme.String(), w.Value)
-		if err != nil {
+		if err := c.identifier(ctx, w, closing); err != nil {
 			return err
 		}
-		for _, r := range recs {
-			if r.Object != w.Object && r.Scope == w.Scope && !closing[r.Scheme+"|"+r.Value+"|"+r.Object.String()] {
-				return kernel.Errorf(CodeIdentifierTaken, "identifier %s %q already names %s", r.Scheme, r.Value, r.Object)
-			}
+	}
+	return nil
+}
+
+// identifier checks one write: its object is live (an object that retires in the batch may have its identifiers closed in it, which a merge does), and an identifier that
+// opens is not held by another object that does not close it.
+func (c *stateCheck) identifier(ctx context.Context, w IdentifierWrite, closing map[string]bool) error {
+	if _, ok, err := c.typeOf(ctx, w.Object); err != nil {
+		return err
+	} else if !ok && !(w.Close && c.retObj[w.Object]) {
+		return invalid("identifier for object %s that is not live", w.Object)
+	}
+	if w.Close {
+		return nil
+	}
+	recs, err := c.snap.Identifiers(ctx, w.Scheme.String(), w.Value)
+	if err != nil {
+		return err
+	}
+	for _, r := range recs {
+		if r.Object != w.Object && r.Scope == w.Scope && !closing[r.Scheme+"|"+r.Value+"|"+r.Object.String()] {
+			return kernel.Errorf(CodeIdentifierTaken, "identifier %s %q already names %s", r.Scheme, r.Value, r.Object)
 		}
 	}
 	return nil

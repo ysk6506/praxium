@@ -29,6 +29,7 @@ func gqdLoaded(t *testing.T, extra ...string) (*gsdServer, *falkorsink.Fake, fun
 // gqdLoadedWith is gqdLoaded with the wiring changed by tweak.
 func gqdLoadedWith(t *testing.T, tweak gsdTweak, extra ...string) (*gsdServer, *falkorsink.Fake, func(method, path, body, key string) (int, map[string]any), *[]string) {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	f := falkorsink.NewFake(t, "", "")
 	s := gsdServeWith(t, pgstore.NewTestDatabase(t), tweak, extra...)
 	seen := &[]string{}

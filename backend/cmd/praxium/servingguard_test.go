@@ -31,7 +31,7 @@ func svgServer(t *testing.T, dir string) (server *lockServerFile, command wiring
 		server = &lockServerFile{addr: ln.Addr().String()}
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	stopped := false

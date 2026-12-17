@@ -40,6 +40,8 @@ type ApplyProblem struct {
 	Kind     string `json:"kind"`
 	Location string `json:"location"`
 	Grade    string `json:"grade,omitempty"`
+	// Lines are the key lines a refused split cannot give to a side (key_origin_unclear): a person gives them in the decision of different (ADR-0255 decision 4).
+	Lines []KeyLine `json:"key_lines,omitempty"`
 }
 
 // Decision is a row of the exceptions of a type at the head of the definitions.
@@ -84,6 +86,14 @@ type Ledger interface {
 	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
+	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
+	// whose change made it.
+	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
+	// SetKeys makes the lines given the lines of the record, so that Split gives exactly them back to the absorbed object. It does the same again without harm.
+	SetKeys(ctx context.Context, kg graph.KGID, rec MergeRecord, lines []LateLine) error
+	// MoveLinkRefs makes the records that stand under links stand under the links that took their place (LinkMove), after a split gave links back. It does the same again without
+	// harm.
+	MoveLinkRefs(ctx context.Context, kg graph.KGID, moves []LinkMove) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.
@@ -111,6 +121,11 @@ type Reconciler struct {
 	Audit     Auditor
 	Clock     kernel.Clock
 	MaxLinks  int
+	// KeyHash is how the identification signs a key; with it a split tells the key lines of the two sides apart (ADR-0255). Without it a split gives back the lines the merge moved.
+	KeyHash KeyHasher
+	// Values makes the values of the two objects of a split from the records that stand under them, by the rule of the ingestion (ADR-0255 decision 3). Without it a split
+	// gives back what the KG had before the merge, and the next run makes the values again.
+	Values ValueComputer
 }
 
 // Summary says what a pass did.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/falkorsink"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -24,6 +25,7 @@ import (
 // wroAPI is a fake API on the loopback whose first path segment says how it answers: forbidden is a 403, gone a 404, html an answer that is not JSON.
 func wroAPI(t *testing.T) string {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/forbidden/"):
