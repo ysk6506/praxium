@@ -429,10 +429,7 @@ func (r *cliRun) print(ctx context.Context, out io.Writer, d cliDone) (int, erro
 	if perr != nil {
 		list, total = nil, 0
 	}
-	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total}
-	if shown.falkor = r.falkor.outcomeOf(d.no); shown.falkor != nil && !shown.falkor.OK {
-		shown.falkorCause = r.falkor.causeOf(rec.KG)
-	}
+	shown := cliShown{no: d.no, source: r.src.ID, kg: r.f.kg, res: d.res, problems: list, total: total, warnings: rec.Totals.Warnings, falkor: r.falkor.outcomeOf(d.no)}
 	if r.f.jsonOut {
 		printRunJSON(out, shown)
 	} else {

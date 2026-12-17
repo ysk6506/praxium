@@ -400,31 +400,8 @@ func TestWroTheRunsOfAServerCarryTheWarningOfACopyThatFailed(t *testing.T) {
 	pw := putFile(t, t.TempDir(), "falkordb.pw", []byte(fkoPassword+"\n"))
 	s := trlUp(t, false, "viewer,editor,operator", "-falkordb-addr", f.Addr(), "-falkordb-password-file", pw)
 	s.trlFirstRun(t)
-	check := func(what string, warnings any) {
-		t.Helper()
-		list, _ := warnings.([]any)
-		if len(list) != 1 {
-			t.Fatalf("%s: the warnings are %v", what, warnings)
-		}
-		w, _ := list[0].(map[string]any)
-		cause, _ := w["cause"].(map[string]any)
-		text, _ := cause["text"].(string)
-		if w["code"] != "graph_copy_failed" || w["dataset"] != nil || cause["code"] != "falkordb_query_failed" || cause["shown"] != true || !strings.Contains(text, "Out of memory") {
-			t.Errorf("%s: the warning is %v", what, w)
-		}
-		if strings.Contains(text, fkoPassword) {
-			t.Errorf("%s: the password is in the cause", what)
-		}
-	}
-	// the copy is made after the run is over, so the warning is there a moment later
-	var one irwAnswer
-	for i := 0; i < 100; i++ {
-		one = s.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
-		if w, _ := irwAt(one.doc, "data", "warnings").([]any); len(w) > 0 {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	check := func(what string, warnings any) { t.Helper(); wroCheckCopyWarning(t, what, warnings) }
+	one := s.wroWarned(t)
 	if irwAt(one.doc, "data", "stage") != "succeeded" || irwAt(one.doc, "data", "end", "cause") != nil {
 		t.Fatalf("the run: %s", one.text)
 	}
@@ -449,4 +426,69 @@ func TestWroTheRunsOfAServerCarryTheWarningOfACopyThatFailed(t *testing.T) {
 		t.Errorf("the warnings of a trial: %s", done.text)
 	}
 	s.irwNone(t, fkoPassword)
+}
+
+// wroCheckCopyWarning is the one warning of a copy into FalkorDB that ran out of memory, as a reader who may inspect the source reads it: with its words and
+// without the password FalkorDB sent back.
+func wroCheckCopyWarning(t *testing.T, what string, warnings any) {
+	t.Helper()
+	list, _ := warnings.([]any)
+	if len(list) != 1 {
+		t.Fatalf("%s: the warnings are %v", what, warnings)
+	}
+	w, _ := list[0].(map[string]any)
+	cause, _ := w["cause"].(map[string]any)
+	text, _ := cause["text"].(string)
+	if w["code"] != "graph_copy_failed" || w["dataset"] != nil || cause["code"] != "falkordb_query_failed" || cause["shown"] != true || !strings.Contains(text, "Out of memory") {
+		t.Errorf("%s: the warning is %v", what, w)
+	}
+	if strings.Contains(text, fkoPassword) {
+		t.Errorf("%s: the password is in the cause", what)
+	}
+}
+
+// wroWarned reads the first run until it tells its warning: the copy is made after the run is over, so the warning is there a moment later.
+func (s *irwServer) wroWarned(t *testing.T) irwAnswer {
+	t.Helper()
+	var one irwAnswer
+	for i := 0; i < 100; i++ {
+		one = s.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
+		if w, _ := irwAt(one.doc, "data", "warnings").([]any); len(w) > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return one
+}
+
+// [REQ-1816] [REQ-1810] The warning of a copy that failed is kept with the run in the database: a server that is started again over the same store reads it in the run
+// and in the list, with the cause taken out of the secrets, and it is there once.
+func TestWroTheWarningOfACopyThatFailedIsStillThereWhenTheServerStartsAgain(t *testing.T) {
+	f := falkorsink.NewFake(t, "", fkoPassword)
+	f.SetFault(func(args []string) string {
+		if args[0] == "GRAPH.QUERY" && strings.Contains(args[2], "MERGE") {
+			return "ERR Out of memory with password=" + fkoPassword
+		}
+		return ""
+	})
+	pw := putFile(t, t.TempDir(), "falkordb.pw", []byte(fkoPassword+"\n"))
+	first := trlUp(t, false, "viewer,editor,operator", "-falkordb-addr", f.Addr(), "-falkordb-password-file", pw)
+	first.trlFirstRun(t)
+	wroCheckCopyWarning(t, "the first server", irwAt(first.wroWarned(t).doc, "data", "warnings"))
+	first.stop()
+	// the same store and the same name: what is read now was kept by the first server
+	again := irwServe(t, first.line...)
+	one := again.irwCall(t, http.MethodGet, "/v1/sync-runs/1", "", "")
+	wroCheckCopyWarning(t, "the run after the restart", irwAt(one.doc, "data", "warnings"))
+	list := again.irwCall(t, http.MethodGet, "/v1/sync-runs", "", "")
+	items, _ := irwAt(list.doc, "data").([]any)
+	if len(items) != 1 {
+		t.Fatalf("the list of runs after the restart: %s", list.text)
+	}
+	wroCheckCopyWarning(t, "the list after the restart", items[0].(map[string]any)["warnings"])
+	var kept string
+	if err := first.db.QueryRow("SELECT counts -> 'outcome_warnings' ->> 0 FROM sync_run WHERE run_no = 1").Scan(&kept); err != nil || strings.Contains(kept, fkoPassword) || !strings.Contains(kept, "Out of memory") {
+		t.Errorf("what the record keeps: %q %v", kept, err)
+	}
+	again.irwNone(t, fkoPassword)
 }

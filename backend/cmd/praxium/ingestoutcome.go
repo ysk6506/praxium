@@ -19,9 +19,9 @@ const cliSampleLines = 3
 // outcomeOf is the outcome of the run shown: its end with the cause the run ended with, the lines of its datasets that could not be read, and the warnings
 // that came after it (the copy into FalkorDB).
 func (s cliShown) outcomeOf() ingest.RunOutcome {
-	var warnings []ingest.OutcomeWarning
-	if f := s.falkor; f != nil && !f.OK {
-		warnings = append(warnings, ingest.GraphCopyWarning(f.Code, s.falkorCause))
+	warnings := make([]ingest.OutcomeWarning, 0, len(s.warnings))
+	for _, w := range s.warnings {
+		warnings = append(warnings, ingest.WarningOf(w.Code, w.Dataset, w.CauseCode, w.Cause, false))
 	}
 	end := s.res.End
 	return ingest.OutcomeOf(ingest.OutcomeInput{Over: end.Stage != "", Class: string(end.Class), Code: end.Code, Reason: end.Reason, Cause: s.res.Cause,

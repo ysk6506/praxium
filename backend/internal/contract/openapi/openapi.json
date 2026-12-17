@@ -25468,7 +25468,7 @@
         "type": "object"
       },
       "SyncRunWarning": {
-        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings of a server are what it knows of its newest runs: a run it did not tell of, or one that is old, has none here, and the KG's graph_export says how the last copy went.",
+        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so its warnings are always empty.",
         "properties": {
           "cause": {
             "description": "Why, from the error itself with every secret taken out and cut to 300 characters; null when none is kept. An object whose shown is false says that there are words the caller may not read: the same rule as the cause of the end of a run.",

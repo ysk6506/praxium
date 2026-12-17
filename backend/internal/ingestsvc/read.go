@@ -74,7 +74,7 @@ type Run struct {
 	Definitions Definitions
 	// Review is where the review of a run applied after confirmation stands (ADR-0183).
 	Review Review
-	// Warnings are what went wrong or was left out after the run ended and did not change how it ended (the copy into FalkorDB), as Config.Warnings tells them.
+	// Warnings are what went wrong or was left out after the run ended and did not change how it ended (the copy into FalkorDB), as the record of the run keeps them (ingest.RunWarningKeeper).
 	Warnings []Warning
 }
 
@@ -181,15 +181,16 @@ func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, Stage: string(r.Stage),
 		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason, Cause: r.EndCause},
 		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard, Times: ingest.ReportTimes(r.Totals.Times),
-		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}, Warnings: s.warningsOf(r.No)}
+		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}, Warnings: warningsFrom(r.Totals.Warnings)}
 }
 
 func kgText(id graph.KGID) string { return id.String() }
 
-// warningsOf is what the server tells of a run after its end (Config.Warnings); none when it has no way to tell.
-func (s *Service) warningsOf(no int64) []Warning {
-	if s.cfg.Warnings == nil {
-		return nil
+// warningsFrom is the warnings the record of a run keeps, as a reader sees them.
+func warningsFrom(kept []ingest.RunWarning) []Warning {
+	out := make([]Warning, 0, len(kept))
+	for _, w := range kept {
+		out = append(out, Warning{Code: w.Code, Dataset: w.Dataset, CauseCode: w.CauseCode, Cause: w.Cause})
 	}
-	return s.cfg.Warnings(no)
+	return out
 }

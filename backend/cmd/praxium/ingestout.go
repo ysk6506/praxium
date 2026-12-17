@@ -33,8 +33,8 @@ type cliShown struct {
 	total    int
 	// falkor is how the copy of the KG into FalkorDB went after the run, when the command copies (ADR-0172).
 	falkor *graph.ExportState
-	// falkorCause is the words of the cause the copy failed with (ingest.CauseText, FalkorDB's own words with the secrets taken out); empty when it did not fail.
-	falkorCause string
+	// warnings are what the record of the run keeps of what went wrong after it ended (a copy into FalkorDB that failed, with its cause), the same as the REST answer reads.
+	warnings []ingest.RunWarning
 }
 
 // endText is how a run came out: its end, or why it was left.

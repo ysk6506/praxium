@@ -27,6 +27,8 @@ type trlServer struct {
 	dsn string
 	// base is the address the source is read at.
 	base string
+	// line is what the server was started with, so that a test can start it again over the same store.
+	line []string
 }
 
 // trlUp starts the server with the roles given (viewer and what follows); the source holds its first request until release is closed when hold is true.
@@ -48,7 +50,7 @@ func trlUp(t *testing.T, hold bool, roles string, args ...string) *trlServer {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return &trlServer{irwServer: irwServe(t, line...), src: src, db: db, dsn: dsn, base: "http://" + host + "/v1"}
+	return &trlServer{irwServer: irwServe(t, line...), src: src, db: db, dsn: dsn, base: "http://" + host + "/v1", line: line}
 }
 
 // trlMapping is the item of a candidate that is the mapping of the source as it is in the store.

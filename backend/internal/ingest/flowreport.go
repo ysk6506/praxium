@@ -69,6 +69,24 @@ type RunTotals struct {
 	Review ReviewState
 	// Window is the report of a run that is the open run of a stream closed (ADR-0228): the reports of its chunks added up. It is nil for any other run.
 	Window *RunReport
+	// Warnings are what went wrong after the run ended and did not change how it ended, as they were kept with the run (RunWarningKeeper); the oldest first.
+	Warnings []RunWarning
+}
+
+// RunWarning is a warning kept with a run in its record (ADR-0250): the code of the warning, the dataset it is about (empty for the run), and the code and the
+// words of its cause. The words are taken out of the shapes of a secret (CleanCause) before they are kept.
+type RunWarning struct {
+	Code      string `json:"code"`
+	Dataset   string `json:"dataset,omitempty"`
+	CauseCode string `json:"cause_code,omitempty"`
+	Cause     string `json:"cause,omitempty"`
+}
+
+// RunWarningKeeper keeps a warning with a run that is over. It holds no lease: the warning is told after the run ended (the copy into FalkorDB follows the end),
+// and it is written in a transaction of its own. A warning of the same code and dataset that is kept already is replaced, not added again, so that a copy that
+// is tried again does not make two.
+type RunWarningKeeper interface {
+	AddRunWarning(ctx context.Context, no int64, w RunWarning) error
 }
 
 // RunTotalsReader reads what the record of a run counts. It holds no lease.

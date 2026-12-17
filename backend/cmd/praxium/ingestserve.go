@@ -110,7 +110,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		_ = closeRuns()
 		return func() {}, err
 	}
-	cfg.Ended, cfg.Warnings = copyHooks(cp)
+	cfg.Ended = endedOf(cp)
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
@@ -190,12 +190,12 @@ func streamStatsHook(on servedStore) func(ingestsvc.StreamStat) {
 	return on.observe.streamStat
 }
 
-// copyHooks are what the service takes of the copy: the hook after a run and the warnings of a run; none for a server that copies nowhere.
-func copyHooks(cp *falkorCopy) (func(context.Context, int64, graph.KGID, ingest.FlowResult), func(int64) []ingestsvc.Warning) {
+// endedOf is the hook after a run that the copy gives (ingestsvc.Config.Ended); none for a server that copies nowhere.
+func endedOf(cp *falkorCopy) func(context.Context, int64, graph.KGID, ingest.FlowResult) {
 	if cp == nil {
-		return nil, nil
+		return nil
 	}
-	return cp.ended, cp.warningsOf
+	return cp.ended
 }
 
 // copyHook is the copy of the KG into FalkorDB that follows a run: that of the desk of the graph stores when the server has one, else one over the flags of the

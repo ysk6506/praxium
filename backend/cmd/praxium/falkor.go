@@ -119,16 +119,17 @@ type falkorCopy struct {
 	src    falkorsink.Source
 	kgs    graph.Catalog
 	keeper graph.ExportKeeper
-	reg    func() *model.Registry
-	clock  kernel.Clock
-	log    *slog.Logger
+	// warns keeps a warning with a run (the record of the runs); nil keeps none.
+	warns ingest.RunWarningKeeper
+	reg   func() *model.Registry
+	clock kernel.Clock
+	log   *slog.Logger
 	// base is the context a rebuild in the background lives in; it ends with the server.
 	base context.Context
 	wg   sync.WaitGroup
 
 	mu      sync.Mutex
 	last    map[int64]graph.ExportState
-	warned  map[int64]ingestsvc.Warning
 	locks   map[graph.KGID]*sync.Mutex
 	running map[graph.KGID]bool
 	// redo says a whole copy was asked for while one ran: that one began with the set of before, so another follows it (ADR-0217).
@@ -141,11 +142,17 @@ type falkorCopy struct {
 	kicked map[graph.KGID]time.Time
 }
 
+// copyKeeper is the record the copy keeps its state in and tells the runs of what went wrong by (the record of the runs).
+type copyKeeper interface {
+	graph.ExportKeeper
+	ingest.RunWarningKeeper
+}
+
 func newFalkorCopy(o falkorOptions, d wiring, store interface {
 	graph.Catalog
 	falkorsink.Source
-}, keeper graph.ExportKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
-	c := &falkorCopy{src: store, kgs: store, keeper: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
+}, keeper copyKeeper, reg func() *model.Registry, log *slog.Logger) (*falkorCopy, error) {
+	c := &falkorCopy{src: store, kgs: store, keeper: keeper, warns: keeper, reg: reg, clock: d.clock, log: log, base: context.Background(),
 		last: map[int64]graph.ExportState{}, locks: map[graph.KGID]*sync.Mutex{}, running: map[graph.KGID]bool{}, redo: map[graph.KGID]bool{},
 		stale: map[graph.KGID]bool{}, kicked: map[graph.KGID]time.Time{}}
 	if !o.enabled() {
@@ -326,7 +333,20 @@ func (c *falkorCopy) ended(ctx context.Context, no int64, kg graph.KGID, res ing
 	}
 	c.remember(no, out)
 	if !out.OK {
-		c.warn(no, out.Code, err)
+		c.warn(ctx, no, out.Code, err)
+	}
+}
+
+// warn keeps a copy that failed as a warning of the run, in the record of the run (ADR-0250), so that every reader of the run tells it, also after the server is
+// started again. It is written at once, in a transaction of its own, after the copy told how it went; a record that cannot be written is told in the log, and
+// the run stays as it ended.
+func (c *falkorCopy) warn(ctx context.Context, no int64, code string, cause error) {
+	if c.warns == nil {
+		return
+	}
+	w := ingest.RunWarning{Code: ingest.WarnGraphCopy, CauseCode: code, Cause: ingest.CauseText(cause)}
+	if err := c.warns.AddRunWarning(context.WithoutCancel(ctx), no, w); err != nil && c.log != nil {
+		c.log.Warn("praxium could not keep the warning of the copy with the run", slog.Int64("run", no), slog.String("code", string(kernel.CodeOf(err))))
 	}
 }
 
@@ -346,37 +366,6 @@ func (c *falkorCopy) remember(no int64, out graph.ExportState) {
 		}
 		delete(c.last, oldest)
 	}
-}
-
-// warn keeps a copy that failed as the warning of the run (ADR-0250), for the reads of the run on a server, which do not take it away as the command line does.
-// The newest maxOutcomes of them are kept.
-func (c *falkorCopy) warn(no int64, code string, cause error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.warned == nil {
-		c.warned = map[int64]ingestsvc.Warning{}
-	}
-	c.warned[no] = ingestsvc.GraphCopyWarning(code, ingest.CauseText(cause))
-	for len(c.warned) > maxOutcomes {
-		oldest := no
-		for n := range c.warned {
-			oldest = min(oldest, n)
-		}
-		delete(c.warned, oldest)
-	}
-}
-
-// warningsOf is the warnings of a run that the copy told (ingestsvc.Config.Warnings): the copy that failed after it, while the server keeps it.
-func (c *falkorCopy) warningsOf(no int64) []ingestsvc.Warning {
-	if c == nil {
-		return nil
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if w, ok := c.warned[no]; ok {
-		return []ingestsvc.Warning{w}
-	}
-	return nil
 }
 
 // outcomeOf is what was said of a run, or nil when nothing was (and for a command that copies nowhere).

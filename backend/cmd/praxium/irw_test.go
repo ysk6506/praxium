@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type irwServer struct {
 	errs func() string
 	// seen is the text of every answer the server gave to a call of the test.
 	seen strings.Builder
+	// stop stops the server and waits for it; it may be called again (a test that starts the server again over the same store calls it first).
+	stop func()
 }
 
 // irwAnswer is what a call got: the status, the headers, the text and the text read as JSON.
@@ -68,14 +71,18 @@ func irwServe(t *testing.T, args ...string) *irwServer {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(20 * time.Second):
-			t.Error("the server did not stop")
-		}
-	})
+	var once sync.Once
+	s.stop = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+	t.Cleanup(s.stop)
 	return s
 }
 
