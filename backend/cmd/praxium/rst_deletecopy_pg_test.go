@@ -137,10 +137,14 @@ func TestRstAKGWhoseDeletionHasStartedRefusesRunsAndThenReadsAsNotFound(t *testi
 	fd := falkorsink.NewFake(t, "", fkoPassword)
 	pw := putFile(t, t.TempDir(), "falkordb.pw", []byte(fkoPassword+"\n"))
 	s, _ := rstServeTuned(t, "-solo-approval", nil, "-falkordb-addr", fd.Addr(), "-falkordb-password-file", pw)
-	rstOK(t, "make the KG", rstDo(t, s, http.MethodPost, "/v1/kgs", "rst-kg-make", `{"name":"main","role":"production"}`), http.StatusCreated)
+	rstOK(t, "make the KG", rstDo(t, s, http.MethodPost, "/v1/kgs", "rst-kg-make", `{"name":"scratch","role":"test"}`), http.StatusCreated)
 	rstDefine(t, s, "src_files", rstSource, impMapping("src_files", impFeed("f_src_files", "ds_servers")), "servers.csv", "ds_servers", rstCSV)
-	rstReadIn(t, s, "src_files", "src_files")
-	for i := 0; !strings.Contains(strings.Join(fd.Graphs(), " "), "praxium_main"); i++ {
+	first := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-first", `{"kg":"scratch","source_id":"src_files","accept":["first_apply"]}`)
+	rstOK(t, "the first run", first, http.StatusAccepted)
+	if end := rstRunEnd(t, s, irwRunID(t, first)); irwAt(end.doc, "data", "stage") != "succeeded" {
+		t.Fatalf("the first run: %s", end.text)
+	}
+	for i := 0; !strings.Contains(strings.Join(fd.Graphs(), " "), "praxium_scratch"); i++ {
 		if i == 300 {
 			t.Fatalf("the KG was not copied into the graph store: %v %s", fd.Graphs(), s.errs())
 		}
@@ -155,15 +159,15 @@ func TestRstAKGWhoseDeletionHasStartedRefusesRunsAndThenReadsAsNotFound(t *testi
 		<-release
 		return ""
 	})
-	one := rstDo(t, s, http.MethodGet, "/v1/kgs/main", "")
-	rstOK(t, "ask for the deletion", rstDo(t, s, http.MethodDelete, "/v1/kgs/main?confirm=main", "", "", "If-Match", one.header.Get("ETag")), http.StatusAccepted)
+	one := rstDo(t, s, http.MethodGet, "/v1/kgs/scratch", "")
+	rstOK(t, "ask for the deletion", rstDo(t, s, http.MethodDelete, "/v1/kgs/scratch?confirm=scratch", "", "", "If-Match", one.header.Get("ETag")), http.StatusAccepted)
 	rstOK(t, "approve", rstDo(t, s, http.MethodPost, "/v1/kg-deletions/KD-000001:approve", "rst-approve", `{}`), http.StatusAccepted)
 	select {
 	case <-entered:
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the deletion did not reach the graph store: %s", s.errs())
 	}
-	busy := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-busy", `{"kg":"main","source_id":"src_files"}`)
+	busy := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-busy", `{"kg":"scratch","source_id":"src_files"}`)
 	if busy.status != http.StatusConflict || irwAt(busy.doc, "params", "reason") != "deleting" {
 		t.Errorf("a run while the copy is removed: %d %s", busy.status, busy.text)
 	}
@@ -171,10 +175,10 @@ func TestRstAKGWhoseDeletionHasStartedRefusesRunsAndThenReadsAsNotFound(t *testi
 	if gone := rstPoll(t, s, "/v1/kg-deletions/KD-000001", []string{"deleted", "failed"}, "data", "state"); irwAt(gone.doc, "data", "state") != "deleted" {
 		t.Fatalf("the deletion: %s", gone.text)
 	}
-	if kg := rstDo(t, s, http.MethodGet, "/v1/kgs/main", ""); kg.status != http.StatusNotFound {
+	if kg := rstDo(t, s, http.MethodGet, "/v1/kgs/scratch", ""); kg.status != http.StatusNotFound {
 		t.Errorf("the KG after its deletion: %d %s", kg.status, kg.text)
 	}
-	if late := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-late", `{"kg":"main","source_id":"src_files"}`); late.status != http.StatusNotFound {
+	if late := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-del-late", `{"kg":"scratch","source_id":"src_files"}`); late.status != http.StatusNotFound {
 		t.Errorf("a run into the KG after its deletion: %d %s", late.status, late.text)
 	}
 }

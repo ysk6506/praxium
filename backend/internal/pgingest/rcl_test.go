@@ -1,6 +1,7 @@
 package pgingest
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -21,12 +22,11 @@ func TestRclACancelIsKeptWhileAStepHoldsTheRowOfTheRun(t *testing.T) {
 	if _, err := hold.ExecContext(e.ctx, `UPDATE sync_run SET updated_at = now() WHERE run_no = $1`, l.No); err != nil {
 		t.Fatal(err)
 	}
-	began := time.Now()
-	if err := e.st.AskCancel(e.ctx, l.No); err != nil {
+	// the ask has three seconds: one that waits for the row the step holds runs out of them
+	ask, stop := context.WithTimeout(e.ctx, 3*time.Second)
+	defer stop()
+	if err := e.st.AskCancel(ask, l.No); err != nil {
 		t.Fatalf("a cancel while a step holds the row of the run: %v", err)
-	}
-	if took := time.Since(began); took > 3*time.Second {
-		t.Errorf("the cancel waited %s for the row the step holds", took)
 	}
 	if asked, err := e.st.CancelAsked(e.ctx, l.No); err != nil || !asked {
 		t.Errorf("the cancel is not kept: %v %v", asked, err)
