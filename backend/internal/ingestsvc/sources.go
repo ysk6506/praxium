@@ -35,6 +35,8 @@ type SourceInfo struct {
 	Schedule *SourceSchedule
 	// Kafka is the consumer of a source of the kafka adapter (ADR-0231); nil for the others.
 	Kafka *ingest.KafkaStatus
+	// Signal is what the source says of its signals (ADR-0256 decision 3); nil for a source that has no webhook of the kind signal.
+	Signal *SourceSignal
 }
 
 // SourceSchedule is the schedule of a source as a reader sees it: how often and how the run is applied, the time the next run is due
@@ -162,6 +164,9 @@ func (s *Service) infoOf(ctx context.Context, src ingest.Source) (SourceInfo, er
 	}
 	if src.Adapter == ingest.AdapterKafka {
 		info.Kafka = s.kafkaStatus(src)
+	}
+	if info.Signal, err = s.signalOf(ctx, src); err != nil {
+		return SourceInfo{}, err
 	}
 	return info, nil
 }

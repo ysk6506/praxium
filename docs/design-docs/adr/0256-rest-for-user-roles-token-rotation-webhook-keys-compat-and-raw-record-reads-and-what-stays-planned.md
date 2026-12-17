@@ -11,6 +11,8 @@ enforced_by:
   - backend/cmd/praxium/wfb_compat_test.go
   - backend/cmd/praxium/wfb_hooks_test.go
   - backend/cmd/praxium/wfb_receive_test.go
+  - backend/cmd/praxium/wfb_signal_test.go
+  - backend/internal/ingestsvc/sgn_signal_test.go
   - backend/internal/cli/wfb_cli_test.go
 touches_protected:
   - harness/config/api-contract.yaml
@@ -31,8 +33,8 @@ amends:
   - adr: "0044"
     what: 사용자를 비활성화한 뒤 REST로 다시 켤 수 있고, 서비스 계정의 토큰을 교체하며, 사용자의 역할을 REST로 바꾼다
   - adr: "0107"
-    what: 받는 웹훅의 키를 명령줄 말고 REST로도 발급하고 읽고 교체하고 폐기한다
-decision_hash: 2be13392f84fb033
+    what: 받는 웹훅의 키를 명령줄 말고 REST로도 발급하고 읽고 교체하고 폐기하며, 결정 10이 나중으로 미룬 신호의 실행을 열어 신호가 오면 소스의 실행이 시작된다
+decision_hash: 6d8639355386d37f
 ---
 # ADR-0256 REST로 사용자 읽기와 역할 변경과 다시 켜기, 서비스 계정 토큰 교체, 받는 웹훅 키, 호환 읽기, 원본 레코드 읽기를 하고 남은 계획 경로를 나눈다
 
@@ -71,7 +73,7 @@ decision_hash: 2be13392f84fb033
 - `POST /v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire`: 한 버전을 폐기한다.
 - `DELETE /v1/sources/{source_id}/webhook-keys/{webhook_id}`: 키를 모든 버전과 함께 없앤다(폐기). `If-Match`가 필요하다.
 
-- `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`: **받는 웹훅의 입구**. 소스가 위 키로 서명한 호출을 보내는 경로이다. 로그인이 없고 호출하는 쪽이 웹훅의 키로 스스로 증명한다(서명이나 토큰, 증명하지 못한 호출은 이유와 상관없이 같은 401 `auth.webhook_invalid`). 입구는 ADR-0107이 정한 `hookin` 패키지이고, 서버는 이 경로를 `Config.Mounts`로 그 패키지에 넘겨 이 서버의 본문 한도와 호출 수 한도보다 먼저 입구 자신의 한도가 적용되게 한다(증명하지 못한 호출이 서버의 자리를 잡지 못한다). 계약과 경로 표에는 보통 경로로 올라 있고 입구가 없는 서버(`-source-ingestion`이 없는 서버)는 `server.feature_disabled`로 답한다. 키는 REST나 명령줄이 만든 것을 입구가 호출마다 키 파일에서 새로 읽어 확인하므로 한쪽에서 발급, 교체, 폐기한 것이 다음 호출부터 곧바로 반영된다(폐기한 버전은 곧바로 거절된다). 웹훅의 목록(어느 소스의 어느 웹훅이 어떤 증명을 쓰는지)은 정의의 머리(head)에서 읽어 메모리에 두고 5초가 지나면 다음 호출이 뒤에서 다시 읽는다(증명 전의 호출이 데이터베이스를 읽지 않는다는 ADR-0107의 순서를 지킨다. 새로 정의한 웹훅은 몇 초 뒤에 받는다). `records` 종류는 본문의 수집 엔벨로프를 `POST /v1/ingest/envelopes`와 같은 길로 받아 실행을 만들고(`Webhook-Id` 또는 `capture_id`로 한 번만 받는다), `signal` 종류는 소스가 바뀌었다는 표시만 한다(표시를 읽어 실행을 여는 일은 ADR-0107 결정 10이 "나중"으로 미뤘고 아직 없다).
+- `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`: **받는 웹훅의 입구**. 소스가 위 키로 서명한 호출을 보내는 경로이다. 로그인이 없고 호출하는 쪽이 웹훅의 키로 스스로 증명한다(서명이나 토큰, 증명하지 못한 호출은 이유와 상관없이 같은 401 `auth.webhook_invalid`). 입구는 ADR-0107이 정한 `hookin` 패키지이고, 서버는 이 경로를 `Config.Mounts`로 그 패키지에 넘겨 이 서버의 본문 한도와 호출 수 한도보다 먼저 입구 자신의 한도가 적용되게 한다(증명하지 못한 호출이 서버의 자리를 잡지 못한다). 계약과 경로 표에는 보통 경로로 올라 있고 입구가 없는 서버(`-source-ingestion`이 없는 서버)는 `server.feature_disabled`로 답한다. 키는 REST나 명령줄이 만든 것을 입구가 호출마다 키 파일에서 새로 읽어 확인하므로 한쪽에서 발급, 교체, 폐기한 것이 다음 호출부터 곧바로 반영된다(폐기한 버전은 곧바로 거절된다). 웹훅의 목록(어느 소스의 어느 웹훅이 어떤 증명을 쓰는지)은 정의의 머리(head)에서 읽어 메모리에 두고 5초가 지나면 다음 호출이 뒤에서 다시 읽는다(증명 전의 호출이 데이터베이스를 읽지 않는다는 ADR-0107의 순서를 지킨다. 새로 정의한 웹훅은 몇 초 뒤에 받는다). `records` 종류는 본문의 수집 엔벨로프를 `POST /v1/ingest/envelopes`와 같은 길로 받아 실행을 만들고(`Webhook-Id` 또는 `capture_id`로 한 번만 받는다), `signal` 종류는 소스가 바뀌었다는 표시를 하고 서버가 그 표시로 소스의 실행을 연다(ADR-0107 결정 10이 "나중"으로 미룬 일이고 결정 8이 정한다).
   - **예외 목록에 두 줄이 는다.** 이 경로는 `Idempotency-Key`를 받지 않는다(메시지의 `Webhook-Id`를 서명하는 보내는 쪽이 키를 정하고 같은 메시지는 한 번만 받는다). 그래서 `own_id_posts`에 한 줄을 더했다(`POST /v1/ingest/envelopes`와 같은 이유, REQ-224). 그리고 로그인이 없는 경로라서 `anonymous_operations`에 한 줄을 더했다. 이 둘은 시험을 통과시키려고 넓힌 것이 아니라 이 경로가 정말 그런 경로라서 더한 것이고(호출하는 쪽은 제품이 아닌 다른 제품이고, 증명은 키가 한다), `harness/config/api-contract.yaml`은 보호 경로라 이 결정이 `touches_protected`에 적는다. 서버 쪽 목록(`safe_posts.go`의 `ownIDPosts`)과 계약이 같은 말을 하는지는 API053이 지킨다.
 
 권한은 소스 접속 시크릿과 같다(access-control 10-3): 바꾸는 일은 `operator`와 `admin`, 메타 정보는 `auditor`도 읽는다. 서버는 웹훅 키 파일(마스터 키와 다른 파일)이 있어야 하고, 없으면 처음 발급할 때 서버가 만든다(`key_file_created: true`로 알려 백업하게 한다. 파일의 위치는 응답에 싣지 않는다). 웹훅 키는 서버를 시작하는 플래그가 가리키는 데이터 폴더에 있다.
@@ -134,6 +136,17 @@ decision_hash: 2be13392f84fb033
 | `secret webhook-issue/rotate/retire/delete` | `/v1/sources/{source_id}/webhook-keys` 아래 경로(이번에 더함) |
 | `admin user/account/token` | `/v1/users`, `/v1/system-accounts`, `/v1/tokens` |
 
+### 결정 8. 신호 웹훅은 소스의 실행을 연다
+
+ADR-0107 결정 10은 신호를 표시만 하고 "실행을 여는 일은 뒤의 변경"이라고 했다. 표시만 받고 아무 일도 없는 입구는 보내는 쪽에게 잘못 알리는 것이어서 이 결정이 그 뒤의 변경이다(결정 10은 `amends`로 고친다).
+
+1. **시작은 `POST /v1/sync-runs`와 같다.** 서버가 표시를 읽어 실행을 열 때 사람의 시작과 같은 함수(`startRun`)를 부른다. 그래서 실행이 받는 모든 거절이 그대로 걸린다: 서버가 정의에서 끈 소스(`ingest_source_disabled`), 사람이 보류한 소스(보류, 비밀이 샌 보류와 W5a의 `:pause`가 같은 보류이다. `ingest_source_held`), 창 밖(`ingest_source_outside_window`), 차단기가 열림(`ingest_source_breaker_open`), 열린 실행(`conflict.ingest_run_open`), 첫 실행의 검토(`first_run_high_risk`, 실행이 확인 대기로 선다), 열린 KG 삭제와 반쯤 적용된 키 바꾸기(저장소가 실행을 여는 자리의 같은 검사이고 W5a가 합쳐진 뒤 같은 길로 걸린다). 신호의 실행은 사람이 지켜보지 않는 실행이어서(스케줄과 같다) 안전장치가 세우면 끝내지 않고 검토를 기다린다. 적용 방식은 소스의 스케줄(`schedule.apply`)이 `after_review`이면 검토 뒤 적용이고 아니면 바로 적용한다.
+2. **합치기.** 표시는 소스마다(KG마다 한 행) 하나이고 이미 있으면 새 신호는 아무것도 바꾸지 않는다. 서버는 1초마다, 그리고 신호가 올 때, 표시를 살핀다. 그 소스의 열린 실행이 있거나 마지막 실행이 시작된 지 10초(창)가 지나지 않았으면 표시를 그대로 두고 기다린다. 실행이 끝나고 창이 지나면 표시를 떼어 실행을 하나 연다. 그래서 신호가 몇 번 오든 열린 실행이 있는 동안 온 신호는 실행 하나가 되고 실행이 쌓이지 않는다. 표시를 먼저 떼고 시작한다(시작하는 동안 온 신호는 새 표시가 되어 다음 실행이 맡는다). 거절되어 시작하지 못하면 표시를 원래 시각 그대로 되돌리므로 거절 원인이 사라지면 곧바로 실행이 열린다. 서버가 여러 대이면 표시를 먼저 떼는 한 대가 실행을 연다.
+3. **응답은 그대로 수신 확인이다.** 202 `{accepted, duplicate}`이고 실행이 열렸는지 합쳐졌는지는 말하지 않는다(보내는 쪽은 그것을 알 필요가 없고 입구가 데이터베이스를 기다리지 않는다). 보려면 소스 읽기 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal{code, message, at}`)과 실행의 `trigger`(`webhook_signal`), `trigger_ref`를 본다. 열린 실행 때문에 기다리는 것과 창 때문에 기다리는 것은 거절이 아니라 기다림이어서 `last_refusal`에 올리지 않는다.
+4. **일시 정지(보류)한 소스의 신호는 입구가 받지 않는다.** 보류한 소스와 정의에서 끈 소스는 입구가 503 `stale.source_not_receiving`과 `Retry-After: 60`으로 답한다(ADR-0107의 입구 순서 그대로이다). 보내는 쪽이 받지 않았다는 것을 알고 다시 보내게 하려는 것이고 서버 안에 보이지 않는 대기열을 쌓지 않으려는 것이다. 보류 전에 이미 받아 둔 표시는 남고 보류가 풀리면 실행이 열린다(`TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo`). 창 밖과 차단기가 열린 소스는 보류가 아니어서 신호를 받고 표시로 기다리다가 거절 원인이 사라지면 실행이 열린다.
+5. **실행과 감사에 남긴다.** 실행의 `trigger`는 `webhook_signal`(계약의 열린 목록에 더한다)이고 `trigger_ref`는 첫 신호의 `<웹훅 id>/<Webhook-Id>`이다(보낸 쪽이 `Webhook-Id`를 안 보냈으면 웹훅 id만). 실행 기록의 `counts`에 `apply_reason`과 같은 방식으로 담아 저장소의 틀은 바꾸지 않는다. 감사에는 `webhook_signal_run`(실행이 열릴 때마다, `run_id`와 `trigger_ref`)과 `webhook_signal_refused`(거절 원인이 소스마다 새로 바뀔 때만 한 줄이어서 보류한 소스가 1초마다 줄을 쓰지 않는다)를 시스템 행위자로 쓴다. 호출의 본문과 키의 값은 어느 줄에도 없다.
+6. **알려진 한계.** 마이그레이션이 필요 없도록 `trigger_ref`와 거절 원인은 신호를 받은 서버의 메모리에 둔다(이 가지에는 마이그레이션 0036이 없어서 0037을 더하면 번호에 틈이 생긴다). 다른 서버가 시작한 실행이나 서버를 다시 시작한 뒤의 실행은 `trigger`만 말하고 `trigger_ref`는 비어 있으며, 거절 원인은 다음 시도에서 다시 생긴다. 표시 자체(시각)는 데이터베이스에 있어 서버를 다시 시작해도 잃지 않는다. 창(10초)은 고정값이고 플래그는 없다.
+
 ## 진입점 표
 
 읽는 쪽은 REST(계약), 명령줄(`praxium`), 웹 화면(`apps/web`), MCP(`/mcp`, 읽기 전용이라 이 기능들은 해당 없음, ADR-0141)이다. 웹 화면은 이번에 새 화면을 만들지 않는다: 이 기능들을 맡은 화면(사용자, 웹훅 키, 원본 레코드)이 아직 없고, 화면은 기능을 확인하는 수준(AGENTS.md)이라 계약에서 만든 호출 코드(`pnpm web:gen-api`)만 갱신한다.
@@ -149,7 +162,7 @@ decision_hash: 2be13392f84fb033
 | 웹훅 키 교체 | `POST .../webhook-keys/{webhook_id}:rotate` | `admin webhook-key rotate`, `secret webhook-rotate` | 없음 | 없음 | 새 버전, 옛 버전은 폐기까지 유효 |
 | 웹훅 키 버전 폐기 | `POST .../versions/{version}:retire` | `admin webhook-key retire`, `secret webhook-retire` | 없음 | 없음 | 한 버전을 쓰지 못하게 함 |
 | 웹훅 키 없애기 | `DELETE .../webhook-keys/{webhook_id}` | `admin webhook-key revoke`, `secret webhook-delete` | 없음 | 없음 | 키 전체를 없앰 |
-| 받는 웹훅 호출 | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` | 없음(소스가 부르는 쪽이다) | 없음 | 없음 | 키로 증명한 호출을 받는다: `records`는 엔벨로프를 받아 실행을 만들고 `signal`은 소스가 바뀌었다고 표시한다 |
+| 받는 웹훅 호출 | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` | 없음(소스가 부르는 쪽이다) | 없음 | 없음 | 키로 증명한 호출을 받는다: `records`는 엔벨로프를 받아 실행을 만들고 `signal`은 소스가 바뀌었다고 표시하고 서버가 소스의 실행을 연다(결정 8) |
 | 정의 묶음의 이력 | `GET /v1/definition-sets` | `definitions history` | 없음 | 없음 | 정의 묶음을 새것부터(번호, 해시, 어디서 왔는지, 만든 사람) |
 | 호환 읽기 | `GET /v1/server-info`의 `compat` | `version --compat [--json]` | 없음 | 없음 | 앞 릴리스로 되돌릴 수 있는가 |
 | 원본 레코드 읽기 | `GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records` | `kg raw-records` | 없음 | 없음 | 가려진 칸과 함께 원본 줄 |
@@ -164,7 +177,8 @@ decision_hash: 2be13392f84fb033
 | 읽기, 역할 변경, 다시 켜기 | 관리자 토큰으로 사용자를 만들고 토큰을 내고(`POST /v1/users`, `POST /v1/tokens`) → 그 사용자는 `GET /v1/users`에서 403(`held_roles`, `required`, `missing`) → 관리자가 `GET /v1/users/{id}`로 읽고 → `PATCH`로 역할을 바꾸고(`If-Match` 없으면 428, 옛 값이면 412, 자기 자신이면 409, 마지막 관리자는 409) → 바뀐 역할로 사용자의 토큰이 새 일을 하고 → `:disable` 뒤 토큰이 401 → `:enable` 뒤 옛 토큰은 폐기되어 401이고 새 토큰은 통한다. 감사 기록에 변경 줄이 있고 값이 없다 |
 | 토큰 교체 | 서비스 계정을 만들고 토큰을 내고 → `:rotate-token`(유예 3600) → 새 토큰과 옛 토큰이 둘 다 통하고 → 유예 0으로 다시 교체하면 옛 토큰은 바로 401 → 같은 토큰을 또 교체하면 409 → 감사에 토큰의 값이 없다. 유예 끝(시각 이동)은 신원 단위 시험이 가짜 시계로 본다 |
 | 웹훅 키 | 소스 정의에 웹훅을 선언하고(`POST /v1/source-definitions`) → 목록에 `not_issued` → 발급(값 한 번) → 목록과 한 건에 값이 없다 → 교체 → 옛 버전 폐기 → 없애기 → 다시 `not_issued`. `viewer`는 403, 다른 소스의 `operator`는 읽지 못한다 |
-| 받는 웹훅 | 소스 정의에 `records`와 `signal` 웹훅을 선언하고 → 키를 REST로 발급한다 → 로그인 없이 서명한 이벤트(`Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature`)를 보내면 202와 실행이 오고 그 실행이 끝나 레코드를 읽을 수 있다 → 같은 메시지를 다시 보내면 `duplicate: true`와 같은 실행이다 → 다른 키의 서명, 바뀐 본문, 창 밖의 시각, 증명 없음, 선언하지 않은 웹훅, 시각이 창 밖인 재전송은 모두 같은 401이다 → 키를 교체하면 옛 버전과 새 버전이 함께 통하고 옛 버전을 폐기하면 그 호출부터 401이며 키를 없애면 401이다 → `signal` 웹훅은 토큰으로 202이고 실행이 없다. 서버 로그에 키의 값이 없다 |
+| 받는 웹훅 | 소스 정의에 `records`와 `signal` 웹훅을 선언하고 → 키를 REST로 발급한다 → 로그인 없이 서명한 이벤트(`Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature`)를 보내면 202와 실행이 오고 그 실행이 끝나 레코드를 읽을 수 있다 → 같은 메시지를 다시 보내면 `duplicate: true`와 같은 실행이다 → 다른 키의 서명, 바뀐 본문, 창 밖의 시각, 증명 없음, 선언하지 않은 웹훅, 시각이 창 밖인 재전송은 모두 같은 401이다 → 키를 교체하면 옛 버전과 새 버전이 함께 통하고 옛 버전을 폐기하면 그 호출부터 401이며 키를 없애면 401이다 → `signal` 웹훅은 토큰으로 202이다(실행은 아래 줄). 서버 로그에 키의 값이 없다 |
+| 신호가 여는 실행 | `signal` 웹훅의 토큰을 REST로 발급하고 → 신호를 보내면 202이고 `GET /v1/sync-runs`에 `trigger: webhook_signal`과 `trigger_ref: <웹훅 id>/<Webhook-Id>`인 실행이 생긴다(첫 실행은 검토 대기) → 그 실행이 열려 있는 동안 신호를 세 번 보내면 실행이 늘지 않고 `GET /v1/sources/{id}`의 `signal`이 `pending: true`와 첫 신호의 `pending_ref`를 말한다 → 실행을 확인하면 창이 지난 뒤 실행이 하나만 더 생기고 신호 네 번이 실행 둘이다 → 감사에 `webhook_signal_run` 두 줄 → 창(`windows`) 밖의 소스는 신호를 받고 실행을 열지 않으며 `signal.last_refusal.code`가 `ingest_source_outside_window`이고 감사에 `webhook_signal_refused`가 있다. 보류한 소스와 정의에서 끈 소스와 창과 합치기의 단위 시험은 `sgn_signal_test.go`이다 |
 | 정의 묶음의 이력 | 소스와 매핑을 정의한 뒤 `GET /v1/definition-sets`가 두 묶음 이상을 새것부터 준다 |
 | 호환 읽기 | `GET /v1/server-info`의 `compat`이 `version --compat --json`과 같다. `viewer`는 403 |
 | 원본 레코드와 마스킹 목록 | 소스와 매핑을 REST로 만들고(`POST /v1/source-definitions`, `POST /v1/mapping-definitions`) → 실행(`POST /v1/sync-runs`)이 끝나기를 기다린 뒤 → 부여가 없는 `operator`는 열린 칸만 읽고 `restricted`와 `confidential` 칸은 `sensitivity_above_limit`, 비밀 모양 이름의 칸은 `secret_name`, 선언이 없는 칸은 `undeclared_column`으로 가려진다 → `confidential`까지 부여받은 `operator`는 선언한 칸을 읽되 비밀 모양 이름의 칸과 선언 없는 칸은 계속 가려진다 → 마스킹 목록이 같은 칸을 같은 이유로 말한다 → 행 조건이 있는 부여는 `no_whole_read`, `viewer`는 403, 없는 소스와 KG와 데이터셋은 404, 쪽 나누기의 커서, 감사에 `read_raw_data`가 있고 값은 없다. 내용을 지운 줄(`removed`)과 이전 선언의 줄은 저장소 시험(`pgingest`)이 본다 |
@@ -287,5 +301,5 @@ decision_hash: 2be13392f84fb033
 
 - 계약에 경로 열네 개(`users/{id}` 읽기와 `PATCH`, `:enable`, `:rotate-token`, 웹훅 키 여섯, 받는 웹훅 호출, 정의 묶음의 이력, 원본 레코드와 마스킹 목록 둘)와 `server-info`의 `compat` 구역이 더해진다. 깨는 변경은 없다(더하기만). `:disable`의 설명이 "되돌릴 수 없다"에서 "`:enable`로 되돌린다"로 바뀐다.
 - 서비스 계정의 토큰에 `replaced_by`, `rotated_at`이 더해진다(저장 형식은 같은 버전의 선택 필드이고 옛 빌드는 무시한다).
-- 신원 저장소 레코드와 마이그레이션은 바뀌지 않는다(마이그레이션 0037은 쓰지 않는다).
+- 신원 저장소 레코드와 마이그레이션은 바뀌지 않는다(마이그레이션 0037은 쓰지 않는다). 신호의 실행은 기존 표시 열(`signal_pending_at`)과 실행 기록의 `counts`를 쓴다.
 - 요구사항 REQ-1910부터 REQ-1929까지가 이 결정의 것이다.

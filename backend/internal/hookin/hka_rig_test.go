@@ -46,7 +46,9 @@ type hkaSpy struct {
 	sinkErr   error
 	stateErr  error
 	hooks     map[string]hookin.Hook
-	mu        sync.Mutex
+	// from is the webhook and the message the last signal came with (webhook/message).
+	from string
+	mu   sync.Mutex
 }
 
 func (s *hkaSpy) Hook(source, webhook string) (hookin.Hook, bool) {
@@ -64,8 +66,11 @@ func (s *hkaSpy) Receiving(_ context.Context, _ string) (bool, error) {
 	return s.receiving.Load(), s.stateErr
 }
 
-func (s *hkaSpy) Signal(_ context.Context, source string) error {
+func (s *hkaSpy) Signal(_ context.Context, source, webhook, message string) error {
 	s.signals.Add(1)
+	s.mu.Lock()
+	s.from = webhook + "/" + message
+	s.mu.Unlock()
 	if s.accepted.Load() == 0 {
 		s.t.Error("a signal was marked before any caller was proven")
 	}

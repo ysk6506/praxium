@@ -19,15 +19,18 @@ import (
 // The end-to-end tests of the keys of the webhooks and of the raw records (ADR-0256): a real server on PostgreSQL with users and tokens, a source read from a
 // made-up product on the loopback, and nothing but REST after the first administrator. Every helper starts with wfb.
 
-// wfbSourceJSON is a source of one dataset whose columns are of every kind the masking tells apart, and two webhooks.
-func wfbSourceJSON(base, hooks string) string {
-	return fmt.Sprintf(`{"version":1,"id":"src_api","adapter":"http","connection":{"base_url":%q,"requests_per_second":200,"auth":{"kind":"none"}},
+// wfbSourceJSON is a source of one dataset whose columns are of every kind the masking tells apart, and the webhooks given.
+func wfbSourceJSON(base, hooks string) string { return wfbSourceJSONOf("src_api", base, hooks, "") }
+
+// wfbSourceJSONOf is wfbSourceJSON for a source of the id given, with members more of the source (such as "windows": [...],) put in front of the rest.
+func wfbSourceJSONOf(id, base, hooks, more string) string {
+	return fmt.Sprintf(`{"version":1,"id":%q,%s"adapter":"http","connection":{"base_url":%q,"requests_per_second":200,"auth":{"kind":"none"}},
 	  "reads":[{"id":"rd_servers","steps":[{"id":"list","request":{"path":"/servers"},"items":"items"}]}],
 	  "datasets":[{"id":"ds_servers","read":"rd_servers","step":"list","natural_key":["asset_id"],"columns":[
 	    {"name":"asset_id","paths":["Id"],"sensitivity":"open"},{"name":"serial_number","paths":["Serial"],"sensitivity":"open"},
 	    {"name":"manufacturer","value":"Acme","sensitivity":"open"},{"name":"rack","paths":["Rack"],"sensitivity":"restricted"},
 	    {"name":"owner_contact","paths":["Owner"],"sensitivity":"confidential"},{"name":"api_token","paths":["ApiToken"]},{"name":"memo","paths":["Memo"]}]}],
-	  "webhooks":[%s]}`, base, hooks)
+	  "webhooks":[%s]}`, id, more, base, hooks)
 }
 
 // wfbKeyHooks are the two webhooks of the source the keys are tried on: a signature and a token in the query.
@@ -39,6 +42,8 @@ type wfbRig struct {
 	r    *srkRig
 	root string
 	wkey string
+	// base is the address of the made-up product the source is read from.
+	base string
 }
 
 func wfbSourceRig(t *testing.T) *wfbRig { return wfbSourceRigOf(t, wfbKeyHooks, false) }
@@ -81,7 +86,7 @@ func wfbSourceRigOf(t *testing.T, hooks string, realClock bool) *wfbRig {
 	peer := wfbUser(t, s.endpoint, root, "peer", "approver")
 	wfbDefine(t, s.endpoint, "/v1/source-definitions", wfbSourceJSON("http://"+host, hooks), editor, boss, peer)
 	wfbDefine(t, s.endpoint, "/v1/mapping-definitions", impMapping("src_api", impFeed("f_src_api", "ds_servers")), editor, boss, peer)
-	return &wfbRig{athServer: s, r: r, root: root, wkey: wkey}
+	return &wfbRig{athServer: s, r: r, root: root, wkey: wkey, base: "http://" + host}
 }
 
 // [REQ-1916] [REQ-1917] [REQ-1918] [REQ-1919] [REQ-1925]

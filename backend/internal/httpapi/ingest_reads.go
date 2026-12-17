@@ -16,7 +16,7 @@ import (
 var runListDef = &listDef{
 	filters: map[string][]string{"kg": {"equals"}, "source_id": {"equals"}, "stage": opsEqIn},
 	sorts:   []string{"id", "started_at", "updated_at", "stage", "kg", "source_id"},
-	outFields: []string{"id", "kg", "kg_alias", "source_id", "kind", "trigger", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
+	outFields: []string{"id", "kg", "kg_alias", "source_id", "kind", "trigger", "trigger_ref", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
 		"guard", "warnings", "times", "review"},
 }
 

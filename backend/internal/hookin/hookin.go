@@ -83,9 +83,10 @@ type Directory interface {
 	Receiving(ctx context.Context, sourceID string) (bool, error)
 }
 
-// SignalSink takes the mark that a source changed. It must do nothing of cost when a mark is already there.
+// SignalSink takes the mark that a source changed. It must do nothing of cost when a mark is already there. The webhook and the id of the message (the header Webhook-Id,
+// empty when the sender sent none) say where the signal came from: the run the mark makes is told so.
 type SignalSink interface {
-	Signal(ctx context.Context, sourceID string) error
+	Signal(ctx context.Context, sourceID, webhookID, messageID string) error
 }
 
 // RecordSink takes the envelope in the body of a webhook of the kind records, the same way the entrance of the envelopes of the REST API does
@@ -359,7 +360,7 @@ func (q *request) afterProof() {
 		q.receiveRecords()
 		return
 	}
-	if err := h.cfg.Sink.Signal(ctx, q.source); err != nil {
+	if err := h.cfg.Sink.Signal(ctx, q.source, q.webhook, q.messageID()); err != nil {
 		h.cfg.Logger.Error("a signal could not be marked", "webhook", q.key, "error", kernel.CodeOf(err))
 		q.w.Header().Set("Retry-After", "5")
 		h.problem(q.w, "server.unavailable", nil, 0)
@@ -369,6 +370,15 @@ func (q *request) afterProof() {
 	q.w.Header().Set("Content-Type", "application/json")
 	q.w.WriteHeader(http.StatusAccepted)
 	_, _ = io.WriteString(q.w, `{"data":{"accepted":true,"duplicate":false},"meta":{}}`)
+}
+
+// messageID is the id of the message the sender gave (the header Webhook-Id), empty when it gave none or one that is too long to be an id.
+func (q *request) messageID() string {
+	id := strings.TrimSpace(q.r.Header.Get(HeaderMessageID))
+	if len(id) > maxHeaderValue {
+		return ""
+	}
+	return id
 }
 
 // receiveRecords is step 9 of a webhook of the kind records: the body is an envelope, of the source the path names, and the service takes it.
@@ -387,10 +397,7 @@ func (q *request) receiveRecords() {
 		h.problem(q.w, "invalid_input.webhook_body", map[string]any{"reason": "source_differs"}, 0)
 		return
 	}
-	event := strings.TrimSpace(q.r.Header.Get(HeaderMessageID))
-	if len(event) > maxHeaderValue {
-		event = ""
-	}
+	event := q.messageID()
 	run, duplicate, err := h.cfg.Records.Receive(q.r.Context(), q.source, env, event)
 	switch {
 	case err == nil:

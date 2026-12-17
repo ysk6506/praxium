@@ -15849,6 +15849,64 @@
             ],
             "type": "object"
           },
+          "signal": {
+            "description": "What the source says of the signals of its receiving webhooks of the kind signal (a signal says the source changed). A signal that comes starts a run of the source through the same start as POST /v1/sync-runs, so a source that is on hold, outside its windows, cut off by its breaker or disabled starts none and the signal waits; signals that come while a run is going on or soon after one are one signal, and one run follows the last. Left out for a source that has no webhook of the kind signal.",
+            "properties": {
+              "last_refusal": {
+                "description": "The cause that refused the run of a signal the last time, since the server started; null when none was refused or the last run started. A run that is not started only because one is going on, or because one began a moment ago, is not a refusal.",
+                "properties": {
+                  "at": {
+                    "description": "When it was refused, UTC.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "The problem code of the refusal, such as ingest_source_held, ingest_source_breaker_open or ingest_source_disabled.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "The cause in words.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "at"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "pending": {
+                "description": "True when a signal waits for its run.",
+                "type": "boolean"
+              },
+              "pending_ref": {
+                "description": "Where it came from: the id of the webhook and the Webhook-Id of the message (webhook_id/message_id), or the id of the webhook alone; null when none waits.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pending_since": {
+                "description": "When the first signal that waits came, UTC; null when none waits.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "pending",
+              "pending_since",
+              "pending_ref",
+              "last_refusal"
+            ],
+            "type": "object"
+          },
           "windows": {
             "description": "The times of day (UTC) the source may be read; none means any time.",
             "items": {
@@ -25035,15 +25093,23 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run).",
             "enum": [
               "manual",
               "schedule",
               "push",
-              "refresh"
+              "refresh",
+              "webhook_signal"
             ],
             "type": "string",
             "x-open-enum": true
+          },
+          "trigger_ref": {
+            "description": "More about what started the run: for webhook_signal, the id of the webhook and the Webhook-Id of the message of the first signal the run answers (webhook_id/message_id, or only webhook_id when the sender sent no message id). Null for any other run.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the record of the run last changed, UTC.",
@@ -25065,6 +25131,7 @@
           "source_id",
           "kind",
           "trigger",
+          "trigger_ref",
           "apply_mode",
           "apply_mode_reason",
           "stage",
@@ -43686,6 +43753,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },
@@ -56528,7 +56596,7 @@
     },
     "/v1/sources/{source_id}/webhooks/{webhook_id}:receive": {
       "post": {
-        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and marks that the source changed. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid, whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true. The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped answers stale.source_not_receiving with Retry-After. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
+        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and says that the source changed: the server starts a run of the source through the same start as POST /v1/sync-runs (trigger webhook_signal, trigger_ref the webhook id and the Webhook-Id), so every refusal of a start applies; signals that come while a run of the source is going on, or soon after one began, are one signal that waits and one run follows (GET /v1/sources/{source_id} says what waits and why a run was refused, in signal). The 202 answers that the signal was taken, not that a run started. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid, whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true. The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped (disabled in its definition, or on hold) answers stale.source_not_receiving with Retry-After and takes no signal. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
         "operationId": "receiveWebhook",
         "parameters": [
           {
@@ -57253,7 +57321,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, trigger_ref, updated_at.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -57357,6 +57425,7 @@
                       "stage": "receiving",
                       "started_at": "2030-01-02T03:04:05Z",
                       "trigger": "manual",
+                      "trigger_ref": null,
                       "updated_at": "2030-01-02T03:04:05Z",
                       "warnings": []
                     }
@@ -57546,6 +57615,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },
@@ -57773,6 +57843,7 @@
                     "stage": "succeeded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:06:10Z",
                     "warnings": []
                   },
@@ -57945,6 +58016,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },
@@ -58130,6 +58202,7 @@
                     "stage": "computing",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },
@@ -58319,6 +58392,7 @@
                     "stage": "discarded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },

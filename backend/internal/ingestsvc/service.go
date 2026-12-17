@@ -45,6 +45,8 @@ type Service struct {
 	stats   streamStats
 	backoff streamBackoff
 	kgIDs   sync.Map
+	// signals keeps why the run of a signal was not started, for each source; it is in memory.
+	signals *signalBook
 }
 
 // driven is a run this service drives: the person's cancel, closed once.
@@ -75,7 +77,7 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	}
 	life, stop := context.WithCancel(ctx)
 	s := &Service{cfg: cfg, ctx: life, stop: stop, slots: make(chan struct{}, MaxRunning), driven: map[int64]*driven{},
-		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}, pushes: newPushLedger(), kept: map[int64]*readVia{}}
+		breaker: ingest.NewBreaker(0, 0), health: map[string]ConnectionState{}, pushes: newPushLedger(), kept: map[int64]*readVia{}, signals: newSignalBook()}
 	s.wg.Add(1)
 	go s.sweepReviews()
 	if cfg.StreamTick > 0 {
@@ -85,6 +87,10 @@ func New(ctx context.Context, cfg Config) (*Service, error) {
 	if cfg.ScheduleTick > 0 {
 		s.wg.Add(1)
 		go s.runSchedules()
+	}
+	if cfg.SignalTick > 0 {
+		s.wg.Add(1)
+		go s.runSignals()
 	}
 	return s, nil
 }
@@ -162,9 +168,11 @@ type runStart struct {
 	// reason is why mode is after confirmation when the run was not asked to be (ingest.ApplyReasonSchedule).
 	reason  string
 	trigger string
-	whole   bool
-	events  *ingest.EventReader
-	via     *readVia
+	// ref is where the trigger came from when it says more (RunOpen.TriggerRef).
+	ref    string
+	whole  bool
+	events *ingest.EventReader
+	via    *readVia
 }
 
 // startRun is Start of a run that something started.
@@ -200,7 +208,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		j.reader, kind = events, ingest.RunKindStream
 	}
 	open := ingest.RunOpen{KG: j.kg, Source: source, DefinitionSet: j.plans.DefinitionSet(), Owner: s.cfg.Owner, Term: RunTerm, ApplyMode: mode, ApplyReason: reason, Trigger: trigger,
-		Kind: kind}
+		TriggerRef: rs.ref, Kind: kind}
 	if set, ok := j.plans.SourceSetOf(source); ok {
 		open.SourceSet = set
 	}

@@ -633,7 +633,12 @@ curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-ret
 curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" "$BASE/v1/sources/crm/webhook-keys/changed"
 ```
 
-명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 처음 결과를 돌려줘요. `signal` 종류는 소스에 "다시 읽을 것이 있다"는 표시만 남기고, 그 표시로 수집 실행을 여는 일은 아직 없어요.
+명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 처음 결과를 돌려줘요. `signal` 종류는 "소스가 바뀌었으니 다시 읽어라"는 뜻이고, 서버가 `POST /v1/sync-runs`와 같은 시작으로 그 소스의 실행을 열어요(ADR-0256). 그래서 소스가 받는 거절이 그대로 걸려요: 정의에서 끈 소스, 보류한 소스, 창 밖, 차단기가 열린 소스, 열린 실행이 있는 소스, 첫 실행의 검토. 신호에 대한 답 202는 신호를 받았다는 확인일 뿐이에요. 실행이 열렸는지는 실행 목록(`trigger`가 `webhook_signal`, `trigger_ref`가 `<웹훅 id>/<Webhook-Id>`)과 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal`)로 봐요.
+
+- **합쳐요.** 소스에 열린 실행이 있거나 마지막 실행이 시작된 지 10초가 지나지 않았으면 신호는 기다려요. 기다리는 동안 온 신호는 모두 하나예요. 실행이 끝나고 10초가 지나면 실행이 하나만 더 열려요. 신호가 몇 번 와도 실행이 쌓이지 않아요.
+- **거절 원인이 소스에 보여요.** 창 밖, 차단기, 정의에서 끔 같은 이유로 실행이 열리지 못하면 신호는 기다리고 `signal.last_refusal`에 원인과 시각이 남아요. 원인이 사라지면 실행이 열려요. 열린 실행 때문에 기다리는 것은 거절이 아니에요. 원인이 바뀔 때 감사에 `webhook_signal_refused` 한 줄이 남고, 실행이 열릴 때마다 `webhook_signal_run`이 남아요.
+- **보류한 소스는 신호를 받지 않아요.** 사람이 보류한 소스(비밀이 샌 경우와 일시 정지)와 정의에서 끈 소스에는 입구가 503 `stale.source_not_receiving`과 `Retry-After: 60`으로 답해요. 보낸 쪽이 받지 않았음을 알고 나중에 다시 보내라는 뜻이에요. 보류하기 전에 이미 받은 신호는 남아 있다가 보류가 풀리면 실행이 열려요.
+- **알려진 한계.** `trigger_ref`와 거절 원인은 신호를 받은 서버의 메모리에 있어요. 다른 서버가 연 실행이나 서버를 다시 시작한 뒤의 실행은 `trigger`만 말해요. 기다리는 신호의 시각은 데이터베이스에 있어서 잃지 않아요. 10초는 고정값이고 플래그가 없어요.
 
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 

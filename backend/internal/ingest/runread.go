@@ -53,6 +53,14 @@ type RunFilter struct {
 	Limit  int
 }
 
+// PendingSignal is the mark that a source changed, which a receiving webhook of the kind signal put on it in a KG and no run has answered yet (ADR-0256 decision 3): the time of
+// the first signal.
+type PendingSignal struct {
+	KG     graph.KGID
+	Source string
+	Since  time.Time
+}
+
 // MaxRunListLimit is the most runs one page of a list holds; a larger or smaller limit is this one.
 const MaxRunListLimit = 100
 
