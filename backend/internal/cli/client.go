@@ -123,6 +123,27 @@ func (c *Client) Replace(ctx context.Context, path string, body any, ifMatch str
 	return &env, nil
 }
 
+// Amend sends a JSON body with PATCH to a route that changes part of a document, by the tag (If-Match) of the revision the caller read. It adds a new
+// Idempotency-Key.
+func (c *Client) Amend(ctx context.Context, path string, body any, ifMatch string) (*Envelope, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, usageError{msg: "the request cannot be written as JSON: " + err.Error()}
+	}
+	status, answer, err := c.do(ctx, http.MethodPatch, path, nil, raw, "If-Match", ifMatch, "Idempotency-Key", "cli-"+kernel.NewToken(16))
+	if err != nil {
+		return nil, err
+	}
+	if status >= 400 {
+		return nil, problemOf(status, answer)
+	}
+	var env Envelope
+	if err := json.Unmarshal(answer, &env); err != nil {
+		return nil, transportError{err: err}
+	}
+	return &env, nil
+}
+
 // Remove sends DELETE to a route that removes a document, by the tag (If-Match) of the revision the caller read. It adds a new Idempotency-Key.
 func (c *Client) Remove(ctx context.Context, path, ifMatch string) (*Envelope, error) {
 	status, answer, err := c.do(ctx, http.MethodDelete, path, nil, nil, "If-Match", ifMatch, "Idempotency-Key", "cli-"+kernel.NewToken(16))

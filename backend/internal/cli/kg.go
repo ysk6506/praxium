@@ -88,11 +88,13 @@ func kgPath(kg string) string { return "/v1/kgs/" + url.PathEscape(kg) }
 
 func runKG(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	if len(opts.rest) < 2 {
-		return usageError{msg: "kg needs list or get"}
+		return usageError{msg: "kg needs list, get or raw-records"}
 	}
 	switch opts.rest[1] {
 	case "definitions":
 		return runKGDefinitions(ctx, c, opts, w)
+	case "raw-records":
+		return runKGRawRecords(ctx, c, opts, w)
 	case "list":
 		fs := flag.NewFlagSet("kg list", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
