@@ -27,6 +27,7 @@ type Store interface {
 	ingest.GuardKeeper
 	ingest.ReviewKeeper
 	ReadSourceProblems(ctx context.Context, kg graph.KGID, source string, q ingest.ProblemQuery) (ingest.ProblemPage, error)
+	ReadRawRecords(ctx context.Context, kg graph.KGID, source string, q ingest.RawRecordQuery) (ingest.RawRecordPage, error)
 	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
 	AskCancel(ctx context.Context, no int64) error
 	CancelAsked(ctx context.Context, no int64) (bool, error)
@@ -189,6 +190,11 @@ type Config struct {
 	// KafkaStatus says how the consumer of a source of the kafka adapter is (ADR-0231); false for a source that has none. Nil for a server that reads none.
 	KafkaStatus func(source string) (ingest.KafkaStatus, bool)
 	ScheduleKG  string
+	// SignalTick is how often the service looks for the signals of the receiving webhooks that wait for a run (0 looks only when a signal comes in the test that calls AnswerSignals),
+	// SignalWindow how long after the start of the last run of a source the run of a signal may start (0 is DefaultSignalWindow), and Signaled is told the run a signal started and
+	// the cause that refused it (for the audit); it runs on the goroutine of the look, must be quick and keeps its own failures. Nil tells nobody.
+	SignalTick, SignalWindow time.Duration
+	Signaled                 func(SignalNote)
 	// ReviewLimit is how long a run waits for its review before it ends as canceled (0 is DefaultReviewLimit), and ReviewSweep how often the
 	// service looks for runs that waited too long (0 is DefaultReviewSweep).
 	ReviewLimit, ReviewSweep time.Duration

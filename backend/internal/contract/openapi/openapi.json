@@ -10529,6 +10529,80 @@
         ],
         "type": "object"
       },
+      "DefinitionSetInfo": {
+        "description": "One set of the definitions the server has held: the number, the hash of its content, how it came about and who made it. It holds none of its items.",
+        "properties": {
+          "created_at": {
+            "description": "When, in RFC 3339 (UTC).",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who made it.",
+            "type": "string"
+          },
+          "hash": {
+            "description": "The hash of the content of the set.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the set.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "How the set came about: merge, restore or another origin the server names.",
+            "type": "string"
+          },
+          "proposal_id": {
+            "description": "The proposal that made the set, when one did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restores": {
+            "description": "The set a restore brought back; null for a set of another origin.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "set_no": {
+            "description": "The number of the set (D-n).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "set_no",
+          "hash",
+          "origin",
+          "proposal_id",
+          "created_by",
+          "created_at",
+          "message",
+          "restores"
+        ],
+        "type": "object"
+      },
+      "DefinitionSetList": {
+        "description": "The newest sets of the definitions.",
+        "properties": {
+          "data": {
+            "description": "The sets of this page, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionSetInfo"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionSetRef": {
         "description": "A definition set D-n by its number and its effective hash (the content hash of the set with the standard model of this build as the baseline).",
         "properties": {
@@ -12449,6 +12523,107 @@
           "limits",
           "options",
           "needs"
+        ],
+        "type": "object"
+      },
+      "FieldMask": {
+        "description": "A column of a dataset and whether the caller reads its values.",
+        "properties": {
+          "masked": {
+            "description": "True when the caller does not read its values.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Its place among the columns of the declaration, from 1.",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why: sensitivity_above_limit, undeclared_column or secret_name; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitivity": {
+            "description": "The sensitivity the declaration gives the column; null when it gives none (the column is undeclared, which is not the same as open: in a dataset that declares some columns it is masked with the reason undeclared_column until its sensitivity is said).",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "position",
+          "sensitivity",
+          "masked",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "FieldMaskList": {
+        "description": "The columns of a dataset and which of them are masked for the caller.",
+        "properties": {
+          "data": {
+            "description": "The columns.",
+            "items": {
+              "$ref": "#/components/schemas/FieldMask"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FieldMaskMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "FieldMaskMeta": {
+        "description": "The meta of the list of the masked columns.",
+        "properties": {
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to, or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
         ],
         "type": "object"
       },
@@ -15813,6 +15988,64 @@
             ],
             "type": "object"
           },
+          "signal": {
+            "description": "What the source says of the signals of its receiving webhooks of the kind signal (a signal says the source changed). A signal that comes starts a run of the source through the same start as POST /v1/sync-runs, so a source that is on hold, outside its windows, cut off by its breaker or disabled starts none and the signal waits; signals that come while a run is going on or soon after one are one signal, and one run follows the last. Left out for a source that has no webhook of the kind signal.",
+            "properties": {
+              "last_refusal": {
+                "description": "The cause that refused the run of a signal the last time, since the server started; null when none was refused or the last run started. A run that is not started only because one is going on, or because one began a moment ago, is not a refusal.",
+                "properties": {
+                  "at": {
+                    "description": "When it was refused, UTC.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "The problem code of the refusal, such as ingest_source_held, ingest_source_breaker_open or ingest_source_disabled.",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "The cause in words.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message",
+                  "at"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "pending": {
+                "description": "True when a signal waits for its run.",
+                "type": "boolean"
+              },
+              "pending_ref": {
+                "description": "Where it came from: the id of the webhook and the Webhook-Id of the message (webhook_id/message_id), or the id of the webhook alone; null when none waits.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pending_since": {
+                "description": "When the first signal that waits came, UTC; null when none waits.",
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "pending",
+              "pending_since",
+              "pending_ref",
+              "last_refusal"
+            ],
+            "type": "object"
+          },
           "windows": {
             "description": "The times of day (UTC) the source may be read; none means any time.",
             "items": {
@@ -16174,6 +16407,13 @@
             ],
             "type": "string"
           },
+          "replaced_by": {
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revoked_at": {
             "description": "When it was revoked, UTC.",
             "format": "date-time",
@@ -16195,6 +16435,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "rotated_at": {
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "state": {
             "description": "active, expired or revoked. Only an active token is accepted.",
@@ -16223,7 +16471,9 @@
           "last_used_at",
           "revoked_at",
           "revoked_by",
-          "token"
+          "token",
+          "replaced_by",
+          "rotated_at"
         ],
         "type": "object"
       },
@@ -20777,6 +21027,14 @@
             "description": "The name to show.",
             "type": "string"
           },
+          "etag": {
+            "description": "The tag of the user as it is now (the ETag header of its read); a change of its roles sends it back as If-Match.",
+            "type": "string"
+          },
+          "external": {
+            "description": "True for a user whose roles come from the identity provider at each sign-in; the roles of such a user are not changed here.",
+            "type": "boolean"
+          },
           "id": {
             "description": "The name, lower-case letters, digits and . _ @ -, at most 64 characters.",
             "type": "string"
@@ -20814,7 +21072,9 @@
           "state",
           "created_at",
           "created_by",
-          "disabled_at"
+          "disabled_at",
+          "external",
+          "etag"
         ],
         "type": "object"
       },
@@ -21060,6 +21320,7 @@
           "stale.history_expired",
           "stale.min_seq_not_reached",
           "stale.projection_not_ready",
+          "stale.run_open",
           "stale.since_too_old",
           "stale.source_not_receiving"
         ],
@@ -21286,6 +21547,10 @@
             "status": 503
           },
           "stale.projection_not_ready": {
+            "group": "stale",
+            "status": 503
+          },
+          "stale.run_open": {
             "group": "stale",
             "status": 503
           },
@@ -22130,6 +22395,147 @@
         "required": [],
         "type": "object"
       },
+      "RawField": {
+        "description": "One value of a raw record as the caller may read it.",
+        "properties": {
+          "masked": {
+            "description": "True when the value is not shown to the caller.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the value is not shown: sensitivity_above_limit, undeclared_column, secret_name or redacted_at_intake; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              "redacted_at_intake",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "description": "The value as it was received; null when masked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "masked",
+          "value",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RawListMeta": {
+        "description": "The meta of a page of raw records.",
+        "properties": {
+          "kg": {
+            "description": "The id of the KG the records are in.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/PageComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "RawRecord": {
+        "description": "A raw record of a dataset as the KG keeps it, with its values judged for the caller.",
+        "properties": {
+          "content": {
+            "description": "present, or removed when the cells of the record were taken out (REQ-238).",
+            "enum": [
+              "present",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "declaration": {
+            "description": "current: received with the declaration of the dataset that is current; earlier: with another, so its cells are not named and fields is empty.",
+            "enum": [
+              "current",
+              "earlier"
+            ],
+            "type": "string"
+          },
+          "fate": {
+            "description": "What the last run that saw the record made of it.",
+            "enum": [
+              "used",
+              "problem",
+              "filtered",
+              "unused"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "description": "One entry for each column of the dataset, in the order of its declaration.",
+            "items": {
+              "$ref": "#/components/schemas/RawField"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The natural key of the record, its parts joined with |.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "fate",
+          "declaration",
+          "content",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "RawRecordList": {
+        "description": "Raw records of a dataset, in the order of their keys.",
+        "properties": {
+          "data": {
+            "description": "The records of this page.",
+            "items": {
+              "$ref": "#/components/schemas/RawRecord"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RawListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "RawRecordMask": {
         "description": "What a mask did.",
         "properties": {
@@ -22819,6 +23225,73 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "RotateTokenRequest": {
+        "description": "Which token of a service account to replace.",
+        "properties": {
+          "description": {
+            "description": "What the new token is for; left out, the description of the old one.",
+            "type": "string"
+          },
+          "expires_in_days": {
+            "description": "The life of the new token in days; left out, the default life of a token.",
+            "maximum": 36500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "grace_seconds": {
+            "description": "How long the old token stays good, 0 to 604800 (7 days); 0 ends it at once. Left out: 86400 (one day).",
+            "maximum": 604800,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "token_id": {
+            "description": "The id of the token to replace; it must be an active token of the account that was not rotated before.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token_id"
+        ],
+        "type": "object"
+      },
+      "RotatedTokenAnswer": {
+        "description": "The new token with its secret, and the old one.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IssuedToken"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RotatedTokenMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "RotatedTokenMeta": {
+        "description": "The meta of a rotation.",
+        "properties": {
+          "grace_seconds": {
+            "description": "How long the old token stays good from now.",
+            "type": "integer"
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/TokenRecord"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "replaced",
+          "grace_seconds"
         ],
         "type": "object"
       },
@@ -24134,9 +24607,87 @@
         ],
         "type": "object"
       },
+      "ServerCompat": {
+        "description": "Whether this build can be taken back to the releases before it. The same report as `praxium version --compat --json`, made by the same function.",
+        "properties": {
+          "formats": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The numbers of the formats this build writes, by name.",
+            "type": "object"
+          },
+          "numbers": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The computation rules and the migrations of the build.",
+            "type": "object"
+          },
+          "releases": {
+            "description": "One line for each release before this build that the build knows.",
+            "items": {
+              "$ref": "#/components/schemas/ServerCompatRelease"
+            },
+            "type": "array"
+          },
+          "standard_model_hash": {
+            "description": "The hash of the standard model of the build.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "formats",
+          "numbers",
+          "standard_model_hash",
+          "releases"
+        ],
+        "type": "object"
+      },
+      "ServerCompatRelease": {
+        "description": "What this build says of one release before it.",
+        "properties": {
+          "back": {
+            "description": "can_go_back: the release before opens what this build wrote, so the build can be taken back; needs_backup: it raised a format the release does not read, and the way back is the backup from before the upgrade.",
+            "enum": [
+              "can_go_back",
+              "needs_backup"
+            ],
+            "type": "string"
+          },
+          "changed": {
+            "description": "The numbers that are not the release's, as 'name from -> to': the computation rules and the migrations. They do not change back.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "raised": {
+            "description": "The formats this build has a higher number of than the release, as 'name from -> to', and standard_model when the standard model is more than an addition to the release's.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The version of the release.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "back",
+          "raised",
+          "changed"
+        ],
+        "type": "object"
+      },
       "ServerInfo": {
         "description": "The version numbers of the running server: the ones that decide what an upgrade or a way back costs (ADR-0214). Numbers and names only, no value of a source or a secret.",
         "properties": {
+          "compat": {
+            "$ref": "#/components/schemas/ServerCompat"
+          },
           "computation_rules": {
             "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
             "properties": {
@@ -24408,7 +24959,8 @@
           "computation_rules",
           "query_schema_generator",
           "falkordb_schema",
-          "ingest_hash_key"
+          "ingest_hash_key",
+          "compat"
         ],
         "type": "object"
       },
@@ -25529,15 +26081,23 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named.",
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run).",
             "enum": [
               "manual",
               "schedule",
               "push",
-              "refresh"
+              "refresh",
+              "webhook_signal"
             ],
             "type": "string",
             "x-open-enum": true
+          },
+          "trigger_ref": {
+            "description": "More about what started the run: for webhook_signal, the id of the webhook and the Webhook-Id of the message of the first signal the run answers (webhook_id/message_id, or only webhook_id when the sender sent no message id). Null for any other run.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updated_at": {
             "description": "When the record of the run last changed, UTC.",
@@ -25562,6 +26122,7 @@
           "source_id",
           "kind",
           "trigger",
+          "trigger_ref",
           "apply_mode",
           "apply_mode_reason",
           "stage",
@@ -26972,6 +27533,13 @@
             ],
             "type": "string"
           },
+          "replaced_by": {
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "revoked_at": {
             "description": "When it was revoked, UTC.",
             "format": "date-time",
@@ -26993,6 +27561,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "rotated_at": {
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "state": {
             "description": "active, expired or revoked. Only an active token is accepted.",
@@ -27016,7 +27592,9 @@
           "expires_at",
           "last_used_at",
           "revoked_at",
-          "revoked_by"
+          "revoked_by",
+          "replaced_by",
+          "rotated_at"
         ],
         "type": "object"
       },
@@ -28316,6 +28894,91 @@
         ],
         "type": "object"
       },
+      "UserAnswer": {
+        "description": "One user.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "UserChangedAnswer": {
+        "description": "The user after a change.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/UserChangedMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "UserChangedMeta": {
+        "description": "The meta of the answer to a change of a user: the actions the caller may take next, and what the change did.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the user now, as {action, allowed, reason_code}.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "roles_before": {
+            "description": "Only on a change of roles: the roles the user held before.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tokens_ended": {
+            "description": "Only on the turning on: how many tokens of the user it ended.",
+            "type": "integer"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
+      "UserRolesPatch": {
+        "description": "The new roles of a user.",
+        "properties": {
+          "reason": {
+            "description": "Why, at most 200 characters; kept in the audit record.",
+            "type": "string"
+          },
+          "roles": {
+            "description": "The roles the user is to hold; any but ingester (GET /v1/roles). An empty list takes every role away.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Valid": {
         "description": "The change numbers an object state is valid for.",
         "properties": {
@@ -28413,6 +29076,311 @@
           },
           "meta": {
             "$ref": "#/components/schemas/RegistryListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKey": {
+        "description": "A webhook a source declares and the key it has. It never holds a value.",
+        "properties": {
+          "created_at": {
+            "description": "When the key was first made, UTC.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the webhook is for, as its definition says.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proof": {
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The newest version that is in use; null when none is.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            },
+            "type": "array"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook in the definition of its source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyAnswer": {
+        "description": "One webhook and its key.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKey"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyDeleted": {
+        "description": "A key that was deleted.",
+        "properties": {
+          "deleted": {
+            "description": "True.",
+            "type": "boolean"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyDeletedAnswer": {
+        "description": "A key that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyIssued": {
+        "description": "A webhook's key with the value of the version just made, shown this once.",
+        "properties": {
+          "created_at": {
+            "description": "When the key was first made, UTC.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match.",
+            "type": "string"
+          },
+          "key_file_created": {
+            "description": "True when this call made the webhook key file; keep a copy of it.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "What the webhook is for, as its definition says.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proof": {
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ],
+            "type": "string"
+          },
+          "secret": {
+            "description": "The value to give to the product that calls the webhook: whsec_ and a key for hmac, else the token. Shown this once and never again.",
+            "type": "string"
+          },
+          "state": {
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The newest version that is in use; null when none is.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            },
+            "type": "array"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook in the definition of its source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag",
+          "secret",
+          "key_file_created"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyIssuedAnswer": {
+        "description": "A key with the value of its new version.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyIssued"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyList": {
+        "description": "The webhooks of a source and their keys.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/WebhookKey"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyRequest": {
+        "description": "Which webhook to make a key of.",
+        "properties": {
+          "webhook_id": {
+            "description": "The id of a webhook the definition of the source declares.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id"
+        ],
+        "type": "object"
+      },
+      "WebhookReceived": {
+        "description": "What a webhook call that was received says: that it was accepted, whether the same message came before, and for a webhook of the kind records the run that reads the envelope.",
+        "properties": {
+          "accepted": {
+            "description": "True: the call is received.",
+            "type": "boolean"
+          },
+          "duplicate": {
+            "description": "True when a message with the same Webhook-Id (or, without one, the same capture_id) was received before: nothing is received twice, and run_id is the run of the first. Always false for a webhook of the kind signal.",
+            "type": "boolean"
+          },
+          "run_id": {
+            "description": "The run that reads the envelope of a webhook of the kind records (R-000007). Absent for a webhook of the kind signal, which marks that the source changed and starts no run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "accepted",
+          "duplicate"
+        ],
+        "type": "object"
+      },
+      "WebhookReceivedAnswer": {
+        "description": "A webhook call that was received. The meta is empty: the trace id is in the header X-Trace-Id.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookReceived"
+          },
+          "meta": {
+            "description": "Empty.",
+            "type": "object"
           }
         },
         "required": [
@@ -33767,6 +34735,161 @@
           }
         },
         "summary": "See what the rows of a sample make of a mapping, without storing anything",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-sets": {
+      "get": {
+        "description": "The history of the definition sets, newest first: the number (D-n), the hash, how the set came about (origin), the proposal that made it, who made it and when, the message, and the set a restore brought back. It is what `praxium definitions history` reads from the data folder, read from the running server. The sets are not read whole: the items of one set are in /v1/definition-items. At most the newest 1000 sets are read; a longer history says so in meta.result_complete (truncated, reason read_cap). Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
+        "operationId": "listDefinitionSets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "created_by": {
+                  "description": "Filter on created_by.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "origin": {
+                  "description": "Filter on origin.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, set_no. Without it the newest set comes first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, hash, message, origin, proposal_id, restores, set_no.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "ada",
+                      "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "message": "Add the source src_inventory",
+                      "origin": "merge",
+                      "proposal_id": "P-000004",
+                      "restores": null,
+                      "set_no": 13
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSetList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the sets of the definitions the server has held",
         "tags": [
           "definitions"
         ],
@@ -44833,6 +45956,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },
@@ -45825,6 +46949,370 @@
         "tags": [
           "kg"
         ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": {
+      "get": {
+        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
+        "operationId": "listFieldMasks",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "masked": {
+                  "description": "Filter on masked.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "reason": {
+                  "description": "Filter on reason.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "sensitivity": {
+                  "description": "Filter on sensitivity.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, position.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: masked, name, position, reason, sensitivity.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "masked": true,
+                      "name": "owner_email",
+                      "position": 2,
+                      "reason": "sensitivity_above_limit",
+                      "sensitivity": "confidential"
+                    }
+                  ],
+                  "meta": {
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FieldMaskList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List which columns of a dataset are masked",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": {
+      "get": {
+        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
+        "operationId": "listRawRecords",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: content, declaration, fate, fields, key.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true counts the records on this page too; the first page (no cursor) always does.",
+            "in": "query",
+            "name": "total",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "content": "present",
+                      "declaration": "current",
+                      "fate": "used",
+                      "fields": [
+                        {
+                          "masked": false,
+                          "name": "hostname",
+                          "reason": null,
+                          "value": "web-01"
+                        },
+                        {
+                          "masked": true,
+                          "name": "owner_email",
+                          "reason": "sensitivity_above_limit",
+                          "value": null
+                        },
+                        {
+                          "masked": true,
+                          "name": "api_token",
+                          "reason": "secret_name",
+                          "value": null
+                        }
+                      ],
+                      "key": "SV-0001"
+                    }
+                  ],
+                  "meta": {
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RawRecordList"
+                }
+              }
+            },
+            "description": "A page of the raw records.",
+            "headers": {
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the raw records of a dataset",
+        "tags": [
+          "ingest"
+        ],
+        "x-list-exempt": {
+          "filter": "The records are read in the order of their keys a page at a time; the keys are the natural keys of the source, and a person who looks for one reads the page that holds it.",
+          "sort": "The list has one fixed order, the order of the keys (bytes), which is what the cursor goes on from."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -55193,7 +56681,7 @@
     },
     "/v1/server-info": {
       "get": {
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244). The section compat says for each release before this build whether the build can be taken back to it (the same report as `praxium version --compat`, ADR-0256).",
         "operationId": "getServerInfo",
         "parameters": [],
         "responses": {
@@ -55202,6 +56690,33 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "compat": {
+                      "formats": {
+                        "definitions_file": 1,
+                        "generator": 16,
+                        "identity_file": 1,
+                        "journal": 1,
+                        "secrets_file": 1,
+                        "storage": 2
+                      },
+                      "numbers": {
+                        "computation_rules": 5,
+                        "migrations": 22
+                      },
+                      "releases": [
+                        {
+                          "back": "needs_backup",
+                          "changed": [
+                            "migrations 21 -> 22"
+                          ],
+                          "raised": [
+                            "generator 15 -> 16"
+                          ],
+                          "version": "0.1.0-beta.2"
+                        }
+                      ],
+                      "standard_model_hash": "sha256:0123456789abcdef"
+                    },
                     "computation_rules": {
                       "build": 5
                     },
@@ -57238,6 +58753,1015 @@
         "x-safe": false
       }
     },
+    "/v1/sources/{source_id}/webhook-keys": {
+      "get": {
+        "description": "One row for each webhook the definition of the source declares, with the proof its calls carry, whether it has a key (state not_issued, active, or retired when every version is retired) and the versions of the key. Never a value. For operators and administrators; auditors read what there is (never a value).",
+        "operationId": "listWebhookKeys",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "proof": {
+                  "description": "Filter on proof.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "webhook_id": {
+                  "description": "Filter on webhook_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: webhook_id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, etag, kind, profile, proof, state, version, versions, webhook_id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                      "kind": "alert",
+                      "profile": "standard_webhooks",
+                      "proof": "hmac",
+                      "state": "active",
+                      "version": 1,
+                      "versions": [
+                        {
+                          "created_at": "2030-01-02T03:04:05Z",
+                          "retired_at": null,
+                          "version": 1
+                        }
+                      ],
+                      "webhook_id": "alerts"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the keys of the webhooks of a source",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator",
+          "auditor"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Makes the first key of a webhook the definition of the source declares, and shows its value once, in secret: it is never given again, so give it to the product that calls the webhook. The kind of the key follows the proof the definition declares (hmac, header_token, basic or url_token). A webhook that has a key is refused (409): rotate it. The key is sealed with the webhook key file, which is made the first time (key_file_created true; keep a copy of it, the keys cannot be checked without it). The same command-line `praxium secret webhook-issue` makes the same key. The Idempotency-Key is needed. For operators and administrators only.",
+        "operationId": "issueWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "webhook_id": "alerts"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WebhookKeyRequest"
+              }
+            }
+          },
+          "description": "Which webhook of the source to make the key of.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "key_file_created": false,
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "secret": "whsec_<base64 key, shown once>",
+                    "state": "active",
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyIssuedAnswer"
+                }
+              }
+            },
+            "description": "The new key with its value.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Make the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}": {
+      "delete": {
+        "description": "Deletes the key with all its versions: the product that calls the webhook is refused from then on. Needs If-Match with the ETag of the webhook as read (428 without it, 412 when its key changed since). A webhook with no key is not found. For operators and administrators.",
+        "operationId": "deleteWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "deleted": true,
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyDeletedAnswer"
+                }
+              }
+            },
+            "description": "The key that was deleted.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Delete the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "One webhook of the source with its key's state and versions, and the tag (the ETag header and the field etag) a delete of it sends back as If-Match. Never a value. For operators and administrators; auditors read what there is (never a value).",
+        "operationId": "getWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "state": "active",
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyAnswer"
+                }
+              }
+            },
+            "description": "The webhook and its key.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator",
+          "auditor"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire": {
+      "post": {
+        "description": "Retires one version: it proves nothing from then on, and its value is gone from the store. A version that is retired already is refused (409). The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "retireWebhookKeyVersion",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the version, from 1.",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "state": "active",
+                    "version": 2,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": "2030-01-03T00:00:00Z",
+                        "version": 1
+                      },
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 2
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyAnswer"
+                }
+              }
+            },
+            "description": "The webhook with its key as it is now.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Retire a version of the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate": {
+      "post": {
+        "description": "Makes a new version of the key and shows its value once, in secret. The older versions stay good until they are retired, so the product that calls the webhook can be changed over without a gap. A webhook with no key is not found. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "rotateWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "key_file_created": false,
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "secret": "whsec_<base64 key, shown once>",
+                    "state": "active",
+                    "version": 2,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      },
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 2
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyIssuedAnswer"
+                }
+              }
+            },
+            "description": "The key with the value of its new version.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Rotate the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhooks/{webhook_id}:receive": {
+      "post": {
+        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and says that the source changed: the server starts a run of the source through the same start as POST /v1/sync-runs (trigger webhook_signal, trigger_ref the webhook id and the Webhook-Id), so every refusal of a start applies; signals that come while a run of the source is going on, or soon after one began, are one signal that waits and one run follows (GET /v1/sources/{source_id} says what waits and why a run was refused, in signal). The 202 answers that the signal was taken, not that a run started. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid (with the header WWW-Authenticate: Webhook, the same on every refusal), whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true, for a webhook of the kind signal as for one of the kind records (a signal remembers the Webhook-Id for a day, not across a restart of the server, and a signal taken twice is one signal that waits all the same). The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped (disabled in its definition, or on hold) answers stale.source_not_receiving with Retry-After and takes no signal. A webhook of the kind records whose source has a run that is not over (it reads records, or waits for a person to confirm it) answers 503 stale.run_open with Retry-After 30 and takes nothing: send the same message again. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
+        "operationId": "receiveWebhook",
+        "parameters": [
+          {
+            "description": "The id of the source the webhook belongs to.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the message, which the signature covers (the type hmac, profile standard_webhooks). A message with the same id is received once.",
+            "in": "header",
+            "name": "Webhook-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The time of the message in seconds since 1970, which the signature covers.",
+            "in": "header",
+            "name": "Webhook-Timestamp",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One or more signatures, `v1,<base64 of the HMAC-SHA256>`, separated by spaces.",
+            "in": "header",
+            "name": "Webhook-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key, for a webhook of the type header_token.",
+            "in": "header",
+            "name": "X-Webhook-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "capture_complete": true,
+                "capture_id": "cap_0008",
+                "dataset_id": "ds_servers",
+                "envelope_version": "1",
+                "mode": "delta",
+                "records": [
+                  {
+                    "body": {
+                      "hostname": "srv-0419",
+                      "rack": "r-14"
+                    },
+                    "kind": "added",
+                    "natural_key": "srv-0419",
+                    "seq": 43
+                  }
+                ],
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "description": "A JSON value; for a webhook of the kind records, an IngestEnvelope.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "For the kind records an ingestion envelope of the source; for the kind signal any JSON value (it is checked to be JSON and thrown away).",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accepted": true,
+                    "duplicate": false,
+                    "run_id": "R-000008"
+                  },
+                  "meta": {}
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookReceivedAnswer"
+                }
+              }
+            },
+            "description": "The call is received.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Call a receiving webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "anonymous"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/sources/{source_id}:check": {
       "post": {
         "description": "Reads the first page of each dataset of the source (or of the one named) for real and says how each step came out: the secret, the connection, the sign-in, the statement and the first page; a database source also says in a note when its account may write, which a source never should. A step that fails is the answer (200 with ok false), not an error of the call. A value of a secret is never in the answer, the log or an error: the words of a step are the reader's own and are cut so that they hold none. The call is made as a run reads the source (the same egress rules and the same opening of the secret, which a source that is not in the scope of the secret or an address that is not among its allowed addresses refuses) and is one line of the audit log naming who, the source, the address and the purpose. It is a synchronous call of at most 60 seconds, not kept for an Idempotency-Key. The role is the one that inspects sources; a definition that is not stored is checked by POST /v1/sources:check.",
@@ -58193,7 +60717,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, trigger_ref, updated_at.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -58297,6 +60821,7 @@
                       "stage": "receiving",
                       "started_at": "2030-01-02T03:04:05Z",
                       "trigger": "manual",
+                      "trigger_ref": null,
                       "updated_at": "2030-01-02T03:04:05Z",
                       "warnings": []
                     }
@@ -58486,6 +61011,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },
@@ -58713,6 +61239,7 @@
                     "stage": "succeeded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:06:10Z",
                     "warnings": []
                   },
@@ -58885,6 +61412,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },
@@ -59070,6 +61598,7 @@
                     "stage": "computing",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },
@@ -59259,6 +61788,7 @@
                     "stage": "discarded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
                     "warnings": []
                   },
@@ -59475,6 +62005,7 @@
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "trigger": "manual",
+                    "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
                     "warnings": []
                   },
@@ -59650,7 +62181,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, disabled_at, display_name, id, kind, roles, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, disabled_at, display_name, etag, external, id, kind, roles, state.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -59674,6 +62205,8 @@
                       "description": "The demo ingester.",
                       "disabled_at": null,
                       "display_name": "ingest-demo",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                      "external": false,
                       "id": "ingest-demo",
                       "kind": "system_account",
                       "roles": [
@@ -59785,6 +62318,8 @@
                     "description": "The demo ingester.",
                     "disabled_at": null,
                     "display_name": "ingest-demo",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
                     "id": "ingest-demo",
                     "kind": "system_account",
                     "roles": [
@@ -59888,6 +62423,8 @@
                     "description": "The demo ingester.",
                     "disabled_at": "2030-01-03T00:00:00Z",
                     "display_name": "ingest-demo",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
                     "id": "ingest-demo",
                     "kind": "system_account",
                     "roles": [
@@ -59949,6 +62486,150 @@
           }
         },
         "summary": "Disable a service account",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/system-accounts/{account_id}:rotate-token": {
+      "post": {
+        "description": "Issues a new token for the service account with the roles of the old one (still limited to the roles the account holds) and lets the old token run out: it stays good for grace_seconds (default 86400, 0 to 604800; 0 ends it at once) and never longer than it would have lived. Both work during the grace period, so a client can be changed without a gap. The new token is in data, its secret is shown this once and never again, and meta.replaced is the old token as it is after the rotation. A token that was rotated, revoked or has run out cannot be rotated (409). The rotation is in the audit record with the ids of both tokens and no secret. The Idempotency-Key is needed; a replay of the same key and body does not make a second token. For administrators only.",
+        "operationId": "rotateAccountToken",
+        "parameters": [
+          {
+            "description": "The id of the service account.",
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "description": "the feed",
+                "grace_seconds": 86400,
+                "token_id": "pxm_0123456789abcdef"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/RotateTokenRequest"
+              }
+            }
+          },
+          "description": "Which token to replace and for how long the old one stays good.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "root",
+                    "description": "the feed",
+                    "expires_at": "2030-04-02T03:04:05Z",
+                    "id": "pxm_fedcba9876543210",
+                    "last_used_at": null,
+                    "owner": "ingest-demo",
+                    "owner_kind": "system_account",
+                    "replaced_by": null,
+                    "revoked_at": null,
+                    "revoked_by": null,
+                    "roles": [
+                      "ingester"
+                    ],
+                    "rotated_at": null,
+                    "state": "active",
+                    "token": "pxm_fedcba9876543210_<64 hex characters, shown once>"
+                  },
+                  "meta": {
+                    "grace_seconds": 86400,
+                    "replaced": {
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "root",
+                      "description": "the feed",
+                      "expires_at": "2030-01-03T03:04:05Z",
+                      "id": "pxm_0123456789abcdef",
+                      "last_used_at": null,
+                      "owner": "ingest-demo",
+                      "owner_kind": "system_account",
+                      "replaced_by": "pxm_fedcba9876543210",
+                      "revoked_at": null,
+                      "revoked_by": null,
+                      "roles": [
+                        "ingester"
+                      ],
+                      "rotated_at": "2030-01-02T03:04:05Z",
+                      "state": "active"
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedTokenAnswer"
+                }
+              }
+            },
+            "description": "The new token with its secret.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Rotate a token of a service account",
         "tags": [
           "identity"
         ],
@@ -60035,7 +62716,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, expires_at, id, last_used_at, owner, owner_kind, revoked_at, revoked_by, roles, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, expires_at, id, last_used_at, owner, owner_kind, replaced_by, revoked_at, revoked_by, rotated_at, roles, state.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -60062,11 +62743,13 @@
                       "last_used_at": null,
                       "owner": "ada",
                       "owner_kind": "person",
+                      "replaced_by": null,
                       "revoked_at": null,
                       "revoked_by": null,
                       "roles": [
                         "viewer"
                       ],
+                      "rotated_at": null,
                       "state": "active"
                     }
                   ],
@@ -60177,11 +62860,13 @@
                     "last_used_at": null,
                     "owner": "ada",
                     "owner_kind": "person",
+                    "replaced_by": null,
                     "revoked_at": null,
                     "revoked_by": null,
                     "roles": [
                       "viewer"
                     ],
+                    "rotated_at": null,
                     "state": "active",
                     "token": "pxm_0123456789abcdef_<64 hex characters, shown once>"
                   },
@@ -60290,11 +62975,13 @@
                       "last_used_at": null,
                       "owner": "ada",
                       "owner_kind": "person",
+                      "replaced_by": null,
                       "revoked_at": null,
                       "revoked_by": null,
                       "roles": [
                         "viewer"
                       ],
+                      "rotated_at": null,
                       "state": "active"
                     }
                   },
@@ -60379,11 +63066,13 @@
                     "last_used_at": null,
                     "owner": "ada",
                     "owner_kind": "person",
+                    "replaced_by": null,
                     "revoked_at": "2030-01-03T00:00:00Z",
                     "revoked_by": "root",
                     "roles": [
                       "viewer"
                     ],
+                    "rotated_at": null,
                     "state": "revoked"
                   },
                   "meta": {
@@ -63269,7 +65958,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, disabled_at, display_name, id, kind, roles, state.",
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, description, disabled_at, display_name, etag, external, id, kind, roles, state.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -63293,6 +65982,8 @@
                       "description": "",
                       "disabled_at": null,
                       "display_name": "Ada Example",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                      "external": false,
                       "id": "ada",
                       "kind": "person",
                       "roles": [
@@ -63404,6 +66095,8 @@
                     "description": "",
                     "disabled_at": null,
                     "display_name": "Ada Example",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
                     "id": "ada",
                     "kind": "person",
                     "roles": [
@@ -63478,9 +66171,264 @@
         "x-safe": false
       }
     },
+    "/v1/users/{user_id}": {
+      "get": {
+        "description": "One user with its tag (the ETag header and the field etag), which a change of its roles sends back as If-Match. meta.allowed_actions says which of change_roles, disable and enable the caller may take now: the roles of a user an identity provider manages (external true) are not changed here. For administrators only.",
+        "operationId": "getUser",
+        "parameters": [
+          {
+            "description": "The id of the user.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "root",
+                    "description": "",
+                    "disabled_at": null,
+                    "display_name": "Ada Example",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
+                    "id": "ada",
+                    "kind": "person",
+                    "roles": [
+                      "viewer"
+                    ],
+                    "state": "active"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "change_roles",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "disable",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "enable",
+                        "allowed": false,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserAnswer"
+                }
+              }
+            },
+            "description": "The user.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read one user",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": true
+      },
+      "patch": {
+        "description": "Puts the roles of the body on the user: the roles it holds afterwards are exactly these, and a reason is needed (at most 200 characters), which the audit record keeps with the roles before and after. Needs If-Match with the ETag of the user as read (428 without it, 412 when the user changed since). The tokens the user owns follow at once: a role taken away is taken from every token it owns, and a role added is not on the tokens made before. Refused (409) for the last administrator losing the role admin, for a user an identity provider manages, and for the caller changing its own roles unless the server runs with solo_approval (the audit then marks it). A user holds any role but ingester. For administrators only. The grade of the change: roles are not definitions, so the risk grades R0 to R3 do not apply; the checks above and the audit take their place (ADR-0256).",
+        "operationId": "changeUserRoles",
+        "parameters": [
+          {
+            "description": "The id of the user.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "joins the editing team",
+                "roles": [
+                  "viewer",
+                  "editor"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/UserRolesPatch"
+              }
+            }
+          },
+          "description": "The roles the user is to hold, and why.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "root",
+                    "description": "",
+                    "disabled_at": null,
+                    "display_name": "Ada Example",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
+                    "id": "ada",
+                    "kind": "person",
+                    "roles": [
+                      "viewer",
+                      "editor"
+                    ],
+                    "state": "active"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "change_roles",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "disable",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "enable",
+                        "allowed": false,
+                        "reason_code": null
+                      }
+                    ],
+                    "roles_before": [
+                      "viewer"
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserChangedAnswer"
+                }
+              }
+            },
+            "description": "The user with its new roles; meta.roles_before holds the roles it had.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Change the roles of a user",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/users/{user_id}:disable": {
       "post": {
-        "description": "Disables the user: every token it owns is refused from now on, and the disabling cannot be undone. The last enabled administrator cannot be disabled. For administrators only.",
+        "description": "Disables the user: every token it owns is refused from now on, and the user can be turned on again with POST /v1/users/{user_id}:enable. The last enabled administrator cannot be disabled. For administrators only.",
         "operationId": "disableUser",
         "parameters": [
           {
@@ -63507,6 +66455,8 @@
                     "description": "",
                     "disabled_at": "2030-01-03T00:00:00Z",
                     "display_name": "Ada Example",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
                     "id": "ada",
                     "kind": "person",
                     "roles": [
@@ -63568,6 +66518,129 @@
           }
         },
         "summary": "Disable a user",
+        "tags": [
+          "identity"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/users/{user_id}:enable": {
+      "post": {
+        "description": "Turns a disabled user on again; turning on a user that is active changes nothing and answers 200 as well. Every token the user held before is ended at the same time, so a token from before the disabling does not come back to life: new tokens are issued after this (POST /v1/tokens). meta.tokens_ended is the number of tokens it ended. The Idempotency-Key is needed. For administrators only.",
+        "operationId": "enableUser",
+        "parameters": [
+          {
+            "description": "The id of the user.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "created_by": "root",
+                    "description": "",
+                    "disabled_at": null,
+                    "display_name": "Ada Example",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "external": false,
+                    "id": "ada",
+                    "kind": "person",
+                    "roles": [
+                      "viewer"
+                    ],
+                    "state": "active"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "change_roles",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "disable",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "enable",
+                        "allowed": false,
+                        "reason_code": null
+                      }
+                    ],
+                    "tokens_ended": 2,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/UserChangedAnswer"
+                }
+              }
+            },
+            "description": "The user, active.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Turn a disabled user on again",
         "tags": [
           "identity"
         ],
@@ -63796,6 +66869,10 @@
     {
       "description": "The secrets the sources sign in with: put in, given a new version, retired by version and bound to the sources and addresses they may be used for. No call gives a value.",
       "name": "secrets"
+    },
+    {
+      "description": "The keys the products that call the receiving webhooks of a source prove themselves with: made, rotated, retired by version and deleted. A value is shown once, when it is made.",
+      "name": "webhook-keys"
     },
     {
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion.",

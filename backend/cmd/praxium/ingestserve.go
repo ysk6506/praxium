@@ -120,6 +120,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(d.tmpDir), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+	cfg.SignalTick, cfg.Signaled = ingestsvc.DefaultSignalTick, signalAudit(on.audit, d.clock, on.log)
 	cfg.KGBusy = kgBusyOf(on)
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)

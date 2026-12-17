@@ -277,6 +277,7 @@ func wireItems(cfg *httpapi.Config, dir string, d wiring, f *following, sources 
 			cfg.Uploads = up
 		}
 		cfg.Secrets = newSecretDesk(d, sources.loc, desk)
+		cfg.WebhookKeys = newHookDesk(d, sources.hookLoc, desk)
 		if td := newTrialDesk(on.trials, trialParts{items: desk, ops: ops, kgs: on.store, events: on.events, clock: d.clock, log: on.log, hold: on.holdFunc(), dups: on.dups, tmpDir: d.tmpDir}); td != nil {
 			cfg.TrialIngests = td
 		}

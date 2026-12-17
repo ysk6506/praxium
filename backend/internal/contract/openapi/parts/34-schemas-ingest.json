@@ -910,9 +910,13 @@
           },
           "trigger": {
             "type": "string",
-            "enum": ["manual", "schedule", "push", "refresh"],
+            "enum": ["manual", "schedule", "push", "refresh", "webhook_signal"],
             "x-open-enum": true,
-            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named."
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run)."
+          },
+          "trigger_ref": {
+            "type": ["string", "null"],
+            "description": "More about what started the run: for webhook_signal, the id of the webhook and the Webhook-Id of the message of the first signal the run answers (webhook_id/message_id, or only webhook_id when the sender sent no message id). Null for any other run."
           },
           "apply_mode": {
             "type": "string",
@@ -1008,6 +1012,7 @@
           "source_id",
           "kind",
           "trigger",
+          "trigger_ref",
           "apply_mode",
           "apply_mode_reason",
           "stage",
@@ -1298,6 +1303,46 @@
               }
             },
             "required": ["every_seconds", "apply", "next_at", "paused"]
+          },
+          "signal": {
+            "type": "object",
+            "description": "What the source says of the signals of its receiving webhooks of the kind signal (a signal says the source changed). A signal that comes starts a run of the source through the same start as POST /v1/sync-runs, so a source that is on hold, outside its windows, cut off by its breaker or disabled starts none and the signal waits; signals that come while a run is going on or soon after one are one signal, and one run follows the last. Left out for a source that has no webhook of the kind signal.",
+            "properties": {
+              "pending": {
+                "type": "boolean",
+                "description": "True when a signal waits for its run."
+              },
+              "pending_since": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the first signal that waits came, UTC; null when none waits."
+              },
+              "pending_ref": {
+                "type": ["string", "null"],
+                "description": "Where it came from: the id of the webhook and the Webhook-Id of the message (webhook_id/message_id), or the id of the webhook alone; null when none waits."
+              },
+              "last_refusal": {
+                "type": ["object", "null"],
+                "description": "The cause that refused the run of a signal the last time, since the server started; null when none was refused or the last run started. A run that is not started only because one is going on, or because one began a moment ago, is not a refusal.",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "The problem code of the refusal, such as ingest_source_held, ingest_source_breaker_open or ingest_source_disabled."
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "The cause in words."
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When it was refused, UTC."
+                  }
+                },
+                "required": ["code", "message", "at"]
+              }
+            },
+            "required": ["pending", "pending_since", "pending_ref", "last_refusal"]
           },
           "kafka": {
             "type": "object",

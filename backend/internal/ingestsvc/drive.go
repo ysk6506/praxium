@@ -168,6 +168,7 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 		attrs = append(attrs, slog.String("error", ingest.CauseText(err)))
 	}
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	s.signals.kick() // what refused the run of a signal may be gone with this run (it was open, or it was waiting for its review)
 	s.tellLines(no, res)
 	s.tell(no, res)
 	if s.cfg.Done != nil {

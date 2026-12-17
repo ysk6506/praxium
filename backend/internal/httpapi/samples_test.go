@@ -37,6 +37,7 @@ var pathSamples = map[string]string{
 	"source_id": "src_inventory", "run_id": "R-000007", "trial_id": "T-000003", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef", "deletion_id": "KD-000001", "rekey_id": "RK-000001",
 	"candidate_id": "dc-0123456789abcdef01234567", "event_id": "ie-7-0", "type_name": "Rack", "from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
+	"webhook_id": "alerts",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -88,6 +89,24 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
 	// The health of the data (ADR-0203): the catalog of the metrics is closed and fixed by the build; the rest is read from the observability, which a server
 	// put together without one lacks (503). Their answers with one are in observe_rest_test.go.
+	// The users, the keys of the webhooks, the entrance of the webhooks, the raw records and the masks (ADR-0256): the samples run as a viewer on a server with no
+	// directory, no service of the sources and no entrance; what a viewer may not do answers 403 and a server without a part says so with its own code.
+	// Their answers with the parts are in wfb_access_rest_test.go and in cmd/praxium (wfb_e2e_test.go, wfb_hooks_test.go, wfb_receive_test.go).
+	"GET /v1/users/{user_id}":                                                          {Status: http.StatusForbidden},
+	"PATCH /v1/users/{user_id}":                                                        {Status: http.StatusForbidden},
+	"POST /v1/users/{user_id}:enable":                                                  {Status: http.StatusForbidden},
+	"POST /v1/system-accounts/{account_id}:rotate-token":                               {Status: http.StatusForbidden},
+	"GET /v1/sources/{source_id}/webhook-keys":                                         {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys":                                        {Status: http.StatusForbidden},
+	"GET /v1/sources/{source_id}/webhook-keys/{webhook_id}":                            {Status: http.StatusForbidden},
+	"DELETE /v1/sources/{source_id}/webhook-keys/{webhook_id}":                         {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate":                    {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire": {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive":                       {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records":           {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks":           {Status: http.StatusServiceUnavailable},
+	// The sets of the definitions are read from the service of the items, which a server without -source-ingestion lacks (503) (ADR-0256).
+	"GET /v1/definition-sets": {Status: http.StatusServiceUnavailable},
 	// The version numbers of the server are for operators and administrators; their answers are in serverinfo_test.go.
 	"GET /v1/server-info":                                   {Status: http.StatusForbidden},
 	"POST /v1/metrics:query":                                {Status: http.StatusServiceUnavailable},

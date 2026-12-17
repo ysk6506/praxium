@@ -39,34 +39,34 @@ func (s *Service) CreatePrincipal(ctx context.Context, actor access.Subject, req
 	if err != nil {
 		return access.Principal{}, err
 	}
-	if _, err := s.store.Put(ctx, kindSubject, req.Name, encode(rec), 0); err != nil {
+	version, err := s.store.Put(ctx, kindSubject, req.Name, encode(rec), 0)
+	if err != nil {
 		if kernel.CodeOf(err) == kernel.CodeConflict {
 			return access.Principal{}, kernel.Errorf(kernel.CodeConflict, "the name %q is already used by a user or a service account", req.Name)
 		}
 		return access.Principal{}, err
 	}
 	s.audit("principal_created", actor, "target", req.Name, "target_kind", string(req.Kind), "roles", rec.Roles)
-	return rec.principal(req.Name), nil
+	return rec.principalAt(req.Name, version), nil
 }
 
 // ListPrincipals lists the principals of a kind in the order of their names.
 func (s *Service) ListPrincipals(ctx context.Context, kind access.SubjectKind) ([]access.Principal, error) {
 	out := []access.Principal{}
-	err := s.store.Scan(ctx, kindSubject, func(id string, data []byte, _ int64) error {
+	err := s.store.Scan(ctx, kindSubject, func(id string, data []byte, version int64) error {
 		rec, err := decodeSubject(data)
 		if err != nil {
 			return err
 		}
 		if rec.Kind == string(kind) {
-			out = append(out, rec.principal(id))
+			out = append(out, rec.principalAt(id, version))
 		}
 		return nil
 	})
 	return out, err
 }
 
-// DisablePrincipal stops a principal: every token it owns is refused from now on. It cannot be undone through the
-// API. The last administrator cannot be disabled, because no one could manage the rest then.
+// DisablePrincipal stops a principal: every token it owns is refused from now on. A user can be turned on again (EnablePrincipal). The last administrator cannot be disabled, because no one could manage the rest then.
 func (s *Service) DisablePrincipal(ctx context.Context, actor access.Subject, kind access.SubjectKind, id string) (access.Principal, error) {
 	var out access.Principal
 	for try := 0; try < updateTries; try++ {
@@ -78,7 +78,7 @@ func (s *Service) DisablePrincipal(ctx context.Context, actor access.Subject, ki
 			return out, err
 		}
 		if rec.Disabled {
-			return rec.principal(id), nil
+			return rec.principalAt(id, version), nil
 		}
 		if rec.isAdmin() {
 			if others, err := s.otherAdmins(ctx, id); err != nil {
@@ -88,14 +88,15 @@ func (s *Service) DisablePrincipal(ctx context.Context, actor access.Subject, ki
 			}
 		}
 		rec.Disabled, rec.DisabledAt, rec.DisabledBy = true, s.clock.Now(), actor.ID
-		if _, err := s.store.Put(ctx, kindSubject, id, encode(rec), version); err != nil {
+		next, err := s.store.Put(ctx, kindSubject, id, encode(rec), version)
+		if err != nil {
 			if kernel.CodeOf(err) == kernel.CodeConflict {
 				continue
 			}
 			return out, err
 		}
 		s.audit("principal_disabled", actor, "target", id, "target_kind", string(kind))
-		return rec.principal(id), nil
+		return rec.principalAt(id, next), nil
 	}
 	return out, kernel.Errorf(kernel.CodeConflict, "%q was changed at the same time; try again", id)
 }

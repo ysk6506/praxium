@@ -83,9 +83,10 @@ type Directory interface {
 	Receiving(ctx context.Context, sourceID string) (bool, error)
 }
 
-// SignalSink takes the mark that a source changed. It must do nothing of cost when a mark is already there.
+// SignalSink takes the mark that a source changed. It must do nothing of cost when a mark is already there. The webhook and the id of the message (the header Webhook-Id,
+// empty when the sender sent none) say where the signal came from: the run the mark makes is told so.
 type SignalSink interface {
-	Signal(ctx context.Context, sourceID string) error
+	Signal(ctx context.Context, sourceID, webhookID, messageID string) error
 }
 
 // RecordSink takes the envelope in the body of a webhook of the kind records, the same way the entrance of the envelopes of the REST API does
@@ -160,6 +161,7 @@ type Handler struct {
 	buckets map[string]*bucket // the rate of a webhook, by (source, webhook)
 	fails   map[string]*bucket // the failures, by (source, webhook, address)
 	logged  map[string]*failLog
+	taken   messageLedger // the messages of signals that were taken
 
 	counts counters
 
@@ -350,25 +352,7 @@ func (q *request) afterProof() {
 		h.problem(q.w, "stale.source_not_receiving", nil, 0)
 		return
 	}
-	if wait, ok := h.takeRate(q.key, q.hook.Limits); !ok {
-		h.counts.add("rate_limited")
-		h.problem(q.w, "rate_limited.webhook_rate", nil, wait)
-		return
-	}
-	if q.hook.Kind == ingest.WebhookRecords {
-		q.receiveRecords()
-		return
-	}
-	if err := h.cfg.Sink.Signal(ctx, q.source); err != nil {
-		h.cfg.Logger.Error("a signal could not be marked", "webhook", q.key, "error", kernel.CodeOf(err))
-		q.w.Header().Set("Retry-After", "5")
-		h.problem(q.w, "server.unavailable", nil, 0)
-		return
-	}
-	h.counts.add("accepted")
-	q.w.Header().Set("Content-Type", "application/json")
-	q.w.WriteHeader(http.StatusAccepted)
-	_, _ = io.WriteString(q.w, `{"data":{"accepted":true,"duplicate":false},"meta":{}}`)
+	q.takeMessage()
 }
 
 // receiveRecords is step 9 of a webhook of the kind records: the body is an envelope, of the source the path names, and the service takes it.
@@ -387,17 +371,14 @@ func (q *request) receiveRecords() {
 		h.problem(q.w, "invalid_input.webhook_body", map[string]any{"reason": "source_differs"}, 0)
 		return
 	}
-	event := strings.TrimSpace(q.r.Header.Get(HeaderMessageID))
-	if len(event) > maxHeaderValue {
-		event = ""
-	}
+	event := q.messageID()
 	run, duplicate, err := h.cfg.Records.Receive(q.r.Context(), q.source, env, event)
 	switch {
 	case err == nil:
 	case kernel.CodeOf(err) == ingest.CodeRunOpen:
 		h.counts.add("run_open")
 		q.w.Header().Set("Retry-After", "30")
-		h.problem(q.w, "server.unavailable", nil, 0)
+		h.problem(q.w, "stale.run_open", nil, 0)
 		return
 	case kernel.CodeOf(err) == kernel.CodeInvalidValue || kernel.CodeOf(err) == kernel.CodeNotFound:
 		h.counts.add("bad_envelope")
@@ -468,6 +449,9 @@ func (h *Handler) problem(w http.ResponseWriter, code string, params map[string]
 	if wait > 0 {
 		secs := int((wait + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
+	}
+	if entry.Status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Webhook") // the same on every refusal of the proof, so that it tells nothing; a 401 names the way to prove
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(entry.Status)

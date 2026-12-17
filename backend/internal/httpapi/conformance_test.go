@@ -302,7 +302,9 @@ func TestWithoutAnAuthenticatorOnlyTheOpenRoutesAnswer(t *testing.T) {
 			}
 		}
 	}
-	want := map[string]bool{"/v1/health/live": true, "/v1/health/ready": true, "/v1/health/started": true, "/v1/problems/{code}": true}
+	want := map[string]bool{"/v1/health/live": true, "/v1/health/ready": true, "/v1/health/started": true, "/v1/problems/{code}": true,
+		"/v1/sources/{source_id}/webhooks/{webhook_id}:receive": true, // the sender of a webhook has no login: its own proof is checked by the entrance (ADR-0107, ADR-0256)
+	}
 	for path, isOpen := range open {
 		if isOpen != want[path] {
 			t.Errorf("%s: open = %v, want %v", path, isOpen, want[path])

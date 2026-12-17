@@ -25,6 +25,8 @@ type sourceOptions struct {
 	enabled bool
 	// keyFile is the master key file that opens the secrets of the sources (-secrets-key-file).
 	keyFile string
+	// webhookKeyFile is the webhook key file that seals the keys of the receiving webhooks (-webhook-key-file); "" is the file in the user's configuration folder.
+	webhookKeyFile string
 	// hashKeyFile is the hash key file of the installation, the key the confidential values of the KGs are hashed with (-hash-key-file, ADR-0244); "" is the file in the user's configuration folder.
 	hashKeyFile string
 	// plaintextRanges and denyRanges are the lists of the operator, as written (egress.ParseRanges reads them).
@@ -47,6 +49,7 @@ type sourceOptions struct {
 func addSourceFlags(fs *flag.FlagSet, o *sourceOptions) {
 	fs.BoolVar(&o.enabled, "source-ingestion", false, "read the sources of the definitions in -store-data-dir (needs -store postgres, -store-data-dir and -secrets-key-file; off by default)")
 	fs.StringVar(&o.keyFile, "secrets-key-file", "", "-source-ingestion: the master key file that opens the secrets of the sources, outside the data folder (one link is followed)")
+	fs.StringVar(&o.webhookKeyFile, "webhook-key-file", "", "-source-ingestion: the webhook key file that seals the keys of the receiving webhooks made by POST /v1/sources/{id}/webhook-keys, outside the data folder; made the first time a key is issued (default: <your configuration folder>/praxium/keys/<token of the data folder>.webhook.key, the file praxium secret webhook-issue uses without -secrets-key-file)")
 	fs.StringVar(&o.hashKeyFile, "hash-key-file", "", "-source-ingestion: the hash key file of the installation, the key the confidential values of the KGs are hashed with; made the first time a new KG is read into, kept outside the database (default: <your configuration folder>/praxium/keys/<token of the installation>.hash.key)")
 	fs.StringVar(&o.plaintextRanges, "source-plaintext-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) a source may be reached at without TLS, besides the loopback")
 	fs.StringVar(&o.denyRanges, "source-deny-ranges", "", "-source-ingestion: IP addresses and ranges (CIDR, comma separated) no source may be reached at, besides those always refused")
@@ -65,6 +68,8 @@ func (o sourceOptions) given() string {
 	switch {
 	case o.keyFile != "":
 		return "secrets-key-file"
+	case o.webhookKeyFile != "":
+		return "webhook-key-file"
 	case o.hashKeyFile != "":
 		return "hash-key-file"
 	case o.inbox != "":
