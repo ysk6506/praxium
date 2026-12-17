@@ -411,6 +411,28 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 - `identify`부터 `isolate`까지는 계산이 객체와 키와 링크를 어떻게 만들었는지의 수이고(`recompute`의 `multi_source_attributes`는 두 소스 이상이 값을 준 속성, `decided_by_source_id`는 그 가운데 소스의 `rank`가 같아 소스 id로 정한 속성의 수다), `diff` 줄은 KG에 적용한 차이다. `diff rows`는 차이의 줄 수, `retired_objects`는 이번에 닫은 객체 수이고, 아래의 `diff` 줄들이 종류(객체, 링크, 키, 식별자)와 타입과 변경(added, changed, retired)별로 나눈다. `power_state`처럼 자주 바뀌는 값은 차이의 줄에 들어가지 않는다.
 - `time read=…ms prepare=…ms … settle=…ms` 줄(위 출력에서는 줄여 적었다)은 단계마다 걸린 시간이다(밀리초, 읽기부터 정리까지 단계의 순서대로). 같은 입력이어도 실행마다 달라서 보고의 건수 줄에는 넣지 않았고, 느린 단계를 찾을 때 본다(`-json`에서는 `times`). 큰 입력의 측정은 [수집의 규모 설계](../design-docs/ingestion-at-scale.md) 8절에 있다.
 - `problems kind=N`은 이번 실행에서 생긴 문제를 종류별로 센 것이다. `problem` 줄은 그 소스의 레코드가 지금 가진 문제의 앞 20개(종류, 데이터셋, 키, 필드, 이유)이고, 더 있으면 "... N more problems the records of the source have (M in all)" 한 줄이 남은 수를 말한다. `undeclared_column`은 세기만 하고 줄로 보이지 않는다(2.3). 서버에서는 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`가 같은 목록을 페이지마다 준다(KG를 읽는 역할).
+- **읽지 못한 줄과 그 이유.** `unreadable`이 0보다 크면 `dataset` 줄 아래에 `unreadable <데이터셋> line=N where=… column=… code=…: <이유>` 줄이 데이터셋마다 앞의 3개까지 나오고, 나머지는 "... N more lines of … that could not be read (M in all; …)" 한 줄로 센다. 줄의 이유는 `record-problems`에 없다. 읽을 수 없는 줄에는 레코드가 없어서 문제 기록에 붙지 못하기 때문이다. 이유는 실행 보고의 `report.datasets[].samples`(`-json`, 서버의 `GET /v1/sync-runs/{id}`, 웹 실행 화면의 "읽지 못한 줄")에 데이터셋마다 앞의 10개(`items`: 줄, 위치, 칼럼, 코드, 이유)가 있고, `count`가 실린 수, `shown`이 읽을 수 있는지다. 10개를 넘는 줄은 건수(`unreadable`)만 있다.
+- **실패의 원인.** 실행이 `failed`로 끝나면 첫 줄 아래에 `  cause: <원인>` 한 줄이 나오고, 명령이 멈추는 오류 메시지에도 `(cause: …)`가 붙는다. `-json`에는 `end`(`class`, `code`, `reason`, `cause`)와 `warnings`가 있다. 원인은 `메시지 (세부 코드, 호스트:포트, status N, 이유)` 모양이고 세부 코드는 다음과 같다. 질의 문자열, 본문, 시크릿의 값은 나오지 않는다.
+
+  | 세부 코드 | 뜻 | 고칠 곳 |
+  |---|---|---|
+  | `connect_refused` | 그 주소와 포트에서 받는 곳이 없다 | 소스가 떠 있는지, 주소와 포트가 맞는지 |
+  | `connect_failed` | 연결을 못 만들었거나 도중에 끊겼다 | 네트워크 경로, 방화벽 |
+  | `dns` | 호스트 이름을 풀지 못했다 | 이름과 DNS |
+  | `tls` | 인증서나 TLS 협상이 거부됐다 | 인증서와 신뢰할 인증 기관 |
+  | `timeout` | 제한 시간 안에 답이 없다 | 소스의 상태와 제한 시간 |
+  | `http_status` | 성공이 아닌 상태 번호가 왔다(`status N`) | 경로와 요청, 소스의 오류 |
+  | `auth_rejected` | 401이나 403이다 | 자격 증명과 소스의 권한 |
+  | `response_format` | 답이 정의가 기대하는 모양이 아니다(JSON이 아니거나 `records_path`가 없음) | 응답 형식과 `records_path` |
+  | `too_large` | 답이나 레코드가 한도보다 크다 | `max_response_bytes`나 요청의 범위 |
+  | `policy_denied` | 서버의 정책이 그 연결을 허용하지 않는다 | 허용 대상 설정 |
+  | `secret_not_found` | 소스가 이름 붙인 시크릿을 아직 넣지 않았다. 실행은 `source_secret_unavailable`로 실패한다 | `praxium secret put` |
+  | `secret_retired` | 시크릿의 그 버전이 폐기됐다. 같은 코드로 실패한다 | 새 버전을 넣는다 |
+  | `secret_denied` | 시크릿을 이 소스나 이 주소에 쓸 수 없다(`source_secret_unusable`) | 시크릿의 범위 |
+- **임시 폴더에 쓸 수 없다.** 파생 데이터셋(걸러서 행 수가 달라지는 정제나 두 행을 보는 링크 조건)이 있는 소스는 정렬한 조각을 서버의 임시 폴더에 둔다. 서버가 뜬 뒤에 그 폴더에 쓸 수 없게 되면 실행과 시험 실행은 `class: config`, `code: temp_dir_unwritable`로 실패하고 `reason`이 고칠 방법을 말한다(쓸 수 있는 임시 폴더를 주고, Kubernetes에서는 `/tmp`에 `emptyDir`를 붙인다). 제품의 결함(`internal`)이 아니다. 원인 글에 폴더 이름이 있다.
+- **JSON 줄을 읽지 못한 이유.** `invalid_json: <문장>`이고 문장이 줄의 몇 번째 바이트에서 깨졌는지(`at byte N`), 값이 끝나기 전에 줄이 끝났는지, 값이 둘 이상인지(`after byte N`), 객체가 아닌지를 말한다. 줄의 글은 문장에 들어가지 않는다.
+- **PostgreSQL 소스의 원인.** 연결 실패의 원인(`connect_refused`, `connect_failed`, `dns`, `tls`, `timeout`, `auth_rejected`, `policy_denied`)에도 정의의 `호스트:포트`가 붙는다. 사용자, 비밀번호, 데이터베이스 이름은 붙지 않는다.
+- **FalkorDB 복사의 경고.** 실행은 성공했는데 FalkorDB로 복사하지 못했으면 `  warning graph_copy_failed: <원인>` 줄이 나오고 `-json`의 `warnings`에 같은 원인이 있다. 이 경고는 실행의 기록에 남아서 서버가 REST로 주는 실행 하나와 실행 목록의 `warnings`에도 같은 원인이 있다(시험 실행은 복사하지 않으므로 `warnings`가 늘 빈 목록이다). 경고는 복사의 결과가 나온 뒤에 쓰이므로, 실행이 끝난 바로 뒤 아주 짧은 동안은 성공한 실행의 `warnings`가 비어 보일 수 있다. 파생 데이터셋이 있는 소스는 읽기 전에 임시 폴더(`TMPDIR`)에 쓸 수 있는지 보고, 쓸 수 없으면 읽기 전에 멈춘다.
 - **레코드의 끝과 행 수의 대조.** 실행 결과(`-json`의 `datasets[].fates`)는 데이터셋마다 이번에 받은 행이 어떻게 끝났는지를 `used`(객체나 링크에 쓰임), `filtered`(규칙으로 걸러짐), `problem`(문제가 있음), `unused`(쓰이지 않음)로 센다. 넷의 합은 `records`와 같아야 하고, 다르면 `warnings`에 `reconcile_mismatch`가 있다(제품의 결함이다). 읽은 줄은 `records`와 `unreadable`을 더한 것이다. 파생 데이터셋의 줄에는 `derive`가 입력마다 들어온 행(`in`), 행을 만든 행(`through`), 만들지 못한 행(`dropped`, 이유별)을 센다. 들어온 행은 만든 행과 만들지 못한 행의 합이다.
 - **실행의 문제와 KG의 문제.** `problems`는 이번에 받은 행의 문제(샘플의 한도도 여기에만 쓴다)이고, `other_sources`는 이번 적용으로 다른 소스의 행에 새로 생긴 문제를 건수로 따로 센 것이다. KG에 지금 열려 있는 문제는 모두 `record-problems`가 보여 주며 실행의 문제에 섞지 않는다.
 - **수집이 고정한 소스 정의.** `source_revision`은 실행이 수집하기 시작할 때 고정한 소스 정의의 해시이다. 수집이 끝났을 때 정의에 있는 소스가 그것과 다르면(수집하는 동안 소스 정의를 바꿈) 수집한 것을 버리고 `ingest_source_changed`로 실패한다. 다음 실행은 새 정의로 수집한다. 적용은 실행이 시작할 때 잡은 정의 세트로 하고, `definition_set`과는 따로 적는다.

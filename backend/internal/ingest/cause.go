@@ -58,7 +58,7 @@ func causeNames() string {
 // CauseText is the cause of an error as a text a person who investigates may read and a record may keep: the values of the secrets the error
 // knows (WithCauseMask) are taken out first, then the shapes of one (the user part of an address, a header that authenticates, a bearer
 // value, a JWT, a value of a name like password or token), the control characters become spaces, and the text is cut at MaxCauseRunes. A
-// SourceError gives its message and never its detail or the error under it. A nil error gives an empty text. The text can hold words of
+// SourceError gives its message and its finer cause (the sub-code, host:port, status; ADR-0250) and never its detail or the error under it. A nil error gives an empty text. The text can hold words of
 // the source that are not secrets (a key, a column), which is why the API shows it to a caller who reads the whole KG alone.
 func CauseText(err error) string {
 	if err == nil {
@@ -66,7 +66,7 @@ func CauseText(err error) string {
 	}
 	var text string
 	if se, ok := SourceErrorOf(err); ok {
-		text = se.Message
+		text = se.Message + se.CauseSuffix()
 	} else {
 		text = err.Error()
 	}

@@ -168,6 +168,7 @@ func mergeDatasets(a, b []ReportDataset) []ReportDataset {
 		o.Added, o.Modified, o.Unchanged, o.Deleted = o.Added+d.Added, o.Modified+d.Modified, o.Unchanged+d.Unchanged, o.Deleted+d.Deleted
 		o.Unseen, o.Returned, o.Duplicates, o.Released = o.Unseen+d.Unseen, o.Returned+d.Returned, o.Duplicates+d.Duplicates, o.Released+d.Released
 		o.Coverage, o.Read, o.PostRead = d.Coverage, d.Read, d.PostRead
+		o.Samples = mergeSamples(o.Samples, d.Samples)
 		if d.Derive != nil {
 			o.Derive = d.Derive
 		}
@@ -183,6 +184,25 @@ func mergeDatasets(a, b []ReportDataset) []ReportDataset {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Dataset < out[j].Dataset })
 	return out
+}
+
+// mergeSamples keeps the samples of the earlier chunk and fills what is left of MaxLineSamples with the ones of the later chunk, in the order the lines came, so
+// that the lines that could not be read of a stream run are named as those of any run are (ADR-0250). Neither argument is changed.
+func mergeSamples(a, b *LineSamples) *LineSamples {
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	}
+	items := append([]LineSample{}, a.Items...)
+	for _, it := range b.Items {
+		if len(items) >= MaxLineSamples {
+			break
+		}
+		items = append(items, it)
+	}
+	return &LineSamples{Shown: a.Shown && b.Shown, Count: len(items), Items: items}
 }
 
 func mergeTally(a, b []ReportTally) []ReportTally {

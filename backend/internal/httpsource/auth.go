@@ -138,7 +138,7 @@ func openSigner(ctx context.Context, opener secrets.Opener, set settings, ds ing
 	}
 	opened, err := opener.Open(ctx, set.auth.Credential.SecretID, secrets.Use{SourceID: set.id, Host: set.host, Port: set.port, Purpose: purpose})
 	if err != nil {
-		return nil, openError(ctx, err)
+		return nil, openErrorFor(ctx, set.auth.Credential.SecretID, err)
 	}
 	s.opened = opened
 	if err := s.openForTokenHost(ctx, opener, set, purpose); err != nil {
@@ -187,7 +187,7 @@ func (s *signer) openForTokenHost(ctx context.Context, opener secrets.Opener, se
 	tokenOpened, err := opener.Open(ctx, set.auth.Credential.SecretID, secrets.Use{SourceID: set.id, Host: set.token.host, Port: set.token.port, Purpose: purpose})
 	if err != nil {
 		s.close()
-		return openError(ctx, err)
+		return openErrorFor(ctx, set.auth.Credential.SecretID, err)
 	}
 	s.tokenOpened = tokenOpened
 	return nil

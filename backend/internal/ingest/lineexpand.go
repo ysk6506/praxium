@@ -110,7 +110,7 @@ func openLine(ds Dataset, rb *RowBuilder, rp RecordsPath, line int, text []byte,
 	dec.UseNumber()
 	var doc any
 	if err := dec.Decode(&doc); err != nil || dec.More() {
-		t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Where: where, Reason: "invalid_json"})
+		t.Unreadable = append(t.Unreadable, Unreadable{Line: line, Where: where, Reason: ReasonInvalidJSON, Detail: jsonFailure(err, dec, len(bytes.TrimRight(text, "\r\n")))})
 		return t, nil, nil, nil
 	}
 	rec := doc

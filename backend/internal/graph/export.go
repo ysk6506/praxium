@@ -16,6 +16,8 @@ type ExportState struct {
 	// OK is whether the last try went through; Code says why not.
 	OK   bool
 	Code string
+	// Cause is the words of why the last try failed, taken out of the shapes of a secret (ADR-0250); empty when it went through or the cause is not known.
+	Cause string
 	// Full says that the last try loaded the KG whole. Nodes, Relations and Removed are what it wrote.
 	Full      bool
 	Nodes     int64

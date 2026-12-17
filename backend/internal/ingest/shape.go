@@ -194,6 +194,9 @@ func firstInvalidUTF8(data []byte) int {
 // unreadableReason is the reason of an unreadable line as the report says it: the code, and for a natural key that
 // is empty the column that is.
 func unreadableReason(u Unreadable) string {
+	if u.Detail != "" {
+		return u.Reason + ": " + u.Detail
+	}
 	if u.Column == "" {
 		return u.Reason
 	}
