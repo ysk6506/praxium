@@ -93,7 +93,7 @@ func (c *call) definitionsStatus() {
 	}
 	st.KGs = kept
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(definitionsView(st), nil)
+	c.ok(c.definitionsView(st), nil)
 }
 
 // reloadDefinitions serves POST /v1/definitions:reload: the server follows the head now and says what it holds then. A reload that is
@@ -109,7 +109,7 @@ func (c *call) reloadDefinitions() {
 	}
 	c.audit("definitions_reloaded", "held_set_no", st.Held.No, "followed", st.Failure == nil)
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(definitionsView(st), nil)
+	c.ok(c.definitionsView(st), nil)
 }
 
 // definitionsOf asks the service of the server. A server put together without one holds its model as it is: it reads no definitions
@@ -133,11 +133,13 @@ func (c *call) definitionsFailed(err error) {
 }
 
 // definitionsView is the data of an answer of the routes.
-func definitionsView(st DefinitionsStatus) map[string]any {
+func (c *call) definitionsView(st DefinitionsStatus) map[string]any {
 	kgs := make([]map[string]any, 0, len(st.KGs))
 	for _, k := range st.KGs {
-		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "applied_set_no": k.Applied.No, "applied_set_hash": k.Applied.Hash,
-			"from_seq": k.FromSeq, "state": k.State, "reason": textOrNil(k.Reason)})
+		m := map[string]any{"kg": k.KG, "name": k.Name, "applied_set_no": k.Applied.No, "applied_set_hash": k.Applied.Hash,
+			"from_seq": k.FromSeq, "state": k.State, "reason": textOrNil(k.Reason)}
+		c.putKG(m, "kg")
+		kgs = append(kgs, m)
 	}
 	out := map[string]any{"definition_store": st.Store, "held": setView(st.Held), "head": nil, "failure": nil, "kgs": kgs, "checked_at": nil}
 	if st.Head != nil {

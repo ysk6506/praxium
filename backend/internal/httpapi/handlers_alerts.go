@@ -75,12 +75,13 @@ func (c *call) listAlerts() {
 		sorts: []string{"opened_at", "severity", "state"}, defSort: []string{"-opened_at"}}
 	for _, v := range l.Views {
 		is := v.Issue
-		d.rows = append(d.rows, row{id: is.ID, out: alertViewWithTag(v.JSON()), vals: map[string]any{"state": is.State, "severity": is.Severity, "rule_id": is.RuleID, "route": is.Route,
+		d.rows = append(d.rows, row{id: is.ID, out: c.alertOut(alertViewWithTag(v.JSON())), vals: map[string]any{"state": is.State, "severity": is.Severity, "rule_id": is.RuleID, "route": is.Route,
 			"root_kind": is.RootKind, "root_id": is.RootID, "opened_at": stamp(is.OpenedAt)}})
 	}
-	d = finishFields(d, "issue_id", "kg", "state", "root_kind", "root_id", "check", "recurrence", "severity", "rule_id", "route", "first_opened_at", "opened_at", "resolved_at",
+	d = finishFields(d, "issue_id", "kg", "kg_alias", "state", "root_kind", "root_id", "check", "recurrence", "severity", "rule_id", "route", "first_opened_at", "opened_at", "resolved_at",
 		"acknowledged_by", "acknowledged_at", "silenced_until", "members", "hidden_members", "some_hidden", "etag")
-	extra := map[string]any{"kg": req.KG, "some_hidden": l.SomeHidden}
+	extra := c.kgRef(req.KG).Fields()
+	extra["some_hidden"] = l.SomeHidden
 	if l.Hidden != nil {
 		extra["hidden_count"] = *l.Hidden
 	}
@@ -98,7 +99,7 @@ func (c *call) getAlert() {
 	c.w.Header().Set("ETag", alertTag(d.View.JSON()))
 	out := d.JSON()
 	out["etag"] = alertTag(out)
-	c.ok(out, c.alertActions(d))
+	c.ok(c.alertOut(out), c.alertActions(d))
 }
 
 // acknowledgeAlert serves POST /v1/alerts/{alert_id}:acknowledge: the open occurrence is taken by the caller. Taking it again says no more than the first time.
@@ -223,4 +224,10 @@ func (c *call) alertActionsOf(id string) map[string]any {
 		return actionsMeta(c.roleHint("acknowledge", alertWriters, false), c.roleHint("silence", alertWriters, false), c.roleHint("unsilence", alertWriters, false))
 	}
 	return c.alertActions(d)
+}
+
+// alertOut gives the KG of an issue as kg and kg_alias (ADR-0253 decision 4). The tag of an issue does not cover it.
+func (c *call) alertOut(m map[string]any) map[string]any {
+	c.putKG(m, "kg")
+	return m
 }

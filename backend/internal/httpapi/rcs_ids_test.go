@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -28,6 +29,10 @@ func TestRcsRunsAndTrialsAreNamedByPrefixedStrings(t *testing.T) {
 			t.Errorf("%s: %d %s, want 404 not_found.resource", bare, got.status, got.body)
 		}
 	}
+	// a client of an earlier release sends the number: the answer names the form that is the id now
+	if got := e.get("/v1/sync-runs/8"); !strings.Contains(got.json(t)["fix"].(string), "R-000007") {
+		t.Errorf("the fix of a bare run number names the form of the id: %s", got.body)
+	}
 	list := e.get("/v1/sync-runs")
 	for _, row := range list.json(t)["data"].([]any) {
 		if id, _ := row.(map[string]any)["id"].(string); len(id) < 3 || id[:2] != "R-" {
@@ -45,8 +50,8 @@ func TestRcsRunsAndTrialsAreNamedByPrefixedStrings(t *testing.T) {
 		t.Errorf("the trial by its id: %d %s", got.status, got.body)
 	}
 	for _, bare := range []string{"/v1/trial-ingests/1", "/v1/trial-ingests/R-000001"} {
-		if got := te.trSend("GET", bare, ""); got.status != http.StatusNotFound {
-			t.Errorf("%s: %d, want 404", bare, got.status)
+		if got := te.trSend("GET", bare, ""); got.status != http.StatusNotFound || !strings.Contains(got.json(t)["fix"].(string), "T-000003") {
+			t.Errorf("%s: %d %s, want 404 with a fix that names the form T-000003", bare, got.status, got.body)
 		}
 	}
 }

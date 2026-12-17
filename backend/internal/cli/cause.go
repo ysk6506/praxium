@@ -27,6 +27,10 @@ func (p *ProblemError) Cause() string {
 	if len(parts) == 0 {
 		parts = append(parts, plainParams(p.Params, "message", "field", "detail")...)
 	}
+	if len(parts) == 0 && p.Detail != "" {
+		// an answer with no params (the token is missing, expired or wrong) still says in its detail what was wrong
+		parts = append(parts, p.Detail)
+	}
 	return strings.Join(parts, "; ")
 }
 

@@ -111,6 +111,7 @@
                       "kind": "sync_run_succeeded",
                       "at": "2030-01-02T03:04:05Z",
                       "kg": "kg_main",
+                      "kg_alias": "main",
                       "resource": {
                         "type": "sync-runs",
                         "id": "R-000007"
@@ -119,7 +120,8 @@
                         "run_id": "R-000007",
                         "source_id": "src_inventory",
                         "state": "succeeded",
-                        "kg": "kg_main"
+                        "kg": "kg_main",
+                        "kg_alias": "main"
                       }
                     }
                   ],

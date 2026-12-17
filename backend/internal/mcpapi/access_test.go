@@ -1,6 +1,7 @@
 package mcpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -86,6 +87,14 @@ func TestRowX4TokenRefusalsAre401WithAProblem(t *testing.T) {
 		r := rg.do(goodCall(t).withHeader("Authorization", c.auth))
 		if r.status != 401 || r.header.Get("WWW-Authenticate") != "Bearer" || r.problemCode(t) != c.code || !strings.HasPrefix(r.header.Get("Content-Type"), "application/problem+json") {
 			t.Errorf("%q: %d %v %s", c.auth, r.status, r.header, r.body)
+		}
+		// an answer of the entrance says which request it is about (RFC 9457 instance), as the routes of REST do
+		var p struct {
+			Instance string `json:"instance"`
+			Detail   string `json:"detail"`
+		}
+		if err := json.Unmarshal(r.body, &p); err != nil || p.Instance != Path || p.Detail == "" {
+			t.Errorf("%q: the 401 has instance %q and detail %q, want %q and a sentence", c.auth, p.Instance, p.Detail, Path)
 		}
 		if strings.Contains(r.header.Get("WWW-Authenticate"), "resource_metadata") {
 			t.Error("the 401 carries no resource_metadata while the server publishes no authorization metadata")

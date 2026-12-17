@@ -101,6 +101,7 @@
                       "last_run": {
                         "id": "R-000007",
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "stage": "succeeded",
                         "started_at": "2030-01-02T03:04:05Z",
                         "ended_at": "2030-01-02T03:06:10Z"
@@ -625,6 +626,7 @@
                     {
                       "id": "R-000007",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "source_id": "src_inventory",
                       "kind": "full",
                       "trigger": "manual",
@@ -812,6 +814,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
@@ -986,6 +989,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
@@ -1197,6 +1201,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
@@ -1547,6 +1552,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
@@ -1725,6 +1731,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
@@ -2182,6 +2189,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",

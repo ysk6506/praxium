@@ -2,6 +2,7 @@ package mcpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"sort"
 
@@ -21,7 +22,8 @@ const DefaultMaxResultBytes = 32 << 10
 // readMeta is the envelope of the answer, made short: which KG and which point of it, what the evidence under it is, whether the answer is whole,
 // how many items it holds, where the next page is, and whether anything was cut.
 type readMeta struct {
-	KG              string         `json:"kg"`
+	kgName
+
 	Generation      int64          `json:"generation"`
 	ChangeSeq       int64          `json:"change_seq"`
 	Evidence        map[string]int `json:"evidence,omitempty"`
@@ -71,6 +73,9 @@ func metaOf(full map[string]any, returned int) readMeta {
 	m := readMeta{Evidence: map[string]int{"fact": 0, "assumed": 0, "unknown": 0}, Returned: returned}
 	asOf, _ := full["as_of"].(map[string]any)
 	m.KG, _ = asOf["kg"].(string)
+	if alias, ok := asOf["kg_alias"].(string); ok {
+		m.KGAlias = &alias
+	}
 	m.Generation = int64Of(asOf["generation"])
 	m.ChangeSeq = int64Of(asOf["change_seq"])
 	m.Pinned, _ = asOf["pinned"].(bool)
@@ -255,4 +260,22 @@ func kgAndDetail(obj map[string]json.RawMessage) (kg string, full bool, p *kgrea
 	delete(obj, "kg")
 	delete(obj, "detail")
 	return kg, full, nil
+}
+
+// kgName is how every answer of the tools names the KG it was read from (ADR-0253 decision 4): `kg` is the id and `kg_alias` the alias ("main" for the production
+// KG, null for any other), whatever the call wrote to name the KG. It is the same two members REST gives, and no answer repeats what the call said.
+type kgName struct {
+	KG      string  `json:"kg"`
+	KGAlias *string `json:"kg_alias"`
+}
+
+// kgName resolves the KG of a call. A KG that cannot be found (the call is then refused before an answer is made) keeps the name it came with and no alias.
+func (d ToolDeps) kgName(ctx context.Context, ref string) kgName {
+	if d.Reads != nil {
+		if svc := d.Reads(); svc != nil {
+			r := svc.KGRef(ctx, ref)
+			return kgName{KG: r.ID, KGAlias: r.Alias}
+		}
+	}
+	return kgName{KG: ref}
 }

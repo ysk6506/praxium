@@ -219,8 +219,9 @@ func TestDfcConflictsAreFoundBeforeAndAtTheMerge(t *testing.T) {
 	e.call("ed1", "POST", "/v1/proposals/"+p1+":merge", "", `{}`)
 	_ = b1
 	st, out := e.call("viewer", "GET", "/v1/branches/"+b2+"/conflicts", "/v1/branches/{branch_id}/conflicts", "")
-	cs := dfcData(out)["conflicts"].([]any)
-	if st != 200 || len(cs) != 1 || cs[0].(map[string]any)["class"] != "semantic" {
+	// the conflicts are the list (ADR-0253); the sets they were judged between and whether anything stops the merge are in meta
+	cs := dfcList(out)
+	if meta, _ := out["meta"].(map[string]any); st != 200 || len(cs) != 1 || cs[0].(map[string]any)["class"] != "semantic" || meta["clear"] != false || meta["head_set_no"] == nil {
 		t.Fatalf("conflicts: %d %v", st, out)
 	}
 	e.review("ed2", p2)

@@ -88,7 +88,8 @@ func (c *call) ingestAction(action, kind, id string, stateAllows bool) allowedAc
 func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
 	no, ok := kernel.ParseRunRef(text)
 	if !ok {
-		c.notFound("sync-run", text)
+		c.fail("not_found.resource", map[string]any{"resource": "sync-run", "id": text,
+			"fix": "A run is named by its id, R- and six digits (for example R-000007), as GET /v1/sync-runs gives it; a bare number or any other form names no run."})
 		return 0, false
 	}
 	return no, true
@@ -103,7 +104,7 @@ func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation
 		actions = append(actions, c.reviewAction("confirm", id, waiting), c.reviewAction("discard", id, waiting))
 	}
-	return runView(c.newSight().shown(run)), map[string]any{"allowed_actions": actions}
+	return c.runOut(c.newSight().shown(run)), map[string]any{"allowed_actions": actions}
 }
 
 // reviewAction is an entry of meta.allowed_actions of the confirm or the discard of a run: they need the ability confirm_guards.

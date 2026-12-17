@@ -249,6 +249,10 @@
             "type": "string",
             "description": "The KG the last check prepared the query against."
           },
+          "checked_kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "checked_at": {
             "type": "string",
             "description": "When the last check was made.",
@@ -591,6 +595,10 @@
             "type": "string",
             "description": "The name of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "state": {
             "type": "string",
             "enum": ["ok", "unusable"],
@@ -610,7 +618,7 @@
             "description": "When the KG was last tried."
           }
         },
-        "required": ["kg", "state", "min_grade", "reason", "checked_at"]
+        "required": ["kg", "kg_alias", "state", "min_grade", "reason", "checked_at"]
       },
       "EdgeDefinition": {
         "type": "object",

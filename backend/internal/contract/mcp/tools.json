@@ -54,6 +54,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "graph": {
                 "type": "string"
               },
@@ -102,8 +105,10 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "graph",
               "columns",
+              "elapsed_ms",
               "kg_version_id",
               "applied_seq",
               "generation",
@@ -210,6 +215,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "returned": {
                 "type": "integer"
               },
@@ -233,7 +241,14 @@
                 "type": "boolean"
               }
             },
-            "required": ["kg", "returned", "result_complete", "truncated", "values_truncated"],
+            "required": [
+              "kg",
+              "kg_alias",
+              "returned",
+              "result_complete",
+              "truncated",
+              "values_truncated"
+            ],
             "additionalProperties": false
           },
           "next": {
@@ -364,6 +379,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "generation": {
                 "type": "integer"
               },
@@ -480,6 +498,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "generation",
               "change_seq",
               "result_complete",
@@ -592,6 +611,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "generation": {
                 "type": "integer"
               },
@@ -708,6 +730,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "generation",
               "change_seq",
               "result_complete",
@@ -860,6 +883,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "result_complete": {
                 "type": "boolean"
               },
@@ -884,6 +910,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "result_complete",
               "truncated",
               "returned",
@@ -986,6 +1013,9 @@
             "properties": {
               "kg": {
                 "type": "string"
+              },
+              "kg_alias": {
+                "type": ["string", "null"]
               },
               "generation": {
                 "type": "integer"
@@ -1103,6 +1133,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "generation",
               "change_seq",
               "result_complete",
@@ -1193,6 +1224,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "result_complete": {
                 "type": "boolean"
               },
@@ -1217,6 +1251,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "result_complete",
               "truncated",
               "returned",
@@ -1329,6 +1364,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "generation": {
                 "type": "integer"
               },
@@ -1445,6 +1483,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "generation",
               "change_seq",
               "result_complete",
@@ -1521,6 +1560,9 @@
               "kg": {
                 "type": "string"
               },
+              "kg_alias": {
+                "type": ["string", "null"]
+              },
               "model_version": {
                 "type": "string"
               },
@@ -1542,6 +1584,7 @@
             },
             "required": [
               "kg",
+              "kg_alias",
               "model_version",
               "model_hash",
               "result_complete",

@@ -39,6 +39,9 @@ type listDef struct {
 	// cut, when it is not empty, says the rows are not all there are: the list read at most so many of them. It becomes truncated and its reason in
 	// meta.result_complete.
 	cut string
+	// meta, when it is set, is called with the rows the filters kept (before the page is cut) and gives members of meta that are counted over them: the health
+	// summary says how many resources matched and of which kinds.
+	meta func(matched []row) map[string]any
 }
 
 func (d *listDef) filterNames() []string {
@@ -58,6 +61,8 @@ type page struct {
 	next string
 	// answered says that the call was answered while the page was made (fill).
 	answered bool
+	// meta is what the list counted over the rows the filters kept (listDef.meta).
+	meta map[string]any
 }
 
 // run filters, sorts and cuts one page. generation is what a cursor must have been issued at.
@@ -87,6 +92,9 @@ func (d *listDef) run(lq *listQuery, generation string) (page, *queryFailure, cu
 		end = len(rows)
 	}
 	out := page{total: len(rows)}
+	if d.meta != nil {
+		out.meta = d.meta(rows)
+	}
 	if d.fill != nil && !d.fill(rows[start:end], lq) {
 		out.answered = true
 		return out, nil, cursorOK

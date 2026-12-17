@@ -132,7 +132,7 @@ func ingestRekey(f rekeyFlags, out io.Writer, w wiring) error {
 	if open, err := ingestsvc.RunWithOtherSet(ctx, rig.runs, kg.ID, kernel.HashBytes([]byte("ingest rekey")), 0); err != nil {
 		return err
 	} else if open != 0 {
-		return kernel.Errorf(kernel.CodeConflict, "run %d of KG %s is not over: stop the runs of the KG (and the sources that start them), then move it", open, kg.Name)
+		return kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: stop the runs of the KG (and the sources that start them), then move it", kernel.RunRef(open), kg.Name)
 	}
 	before, err := rig.runs.HashKeyOf(ctx, kg.ID)
 	if err != nil {

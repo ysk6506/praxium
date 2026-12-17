@@ -9,7 +9,7 @@ import (
 )
 
 // kg_health and kg_quality (ADR-0232): the two predefined queries of the observability of the data, as tools. They ask the same use cases the REST routes
-// queries:health and queries:quality ask (kgread.Service.AskHealth, AskQuality), so what the caller may see is judged in the one place (kgread.ObserveScope, with the cap of
+// the health list and queries:quality ask (kgread.Service.AskHealth, AskQuality), so what the caller may see is judged in the one place (kgread.ObserveScope, with the cap of
 // the interface), and a caller whose grants cut the rows of a type is refused a count or a ratio of that type as REST refuses it (permission.not_in_scope, reason
 // row_scope_aggregate). The limits of the account and the line of the read record are those of every tool: runLimited and logRead.
 
@@ -45,11 +45,11 @@ const qualityInput = `{"type":"object","properties":{` + kgProps + `,` +
 	`"compare":{"type":"boolean","description":"Add the change between the newest point and the one before it."}` +
 	`},"additionalProperties":false}`
 
-const observeMetaProps = `"kg":{"type":"string"},"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},` +
+const observeMetaProps = `"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},` +
 	`"some_hidden":{"type":"boolean"},"hidden_count":{"type":"integer"},"values_truncated":{"type":"boolean"},"summary":{"type":"object"}`
 
 const observeMetaSchema = `{"type":"object","properties":{` + observeMetaProps + `},` +
-	`"required":["kg","result_complete","truncated","returned","some_hidden","values_truncated"],"additionalProperties":false}`
+	`"required":["kg","kg_alias","result_complete","truncated","returned","some_hidden","values_truncated"],"additionalProperties":false}`
 
 // The data of kg_health is what REST gives (ADR-0253): the resources as a list, with the summary by state in meta, or, when one resource is asked for, that
 // resource as one object. kg_quality is one object as REST gives it.
@@ -64,7 +64,7 @@ func observeOutput(data string) json.RawMessage {
 // observeMeta is the meta of kg_health and kg_quality: whether the answer is whole, how many items it holds, and whether something was left out because the
 // caller does not see it (the number only for a caller whose scope may be told, as REST says it).
 type observeMeta struct {
-	KG              string `json:"kg"`
+	kgName
 	ResultComplete  bool   `json:"result_complete"`
 	Truncated       bool   `json:"truncated"`
 	Returned        int    `json:"returned"`
@@ -160,7 +160,7 @@ func runHealth(ctx context.Context, deps ToolDeps, c Call) Result {
 	}
 	returned := itemsOf(res.Data)
 	res.Data, res.Meta = healthShape(res.Data, res.Meta)
-	return observeResult(kg, res, returned, next, healthNextCut, read)
+	return observeResult(deps.kgName(ctx, kg), res, returned, next, healthNextCut, read)
 }
 
 // healthShape gives the data of a health answer as REST gives it: the list of the resources with the summary beside it in meta, or one resource as the data.
@@ -238,7 +238,7 @@ func runQuality(ctx context.Context, deps ToolDeps, c Call) Result {
 		}
 		limit, cut = limit/2, true
 	}
-	out := observeResult(kg, res, pointsOf(res.Data), qualityNextWhole, qualityNextCut, read)
+	out := observeResult(deps.kgName(ctx, kg), res, pointsOf(res.Data), qualityNextWhole, qualityNextCut, read)
 	if cut {
 		markCut(&out)
 	}
@@ -258,12 +258,12 @@ func markCut(r *Result) {
 }
 
 // observeResult is the answer of the two tools: the data of the use case made safe to read, and the meta that says what was left out.
-func observeResult(kg string, res kgread.Result[any], returned int, next, nextCut string, read ReadNote) Result {
+func observeResult(kg kgName, res kgread.Result[any], returned int, next, nextCut string, read ReadNote) Result {
 	safe, valuesCut, err := safeData(res.Data)
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
-	m := observeMeta{KG: kg, Returned: returned, ValuesTruncated: valuesCut, ResultComplete: true, Summary: summaryOfMeta(res.Meta)}
+	m := observeMeta{kgName: kg, Returned: returned, ValuesTruncated: valuesCut, ResultComplete: true, Summary: summaryOfMeta(res.Meta)}
 	m.Truncated, _ = res.Meta["truncated"].(bool)
 	m.SomeHidden, _ = res.Meta["some_hidden"].(bool)
 	if _, ok := res.Meta["hidden_count"]; ok {

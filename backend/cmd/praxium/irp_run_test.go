@@ -111,7 +111,7 @@ func TestIrpWithJSONEachRunIsOneObjectWithTheReport(t *testing.T) {
 		t.Fatalf("code %d: %s\n%s", code, errOut, out)
 	}
 	var got struct {
-		Run      int64            `json:"run"`
+		Run      string           `json:"run"`
 		Stage    string           `json:"stage"`
 		Report   ingest.RunReport `json:"report"`
 		Problems []any            `json:"problems"`
@@ -120,7 +120,7 @@ func TestIrpWithJSONEachRunIsOneObjectWithTheReport(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Run != 1 || got.Stage != "succeeded" || got.Report.Recompute.Objects != 10 || got.Report.Links.Links != 8 || got.Problems == nil || got.Guard == nil {
+	if got.Run != "R-000001" || got.Stage != "succeeded" || got.Report.Recompute.Objects != 10 || got.Report.Links.Links != 8 || got.Problems == nil || got.Guard == nil {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -290,7 +290,7 @@ func TestIrpARunLeftByCtrlCIsTakenOverByTheSameCommandOnTheSameComputerOnly(t *t
 		t.Fatalf("another computer: %d %s\n%s", code, errOut.String(), out.String())
 	}
 	code, got, gotErr := r.irpExec(r.irpArgs()...)
-	if code != exitOK || !strings.Contains(got, "note: going on with the run 1 of source src_example_files") || !strings.Contains(got, "ingest run=1 ") ||
+	if code != exitOK || !strings.Contains(got, "note: going on with the run R-000001 of source src_example_files") || !strings.Contains(got, "ingest run=R-000001 ") ||
 		!strings.Contains(got, "recompute objects=10 ") {
 		t.Fatalf("the same command again: %d %s\n%s", code, gotErr, got)
 	}

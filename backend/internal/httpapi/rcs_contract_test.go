@@ -261,5 +261,9 @@ func TestRemovedRoutesAreGone(t *testing.T) {
 		if r.status != http.StatusNotFound && r.status != http.StatusMethodNotAllowed {
 			t.Errorf("%s answers %d, want 404 or 405: %s", old, r.status, r.body)
 		}
+		// and it is told where the job went, so that a client of an earlier release finds the new route from the answer
+		if fix, _ := r.json(t)["fix"].(string); !strings.Contains(fix, "/v1/kgs/{kg}/") {
+			t.Errorf("%s: the fix does not name the new route: %s", old, r.body)
+		}
 	}
 }

@@ -151,7 +151,7 @@ func qrServer(t *testing.T, svc *qrFake, kind access.SubjectKind, grade func(acc
 	}
 	logs := &bytes.Buffer{}
 	cfg := httpapi.Config{Registry: reg, Authenticator: qrAuth{kind: kind, roles: roles}, Clock: kernel.NewManualClock(qrAt), IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", QueryGrade: grade}
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", QueryGrade: grade, KGs: mainKGSource(t, reg)}
 	if svc != nil {
 		cfg.SavedQueries = svc
 	}

@@ -1115,6 +1115,10 @@
             "type": "string",
             "description": "The id of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "dry_run": {
             "type": "boolean",
             "description": "The request asked to write nothing."
@@ -1142,7 +1146,16 @@
             }
           }
         },
-        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
+        "required": [
+          "kg",
+          "kg_alias",
+          "dry_run",
+          "outcome",
+          "from",
+          "to",
+          "from_change_seq",
+          "leaving"
+        ]
       },
       "KGDefinitionsAcceptAnswer": {
         "type": "object",

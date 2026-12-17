@@ -298,7 +298,7 @@ func (c *call) branchConflicts() {
 		return
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(conflictReportView(rep), nil)
+	c.serveRows(conflictViews(rep.Conflicts), "", map[string]any{"base_set_no": rep.BaseSetNo, "head_set_no": rep.HeadSetNo, "clear": rep.Clear()})
 }
 
 func (c *call) listProposals() {

@@ -23,11 +23,11 @@ const (
 // generation, change_seq: REST's as_of made short), whether they are whole (result_complete, truncated, returned, next_cursor: none, as the rows of a tool are
 // at most one page), and the columns of the rows (ADR-0253 decision 5: the rows are the data, the columns are in meta).
 type savedMeta struct {
-	KG              string  `json:"kg"`
+	kgName
 	Generation      int64   `json:"generation"`
 	ChangeSeq       int64   `json:"change_seq"`
 	Columns         any     `json:"columns"`
-	ElapsedMS       *int64  `json:"elapsed_ms,omitempty"`
+	ElapsedMS       int64   `json:"elapsed_ms"`
 	ResultComplete  bool    `json:"result_complete"`
 	Truncated       bool    `json:"truncated"`
 	Returned        int     `json:"returned"`
@@ -83,7 +83,7 @@ func columnSchema(t string) map[string]any {
 func savedInput(q QueryTool) json.RawMessage {
 	props := map[string]any{
 		"kg":     map[string]any{"type": "string", "description": "Name or id of the KG. Default main."},
-		"detail": map[string]any{"type": "string", "enum": []string{"brief", "full"}, "description": "brief is the default; full adds the elapsed time."},
+		"detail": map[string]any{"type": "string", "enum": []string{"brief", "full"}, "description": "brief is the default; the elapsed time is always in meta.elapsed_ms, so full changes nothing here."},
 	}
 	required := []string{}
 	for _, p := range q.Params {
@@ -113,11 +113,11 @@ func savedOutput(q QueryTool) json.RawMessage {
 	n := len(q.Columns)
 	data := map[string]any{"type": "array", "items": map[string]any{"type": "array", "prefixItems": cells, "minItems": n, "maxItems": n}}
 	meta := map[string]any{"type": "object", "properties": map[string]any{
-		"kg": map[string]any{"type": "string"}, "generation": map[string]any{"type": "integer"}, "change_seq": map[string]any{"type": "integer"},
+		"kg": map[string]any{"type": "string"}, "kg_alias": map[string]any{"type": []string{"string", "null"}}, "generation": map[string]any{"type": "integer"}, "change_seq": map[string]any{"type": "integer"},
 		"columns":    map[string]any{"type": "array", "prefixItems": cols, "minItems": n, "maxItems": n},
 		"elapsed_ms": map[string]any{"type": "integer"}, "result_complete": map[string]any{"type": "boolean"}, "truncated": map[string]any{"type": "boolean"},
 		"returned": map[string]any{"type": "integer"}, "next_cursor": map[string]any{"type": []string{"string", "null"}}, "values_truncated": map[string]any{"type": "boolean"},
-	}, "required": []string{"kg", "generation", "change_seq", "columns", "result_complete", "truncated", "returned", "next_cursor", "values_truncated"}, "additionalProperties": false}
+	}, "required": []string{"kg", "kg_alias", "generation", "change_seq", "columns", "elapsed_ms", "result_complete", "truncated", "returned", "next_cursor", "values_truncated"}, "additionalProperties": false}
 	out := map[string]any{"type": "object", "properties": map[string]any{"meta": meta, "next": map[string]any{"type": "string"}, "data": data},
 		"required": []string{"meta", "next", "data"}, "additionalProperties": false}
 	b, _ := json.Marshal(out)
@@ -169,7 +169,7 @@ func savedRows(ans QueryAnswer, maxBytes int) ([][]any, bool) {
 }
 
 func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
-	kg, full, params, p := savedParams(q, c)
+	kg, _, params, p := savedParams(q, c)
 	read := ReadNote{KG: kg}
 	if p != nil {
 		return Result{Problem: p, Read: read}
@@ -201,10 +201,6 @@ func runSaved(ctx context.Context, deps ToolDeps, q QueryTool, c Call) Result {
 		next = savedNextCut
 	}
 	read.Count, read.Truncated = len(rows), cut
-	meta := savedMeta{KG: kg, Generation: ans.Generation, ChangeSeq: ans.ChangeSeq, Columns: safeCols, ResultComplete: !cut, Truncated: cut, Returned: len(rows), ValuesTruncated: valuesCut}
-	if full {
-		ms := int64(ans.ElapsedMS)
-		meta.ElapsedMS = &ms
-	}
+	meta := savedMeta{kgName: deps.kgName(ctx, kg), Generation: ans.Generation, ChangeSeq: ans.ChangeSeq, Columns: safeCols, ResultComplete: !cut, Truncated: cut, Returned: len(rows), ValuesTruncated: valuesCut, ElapsedMS: int64(ans.ElapsedMS)}
 	return Result{Structured: envelope{Meta: meta, Next: next, Data: safe}, Read: read}
 }

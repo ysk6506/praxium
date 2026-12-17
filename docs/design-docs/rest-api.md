@@ -94,7 +94,7 @@ GET /v1/kgs/main/issues?limit=2&cursor=c_9aF2&filter[status][in]=open,in_progres
 ### 3-4. 필터링, 정렬, 필드 선택 (고정 문법)
 **규칙.** 필터링은 `filter[<필드>][<연산>]=<값>`이고, 연산은 `equals`, `in`, `prefix`, `range` 4가지뿐이에요(`find`의 연산과 같아요). `in`의 값은 쉼표로 구분하고, `range`는 `from..to`(한쪽을 비워도 돼요)예요. 정렬은 `sort=<필드>,-<필드>`(마이너스가 내림차순)이고 마지막에 ID가 붙어 순서가 확정돼요. 응답에 포함할 필드는 `fields=<필드>,<필드>`로 골라요. **자원마다 필터링할 수 있는 필드와 정렬할 수 있는 필드의 목록이 계약에 고정돼 있어요.** 목록 밖의 필드, 모르는 연산, 식(`and`/`or`)은 거절해요(`invalid_input.filter_field_unknown`, `invalid_input.filter_op_unknown`). 같은 필드에 필터를 둘 지정하면 AND로 적용해요. 숨겨진 속성으로 필터링하면 거절해요(ADR-0012).
 
-**모든 목록은 필터, 정렬, 필드 선택, 총 개수를 계약에 선언해요(ADR-0223).** 하나를 지원하지 못하는 목록(작게 닫힌 카탈로그, 시간 순서로만 나오는 이벤트 같은 것)은 그 경로의 `x-list-exempt`에 이유를 적어요. 하네스 린트(`API019`)가 선언도 이유도 없는 목록을 거절하고, 선언한 것을 이유로 다시 면제하는 것도 거절해요. 객체 목록(`GET /v1/kgs/{kg}/objects`)과 `queries:find`는 `sort`로 객체 ID, 표시 이름, 객체 유형, 또는 후보 유형이 모두 갖는 속성으로 정렬하고(`invalid_input.sort_field_unknown`, 가려진 속성이면 `permission.hidden_attribute`), `fields`로 고른 속성을 항목에 `attributes`로 붙여 줘요. 값은 `get`과 똑같이 등급 한도 위에서는 가려져요. 객체 하나씩 `queries:get`을 부르던 N+1 호출은 `POST /v1/kgs/{kg}/objects:batch-get`으로 바꿔요.
+**모든 목록은 필터, 정렬, 필드 선택, 총 개수를 계약에 선언해요(ADR-0223).** 하나를 지원하지 못하는 목록(작게 닫힌 카탈로그, 시간 순서로만 나오는 이벤트 같은 것)은 그 경로의 `x-list-exempt`에 이유를 적어요. 하네스 린트(`API019`)가 선언도 이유도 없는 목록을 거절하고, 선언한 것을 이유로 다시 면제하는 것도 거절해요. 찾기(`POST /v1/kgs/{kg}/objects:search`)는 `sort`로 객체 ID, 표시 이름, 객체 유형, 또는 후보 유형이 모두 갖는 속성으로 정렬하고(`invalid_input.sort_field_unknown`, 가려진 속성이면 `permission.hidden_attribute`), `fields`로 고른 속성을 항목에 `attributes`로 붙여 줘요. 값은 객체 하나 읽기와 똑같이 등급 한도 위에서는 가려져요. 객체 하나씩 읽는 N+1 호출은 `POST /v1/kgs/{kg}/objects:batch-get`으로 바꿔요.
 **이유.** 열린 질의 언어로는 비용과 권한을 통제할 수 없어요. 고정 문법이면 계약이 모든 경우를 적을 수 있어요.
 
 ```
@@ -152,7 +152,7 @@ Content-Type: application/merge-patch+json
 
 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 자원을 열지 않아요. `sync-runs/{id}:cancel|confirm|discard`의 `202`에도 `Location`이 있어요.
 
-예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/3`을 주고, `GET /v1/trial-ingests/3`이 `stage: receiving`과 `used`를 줘요.
+예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/T-000003`을 주고, `GET /v1/trial-ingests/T-000003`이 `stage: receiving`과 `used`를 줘요.
 
 ### 3-8. 상태를 바꾸는 액션
 **규칙.** 상태를 바꾸는 액션은 자원 뒤에 콜론과 액션 이름을 붙여 POST해요(`POST /v1/proposals/{proposal_id}:approve`). **표기는 이것 하나예요.** 슬래시 뒤의 동사(`/approve`)는 쓰지 않아요. 새로 만들어지는 것이 자원이면 슬래시와 복수형 이름이에요(`/reverts`, `/candidate-runs`, `/exports`). 액션은 상태 전이가 허용하는 경우에만 할 수 있어요. 허용하지 않으면 `blocked.*`나 `conflict.state_not_allowed`로 거절하고 차단 사유 목록을 줘요.

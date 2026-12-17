@@ -382,19 +382,19 @@ func (r *cliRun) start(ctx context.Context, out io.Writer) (int64, error) {
 		return 0, err
 	}
 	if !containsRun(mine, existing) {
-		return 0, kernel.Errorf(ingest.CodeRunOpen, "source %s has the run %d, which is not over and is held by a server or by praxium ingest run on another computer: "+
-			"it can be taken over once its lease runs out (about a minute after its holder stopped); run this again then", r.src.ID, existing)
+		return 0, kernel.Errorf(ingest.CodeRunOpen, "source %s has the run %s, which is not over and is held by a server or by praxium ingest run on another computer: "+
+			"it can be taken over once its lease runs out (about a minute after its holder stopped); run this again then", r.src.ID, kernel.RunRef(existing))
 	}
 	if !r.f.jsonOut {
-		writeLine(out, "note: going on with the run %d of source %s, which an earlier praxium ingest run on this computer left (it keeps what it received and accepted)",
-			existing, r.src.ID)
+		writeLine(out, "note: going on with the run %s of source %s, which an earlier praxium ingest run on this computer left (it keeps what it received and accepted)",
+			kernel.RunRef(existing), r.src.ID)
 	}
 	taken, err := r.svc.TakeOver(ctx)
 	if err != nil {
 		return 0, err
 	}
 	if !containsRun(taken, existing) {
-		return 0, kernel.Errorf(ingest.CodeRunOpen, "the run %d of source %s ended or was taken over by another holder in the meantime; run this again", existing, r.src.ID)
+		return 0, kernel.Errorf(ingest.CodeRunOpen, "the run %s of source %s ended or was taken over by another holder in the meantime; run this again", kernel.RunRef(existing), r.src.ID)
 	}
 	return existing, nil
 }
@@ -447,10 +447,10 @@ func runOutcome(d cliDone) (int, error) {
 	case end.Code == string(ingest.CodeGuardStop) && stageLimitStopped(end.Verdict):
 		return 0, stageLimitError(d.no)
 	case end.Code == string(ingest.CodeGuardStop):
-		return 0, kernel.Errorf(ingest.CodeGuardStop, "the safeguards stopped the run %d before it applied anything (the guard lines above say why); "+
-			"to let it apply, run again with -accept %s", d.no, strings.Join(stoppedBy(end.Verdict), ","))
+		return 0, kernel.Errorf(ingest.CodeGuardStop, "the safeguards stopped the run %s before it applied anything (the guard lines above say why); "+
+			"to let it apply, run again with -accept %s", kernel.RunRef(d.no), strings.Join(stoppedBy(end.Verdict), ","))
 	case end.Stage != "":
-		return 0, kernel.Errorf(kernel.Code(orText(end.Code, "ingest_run_failed")), "the run %d ended as %s: %s%s", d.no, end.Stage, orText(end.Reason, "no reason given"),
+		return 0, kernel.Errorf(kernel.Code(orText(end.Code, "ingest_run_failed")), "the run %s ended as %s: %s%s", kernel.RunRef(d.no), end.Stage, orText(end.Reason, "no reason given"),
 			causeTail(ingest.OutcomeOf(ingest.OutcomeInput{Over: true, Cause: d.res.Cause})))
 	}
 	why := map[string]string{
@@ -464,7 +464,7 @@ func runOutcome(d cliDone) (int, error) {
 	if d.err != nil && d.res.Left == ingest.LeftStuck {
 		why = "it could not go on (" + ingest.CauseText(d.err) + "); run the same command again to try again"
 	}
-	return 0, kernel.Errorf(codeRunLeft, "the run %d is left where it is: %s", d.no, why)
+	return 0, kernel.Errorf(codeRunLeft, "the run %s is left where it is: %s", kernel.RunRef(d.no), why)
 }
 
 func orText(s, fallback string) string {

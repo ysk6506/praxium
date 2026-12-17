@@ -66,6 +66,9 @@ func (c *call) serveList(def *listDef, generation, etag string, extra map[string
 		rc := meta["result_complete"].(map[string]any)
 		rc["truncated"], rc["reason"] = true, def.cut
 	}
+	for k, v := range pg.meta {
+		meta[k] = v
+	}
 	for k, v := range extra {
 		meta[k] = v
 	}
