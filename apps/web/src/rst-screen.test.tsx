@@ -1,0 +1,250 @@
+// @vitest-environment happy-dom
+
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connection } from "./data";
+import { KgsScreen, RunScreen } from "./screens";
+import { type Answer, fakeApi } from "./test-support/fake-api";
+import { click, render, settle } from "./test-support/render";
+
+// The writes the screens got in ADR-0254: making an empty KG, asking to delete one, and running a run again.
+
+const meta = { trace_id: "tr-1" };
+
+const who = (roles: string[]): Answer => ({
+  body: {
+    data: { subject: { id: "u1", kind: "person", display_name: "U", roles }, token: null },
+    meta,
+  },
+});
+
+const kg = (patch: Record<string, unknown> = {}) => ({
+  id: "kg-0000000000000001",
+  alias: "main",
+  name: "main",
+  role: "production",
+  state: "serving",
+  created_at: "2030-01-02T03:04:05Z",
+  head_change_seq: 4,
+  hash_key: { generation: 2, needs_rekey: false },
+  deletion: null,
+  ...patch,
+});
+
+const list = (rows: unknown[]): Answer => ({
+  body: {
+    data: rows,
+    meta: {
+      ...meta,
+      result_complete: { next_cursor: null, reason: null, returned: rows.length, truncated: false },
+    },
+  },
+});
+
+async function typeInto(element: HTMLInputElement, text: string): Promise<void> {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(element, text);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const button = (root: ParentNode, label: string): HTMLButtonElement =>
+  [...root.querySelectorAll("button")].find((b) =>
+    b.textContent?.includes(label),
+  ) as HTMLButtonElement;
+
+const field = (root: ParentNode, label: string): HTMLInputElement => {
+  const text = [...root.querySelectorAll("label")].find((l) => l.textContent?.includes(label));
+  return (text?.control ?? root.querySelector(`input[aria-label*="${label}"]`)) as HTMLInputElement;
+};
+
+async function submit(root: ParentNode, label: string): Promise<void> {
+  await act(async () => {
+    (root.querySelector(`form[aria-label="${label}"]`) as HTMLFormElement).dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
+  });
+  await settle();
+}
+
+beforeEach(() => connection.setToken("tok"));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  connection.clear();
+  document.body.innerHTML = "";
+  globalThis.location.hash = "";
+});
+
+describe("[REQ-1890] the KG list makes a KG", () => {
+  it("gives the admin a form that sends the name and the role, and reads the list again", async () => {
+    const api = fakeApi({
+      "GET /v1/tokens/current": who(["viewer", "admin"]),
+      "GET /v1/kgs": list([kg()]),
+      "POST /v1/kgs": {
+        status: 201,
+        body: { data: kg({ alias: "scratch", name: "scratch", role: "test" }), meta },
+      },
+    });
+    const view = await render(<KgsScreen />);
+    await settle();
+    await typeInto(field(view.container, "이름"), "scratch");
+    await submit(view.container, "새 KG 만들기");
+    const post = api.asked.find((a) => a.method === "POST");
+    expect(post?.path).toBe("/v1/kgs");
+    expect(post?.body).toEqual({ name: "scratch", role: "test" });
+    expect(post?.headers["idempotency-key"]).toBeTruthy();
+    expect(view.container.textContent).toContain("KG를 만들었습니다");
+    expect(
+      api.asked.filter((a) => a.method === "GET" && a.path === "/v1/kgs").length,
+    ).toBeGreaterThan(1);
+    await view.unmount();
+  });
+
+  it("refuses a name the server would refuse, before anything is sent", async () => {
+    const api = fakeApi({ "GET /v1/tokens/current": who(["admin"]), "GET /v1/kgs": list([kg()]) });
+    const view = await render(<KgsScreen />);
+    await settle();
+    await typeInto(field(view.container, "이름"), "Not Valid");
+    await submit(view.container, "새 KG 만들기");
+    expect(api.asked.some((a) => a.method === "POST")).toBe(false);
+    expect(view.container.textContent).toContain("규칙에 맞지 않습니다");
+    await view.unmount();
+  });
+
+  it("shows no form to someone who is not an admin", async () => {
+    fakeApi({ "GET /v1/tokens/current": who(["viewer", "operator"]), "GET /v1/kgs": list([kg()]) });
+    const view = await render(<KgsScreen />);
+    await settle();
+    expect(view.container.textContent).not.toContain("새 KG");
+    expect(button(view.container, "지우기 요청")).toBeUndefined();
+    await view.unmount();
+  });
+});
+
+describe("[REQ-1891] the KG list asks to delete a KG", () => {
+  it("sends nothing until the name is typed again, then sends the version it read and the name", async () => {
+    const api = fakeApi({
+      "GET /v1/tokens/current": who(["admin"]),
+      "GET /v1/kgs": list([kg()]),
+      "GET /v1/kgs/main": { body: { data: kg(), meta }, headers: { ETag: '"kg-3"' } },
+      "DELETE /v1/kgs/main": {
+        status: 202,
+        body: {
+          data: {
+            id: "KD-000001",
+            state: "awaiting_approval",
+            kg: { id: "kg-0000000000000001", name: "main" },
+          },
+          meta,
+        },
+      },
+    });
+    const view = await render(<KgsScreen />);
+    await settle();
+    await click(button(view.container, "지우기 요청"));
+    await typeInto(field(view.container, "다시 입력"), "mai");
+    await submit(view.container, "KG main 지우기 요청");
+    expect(api.asked.some((a) => a.method === "DELETE")).toBe(false);
+    await typeInto(field(view.container, "다시 입력"), "main");
+    await submit(view.container, "KG main 지우기 요청");
+    const del = api.asked.find((a) => a.method === "DELETE");
+    expect(del?.search).toContain("confirm=main");
+    expect(del?.headers["if-match"]).toBe('"kg-3"');
+    expect(view.container.textContent).toContain("KD-000001");
+    expect(view.container.textContent).toContain("승인을 기다립니다");
+    await view.unmount();
+  });
+
+  it("shows the request that waits instead of the button", async () => {
+    fakeApi({
+      "GET /v1/tokens/current": who(["admin"]),
+      "GET /v1/kgs": list([kg({ deletion: { id: "KD-000002", state: "awaiting_approval" } })]),
+    });
+    const view = await render(<KgsScreen />);
+    await settle();
+    expect(view.container.textContent).toContain("지우기 요청 KD-000002");
+    expect(button(view.container, "지우기 요청")).toBeUndefined();
+    await view.unmount();
+  });
+});
+
+describe("[REQ-1897] a run that is over is run again", () => {
+  const run = (stage: string) => ({
+    id: "R-000007",
+    kg: "main",
+    source_id: "src_a",
+    kind: "full",
+    trigger: "manual",
+    apply_mode: "auto",
+    stage,
+    started_at: "2030-01-02T03:04:05Z",
+    updated_at: "2030-01-02T03:04:06Z",
+    ended_at: stage === "succeeded" ? "2030-01-02T03:06:09Z" : null,
+    end: null,
+    accept: [],
+    cancel_asked_at: null,
+    guard: [],
+    report: {
+      at: null,
+      coverage: { complete: 0, seen_only: 0, incomplete: 0 },
+      datasets: [],
+      identify: {},
+      expand: {},
+      recompute: {},
+      links: {},
+      isolate: {},
+      diff: { rows: 0, chunks: 0, fingerprint: "", retired_objects: 0, tally: [] },
+      problems: [],
+      other_sources: [],
+      warnings: [],
+    },
+    warnings: [],
+  });
+  const routes = (roles: string[], stage: string): Record<string, Answer> => ({
+    "GET /v1/tokens/current": who(roles),
+    "GET /v1/sync-runs/R-000007": {
+      body: {
+        data: run(stage),
+        meta: {
+          ...meta,
+          allowed_actions: [{ action: "cancel", allowed: false, reason_code: null }],
+        },
+      },
+    },
+    "GET /v1/sync-runs": list([]),
+    "POST /v1/sync-runs/R-000007:rerun": {
+      status: 202,
+      body: {
+        data: { ...run("receiving"), id: "R-000008" },
+        meta: { ...meta, rerun_of: "R-000007", allowed_actions: [] },
+      },
+    },
+  });
+
+  it("offers it to an operator, sends it, and opens the new run", async () => {
+    const api = fakeApi(routes(["viewer", "operator"], "succeeded"));
+    const view = await render(<RunScreen id={"R-000007"} />);
+    await settle();
+    await click(button(view.container, "다시 실행"));
+    await settle();
+    expect(
+      api.asked.some((a) => a.method === "POST" && a.path === "/v1/sync-runs/R-000007:rerun"),
+    ).toBe(true);
+    expect(globalThis.location.hash).toBe("#/runs/R-000008");
+    await view.unmount();
+  });
+
+  it("does not offer it for a run that is not over, or to someone who is not an operator", async () => {
+    fakeApi(routes(["viewer", "operator"], "receiving"));
+    const running = await render(<RunScreen id={"R-000007"} />);
+    await settle();
+    expect(button(running.container, "다시 실행")).toBeUndefined();
+    await running.unmount();
+    vi.unstubAllGlobals();
+    fakeApi(routes(["viewer"], "succeeded"));
+    const viewer = await render(<RunScreen id={"R-000007"} />);
+    await settle();
+    expect(button(viewer.container, "다시 실행")).toBeUndefined();
+    await viewer.unmount();
+  });
+});

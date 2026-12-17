@@ -14,21 +14,13 @@
             "description": "The name of the KG."
           },
           "alias": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "main for the production KG, else null."
           },
           "role": {
             "type": "string",
             "description": "production, candidate, test or system.",
-            "enum": [
-              "production",
-              "candidate",
-              "test",
-              "system"
-            ]
+            "enum": ["production", "candidate", "test", "system"]
           },
           "state": {
             "type": "string",
@@ -55,10 +47,7 @@
             "description": "The oldest change number a read of the past may ask for: the history under it is deleted (the retention of the history). 0 is from the beginning. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too."
           },
           "history_floor_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When the change of history_floor was applied, UTC; null while the history is whole. A caller that does not read the whole KG is told this and not the number."
           },
           "projection_state": {
@@ -70,10 +59,7 @@
             "description": "When the KG was created, UTC."
           },
           "graph_store": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "The graph store the KG is bound to and the graph in it; null when the KG has none of its own. Only a read of one KG says it.",
             "properties": {
               "id": {
@@ -85,25 +71,16 @@
                 "description": "The name of the graph, with {kg} filled in."
               }
             },
-            "required": [
-              "id",
-              "graph"
-            ]
+            "required": ["id", "graph"]
           },
           "graph_export": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "How the copy of the KG into FalkorDB went, when the KG is copied (by its graph store or by the default of the server); null when it is copied nowhere. Only a read of one KG says it.",
             "properties": {
               "via": {
                 "type": "string",
                 "description": "graph_store when the KG is bound to a graph store, server_default when the flags of the server put it there.",
-                "enum": [
-                  "graph_store",
-                  "server_default"
-                ]
+                "enum": ["graph_store", "server_default"]
               },
               "graph": {
                 "type": "string",
@@ -114,38 +91,23 @@
                 "description": "Whether a whole copy went through, so that the graph holds the KG."
               },
               "ok": {
-                "type": [
-                  "boolean",
-                  "null"
-                ],
+                "type": ["boolean", "null"],
                 "description": "Whether the last try went through; null before the first try."
               },
               "code": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "Why the last try failed: falkordb_config_invalid, falkordb_unreachable, falkordb_tls_failed, falkordb_auth_failed, falkordb_timeout, falkordb_query_failed, falkordb_protocol_error or falkordb_model_unknown; null when it did not."
               },
               "cause": {
-                "type": [
-                  "object",
-                  "null"
-                ],
+                "type": ["object", "null"],
                 "description": "What the last try failed with, as FalkorDB or the connection said it, with every secret taken out and cut to 300 characters (ADR-0238); null when the last try did not fail. It is kept with the state of the copy, so a restart of the server does not lose it. An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it.",
                 "properties": {
                   "code": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "description": "The code of the failure (the same as code above)."
                   },
                   "text": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
+                    "type": ["string", "null"],
                     "description": "The words; null when shown is false."
                   },
                   "shown": {
@@ -153,11 +115,7 @@
                     "description": "Whether the caller may read the words."
                   }
                 },
-                "required": [
-                  "code",
-                  "text",
-                  "shown"
-                ]
+                "required": ["code", "text", "shown"]
               },
               "whole": {
                 "type": "boolean",
@@ -184,10 +142,7 @@
                 "description": "The generation of the KG the graph holds."
               },
               "at": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "When the last try was made, UTC; null before the first."
               },
               "running": {
@@ -213,10 +168,7 @@
             ]
           },
           "hash_key": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "The generation of the hash key the KG's confidential values are hashed with (1 the fixed key, 2 the key of the installation) and whether the KG should move to the second (POST /v1/kgs/{kg}/rekeys). null on a server that keeps no record of it.",
             "properties": {
               "generation": {
@@ -228,16 +180,10 @@
                 "description": "True for a KG that has rows and still has the first generation."
               }
             },
-            "required": [
-              "generation",
-              "needs_rekey"
-            ]
+            "required": ["generation", "needs_rekey"]
           },
           "deletion": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "The request to delete the KG that is open (KD-...: awaiting approval or being deleted); null when there is none.",
             "properties": {
               "id": {
@@ -249,10 +195,7 @@
                 "description": "awaiting_approval or deleting."
               }
             },
-            "required": [
-              "id",
-              "state"
-            ]
+            "required": ["id", "state"]
           }
         },
         "required": [
@@ -283,10 +226,7 @@
             }
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "KGList": {
         "type": "object",
@@ -303,10 +243,7 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "KGAnswer": {
         "type": "object",
@@ -319,10 +256,7 @@
             "$ref": "#/components/schemas/KGItemMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "QueryMeta": {
         "type": "object",
@@ -469,11 +403,7 @@
             "description": "The display name of the object."
           }
         },
-        "required": [
-          "object_id",
-          "object_type",
-          "display_name"
-        ]
+        "required": ["object_id", "object_type", "display_name"]
       },
       "TypeCount": {
         "type": "object",
@@ -489,18 +419,11 @@
           },
           "count_relation": {
             "type": "string",
-            "enum": [
-              "eq",
-              "gte"
-            ],
+            "enum": ["eq", "gte"],
             "description": "eq: count is exact. gte: more objects of this type match than count, which is then the total_cap."
           }
         },
-        "required": [
-          "object_type",
-          "count",
-          "count_relation"
-        ]
+        "required": ["object_type", "count", "count_relation"]
       },
       "FindItem": {
         "type": "object",
@@ -534,12 +457,7 @@
             }
           }
         },
-        "required": [
-          "object_id",
-          "object_type",
-          "display_name",
-          "matched_on"
-        ]
+        "required": ["object_id", "object_type", "display_name", "matched_on"]
       },
       "FindAnswer": {
         "type": "object",
@@ -556,10 +474,7 @@
             "$ref": "#/components/schemas/QueryMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "AttributeValue": {
         "type": "object",
@@ -570,14 +485,7 @@
             "description": "The attribute name."
           },
           "value": {
-            "type": [
-              "string",
-              "number",
-              "boolean",
-              "null",
-              "array",
-              "object"
-            ],
+            "type": ["string", "number", "boolean", "null", "array", "object"],
             "description": "The value; null when masked."
           },
           "unit": {
@@ -624,13 +532,7 @@
             "description": "Whether the property is deprecated: the value stays readable, the property is retired and no longer filtered on."
           }
         },
-        "required": [
-          "name",
-          "value",
-          "grade",
-          "basis",
-          "stale"
-        ]
+        "required": ["name", "value", "grade", "basis", "stale"]
       },
       "ValueFreshness": {
         "type": "object",
@@ -639,12 +541,7 @@
           "state": {
             "type": "string",
             "description": "fresh, stale, unknown (a period is expected and the time is not known) or no_expected_period.",
-            "enum": [
-              "fresh",
-              "stale",
-              "unknown",
-              "no_expected_period"
-            ]
+            "enum": ["fresh", "stale", "unknown", "no_expected_period"]
           },
           "observed_at": {
             "type": "string",
@@ -659,9 +556,7 @@
             "description": "The period the property expects. Left out when it has none."
           }
         },
-        "required": [
-          "state"
-        ]
+        "required": ["state"]
       },
       "IdentifierItem": {
         "type": "object",
@@ -680,10 +575,7 @@
             "description": "The scope of the identifier."
           }
         },
-        "required": [
-          "scheme",
-          "value"
-        ]
+        "required": ["scheme", "value"]
       },
       "LinkCountGroup": {
         "type": "object",
@@ -702,11 +594,7 @@
             "description": "How many links."
           }
         },
-        "required": [
-          "link_type",
-          "direction",
-          "count"
-        ]
+        "required": ["link_type", "direction", "count"]
       },
       "LinkCounts": {
         "type": "object",
@@ -728,11 +616,7 @@
             }
           }
         },
-        "required": [
-          "out",
-          "in",
-          "groups"
-        ]
+        "required": ["out", "in", "groups"]
       },
       "WorstFreshness": {
         "type": "object",
@@ -751,20 +635,14 @@
             "description": "Its age in seconds."
           }
         },
-        "required": [
-          "attribute",
-          "oldest_age_seconds"
-        ]
+        "required": ["attribute", "oldest_age_seconds"]
       },
       "ObjectEvidence": {
         "type": "object",
         "description": "The evidence of the attributes of one object.",
         "properties": {
           "min_grade": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The lowest grade."
           },
           "counts": {
@@ -784,20 +662,13 @@
                 "description": "Unknown."
               }
             },
-            "required": [
-              "fact",
-              "assumed",
-              "unknown"
-            ]
+            "required": ["fact", "assumed", "unknown"]
           },
           "worst_freshness": {
             "$ref": "#/components/schemas/WorstFreshness"
           }
         },
-        "required": [
-          "min_grade",
-          "counts"
-        ]
+        "required": ["min_grade", "counts"]
       },
       "Valid": {
         "type": "object",
@@ -808,17 +679,11 @@
             "description": "The first change number."
           },
           "to_change_seq": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The last change number; null while current."
           }
         },
-        "required": [
-          "from_change_seq",
-          "to_change_seq"
-        ]
+        "required": ["from_change_seq", "to_change_seq"]
       },
       "GetData": {
         "type": "object",
@@ -863,10 +728,7 @@
             "description": "The id that was asked, when it is the old id of an object that was merged into the one answered (the identity history); absent when the id asked is the object's own."
           }
         },
-        "required": [
-          "object",
-          "valid"
-        ]
+        "required": ["object", "valid"]
       },
       "GetAnswer": {
         "type": "object",
@@ -879,10 +741,7 @@
             "$ref": "#/components/schemas/QueryMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "NeighborGroup": {
         "type": "object",
@@ -909,13 +768,7 @@
             "description": "How many neighbors."
           }
         },
-        "required": [
-          "link_type",
-          "meaning",
-          "direction",
-          "peer_type",
-          "count"
-        ]
+        "required": ["link_type", "meaning", "direction", "peer_type", "count"]
       },
       "NeighborItem": {
         "type": "object",
@@ -942,10 +795,7 @@
             "description": "How many links from the object."
           },
           "via_object_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The object the path went through; null at step 1."
           },
           "via_hidden": {
@@ -1002,10 +852,7 @@
             "$ref": "#/components/schemas/QueryMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "IdentifierFilter": {
         "type": "object",
@@ -1020,10 +867,7 @@
             "description": "The value."
           }
         },
-        "required": [
-          "scheme",
-          "value"
-        ]
+        "required": ["scheme", "value"]
       },
       "AttributeFilter": {
         "type": "object",
@@ -1036,12 +880,7 @@
           "op": {
             "type": "string",
             "description": "The operation.",
-            "enum": [
-              "equals",
-              "in",
-              "prefix",
-              "range"
-            ]
+            "enum": ["equals", "in", "prefix", "range"]
           },
           "values": {
             "type": "array",
@@ -1052,11 +891,7 @@
             }
           }
         },
-        "required": [
-          "name",
-          "op",
-          "values"
-        ]
+        "required": ["name", "op", "values"]
       },
       "FindRequest": {
         "type": "object",
@@ -1113,10 +948,7 @@
           "view": {
             "type": "string",
             "description": "as_observed (default) or as_designed.",
-            "enum": [
-              "as_observed",
-              "as_designed"
-            ]
+            "enum": ["as_observed", "as_designed"]
           },
           "min_seq": {
             "type": "integer",
@@ -1134,10 +966,7 @@
           "shape": {
             "type": "string",
             "description": "summary (default) or items.",
-            "enum": [
-              "summary",
-              "items"
-            ]
+            "enum": ["summary", "items"]
           },
           "limit": {
             "type": "integer",
@@ -1205,10 +1034,7 @@
           "view": {
             "type": "string",
             "description": "as_observed (default) or as_designed.",
-            "enum": [
-              "as_observed",
-              "as_designed"
-            ]
+            "enum": ["as_observed", "as_designed"]
           },
           "min_seq": {
             "type": "integer",
@@ -1226,10 +1052,7 @@
           "shape": {
             "type": "string",
             "description": "summary (default) or items.",
-            "enum": [
-              "summary",
-              "items"
-            ]
+            "enum": ["summary", "items"]
           }
         }
       },
@@ -1261,10 +1084,7 @@
             "description": "The hash of the model the set builds."
           },
           "standard_model_hash": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The hash of the standard model of the program that wrote the row of the record of the KG, or of the server. Null when the record of the KG does not say: a row written before the records kept it, or a KG without a row."
           }
         },
@@ -1284,10 +1104,7 @@
             "description": "The number of the type in the shape."
           },
           "object_type": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The name of the type in the model of the server; null when the model has not the type (whole_type)."
           },
           "attribute_nos": {
@@ -1334,11 +1151,7 @@
           },
           "outcome": {
             "type": "string",
-            "enum": [
-              "accepted",
-              "would_accept",
-              "nothing_to_do"
-            ],
+            "enum": ["accepted", "would_accept", "nothing_to_do"],
             "description": "accepted: the KG writes with the definitions of the server from from_change_seq on. would_accept: a dry run of a server behind the KG. nothing_to_do: the server writes with what the KG writes with, or is ahead of it and moves the KG itself when it follows."
           },
           "from": {
@@ -1348,10 +1161,7 @@
             "$ref": "#/components/schemas/KGDefinitionSide"
           },
           "from_change_seq": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The first change written with the definitions of the server; null unless accepted."
           },
           "leaving": {
@@ -1362,15 +1172,7 @@
             }
           }
         },
-        "required": [
-          "kg",
-          "dry_run",
-          "outcome",
-          "from",
-          "to",
-          "from_change_seq",
-          "leaving"
-        ]
+        "required": ["kg", "dry_run", "outcome", "from", "to", "from_change_seq", "leaving"]
       },
       "KGDefinitionsAcceptAnswer": {
         "type": "object",
@@ -1383,10 +1185,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "NeighborsRequest": {
         "type": "object",
@@ -1415,11 +1214,7 @@
           "direction": {
             "type": "string",
             "description": "out, in or both.",
-            "enum": [
-              "out",
-              "in",
-              "both"
-            ]
+            "enum": ["out", "in", "both"]
           },
           "max_steps": {
             "type": "integer",
@@ -1452,10 +1247,7 @@
           "view": {
             "type": "string",
             "description": "as_observed (default) or as_designed.",
-            "enum": [
-              "as_observed",
-              "as_designed"
-            ]
+            "enum": ["as_observed", "as_designed"]
           },
           "min_seq": {
             "type": "integer",
@@ -1473,10 +1265,7 @@
           "shape": {
             "type": "string",
             "description": "summary (default) or items.",
-            "enum": [
-              "summary",
-              "items"
-            ]
+            "enum": ["summary", "items"]
           },
           "limit": {
             "type": "integer",
@@ -1498,9 +1287,7 @@
             "maxItems": 3
           }
         },
-        "required": [
-          "object_id"
-        ]
+        "required": ["object_id"]
       },
       "ReachRequest": {
         "type": "object",
@@ -1521,11 +1308,7 @@
           "direction": {
             "type": "string",
             "description": "out (default), in or both.",
-            "enum": [
-              "out",
-              "in",
-              "both"
-            ]
+            "enum": ["out", "in", "both"]
           },
           "max_depth": {
             "type": "integer",
@@ -1556,10 +1339,7 @@
           "view": {
             "type": "string",
             "description": "as_observed (default) or as_designed.",
-            "enum": [
-              "as_observed",
-              "as_designed"
-            ]
+            "enum": ["as_observed", "as_designed"]
           },
           "min_seq": {
             "type": "integer",
@@ -1577,10 +1357,7 @@
           "shape": {
             "type": "string",
             "description": "summary (default) or items.",
-            "enum": [
-              "summary",
-              "items"
-            ]
+            "enum": ["summary", "items"]
           },
           "limit": {
             "type": "integer",
@@ -1593,10 +1370,7 @@
             "description": "The cursor of the previous page."
           }
         },
-        "required": [
-          "object_id",
-          "link_types"
-        ]
+        "required": ["object_id", "link_types"]
       },
       "ReachItem": {
         "type": "object",
@@ -1620,12 +1394,7 @@
             "minimum": 1
           }
         },
-        "required": [
-          "object_id",
-          "object_type",
-          "display_name",
-          "depth"
-        ]
+        "required": ["object_id", "object_type", "display_name", "depth"]
       },
       "ReachAnswer": {
         "type": "object",
@@ -1642,10 +1411,7 @@
             "$ref": "#/components/schemas/QueryMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "SchemaEntry": {
         "type": "object",
@@ -1668,9 +1434,7 @@
             "description": "The description, with full."
           }
         },
-        "required": [
-          "name"
-        ]
+        "required": ["name"]
       },
       "SchemaProperty": {
         "type": "object",
@@ -1685,17 +1449,11 @@
             "description": "The value type."
           },
           "unit": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The unit."
           },
           "enum_values": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "description": "The values of an enum.",
             "items": {
               "type": "string",
@@ -1711,14 +1469,7 @@
             "description": "The description."
           }
         },
-        "required": [
-          "name",
-          "value_type",
-          "unit",
-          "enum_values",
-          "required",
-          "description"
-        ]
+        "required": ["name", "value_type", "unit", "enum_values", "required", "description"]
       },
       "SchemaLinkRule": {
         "type": "object",
@@ -1745,13 +1496,7 @@
             "description": "The join, written as a condition of a query."
           }
         },
-        "required": [
-          "link_type",
-          "direction",
-          "peer",
-          "cardinality",
-          "example"
-        ]
+        "required": ["link_type", "direction", "peer", "cardinality", "example"]
       },
       "SchemaDetail": {
         "type": "object",
@@ -1760,11 +1505,7 @@
           "kind": {
             "type": "string",
             "description": "object_type, link_type or identifier_scheme.",
-            "enum": [
-              "object_type",
-              "link_type",
-              "identifier_scheme"
-            ]
+            "enum": ["object_type", "link_type", "identifier_scheme"]
           },
           "name": {
             "type": "string",
@@ -1775,24 +1516,15 @@
             "description": "The description."
           },
           "parent": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The parent type."
           },
           "layer": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The layer."
           },
           "traits": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "description": "The traits.",
             "items": {
               "type": "string",
@@ -1800,20 +1532,14 @@
             }
           },
           "properties": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "description": "The properties the caller's grade may see.",
             "items": {
               "$ref": "#/components/schemas/SchemaProperty"
             }
           },
           "link_rules": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "description": "The links the type may have.",
             "items": {
               "$ref": "#/components/schemas/SchemaLinkRule"
@@ -1866,11 +1592,7 @@
             "$ref": "#/components/schemas/SchemaDetail"
           }
         },
-        "required": [
-          "object_types",
-          "link_types",
-          "identifier_schemes"
-        ]
+        "required": ["object_types", "link_types", "identifier_schemes"]
       },
       "SchemaMeta": {
         "type": "object",
@@ -1889,10 +1611,7 @@
                 "description": "The id of the KG."
               },
               "kg_alias": {
-                "type": [
-                  "string",
-                  "null"
-                ],
+                "type": ["string", "null"],
                 "description": "The alias the KG answers to, or null for a KG that has none."
               },
               "generation": {
@@ -1900,10 +1619,7 @@
                 "description": "Its generation."
               }
             },
-            "required": [
-              "kg",
-              "generation"
-            ]
+            "required": ["kg", "generation"]
           },
           "model_version": {
             "type": "integer",
@@ -1914,10 +1630,7 @@
             "description": "The hash of the model."
           }
         },
-        "required": [
-          "trace_id",
-          "as_of"
-        ]
+        "required": ["trace_id", "as_of"]
       },
       "SchemaAnswer": {
         "type": "object",
@@ -1930,10 +1643,7 @@
             "$ref": "#/components/schemas/SchemaMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "BatchGetRequest": {
         "type": "object",
@@ -1974,10 +1684,7 @@
           "view": {
             "type": "string",
             "description": "as_observed (default) or as_designed.",
-            "enum": [
-              "as_observed",
-              "as_designed"
-            ]
+            "enum": ["as_observed", "as_designed"]
           },
           "min_seq": {
             "type": "integer",
@@ -1993,9 +1700,7 @@
             "description": "Refuse values older than this, an ISO 8601 duration."
           }
         },
-        "required": [
-          "object_ids"
-        ]
+        "required": ["object_ids"]
       },
       "BatchGetAnswer": {
         "type": "object",
@@ -2012,10 +1717,7 @@
             "$ref": "#/components/schemas/QueryMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     },
     "responses": {

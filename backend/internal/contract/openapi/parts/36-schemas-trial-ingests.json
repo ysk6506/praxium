@@ -18,10 +18,7 @@
           },
           "read": {
             "type": "string",
-            "enum": [
-              "incremental",
-              "full"
-            ],
+            "enum": ["incremental", "full"],
             "description": "incremental (the default) reads as a run of the source would; a trial has no cursor of its own, so both read each dataset whole, and read says only what the reads list gives as the reason."
           },
           "limits": {
@@ -48,10 +45,7 @@
             "additionalProperties": false
           }
         },
-        "required": [
-          "kg",
-          "source_id"
-        ],
+        "required": ["kg", "source_id"],
         "additionalProperties": false
       },
       "TrialCandidateInput": {
@@ -70,9 +64,7 @@
                 "description": "The sources and mappings to lay over the head, as POST /v1/proposals reads them; nothing is stored."
               }
             },
-            "required": [
-              "items"
-            ],
+            "required": ["items"],
             "additionalProperties": false
           },
           {
@@ -84,9 +76,7 @@
                 "description": "The branch to read as merged."
               }
             },
-            "required": [
-              "branch_id"
-            ],
+            "required": ["branch_id"],
             "additionalProperties": false
           }
         ]
@@ -101,11 +91,7 @@
           },
           "change_class": {
             "type": "string",
-            "enum": [
-              "none",
-              "mapping",
-              "connection"
-            ],
+            "enum": ["none", "mapping", "connection"],
             "description": "How far the candidate goes: connection changes how a source is reached, mapping only what a run makes of the rows."
           },
           "items": {
@@ -131,22 +117,13 @@
                   "description": "The class of the change of the item."
                 }
               },
-              "required": [
-                "kind",
-                "name",
-                "status",
-                "change"
-              ],
+              "required": ["kind", "name", "status", "change"],
               "additionalProperties": false
             },
             "description": "The items as they are read against the head."
           }
         },
-        "required": [
-          "content_hash",
-          "change_class",
-          "items"
-        ],
+        "required": ["content_hash", "change_class", "items"],
         "additionalProperties": false
       },
       "TrialLimit": {
@@ -169,11 +146,7 @@
             "description": "The most seconds."
           }
         },
-        "required": [
-          "max_requests",
-          "max_records",
-          "max_seconds"
-        ],
+        "required": ["max_requests", "max_records", "max_seconds"],
         "additionalProperties": false
       },
       "TrialUsed": {
@@ -196,25 +169,12 @@
             "description": "Seconds the trial took."
           },
           "limit_reached": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "requests",
-              "records",
-              "seconds",
-              null
-            ],
+            "type": ["string", "null"],
+            "enum": ["requests", "records", "seconds", null],
             "description": "The first limit the trial reached, null when it reached none. A dataset a limit cut is read as seen only: nothing is counted gone from it."
           }
         },
-        "required": [
-          "requests",
-          "records",
-          "seconds",
-          "limit_reached"
-        ],
+        "required": ["requests", "records", "seconds", "limit_reached"],
         "additionalProperties": false
       },
       "TrialRead": {
@@ -227,28 +187,17 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "full"
-            ],
+            "enum": ["full"],
             "description": "A trial reads each dataset whole."
           },
           "because": {
             "type": "string",
-            "enum": [
-              "first_read",
-              "declaration_changed",
-              "full_requested",
-              "cursor"
-            ],
+            "enum": ["first_read", "declaration_changed", "full_requested", "cursor"],
             "x-open-enum": true,
             "description": "Why: first_read (a trial has no cursor and no kept records) or full_requested. The list may grow."
           }
         },
-        "required": [
-          "dataset",
-          "mode",
-          "because"
-        ],
+        "required": ["dataset", "mode", "because"],
         "additionalProperties": false
       },
       "TrialSample": {
@@ -277,13 +226,7 @@
             "description": "The place of the row among those read, from 1; 0 for a problem that is about no row."
           }
         },
-        "required": [
-          "dataset",
-          "feed",
-          "kind",
-          "field",
-          "row"
-        ],
+        "required": ["dataset", "feed", "kind", "field", "row"],
         "additionalProperties": false
       },
       "TrialOverlap": {
@@ -308,10 +251,7 @@
           },
           "verdict": {
             "type": "string",
-            "enum": [
-              "same",
-              "possibly_same"
-            ],
+            "enum": ["same", "possibly_same"],
             "description": "What the judge of identity says."
           },
           "score": {
@@ -366,21 +306,12 @@
           },
           "stage": {
             "type": "string",
-            "enum": [
-              "receiving",
-              "computing",
-              "succeeded",
-              "failed",
-              "canceled"
-            ],
+            "enum": ["receiving", "computing", "succeeded", "failed", "canceled"],
             "description": "Where the trial stands; the last three are its ends."
           },
           "read": {
             "type": "string",
-            "enum": [
-              "incremental",
-              "full"
-            ],
+            "enum": ["incremental", "full"],
             "description": "What the request asked."
           },
           "created_by": {
@@ -408,20 +339,14 @@
             "description": "What the run of the trial made, as the report of a run says it (counts and codes, never a value of the source): the datasets read, what each feed identified, the links, and the difference the run would make in the KG (diff). Null until the trial has computed. The run is the real flow, to where a run waits for its review; nothing of it is left out."
           },
           "guard": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "$ref": "#/components/schemas/SyncRunGuardReason"
             },
             "description": "The reasons the safeguards found for the difference, as a run says them (whether a run that was not told to accept them would have been stopped is stop of each). Empty when the safeguards found none; null before the trial is over."
           },
           "reads": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "$ref": "#/components/schemas/TrialRead"
             },
@@ -438,20 +363,14 @@
             }
           },
           "times": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "$ref": "#/components/schemas/SyncRunTime"
             },
             "description": "How long each step took, the steps of a run (read, stage, rawdiff, identify, expand, recompute, links, isolate, diff)."
           },
           "samples": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": ["array", "null"],
             "items": {
               "$ref": "#/components/schemas/TrialSample"
             },
@@ -489,10 +408,7 @@
             "description": "When it started, UTC."
           },
           "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "date-time",
             "description": "When it ended; null while it is not over."
           },
@@ -541,10 +457,7 @@
             "$ref": "#/components/schemas/IngestItemMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "additionalProperties": false
       },
       "TrialIngestList": {
@@ -562,10 +475,7 @@
             "$ref": "#/components/schemas/PagedListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "additionalProperties": false
       }
     }

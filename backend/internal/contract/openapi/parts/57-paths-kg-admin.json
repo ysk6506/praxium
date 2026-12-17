@@ -5,12 +5,8 @@
         "operationId": "createKG",
         "summary": "Make an empty KG",
         "description": "Makes a KG with no object in it: the name and the role are the whole request. A KG of the role test or candidate can be made at once; the production KG is the one named main, and there is one. The KG has the definitions the server holds and the hash key of the installation from its first row, so a trial of a source (POST /v1/trial-ingests) and a run (POST /v1/sync-runs) can use it right away. The Idempotency-Key is needed; the same key with the same body is the same KG. Only administrators make KGs.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -137,12 +133,8 @@
         "operationId": "requestKGDeletion",
         "summary": "Ask to delete a KG",
         "description": "Does not delete: it keeps a request that approvals start (ADR-0254). The KG is deleted for good, with its objects, its history and its copy in a graph store, once the approvals the highest risk grade (R3) asks for are given: two people, one of them an administrator who may approve (POST /v1/kg-deletions/{deletion_id}:approve). The call needs If-Match with the ETag of the KG as read (428 without it, 412 when the KG changed since) and the query confirm with the name of the KG (400 invalid_input.param_invalid otherwise). A KG that has a run going on, or a request open already, is refused (409). Answers 202 with the request, which the Location names. Only administrators ask.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": true,
         "parameters": [
@@ -279,12 +271,8 @@
         "operationId": "listKGDeletions",
         "summary": "List the requests to delete a KG",
         "description": "The requests to delete a KG, the newest first, with the approvals each holds and lacks.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -434,12 +422,8 @@
         "operationId": "getKGDeletion",
         "summary": "Read a request to delete a KG",
         "description": "One request, with the approvals it holds, what it still lacks and how the deletion ended.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -548,14 +532,8 @@
         "operationId": "approveKGDeletion",
         "summary": "Approve the deletion of a KG",
         "description": "Gives the caller's approval. The need is the one of a proposal of the highest risk: two people, one of them with the role admin (a person who holds admin and approver gives both). The one who asked does not approve; a test deployment that allows a single approval (solo approval) takes one. The approval that meets the need starts the deletion in the background (202, state deleting); any other leaves the request waiting (200). For callers who may approve proposals.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "approver",
-          "model_steward",
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["approver", "model_steward", "admin"],
         "x-safe": false,
         "x-long-running": true,
         "parameters": [
@@ -740,12 +718,8 @@
         "operationId": "cancelKGDeletion",
         "summary": "Cancel a request to delete a KG",
         "description": "Withdraws a request that still waits for its approvals; a deletion that has begun is not stopped. For administrators.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -874,12 +848,8 @@
         "operationId": "startKGRekey",
         "summary": "Move a KG to the hash key of the installation",
         "description": "Starts the job that moves a KG hashed with the fixed key of the first generation to the hash key of the installation (ADR-0244): the same work as praxium ingest rekey, which calls the same function. Answers 202 with the job, which the Location names; poll it with GET. A KG that has a run going on is refused (409), and so is a KG that has a job running. A KG that has the key of the installation already ends the job as succeeded with result.already true. The job stops when the server stops: it is failed with the code server_stopped and is started again. Only administrators.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": true,
         "parameters": [
@@ -998,12 +968,8 @@
         "operationId": "listKGRekeys",
         "summary": "List the hash key moves of a KG",
         "description": "The jobs that moved, or tried to move, the KG to the hash key of the installation, the newest first. For administrators.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -1152,12 +1118,8 @@
         "operationId": "getKGRekey",
         "summary": "Read a hash key move",
         "description": "The state of one job, and what it moved when it succeeded. For administrators.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -1260,12 +1222,8 @@
         "operationId": "cancelKGRekey",
         "summary": "Stop a hash key move",
         "description": "Asks a job that runs to stop between two rows. The KG is moved up to there and the rows that are not moved yet keep their hash, which is read as before; a job started again goes on. A job that is over is refused (409). For administrators.",
-        "tags": [
-          "kg"
-        ],
-        "x-required-role": [
-          "admin"
-        ],
+        "tags": ["kg"],
+        "x-required-role": ["admin"],
         "x-safe": false,
         "x-long-running": true,
         "parameters": [
@@ -1388,13 +1346,8 @@
         "operationId": "cancelKGGraph",
         "summary": "Stop the copy of a KG into its graph",
         "description": "Stops the whole copy of the KG into its graph store that runs now (the one POST /v1/kgs/{kg}/graph-store:rebuild or a reload started). What was written stays in the graph, so the state of the copy says it did not go through (graph_export.ok false, code falkordb_canceled) until a copy goes through. A KG that is not copied now is refused (409). For administrators and operators.",
-        "tags": [
-          "graph-stores"
-        ],
-        "x-required-role": [
-          "admin",
-          "operator"
-        ],
+        "tags": ["graph-stores"],
+        "x-required-role": ["admin", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -1519,13 +1472,8 @@
         "operationId": "uploadSourceFile",
         "summary": "Upload a file of a file source",
         "description": "Puts a file into the input folder of the server (-source-inbox) under the name the definition of the dataset gives in connection.files, which has the effect of dropping the file there: the next trial, exploration, check or run reads it. The body is multipart/form-data with the part file and, for a source with more than one file, the part dataset (or the query dataset). At most 20 MB (413). The file is checked for the form the parser of the dataset reads: csv or json_lines text, or a workbook for xlsx (415); its rows are judged by a trial or a run, not here. The file never has the name it was sent with, and a name that holds a path cannot be in a definition. It is written under a temporary name and moved into place at once, so a run sees the old file or the new one. A server without an input folder answers server.feature_disabled. The Idempotency-Key is needed. For editors and operators whose grants cover the source.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "editor",
-          "operator"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["editor", "operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -1569,9 +1517,7 @@
                     "description": "The dataset the file is for."
                   }
                 },
-                "required": [
-                  "file"
-                ]
+                "required": ["file"]
               }
             }
           }
@@ -1658,12 +1604,8 @@
         "operationId": "listSourceUploads",
         "summary": "List the files of a file source",
         "description": "The files the datasets of a file source name, and whether the input folder holds each.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "read"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [
@@ -1811,12 +1753,8 @@
         "operationId": "rerunSyncRun",
         "summary": "Run a run again",
         "description": "Starts a new run of the same KG and source, applied the same way (at once or after a review), once the run is over. The new run is a run of its own: the Location names it and meta.rerun_of names the run it repeats. What the first run was told to accept is not carried over: a run again says it (accept) as a start does, and read says full to read every dataset whole. A run that is not over is refused (409). The Idempotency-Key is needed. For operators.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "operator"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
         "x-safe": false,
         "x-long-running": true,
         "parameters": [
@@ -1853,10 +1791,7 @@
                   "read": {
                     "type": "string",
                     "description": "incremental or full.",
-                    "enum": [
-                      "incremental",
-                      "full"
-                    ]
+                    "enum": ["incremental", "full"]
                   }
                 },
                 "required": [],
@@ -1902,9 +1837,7 @@
                     "updated_at": "2030-01-02T03:04:05Z",
                     "ended_at": null,
                     "end": null,
-                    "accept": [
-                      "first_apply"
-                    ],
+                    "accept": ["first_apply"],
                     "cancel_asked_at": null,
                     "report": {
                       "at": "",
@@ -2030,12 +1963,8 @@
         "operationId": "pauseSource",
         "summary": "Pause a source",
         "description": "Stops the source from starting a run, by hand or by its schedule, until it is resumed, and asks the runs it has going on to stop (meta.runs_cancel_asked says which). It is kept in the server, so a restart does not let the source go. The source says paused true and held true. For operators.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "operator"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -2163,12 +2092,8 @@
         "operationId": "resumeSource",
         "summary": "Resume a source",
         "description": "Lifts the pause of a source. A hold that a secret put on the source stays: it is lifted with POST /v1/secrets/{secret_id}:release-sources, and held says whether one is left. For operators.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "operator"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -2286,12 +2211,8 @@
         "operationId": "resetSourceBreaker",
         "summary": "Reset the breaker of a source",
         "description": "Closes the breaker of a source that failed again and again, so that it is reached at once; meta.breaker_was_open says whether it was open. The breaker is in the memory of the server that reaches the source. For operators.",
-        "tags": [
-          "ingest"
-        ],
-        "x-required-role": [
-          "operator"
-        ],
+        "tags": ["ingest"],
+        "x-required-role": ["operator"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [
@@ -2410,12 +2331,8 @@
         "operationId": "batchTypeOverlays",
         "summary": "Change several type overlays in one proposal",
         "description": "Adds, changes and removes the overlays of several types and traits as one change of the definitions: one proposal, one approval, one new definition set, and one restore (POST /v1/definition-sets/{set_no}/restores) takes all of it back. The risk grade is the highest of the changes. Each change that touches an overlay that is there names its tag in if_match (the ETag of GET /v1/type-overlays/{target_id}); a tag that is not the current one answers 412 for the whole batch, and a change the server refuses refuses the whole batch with every problem at its place (/changes/{n}/...). A batch the caller has open already is the proposal that holds it (already_proposed). dry_run checks and stores nothing. praxium model apply -server sends one batch. The Idempotency-Key is needed. For editors.",
-        "tags": [
-          "definitions"
-        ],
-        "x-required-role": [
-          "editor"
-        ],
+        "tags": ["definitions"],
+        "x-required-role": ["editor"],
         "x-safe": false,
         "x-long-running": false,
         "parameters": [

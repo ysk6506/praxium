@@ -22,6 +22,7 @@ export {
   batchGetObjects,
   cancelSyncRun,
   confirmSyncRun,
+  createKG,
   createUser,
   disableUser,
   discardSyncRun,
@@ -39,6 +40,8 @@ export {
   listRecordProblems,
   listSources,
   listSyncRuns,
+  requestKGDeletion,
+  rerunSyncRun,
   searchObjects,
   startSyncRun,
 } from "./generated/operations";
@@ -58,6 +61,8 @@ export type {
 export type {
   IngestSource,
   KG,
+  KGCreateRequest,
+  KGDeletion,
   LinkCounts,
   LinkTypeSummary,
   NeighborGroup,
@@ -84,5 +89,5 @@ export type {
   SyncRunStart,
   SyncRunWarning,
   TypeCount,
-  Valid,
 } from "./generated/types-names-02";
+export type { Valid } from "./generated/types-names-03";

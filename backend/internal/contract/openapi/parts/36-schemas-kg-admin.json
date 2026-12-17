@@ -12,17 +12,10 @@
           "role": {
             "type": "string",
             "description": "production (the one KG named main), test or candidate.",
-            "enum": [
-              "production",
-              "test",
-              "candidate"
-            ]
+            "enum": ["production", "test", "candidate"]
           }
         },
-        "required": [
-          "name",
-          "role"
-        ],
+        "required": ["name", "role"],
         "additionalProperties": false
       },
       "KGDeletion": {
@@ -46,22 +39,13 @@
                 "description": "The name of the KG."
               }
             },
-            "required": [
-              "id",
-              "name"
-            ],
+            "required": ["id", "name"],
             "additionalProperties": false
           },
           "state": {
             "type": "string",
             "description": "awaiting_approval, deleting, deleted, canceled or failed.",
-            "enum": [
-              "awaiting_approval",
-              "deleting",
-              "deleted",
-              "canceled",
-              "failed"
-            ]
+            "enum": ["awaiting_approval", "deleting", "deleted", "canceled", "failed"]
           },
           "risk": {
             "type": "string",
@@ -72,10 +56,7 @@
             "description": "Who asked."
           },
           "reason": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The reason the person gave, or null."
           },
           "requested_at": {
@@ -87,17 +68,11 @@
             "description": "What the approvals are given for: a hash of the id and the name of the KG."
           },
           "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When the request ended, UTC; null while it is open."
           },
           "error": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "Why a deletion failed; null for any other state.",
             "properties": {
               "code": {
@@ -109,10 +84,7 @@
                 "description": "The words, taken out of the shapes of a secret."
               }
             },
-            "required": [
-              "code",
-              "message"
-            ]
+            "required": ["code", "message"]
           },
           "approvals": {
             "type": "array",
@@ -142,12 +114,7 @@
                   "description": "Whether it was the single approval a test deployment allows."
                 }
               },
-              "required": [
-                "by",
-                "roles",
-                "at",
-                "solo"
-              ],
+              "required": ["by", "roles", "at", "solo"],
               "additionalProperties": false
             }
           },
@@ -188,10 +155,7 @@
             }
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "KGDeletionAnswer": {
         "type": "object",
@@ -204,10 +168,7 @@
             "$ref": "#/components/schemas/KGDeletionMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "KGDeletionList": {
         "type": "object",
@@ -224,10 +185,7 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "KGRekey": {
         "type": "object",
@@ -244,12 +202,7 @@
           "state": {
             "type": "string",
             "description": "running, succeeded, failed or canceled.",
-            "enum": [
-              "running",
-              "succeeded",
-              "failed",
-              "canceled"
-            ]
+            "enum": ["running", "succeeded", "failed", "canceled"]
           },
           "requested_by": {
             "type": "string",
@@ -260,10 +213,7 @@
             "description": "When, UTC."
           },
           "ended_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When it ended, UTC; null while it runs."
           },
           "cancel_asked": {
@@ -271,10 +221,7 @@
             "description": "Whether a stop was asked."
           },
           "result": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "What a job that succeeded did; null for any other state.",
             "properties": {
               "objects": {
@@ -290,25 +237,14 @@
                 "description": "True when the KG had the key of the installation already and nothing was moved."
               },
               "sealed_version": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "description": "The number of the version sealed after the move; null when no row was written."
               }
             },
-            "required": [
-              "objects",
-              "links",
-              "already",
-              "sealed_version"
-            ]
+            "required": ["objects", "links", "already", "sealed_version"]
           },
           "error": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "description": "Why a job failed; null for any other state.",
             "properties": {
               "code": {
@@ -320,10 +256,7 @@
                 "description": "The words, taken out of the shapes of a secret."
               }
             },
-            "required": [
-              "code",
-              "message"
-            ]
+            "required": ["code", "message"]
           }
         },
         "required": [
@@ -355,10 +288,7 @@
             }
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "KGRekeyAnswer": {
         "type": "object",
@@ -371,10 +301,7 @@
             "$ref": "#/components/schemas/KGRekeyMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "KGRekeyList": {
         "type": "object",
@@ -391,10 +318,7 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "SourceUpload": {
         "type": "object",
@@ -423,26 +347,14 @@
           "format": {
             "type": "string",
             "description": "csv, json_lines or xlsx.",
-            "enum": [
-              "csv",
-              "json_lines",
-              "xlsx"
-            ]
+            "enum": ["csv", "json_lines", "xlsx"]
           },
           "replaced": {
             "type": "boolean",
             "description": "Whether the file took the place of one that was there."
           }
         },
-        "required": [
-          "source_id",
-          "dataset",
-          "name",
-          "size",
-          "sha256",
-          "format",
-          "replaced"
-        ],
+        "required": ["source_id", "dataset", "name", "size", "sha256", "format", "replaced"],
         "additionalProperties": false
       },
       "SourceUploadAnswer": {
@@ -456,10 +368,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "SourceFile": {
         "type": "object",
@@ -478,27 +387,15 @@
             "description": "Whether the folder holds the file."
           },
           "size": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "Bytes; null when the file is not there."
           },
           "modified_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "When the file was last written, UTC; null when it is not there."
           }
         },
-        "required": [
-          "dataset",
-          "name",
-          "present",
-          "size",
-          "modified_at"
-        ],
+        "required": ["dataset", "name", "present", "size", "modified_at"],
         "additionalProperties": false
       },
       "SourceFileList": {
@@ -516,10 +413,7 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "OverlayBatchChange": {
         "type": "object",
@@ -528,10 +422,7 @@
           "op": {
             "type": "string",
             "description": "put (add or change the overlay of the target) or remove.",
-            "enum": [
-              "put",
-              "remove"
-            ]
+            "enum": ["put", "remove"]
           },
           "target": {
             "type": "string",
@@ -547,10 +438,7 @@
             "description": "The ETag of the overlay as it was read: needed when the overlay is there already, left out when it is not."
           }
         },
-        "required": [
-          "op",
-          "target"
-        ],
+        "required": ["op", "target"],
         "additionalProperties": false
       },
       "OverlayBatchRequest": {
@@ -575,9 +463,7 @@
             }
           }
         },
-        "required": [
-          "changes"
-        ],
+        "required": ["changes"],
         "additionalProperties": false
       },
       "OverlayBatchResult": {
@@ -587,33 +473,15 @@
           "state": {
             "type": "string",
             "description": "Where the batch stands.",
-            "enum": [
-              "merged",
-              "in_review",
-              "approved",
-              "unchanged",
-              "checked"
-            ]
+            "enum": ["merged", "in_review", "approved", "unchanged", "checked"]
           },
           "proposal_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "The proposal that carries the batch; null when nothing was proposed."
           },
           "risk_grade": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "R0",
-              "R1",
-              "R2",
-              "R3",
-              null
-            ],
+            "type": ["string", "null"],
+            "enum": ["R0", "R1", "R2", "R3", null],
             "description": "The highest risk of the changes of the batch: it decides how many approvals the proposal needs."
           },
           "approvals_needed": {
@@ -632,10 +500,7 @@
                 "description": "When not empty, one of the approvals is given with one of these roles."
               }
             },
-            "required": [
-              "count",
-              "roles"
-            ]
+            "required": ["count", "roles"]
           },
           "approvals_given": {
             "type": "integer",
@@ -645,10 +510,7 @@
             "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           },
           "set_no": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "description": "The number of the definition set the merge made; null while the batch is not merged. POST /v1/definition-sets/{set_no}/restores takes the whole batch back."
           },
           "already_proposed": {
@@ -673,19 +535,10 @@
                 "status": {
                   "type": "string",
                   "description": "added, changed, removed or unchanged.",
-                  "enum": [
-                    "added",
-                    "changed",
-                    "removed",
-                    "unchanged"
-                  ]
+                  "enum": ["added", "changed", "removed", "unchanged"]
                 }
               },
-              "required": [
-                "op",
-                "target",
-                "status"
-              ],
+              "required": ["op", "target", "status"],
               "additionalProperties": false
             }
           }
@@ -712,10 +565,7 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "SourceControlMeta": {
         "type": "object",
@@ -744,10 +594,7 @@
             "description": "reset-breaker only: whether the breaker had cut the source off."
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions"
-        ]
+        "required": ["trace_id", "allowed_actions"]
       },
       "SourceControlAnswer": {
         "type": "object",
@@ -760,10 +607,7 @@
             "$ref": "#/components/schemas/SourceControlMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       },
       "SyncRunRerunMeta": {
         "type": "object",
@@ -785,11 +629,7 @@
             "description": "The id of the run that was repeated."
           }
         },
-        "required": [
-          "trace_id",
-          "allowed_actions",
-          "rerun_of"
-        ]
+        "required": ["trace_id", "allowed_actions", "rerun_of"]
       },
       "SyncRunRerunAnswer": {
         "type": "object",
@@ -802,10 +642,7 @@
             "$ref": "#/components/schemas/SyncRunRerunMeta"
           }
         },
-        "required": [
-          "data",
-          "meta"
-        ]
+        "required": ["data", "meta"]
       }
     }
   }
