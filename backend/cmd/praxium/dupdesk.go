@@ -291,3 +291,10 @@ func dupKeyHash(name, value string) (string, bool) {
 	h, ok := ingest.ExceptionKeyHash(name, value)
 	return hex.EncodeToString(h[:]), ok
 }
+
+// UnclearKeyLines are the key lines the split of a merge cannot give to a side by itself (kgread.DuplicateSplitScout): the lines a person gives in the decision of different
+// (ADR-0255 decision 4).
+func (o *dupDesk) UnclearKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error) {
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Ledger: o.Store, KeyHash: dupKeyHash}
+	return rec.UnclearLines(ctx, kg, retired, into)
+}

@@ -3631,6 +3631,13 @@
             "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
             "type": "string"
           },
+          "key_assignments": {
+            "description": "KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesKeyAssignment"
+            },
+            "type": "array"
+          },
           "keys": {
             "description": "Keys are the strong keys of the two objects when the decision was made.",
             "items": {
@@ -3666,6 +3673,25 @@
           "pair",
           "verdict",
           "reason"
+        ],
+        "type": "object"
+      },
+      "DefDuplicatesKeyAssignment": {
+        "additionalProperties": false,
+        "description": "KeyAssignment gives one key line, by its reference (kl-...), to one of the two objects of the pair: the line goes back to the absorbed object or stays with the survivor.",
+        "properties": {
+          "keeps": {
+            "description": "Keeps is the id of the object of the pair that holds the line.",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line is the reference of the key line the refusal of the split named.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "keeps"
         ],
         "type": "object"
       },
@@ -10463,7 +10489,7 @@
         "description": "Two objects of one type that may be one thing. The scan found them by evidence (ADR-0242); it never merges them. A caller sees a candidate only when it reads both objects.",
         "properties": {
           "apply_state": {
-            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge was refused (see problems). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
             "enum": [
               "",
               "waiting_for_lease",
@@ -10819,6 +10845,68 @@
         ],
         "type": "object"
       },
+      "DuplicateKeyAssignment": {
+        "description": "Gives one key line to one of the two objects of the pair.",
+        "properties": {
+          "keeps": {
+            "description": "The id of the object that holds the line: the absorbed object takes it back, the other one keeps it.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The reference of the key line, as the refusal of the split named it.",
+            "pattern": "^kl-[0-9a-f]{16}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "keeps"
+        ],
+        "type": "object"
+      },
+      "DuplicateKeyAssignments": {
+        "description": "For the proposal to revert a merge whose split was refused with key_origin_unclear: which of the two objects keeps each key line it listed. Every listed line is given exactly once and no other line is given; a revert with no assignments is as it was. It is approved like any revert and applied by the same split.",
+        "items": {
+          "$ref": "#/components/schemas/DuplicateKeyAssignment"
+        },
+        "maxItems": 64,
+        "type": "array"
+      },
+      "DuplicateKeyLine": {
+        "description": "A key line of the identification index that was made while two merged objects were one thing, and that the split cannot give to one of them by itself. It tells the key by its name and the line by a reference, never by a value.",
+        "properties": {
+          "key": {
+            "description": "The name of the key: the names of the properties and the identifier schemes it is made of, joined by +; unknown when the model does not name them.",
+            "type": "string"
+          },
+          "line": {
+            "description": "The reference of the line (kl- and sixteen hexadecimal characters). It is the same for the same line and says nothing of the value.",
+            "pattern": "^kl-[0-9a-f]{16}$",
+            "type": "string"
+          },
+          "sides": {
+            "description": "The two objects the line may go to: the one that was absorbed, then the one it was merged into. A key assignment names one of them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "description": "The sources whose runs made the line.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "line",
+          "key",
+          "sides",
+          "sources"
+        ],
+        "type": "object"
+      },
       "DuplicateListMeta": {
         "description": "DuplicateMeta with how much of the list the page holds. For a caller whose reads are cut, total counts what the pages proved; truncated with the reason scan_window says one request looked at as many candidates as it may and the page is short: go on with the cursor.",
         "properties": {
@@ -11007,6 +11095,13 @@
           "grade": {
             "description": "The grade of the value that lost; empty for the other kinds.",
             "type": "string"
+          },
+          "key_lines": {
+            "description": "Only for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of. Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            },
+            "type": "array"
           },
           "kind": {
             "description": "merge_value_differs (a value lost to another), decision_contradicted (a pair decided to be different has a strong key in common now) or merge_refused (the merge was refused, location says why).",
@@ -15135,8 +15230,11 @@
         "type": "object"
       },
       "IdentityRevertRequest": {
-        "description": "The reason to undo a merge.",
+        "description": "The reason to undo a merge, and, when the split of the merge was refused with key_origin_unclear, who keeps each key line it listed.",
         "properties": {
+          "key_assignments": {
+            "$ref": "#/components/schemas/DuplicateKeyAssignments"
+          },
           "reason": {
             "description": "Why the merge is undone. It is needed, is at most 1000 characters, and is never put in an audit line.",
             "maxLength": 1000,
@@ -40196,7 +40294,7 @@
     },
     "/v1/kgs/{kg}/identity-events/{event_id}:revert": {
       "post": {
-        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
+        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. If the split is refused later with key_origin_unclear (the problems of the candidate list each key line it cannot give to a side), propose the revert again with key_assignments: the object that keeps each listed line. Every listed line is given exactly once and no other line is given. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
         "operationId": "revertIdentityEvent",
         "parameters": [
           {

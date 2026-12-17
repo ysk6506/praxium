@@ -117,7 +117,8 @@ func (c *call) getIdentityEvent() {
 }
 
 type revertBody struct {
-	Reason string `json:"reason"`
+	Reason         string                          `json:"reason"`
+	KeyAssignments []kgread.DuplicateKeyAssignment `json:"key_assignments,omitempty"`
 }
 
 // revertIdentityEvent serves POST /v1/kgs/{kg}/identity-events/{event_id}:revert: the proposal that turns the pair of a merge into different. The merge is split when it is
@@ -131,7 +132,7 @@ func (c *call) revertIdentityEvent() {
 	if !c.readIdempotent(&body) {
 		return
 	}
-	res, p := c.v().read.IdentityRevertDraft(c.r.Context(), c.request(), id, body.Reason)
+	res, p := c.v().read.IdentityRevertDraft(c.r.Context(), c.request(), id, body.Reason, body.KeyAssignments)
 	if p != nil {
 		c.failProblem(p)
 		return

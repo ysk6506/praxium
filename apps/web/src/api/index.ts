@@ -54,9 +54,9 @@ export type {
   Freshness,
   GetData,
   GetRequest,
-  IdentifierItem,
 } from "./generated/types";
 export type {
+  IdentifierItem,
   IngestSource,
   KG,
   LinkCounts,

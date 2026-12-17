@@ -11,51 +11,68 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// Attribute implements duplicates.Ledger (ADR-0255 decision 4). A key line that was made after the merge, while the two objects were one thing, is held by the survivor (or the
-// object it went into): a source that changed a key value while the objects were merged made it. It belongs to the absorbed side when the source that made it (the change
-// batch that bound it says which) has records only on that side, or has records on both sides and the key is one the values of the absorbed side's records make and the survivor
-// side's do not. A line that is neither is left, and a line that is not clear stops the split.
-func (s *Store) Attribute(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, chain []string, origin duplicates.SplitOrigin) error {
-	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
+// LateLines implements duplicates.Ledger (ADR-0255 decision 4). A key line that was made after the merge, while the two objects were one thing, is held by the survivor (or the
+// object it went into): a source that changed a key value while the objects were merged made it. The change batch that bound the line says which source made it. The lines
+// the record has already are not given.
+func (s *Store) LateLines(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, chain []string) ([]duplicates.LateLine, error) {
+	var out []duplicates.LateLine
+	err := s.pool.Tx(ctx, pgconn.RoleApplier, true, func(tx *sql.Tx) error {
 		schema, e := schemaOf(ctx, tx, kg)
 		if e != nil {
 			return e
 		}
-		var raw []byte
-		if e := tx.QueryRowContext(ctx, `SELECT keys FROM dup_merge WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed).Scan(&raw); e != nil {
-			return e
-		}
-		var have []keyLine
-		if e := json.Unmarshal(raw, &have); e != nil {
+		have, e := heldLines(ctx, tx, kg, rec.Absorbed)
+		if e != nil {
 			return e
 		}
 		lines, e := lateLines(ctx, tx, schema, chain, rec.MergeSeq)
 		if e != nil {
 			return e
 		}
-		var add []keyLine
 		for _, l := range lines {
-			if holds(have, l.keyLine) {
-				continue
-			}
-			mine, e := absorbedLine(l, origin)
-			if e != nil {
-				return e
-			}
-			if mine {
-				add = append(add, l.keyLine)
+			if !holds(have, l.keyLine) {
+				out = append(out, duplicates.LateLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash, Source: l.Source})
 			}
 		}
-		if len(add) == 0 {
+		return nil
+	})
+	return out, pgconn.DBErr(err, "read the key lines made while merged")
+}
+
+// AddKeys implements duplicates.Ledger: the lines are added to the lines of the record, so that a split gives them back to the absorbed object.
+func (s *Store) AddKeys(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, lines []duplicates.LateLine) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
+		have, e := heldLines(ctx, tx, kg, rec.Absorbed)
+		if e != nil {
+			return e
+		}
+		n := len(have)
+		for _, l := range lines {
+			k := keyLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash}
+			if !holds(have, k) {
+				have = append(have, k)
+			}
+		}
+		if len(have) == n {
 			return nil
 		}
-		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET keys = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed, jsonText(append(have, add...)))
+		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET keys = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed, jsonText(have))
 		return e
 	})
-	if err == duplicates.ErrOriginUnclear {
-		return err
-	}
 	return pgconn.DBErr(err, "attribute the key lines made while merged")
+}
+
+// heldLines are the lines the record of a merge has.
+func heldLines(ctx context.Context, tx *sql.Tx, kg graph.KGID, absorbed string) ([]keyLine, error) {
+	var raw []byte
+	if e := tx.QueryRowContext(ctx, `SELECT keys FROM dup_merge WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed).Scan(&raw); e != nil {
+		return nil, e
+	}
+	var have []keyLine
+	return have, json.Unmarshal(raw, &have)
 }
 
 // lateLine is a key line bound after the merge with the source of the change that bound it.
@@ -93,26 +110,4 @@ func holds(lines []keyLine, l keyLine) bool {
 		}
 	}
 	return false
-}
-
-// absorbedLine says whether a line made while merged is the absorbed side's, and ErrOriginUnclear when it cannot be told.
-func absorbedLine(l lateLine, o duplicates.SplitOrigin) (bool, error) {
-	if l.Source == "" {
-		return false, nil // no source made it: a change of the KG that is not an ingest
-	}
-	mine, theirs := o.Absorbed.Sources[l.Source], o.Survivor.Sources[l.Source]
-	switch {
-	case mine && !theirs:
-		return true, nil
-	case !mine:
-		return false, nil
-	}
-	inMine, inTheirs := l.CtxNo == 0 && o.Absorbed.Keys[l.SigHash], l.CtxNo == 0 && o.Survivor.Keys[l.SigHash]
-	switch {
-	case inMine && !inTheirs:
-		return true, nil
-	case inTheirs && !inMine:
-		return false, nil
-	}
-	return false, duplicates.ErrOriginUnclear
 }

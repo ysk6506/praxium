@@ -3,6 +3,7 @@ title: 서버 운영하기 — 첫 관리자, 사용자와 토큰, 운영 모드
 kind: guide
 status: active
 follows:
+  - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
   - docs/design-docs/adr/0044-built-in-authentication-with-access-tokens.md
   - docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md
 covers:
@@ -529,6 +530,20 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 | `-trial-max-concurrent` | 2 | 서버 전체에서 동시에 도는 시험. 한 소스는 하나씩만 |
 
 값은 `GET /v1/capabilities`의 `trial_ingests`에 한도로 올라와요.
+
+### 합친 객체를 되돌렸는데 분리가 거절될 때 (ADR-0255)
+
+합친 두 객체는 되돌리기(`POST /v1/kgs/{kg}/identity-events/{event_id}:revert`)를 제안하고 승인하면 서버가 다시 둘로 나눠요. 합쳐져 있는 동안 소스가 키 값(시리얼 번호, 시스템 UUID 같은 것)을 바꿨으면 서버가 그 키를 어느 객체에 돌려줄지 스스로 정하지 못할 때가 있어요. 같은 소스의 두 레코드가 합쳐졌고, 어느 쪽 값이 그 키를 만들었는지 가릴 수 없는 경우예요. 서버는 짐작으로 나누지 않고 분리를 하지 않아요. 두 객체는 합쳐진 채로 남고 아무것도 바뀌지 않아요.
+
+**무엇이 막혔는지 보기.** 후보 한 건을 읽으면(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`) `apply_state`가 `blocked`이고 `problems`에 `merge_refused`가 `key_origin_unclear`와 함께 있어요. 그 안의 `key_lines`가 정하지 못한 줄이에요. 줄마다 `line`(`kl-`로 시작하는 참조), `key`(키 이름, 예: `redfish_system_id`), `sides`(줄이 갈 수 있는 두 객체. 앞이 합쳐졌던 객체, 뒤가 남은 객체), `sources`(그 줄을 만든 소스)가 있어요. 키의 값은 나오지 않아요.
+
+**누가 가질지 정하기.** 같은 되돌리기를 `key_assignments`와 함께 다시 제안해요.
+
+```json
+{"reason": "서버 둘은 다른 장비다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+`keeps`는 `sides`의 둘 중 하나예요. 합쳐졌던 객체를 고르면 그 줄이 그 객체로 돌아가고, 남은 객체를 고르면 줄이 거기 남아요. 줄을 정하려면 그 키 값을 만든 소스의 레코드가 어느 객체의 것인지 보세요(객체의 값마다 `source_ref`가 있어요). 목록에 있는 줄을 하나도 빠뜨리지 않고 한 번씩만 넣어야 하고, 목록에 없는 줄은 넣을 수 없어요. 어긋나면 `422 invalid_input.field`(`field`가 `key_assignments`)로 거절하고 지금 정해야 하는 줄의 목록을 함께 줘요. 이 제안도 다른 되돌리기와 같은 위험 등급이고 같은 승인을 거쳐요. 병합되면 서버가 나누고, 이어서 두 소스를 다시 읽으면 객체가 섞이지 않아요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 

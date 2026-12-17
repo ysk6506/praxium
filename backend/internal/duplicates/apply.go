@@ -40,6 +40,8 @@ type ApplyProblem struct {
 	Kind     string `json:"kind"`
 	Location string `json:"location"`
 	Grade    string `json:"grade,omitempty"`
+	// Lines are the key lines a refused split cannot give to a side (key_origin_unclear): a person gives them in the decision of different (ADR-0255 decision 4).
+	Lines []KeyLine `json:"key_lines,omitempty"`
 }
 
 // Decision is a row of the exceptions of a type at the head of the definitions.
@@ -84,10 +86,11 @@ type Ledger interface {
 	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
-	// Attribute finds the lines of the index that were made while the two objects were one thing and belong to the absorbed side (by the source that made them and, where the
-	// source has records on both sides, by the key the values of each side make) and adds them to the lines of the record, so that Split gives them back. It gives
-	// ErrOriginUnclear when it cannot tell a line, and changes nothing then. It does the same again without harm.
-	Attribute(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string, origin SplitOrigin) error
+	// LateLines are the lines of the index that were made after the merge and are held by the objects of the chain and not yet in the record's lines, each with the source whose
+	// change made it.
+	LateLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]LateLine, error)
+	// AddKeys adds lines to the lines of the record, so that Split gives them back to the absorbed object. It does the same again without harm.
+	AddKeys(ctx context.Context, kg graph.KGID, rec MergeRecord, lines []LateLine) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.

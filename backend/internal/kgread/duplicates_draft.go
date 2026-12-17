@@ -27,6 +27,29 @@ type DuplicateKeyReader interface {
 type DuplicateDecision struct {
 	// Verdict is same or different; Survivor, for same, is the object that stays (empty lets the rule of the ADR choose); Reason is why.
 	Verdict, Survivor, Reason string
+	// KeyAssignments give the key lines a split cannot tell the owner of to a side (ADR-0255 decision 4); only a decision of different has them.
+	KeyAssignments []DuplicateKeyAssignment
+}
+
+// DuplicateKeyAssignment gives one key line, by its reference, to one of the two objects of the pair.
+type DuplicateKeyAssignment struct {
+	Line  string `json:"line"`
+	Keeps string `json:"keeps"`
+}
+
+// assignmentRows are the assignments as the row of a decision keeps them.
+func assignmentRows(list []DuplicateKeyAssignment) []duplicates.KeyAssignment {
+	var out []duplicates.KeyAssignment
+	for _, a := range list {
+		out = append(out, duplicates.KeyAssignment{Line: a.Line, Keeps: a.Keeps})
+	}
+	return out
+}
+
+// DuplicateSplitScout is what a place that applies the decisions also gives: the key lines the split of a merge cannot give to a side by itself (the object retired went into the
+// object into). A book without it gives no line, and a decision cannot assign any.
+type DuplicateSplitScout interface {
+	UnclearKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
 }
 
 // DuplicateDraft is the row a decision makes, with the candidate it is of and what the merge would do.
@@ -58,6 +81,9 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	if p := checkDecision(it.Candidate, d); p != nil {
 		return zero, p
 	}
+	if p := s.checkAssignments(ctx, req, it.Candidate, d); p != nil {
+		return zero, p
+	}
 	keys, p := s.strongKeys(ctx, req, it.Candidate)
 	if p != nil {
 		return zero, p
@@ -66,8 +92,68 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	if err != nil {
 		return zero, &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "verdict"}}
 	}
+	row.KeyAssignments = assignmentRows(d.KeyAssignments)
 	out := DuplicateDraft{Item: it, Row: row, TypeName: it.TypeName, Preview: s.MergePreview(it)}
 	return Result[DuplicateDraft]{Data: out, Meta: got.Meta, Reads: got.Reads, Count: got.Count}, nil
+}
+
+// checkAssignments judges the key lines a decision gives to a side: a decision that gives none is as it was (a split that cannot tell a line is refused when it is applied, and says
+// which); one that gives some gives each line the split cannot tell the owner of exactly once, to one of the two objects, and no other line. The refusal names the lines.
+func (s *Service) checkAssignments(ctx context.Context, req Request, c duplicates.Candidate, d DuplicateDecision) *Problem {
+	if len(d.KeyAssignments) == 0 {
+		return nil
+	}
+	bad := func(reason string, lines []duplicates.KeyLine) *Problem {
+		params := map[string]any{"field": "key_assignments", "reason": reason}
+		if lines != nil {
+			params["key_lines"] = lines
+		}
+		return &Problem{Code: "invalid_input.field", Params: params}
+	}
+	if d.Verdict != duplicates.VerdictDifferent {
+		return bad("only_with_different", nil)
+	}
+	lines, p := s.unclearLines(ctx, req, c)
+	if p != nil {
+		return p
+	}
+	need := map[string]bool{}
+	for _, l := range lines {
+		need[l.Line] = true
+	}
+	given := map[string]bool{}
+	for _, a := range d.KeyAssignments {
+		if given[a.Line] || !need[a.Line] || (a.Keeps != c.A.String() && a.Keeps != c.B.String()) {
+			return bad("assign_each_unclear_line_once", lines)
+		}
+		given[a.Line] = true
+	}
+	if len(given) != len(need) {
+		return bad("assign_each_unclear_line_once", lines)
+	}
+	return nil
+}
+
+// unclearLines are the key lines the split of the merge of the pair of a candidate cannot give to a side by itself; none when the two are not merged.
+func (s *Service) unclearLines(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.KeyLine, *Problem) {
+	sc, ok := s.Duplicates.(DuplicateSplitScout)
+	if !ok {
+		return nil, nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return nil, p
+	}
+	for _, pair := range [][2]graph.ObjectID{{c.A, c.B}, {c.B, c.A}} {
+		lines, err := sc.UnclearKeyLines(ctx, kg, pair[0].String(), pair[1].String())
+		if err != nil {
+			return nil, s.Refuse(req, err)
+		}
+		if len(lines) > 0 {
+			return lines, nil
+		}
+	}
+	return nil, nil
 }
 
 // strongKeys are the strong keys the two objects of a candidate hold now, for a book that can read them.

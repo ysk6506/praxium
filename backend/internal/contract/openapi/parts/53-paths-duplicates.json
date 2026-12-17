@@ -885,7 +885,7 @@
       "post": {
         "operationId": "revertIdentityEvent",
         "summary": "Propose to revert a merge",
-        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
+        "description": "Makes the proposal that turns the pair of a merge into different, which is how a merge is undone: the identity history is never rewound, so the approved proposal has the job split the two objects and the split is a new event. Only a merge nobody has split can be reverted. If the split is refused later with key_origin_unclear (the problems of the candidate list each key line it cannot give to a side), propose the revert again with key_assignments: the object that keeps each listed line. Every listed line is given exactly once and no other line is given. The caller needs the editor role on the scope of the type and has to read both objects. The Idempotency-Key is needed.",
         "tags": ["kg"],
         "x-required-role": ["editor"],
         "x-safe": false,

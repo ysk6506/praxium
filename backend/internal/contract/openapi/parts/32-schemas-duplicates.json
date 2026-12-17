@@ -160,7 +160,7 @@
           },
           "apply_state": {
             "type": "string",
-            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge was refused (see problems). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
             "enum": [
               "",
               "waiting_for_lease",
@@ -437,15 +437,26 @@
         },
         "required": ["verdict", "reason"]
       },
+      "DuplicateKeyAssignments": {
+        "type": "array",
+        "description": "For the proposal to revert a merge whose split was refused with key_origin_unclear: which of the two objects keeps each key line it listed. Every listed line is given exactly once and no other line is given; a revert with no assignments is as it was. It is approved like any revert and applied by the same split.",
+        "maxItems": 64,
+        "items": {
+          "$ref": "#/components/schemas/DuplicateKeyAssignment"
+        }
+      },
       "IdentityRevertRequest": {
         "type": "object",
-        "description": "The reason to undo a merge.",
+        "description": "The reason to undo a merge, and, when the split of the merge was refused with key_origin_unclear, who keeps each key line it listed.",
         "properties": {
           "reason": {
             "type": "string",
             "description": "Why the merge is undone. It is needed, is at most 1000 characters, and is never put in an audit line.",
             "minLength": 1,
             "maxLength": 1000
+          },
+          "key_assignments": {
+            "$ref": "#/components/schemas/DuplicateKeyAssignments"
           }
         },
         "required": ["reason"]
@@ -513,9 +524,62 @@
           "grade": {
             "type": "string",
             "description": "The grade of the value that lost; empty for the other kinds."
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of. Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            }
           }
         },
         "required": ["kind", "location", "grade"]
+      },
+      "DuplicateKeyLine": {
+        "type": "object",
+        "description": "A key line of the identification index that was made while two merged objects were one thing, and that the split cannot give to one of them by itself. It tells the key by its name and the line by a reference, never by a value.",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The reference of the line (kl- and sixteen hexadecimal characters). It is the same for the same line and says nothing of the value.",
+            "pattern": "^kl-[0-9a-f]{16}$"
+          },
+          "key": {
+            "type": "string",
+            "description": "The name of the key: the names of the properties and the identifier schemes it is made of, joined by +; unknown when the model does not name them."
+          },
+          "sides": {
+            "type": "array",
+            "description": "The two objects the line may go to: the one that was absorbed, then the one it was merged into. A key assignment names one of them.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "description": "The sources whose runs made the line.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["line", "key", "sides", "sources"]
+      },
+      "DuplicateKeyAssignment": {
+        "type": "object",
+        "description": "Gives one key line to one of the two objects of the pair.",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The reference of the key line, as the refusal of the split named it.",
+            "pattern": "^kl-[0-9a-f]{16}$"
+          },
+          "keeps": {
+            "type": "string",
+            "description": "The id of the object that holds the line: the absorbed object takes it back, the other one keeps it."
+          }
+        },
+        "required": ["line", "keeps"]
       },
       "DuplicateDecisionAnswer": {
         "type": "object",

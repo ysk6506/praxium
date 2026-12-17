@@ -276,7 +276,7 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 
 // IdentityRevertDraft makes the row that turns the pair of a merge into different: the proposal of it is what a revert is. The event must be a merge nobody has split, and
 // the caller reads both objects.
-func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reason string) (Result[DuplicateDraft], *Problem) {
+func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reason string, assign []DuplicateKeyAssignment) (Result[DuplicateDraft], *Problem) {
 	var zero Result[DuplicateDraft]
 	got, p := s.IdentityEventGet(ctx, req, id)
 	if p != nil {
@@ -297,7 +297,7 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		cand.Objects = it.Objects
 	}
 	row := Result[DuplicateItem]{Data: cand, Meta: got.Meta, Reads: got.Reads, Count: 1}
-	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)}, false)
+	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason), KeyAssignments: assign}, false)
 }
 
 // revertRefused says why a merge cannot be reverted: when its survivor went into another object since, and its survivor cannot be read, the merge that has to be

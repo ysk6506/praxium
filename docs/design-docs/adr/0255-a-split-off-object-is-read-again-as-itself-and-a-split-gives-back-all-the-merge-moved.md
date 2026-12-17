@@ -9,6 +9,8 @@ enforced_by:
   - backend/cmd/praxium/split_reingest_origin_pg_test.go
   - backend/cmd/praxium/split_reingest_inner_pg_test.go
   - backend/cmd/praxium/split_reingest_uplink_pg_test.go
+  - backend/cmd/praxium/split_reingest_assign_pg_test.go
+  - backend/internal/duplicates/keylines_test.go
   - backend/internal/duplicates/splitplan_test.go
   - backend/internal/duplicates/revertkeys_test.go
   - backend/internal/pgduplicates/split_test.go
@@ -20,7 +22,7 @@ touches_protected:
   - docs/design-docs/adr/0242-duplicate-management-candidates-found-by-evidence-merge-and-split-decided-by-people-and-overlap-warnings-in-the-trial.md
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
-decision_hash: 621657f3a3d6f816
+decision_hash: c02935b16477670b
 ---
 # ADR-0255 분리한 객체의 원본을 다시 수집해도 그 객체로 이어지고, 분리는 합치기가 옮긴 값과 링크와 식별 기록을 모두 돌려준다
 
@@ -62,7 +64,10 @@ decision_hash: 621657f3a3d6f816
 4. **식별자**: `dup_merge`가 적어 둔 옮긴 식별자를 R에 다시 열고 S와 사슬의 객체에서 닫는다.
 5. **식별 색인의 키 줄**: 합치기가 옮긴 줄을 R로 돌려준다. 줄을 지금 가진 객체는 S이거나 S가 합쳐진 사슬의 객체이다(`dup_merge`를 따라 찾는다. 사슬은 64번까지). 다른 객체가 가진 줄은 건드리지 않는다.
    - **합쳐진 동안 만들어진 줄은 출처로 가른다.** 합친 뒤 소스가 키 값을 바꾸면(레코드에 키가 둘 이상일 때 한 키만 바뀌어 레코드가 남는 객체로 이어지고 바뀐 키가 새 줄로 묶인다) 줄은 합치기 때 적어 둔 목록에 없다. 줄을 묶은 변경 묶음(`change_batch`)이 소스를 말하므로, 분리가 그 소스의 레코드가 어느 쪽에 있는지 본다. 흡수됐던 쪽에만 있으면 R의 줄이고, 남는 쪽에만 있거나 소스가 없으면 그대로 둔다. 두 쪽 모두에 그 소스의 레코드가 있으면 각 쪽 레코드의 값이 만드는 키(식별 단계가 서명하는 이름과 값)로 가른다. 한쪽의 값만 그 키를 만들면 그쪽 줄이다.
-   - **가를 수 없으면 분리를 거절한다.** 두 쪽 모두에 그 소스의 레코드가 있고 키로도 가를 수 없는 줄(예: 같은 소스의 두 레코드가 합쳐졌고 남는 쪽이 같은 키의 값을 이겨서 흡수됐던 쪽의 값이 남아 있지 않은 경우)이 있으면 분리는 `key_origin_unclear`로 거절된다. 합쳐진 채 그대로 두고 아무것도 바꾸지 않으므로 객체가 섞이지 않는다. 이 경우를 사람이 풀 길은 지금 없다(알려진 한계). 줄이 어디에 묶여야 하는지 기록이 없어서 짐작으로 나누지 않는 쪽을 택했다.
+   - **가를 수 없으면 분리를 거절하고, 사람이 정하게 한다.** 두 쪽 모두에 그 소스의 레코드가 있고 키로도 가를 수 없는 줄(예: 같은 소스의 두 레코드가 합쳐졌고 남는 쪽이 같은 키의 값을 이겨서 흡수됐던 쪽의 값이 남아 있지 않은 경우)이 있으면 분리는 `key_origin_unclear`로 거절된다. 합쳐진 채 그대로 두고 아무것도 바꾸지 않으므로 객체가 섞이지 않는다. 줄이 어디에 묶여야 하는지 기록이 없으므로 짐작으로 나누지 않고, 중복 관리가 사람이 정하는 것(ADR-0242)이므로 사람이 정하게 한다.
+     - **거절은 줄을 하나씩 알려 준다.** 후보의 `problems`에 `merge_refused`와 위치 `key_origin_unclear`, 그리고 `key_lines`가 있다. 줄마다 참조(`line`. `kl-`와 16자리 16진수, 색인에서 줄의 자리를 해시한 것이라 값이 없고 같은 줄은 늘 같다), 키 이름(`key`. 모델의 스킴과 속성 이름, 합친 키는 `+`로 잇는다. 이름을 모르면 `unknown`), 줄이 갈 수 있는 두 객체(`sides`. 흡수됐던 객체와 남은 객체의 ID)와 줄을 만든 소스(`sources`)를 싣는다. 키의 값은 싣지 않는다(값이 아니라 해시한 참조만 쓰므로 읽을 수 없는 호출자에게도 값이 새지 않는다). 해결하는 법은 계약의 설명과 운영 안내서에 있다.
+     - **사람의 결정이 줄을 준다.** 다르다 결정의 행(`identity_exceptions`의 행)에 선택 항목 `key_assignments`(`{line, keeps}`의 목록)가 있다. `keeps`는 쌍의 두 객체 가운데 줄을 가질 객체이다. 되돌리기 제안(`identity-events/{event_id}:revert`)이 받는다(합쳐진 쌍은 흡수된 객체가 살아 있지 않아 후보 결정 제안 `:propose`로는 정할 수 없고, 되돌리기가 그 길이다). 제안을 만들 때 가를 수 없는 줄을 지금 다시 구해 **목록의 줄을 하나도 빠짐없이 한 번씩, 목록에 없는 줄은 하나도 넣지 않았는지** 검사하고, 어긋나면 422 `invalid_input.field`(`field = key_assignments`)와 목록을 돌려준다. 행 자체의 검사(`identity_exceptions.row.key_assignment`)는 다르다 결정에만, 한 줄 한 번, 쌍의 두 객체 중 하나, 참조의 모양을 확인한다. 이 제안은 다른 되돌리기와 같은 위험 등급, 같은 승인과 병합을 거치고 같은 `SplitJob`이 적용한다. 줄을 주지 않은 결정은 전과 같다(적용할 때 거절하고 목록을 알려 준다).
+     - **적용할 때는 느슨하게 읽는다.** 적용은 줄을 다시 구해 가를 수 없는 줄에만 결정의 줄을 쓰고, 그사이 가를 수 있게 된 줄에 대한 결정은 무시한다. 결정에 없는 가를 수 없는 줄이 남아 있으면 다시 거절하고 목록을 알려 준다(새 줄이 생겼을 때). 키 줄 이름은 색인에 이름이 없으므로(`sig`가 비어 있다) 객체가 지금 가진 값이 만드는 키와 대조해서 구한다.
 6. **다음 계산**: 사슬의 끝 객체와 거기에 (직접 또는 다른 객체를 거쳐) 합쳐진 모든 객체의 식별 참조를 미해결로 돌려 다음 계산의 출발 레코드로 표시한다(모든 실행이 읽는다). 위 1~5가 그 자리에서 맞게 해 두므로 이것은 뒤에 일어난 변화(합쳐진 동안 소스가 바꾼 값)와, 합치기에서 R의 값에 밀려 S가 받지 못했던 같은 소스의 다른 레코드의 값을 마저 맞추는 안전장치이다.
 7. **식별자를 가진 객체의 합치기**: 같은 배치에서 물러나는 객체의 식별자를 닫는 것을 배치 검사가 허용한다(`graph`의 상태 검사). 이것이 없으면 원인 5의 합치기가 막힌다.
 
@@ -73,7 +78,7 @@ decision_hash: 621657f3a3d6f816
 | 진입점 | 합치기·분리·식별과의 관계 | 고친 뒤 |
 |---|---|---|
 | `POST /v1/kgs/{kg}/duplicate-candidates/{id}:propose` | `same` 또는 `different` 행을 제안하고 승인과 병합을 거친다 | 같다 행의 키는 합치기 전 키이다(바뀌지 않음). 다르다를 같다 행으로 되바꿔도 같다 |
-| `POST /v1/kgs/{kg}/identity-events/{id}:revert` | 합친 쌍의 같다 행을 다르다 행으로 바꾸는 제안을 만든다 | 행의 키가 결정 2의 키이다. 남는 쪽의 키에 흡수된 쪽의 키가 없다 |
+| `POST /v1/kgs/{kg}/identity-events/{id}:revert` | 합친 쌍의 같다 행을 다르다 행으로 바꾸는 제안을 만든다 | 행의 키가 결정 2의 키이다. 남는 쪽의 키에 흡수된 쪽의 키가 없다. 선택 항목 `key_assignments`로 가를 수 없는 키 줄을 줄마다 한 객체에 준다(결정 3의 5) |
 | 제안의 승인과 병합 (`/v1/proposals/{id}:approve`, `:merge`, 한 사람 서버의 자동 승인) | 정의의 머리가 바뀐다 | 바뀌지 않음 |
 | 적용 작업(`dupapply`, 수집 실행이 끝날 때, 5분마다, `duplicate-scans:rescan`) | 머리의 행과 `dup_merge`를 맞춘다 | 분리가 결정 3의 1~6을 한 배치로 한다. 되풀이해 돌려도 같다(식별 이력에 분리 하나) |
 | 중복 훑기와 다시 훑기(`duplicate-scans:rescan`) | 후보를 만든다 | 분리한 두 객체가 같은 강한 키를 갖지 않으므로 `decision_contradicted`가 나지 않고, 다르다로 정한 쌍은 다시 오르지 않는다 |
@@ -114,7 +119,8 @@ decision_hash: 621657f3a3d6f816
 
 ## 알려진 한계
 
-- 합쳐진 동안 만들어진 키 줄은 위 결정 3의 5로 가르고, 가를 수 없는 경우만 분리를 거절한다. 거절하는 경우는 정확히 다음이다. 두 쪽에 같은 소스의 레코드가 있고, 그 줄의 키를 두 쪽 레코드의 값이 모두 만들거나 어느 쪽 값도 만들지 못할 때(흡수됐던 쪽의 키 값이 남는 쪽의 같은 속성에 밀려 남는 객체에 값으로 남아 있지 않을 때). 식별자(`object_identifier`)로 묶이는 키가 합쳐진 동안 바뀐 경우도 값으로 가를 수 없으므로 같은 규칙이 적용된다(소스만으로 갈리면 돌려주고, 아니면 거절한다).
+- 합쳐진 동안 만들어진 키 줄은 위 결정 3의 5로 가르고, 가를 수 없는 경우만 분리를 거절하며 사람이 `key_assignments`로 정한다. 거절하는 경우는 정확히 다음이다. 두 쪽에 같은 소스의 레코드가 있고, 그 줄의 키를 두 쪽 레코드의 값이 모두 만들거나 어느 쪽 값도 만들지 못할 때(흡수됐던 쪽의 키 값이 남는 쪽의 같은 속성에 밀려 남는 객체에 값으로 남아 있지 않을 때). 식별자(`object_identifier`)로 묶이는 키가 합쳐진 동안 바뀐 경우도 값으로 가를 수 없으므로 같은 규칙이 적용된다(소스만으로 갈리면 돌려주고, 아니면 사람이 정한다).
+- 줄의 키 이름은 객체가 지금 가진 값(속성 값과 식별자)이 만드는 키로만 구한다. 값이 이미 덮여 어떤 값도 그 줄을 만들지 못하면 이름이 `unknown`이다(참조, 두 객체, 소스는 그대로 나온다).
 - 합쳐진 동안 링크 끝의 다른 객체가 또 합쳐졌으면 그 링크는 그 끝을 대신하는 객체(합쳐진 사슬의 끝)로 돌려주고, 이어서 소스를 다시 읽어도 그 링크가 남는다(시험으로 확인한다). 이 확인에서 원인이 하나 더 나왔다. 링크 끝 레코드가 합쳐진 객체를 가리킨 채 다시 읽히지 않으면 링크 계산이 그 끝을 "KG에 없는 객체"로 보아 링크를 만들지 못하고 `link_target_missing`을 냈다(분리와 상관없이 합치기 뒤 시작 쪽 레코드가 바뀌어도 같았다). 링크 계산이 합쳐진 객체를 식별 이벤트로 따라가 그 객체를 가진 객체를 끝으로 삼게 고쳤다(결정 3의 3). 끝이 사라졌으면(소스가 폐기) 돌려주지 못하고 다음 계산에 맡긴다.
 - 값이 없던 S의 휘발 값은 지울 길이 없어 다음 계산까지 남는다.
 - 사슬에서 안쪽 합치기를 분리할 때 S가 합치기 전에 가졌던 값이 이미 다른 분리로 떠난 레코드의 것이면 돌아오지 않고, 바깥 합치기로 밀려난 값은 다음 계산에서 돌아온다.
@@ -123,5 +129,5 @@ decision_hash: 621657f3a3d6f816
 
 - `duplicates.RevertKeys`, `duplicates.SplitJob`(계획과 `Origin`), `dupapply`의 `splitBatch`가 `SplitJob`을 쓴다. 원장의 `Attribute`가 합쳐진 동안 만들어진 키 줄을 가려 합치기 기록에 더한다(마이그레이션은 필요 없다. 줄을 묶은 변경 묶음이 소스를 이미 말한다). `graph`의 상태 검사가 물러나는 객체의 식별자 닫기를 허용한다. `pgingest`의 링크 계산(`rclCountSQL`)이 합쳐진 끝 객체를 식별 이벤트로 따라간다. `cmd/praxium/dupexceptions.go`의 `edgesOf`가 같은 키 짝을 건너뛴다.
 - `pgduplicates`의 `Split`이 사슬에서 키 줄을 찾아 돌려주고 R과 S의 식별 참조를 미해결로 돌린다.
-- 시험: `backend/cmd/praxium/split_reingest_pg_test.go`(재현과 변형), `dupexceptions_test.go`, `duplicates/revertkeys_test.go`, `duplicates/splitplan_test.go`, `pgduplicates/split_test.go`.
+- 시험: `backend/cmd/praxium/split_reingest_pg_test.go`(재현과 변형), `dupexceptions_test.go`, `duplicates/revertkeys_test.go`, `duplicates/splitplan_test.go`, `duplicates/keylines_test.go`, `pgduplicates/split_test.go`, `split_reingest_assign_pg_test.go`(거절, 목록, 정하기, 분리, 다시 수집).
 - 요구사항 REQ-1930~1939를 `requirements-model-storage.md`에 둔다.

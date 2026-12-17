@@ -3,6 +3,7 @@ package duplicates
 import (
 	"context"
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -199,12 +200,13 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 		return err
 	}
 	defer func() { _ = r.Writer.Release(ctx, lease) }()
-	batch, why, err := r.planSplit(ctx, kg, w, rec)
+	batch, refusal, err := r.planSplit(ctx, kg, w, rec, d)
 	if err != nil {
 		return err
 	}
-	if why != "" {
-		return r.refuse(ctx, kg, d, ProblemMergeRefused, why, sum)
+	if refusal != nil {
+		sum.Refused++
+		return r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{*refusal})
 	}
 	res, err := r.Writer.Apply(ctx, kg, lease, batch)
 	if err != nil {
@@ -216,22 +218,24 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 	return r.splitDone(ctx, kg, d, rec, res.ToSeq, sum)
 }
 
-// planSplit makes the batch of a split, after the key lines that were made while the objects were merged are attributed. why is the reason when the split is refused.
-func (r *Reconciler) planSplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord) (batch graph.Batch, why string, err error) {
+// planSplit makes the batch of a split, after the key lines that were made while the objects were merged are attributed, with the lines the row of the decision gives to a side.
+// The refusal is the problem the split is refused with: key_origin_unclear names each line that is neither told nor given.
+func (r *Reconciler) planSplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord, d Decision) (batch graph.Batch, refusal *ApplyProblem, err error) {
 	job, err := r.splitJob(ctx, kg, rec)
 	if err != nil {
-		return batch, "", err
+		return batch, nil, err
 	}
 	chain := w.chainOf(rec)
-	if err := r.attribute(ctx, kg, job, rec, chain); errors.Is(err, ErrOriginUnclear) {
-		return batch, "key_origin_unclear", nil
+	var unclear *OriginUnclearError
+	if err := r.attribute(ctx, kg, job, rec, chain, AssignmentsOf(d.Row, rec)); errors.As(err, &unclear) {
+		return batch, &ApplyProblem{Kind: ProblemMergeRefused, Location: "key_origin_unclear", Lines: unclear.Lines}, nil
 	} else if err != nil {
-		return batch, "", err
+		return batch, nil, err
 	}
 	if batch, err = r.splitBatch(job, rec, chain); err != nil {
-		return batch, string(kernel.CodeOf(err)), nil
+		return batch, &ApplyProblem{Kind: ProblemMergeRefused, Location: string(kernel.CodeOf(err))}, nil
 	}
-	return batch, "", nil
+	return batch, nil, nil
 }
 
 func (r *Reconciler) splitDone(ctx context.Context, kg graph.KGID, d Decision, rec MergeRecord, seq int64, sum *Summary) error {
@@ -282,20 +286,101 @@ func (r *Reconciler) splitBatch(job SplitJob, rec MergeRecord, chain []string) (
 	return job.Plan(context.Background(), rec, ids)
 }
 
-// attribute puts the key lines that were made while the objects were one thing, and belong to the absorbed side, in the record of the merge.
-func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string) error {
+// attribute puts the key lines that were made while the objects were one thing, and belong to the absorbed side, in the record of the merge. assigned are the lines a person gave
+// to a side. It gives an OriginUnclearError, and changes nothing, when a line is neither told nor given.
+func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) error {
+	got, err := r.attribution(ctx, kg, job, rec, chain, assigned)
+	if err != nil {
+		return err
+	}
+	if len(got.Unclear) > 0 {
+		return &OriginUnclearError{Lines: r.keyLines(rec, got)}
+	}
+	return r.Ledger.AddKeys(ctx, kg, rec, got.Mine)
+}
+
+// attribution sorts the lines made while merged into the absorbed side's and the unclear ones. It sorts nothing when the identification's keys cannot be signed here.
+func (r *Reconciler) attribution(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) (Attribution, error) {
 	if r.KeyHash == nil {
-		return nil
+		return Attribution{}, nil
 	}
 	ids, err := objectIDs(chain)
 	if err != nil {
-		return err
+		return Attribution{}, err
 	}
 	origin, err := job.Origin(ctx, rec, ids, r.KeyHash)
 	if err != nil {
-		return err
+		return Attribution{}, err
 	}
-	return r.Ledger.Attribute(ctx, kg, rec, chain, origin)
+	lines, err := r.Ledger.LateLines(ctx, kg, rec, chain)
+	if err != nil {
+		return Attribution{}, err
+	}
+	return Attribute(lines, origin, assigned), nil
+}
+
+// UnclearLines are the key lines the split of a merge cannot give to a side by itself, for a person to give: the merge in which the object retired went into the object into. It is
+// empty for a merge that is not there, that was split, or whose split is clear.
+func (r *Reconciler) UnclearLines(ctx context.Context, kg graph.KGID, retired, into string) ([]KeyLine, error) {
+	recs, err := r.Ledger.Records(ctx, kg)
+	if err != nil {
+		return nil, err
+	}
+	w := newWork(nil, recs)
+	rec, ok := w.absorbed[retired]
+	if !ok || rec.Survivor != into {
+		return nil, nil
+	}
+	job, err := r.splitJob(ctx, kg, rec)
+	if err != nil {
+		return nil, err
+	}
+	got, err := r.attribution(ctx, kg, job, rec, w.chainOf(rec), nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.keyLines(rec, got), nil
+}
+
+// keyLines tell lines to people: the reference, the name of the key (as far as the values of the object say it), the two objects it may belong to and the source that made it.
+func (r *Reconciler) keyLines(rec MergeRecord, got Attribution) []KeyLine {
+	reg := r.Reg()
+	out := make([]KeyLine, 0, len(got.Unclear))
+	for _, l := range got.Unclear {
+		k := KeyLine{Line: l.Ref(), Key: keyNameOf(reg, got.Names[l.SigHash]), Sides: []string{rec.Absorbed, rec.Survivor}, Sources: []string{}}
+		if l.Source != "" {
+			k.Sources = append(k.Sources, l.Source)
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
+// keyNameOf is the name a person knows a key by: the identifier scheme (is.<id>) or the properties joined by + (pr.<id>) the key is made of, by their names in the model;
+// unknown when nothing says the key.
+func keyNameOf(reg *model.Registry, key string) string {
+	if key == "" {
+		return "unknown"
+	}
+	parts := strings.Split(key, "+")
+	for i, p := range parts {
+		switch {
+		case strings.HasPrefix(p, "is."):
+			if id, err := kernel.ParseID[model.IdentifierSchemeKind](p); err == nil {
+				if sc, ok := reg.IdentifierScheme(id); ok {
+					p = sc.Name
+				}
+			}
+		case strings.HasPrefix(p, "pr."):
+			if id, err := kernel.ParseID[model.PropertyKind](p); err == nil {
+				if pr, ok := reg.Property(id); ok {
+					p = pr.Property.Name
+				}
+			}
+		}
+		parts[i] = p
+	}
+	return strings.Join(parts, "+")
 }
 
 func objectIDs(chain []string) ([]graph.ObjectID, error) {

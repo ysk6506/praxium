@@ -476,17 +476,25 @@ func (s *splServer) splDecide(t *testing.T, candidate, verdict, survivor string)
 // splRevert reverts the newest merge of an object that went into another, as a proposal that the one person of the server merges.
 func (s *splServer) splRevert(t *testing.T, retired string) {
 	t.Helper()
+	if a := s.splRevertWith(t, retired, ""); a.status != http.StatusCreated {
+		t.Fatalf("the revert of %s: %d %s", retired, a.status, a.text)
+	}
+}
+
+// splRevertWith asks to revert the newest merge of an object with the body the key assignments make (empty for none), and gives the answer whatever it is.
+func (s *splServer) splRevertWith(t *testing.T, retired, assignments string) irwAnswer {
+	t.Helper()
+	body := `{"reason":"two chassis after all"}`
+	if assignments != "" {
+		body = `{"reason":"two chassis after all","key_assignments":` + assignments + `}`
+	}
 	for _, e := range s.splEvents(t) {
-		if e.kind != "merge" || e.retired != retired {
-			continue
+		if e.kind == "merge" && e.retired == retired {
+			return s.splCall(t, http.MethodPost, "/v1/kgs/main/identity-events/"+e.id+":revert", splKeyOf("revert"), body)
 		}
-		a := s.splCall(t, http.MethodPost, "/v1/kgs/main/identity-events/"+e.id+":revert", splKeyOf("revert"), `{"reason":"two chassis after all"}`)
-		if a.status != http.StatusCreated {
-			t.Fatalf("the revert of %s: %d %s", e.id, a.status, a.text)
-		}
-		return
 	}
 	t.Fatalf("no merge event of %s to revert: %v", retired, s.splEvents(t))
+	return irwAnswer{}
 }
 
 // [REQ-1930] [REQ-1931] [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1935] [REQ-1936] [REQ-1937]

@@ -353,12 +353,14 @@ var ErrOriginUnclear = errors.New("a key line made while the objects were merged
 // value, in hexadecimal) the values of those records make.
 type SplitSide struct {
 	Sources map[string]bool
-	Keys    map[string]bool
+	Keys    map[string]string
 }
 
 // SplitOrigin tells the two sides of a split apart: the absorbed object's records and everything else the survivor holds.
 type SplitOrigin struct {
 	Absorbed, Survivor SplitSide
+	// Names are the names of the keys the values of the object make, by the signature of each (hexadecimal): what tells a person the name of a key line.
+	Names map[string]string
 }
 
 // KeyHasher gives the signature (in hexadecimal) of a key by its name and value, as the identification makes it; false when the identification does not find it by its name.
@@ -389,17 +391,26 @@ func (j SplitJob) Origin(ctx context.Context, rec MergeRecord, chain []graph.Obj
 		}
 	}
 	out.Absorbed.Sources, out.Survivor.Sources = sourcesOf(mine), sourcesOf(theirs)
-	out.Absorbed.Keys, err = j.keysOf(ctx, now, mine, hash)
-	if err != nil {
-		return out, err
-	}
-	out.Survivor.Keys, err = j.keysOf(ctx, now, theirs, hash)
-	return out, err
+	return j.keysOfSides(ctx, now, mine, theirs, hash, out)
 }
 
-// keysOf are the keys (by signature) the values of an object that came from the given records make.
-func (j SplitJob) keysOf(ctx context.Context, now graph.ObjectRow, refs map[string]bool, hash KeyHasher) (map[string]bool, error) {
-	out := map[string]bool{}
+// keysOfSides adds to the origin the keys the values of each side make and the names of all the keys of the object.
+func (j SplitJob) keysOfSides(ctx context.Context, now graph.ObjectRow, mine, theirs map[string]bool, hash KeyHasher, out SplitOrigin) (SplitOrigin, error) {
+	var err error
+	for _, side := range []struct {
+		to   *map[string]string
+		refs map[string]bool
+	}{{&out.Absorbed.Keys, mine}, {&out.Survivor.Keys, theirs}, {&out.Names, nil}} {
+		if *side.to, err = j.keysOf(ctx, now, side.refs, hash); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// keysOf are the keys (by signature, with the name of each) the values of an object that came from the given records make; with no records, the keys of all its values.
+func (j SplitJob) keysOf(ctx context.Context, now graph.ObjectRow, refs map[string]bool, hash KeyHasher) (map[string]string, error) {
+	out := map[string]string{}
 	ot, ok := j.Reg.ObjectTypeByNo(now.TypeNo)
 	if !ok {
 		return out, nil
@@ -409,10 +420,12 @@ func (j SplitJob) keysOf(ctx context.Context, now graph.ObjectRow, refs map[stri
 		return out, nil
 	}
 	row := now
-	row.Attrs = map[int]graph.Attr{}
-	for no, a := range now.Attrs {
-		if refs[a.SourceRef] {
-			row.Attrs[no] = a
+	if refs != nil {
+		row.Attrs = map[int]graph.Attr{}
+		for no, a := range now.Attrs {
+			if refs[a.SourceRef] {
+				row.Attrs[no] = a
+			}
 		}
 	}
 	f, err := NewFacts(j.Reg, j.Now).Of(ctx, judge, row)
@@ -422,7 +435,7 @@ func (j SplitJob) keysOf(ctx context.Context, now graph.ObjectRow, refs map[stri
 	for name, values := range f.Keys {
 		for _, v := range values {
 			if h, ok := hash(name, v); ok {
-				out[h] = true
+				out[h] = name
 			}
 		}
 	}

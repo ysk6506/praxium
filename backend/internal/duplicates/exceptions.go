@@ -62,7 +62,20 @@ type ExceptionRow struct {
 	EvidenceRef string `json:"evidence_ref,omitempty"`
 	// Keys are the strong keys of the two objects when the decision was made.
 	Keys []ExceptionKey `json:"keys,omitempty"`
+	// KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.
+	KeyAssignments []KeyAssignment `json:"key_assignments,omitempty"`
 }
+
+// KeyAssignment gives one key line, by its reference (kl-...), to one of the two objects of the pair: the line goes back to the absorbed object or stays with the survivor.
+type KeyAssignment struct {
+	// Line is the reference of the key line the refusal of the split named.
+	Line string `json:"line"`
+	// Keeps is the id of the object of the pair that holds the line.
+	Keeps string `json:"keeps"`
+}
+
+// MaxKeyAssignments is the most key lines a row gives to a side.
+const MaxKeyAssignments = 64
 
 // ExceptionsDoc is the document of the item of the exceptions of one object type.
 type ExceptionsDoc struct {
@@ -85,6 +98,7 @@ const (
 	CodeReason      = "identity_exceptions.row.reason"
 	CodeEvidenceRef = "identity_exceptions.row.evidence_ref"
 	CodeRowKey      = "identity_exceptions.row.key"
+	CodeAssignment  = "identity_exceptions.row.key_assignment"
 	CodeDuplicate   = "identity_exceptions.row.duplicate"
 	CodeTooMany     = "identity_exceptions.rows.too_many"
 	CodeTypeUnknown = "identity_exceptions.type.unknown"
@@ -181,7 +195,40 @@ func (r ExceptionRow) check(i int) []Problem {
 	if r.EvidenceRef != "" && !strings.HasPrefix(r.EvidenceRef, "dc-") {
 		out = append(out, problem(at("evidence_ref"), CodeEvidenceRef, nil, "the evidence is the id of a candidate (dc-...)"))
 	}
+	out = append(out, r.checkAssignments(i)...)
 	return append(out, r.checkKeys(i)...)
+}
+
+func (r ExceptionRow) checkAssignments(i int) []Problem {
+	if len(r.KeyAssignments) == 0 {
+		return nil
+	}
+	at := fmt.Sprintf("/rows/%d/key_assignments", i)
+	if r.Verdict != VerdictDifferent || len(r.KeyAssignments) > MaxKeyAssignments {
+		return []Problem{problem(at, CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "key lines are given to a side by a decision of different, and at most "+fmt.Sprint(MaxKeyAssignments)+" of them")}
+	}
+	var out []Problem
+	seen := map[string]bool{}
+	for j, a := range r.KeyAssignments {
+		if !validLineRef(a.Line) || !slices.Contains(r.Pair, a.Keeps) || seen[a.Line] {
+			out = append(out, problem(fmt.Sprintf("%s/%d", at, j), CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "an assignment names a key line (kl-...) once and one of the two objects of the pair"))
+		}
+		seen[a.Line] = true
+	}
+	return out
+}
+
+// validLineRef says the text is the reference of a key line: kl- and sixteen lowercase hexadecimal characters.
+func validLineRef(s string) bool {
+	if len(s) != 19 || s[:3] != "kl-" {
+		return false
+	}
+	for _, c := range s[3:] {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (r ExceptionRow) checkKeys(i int) []Problem {
@@ -218,6 +265,8 @@ func (d ExceptionsDoc) Normalize() ExceptionsDoc {
 	for i, r := range d.Rows {
 		r.Pair = slices.Clone(r.Pair)
 		r.Keys = slices.Clone(r.Keys)
+		r.KeyAssignments = slices.Clone(r.KeyAssignments)
+		sort.Slice(r.KeyAssignments, func(x, y int) bool { return r.KeyAssignments[x].Line < r.KeyAssignments[y].Line })
 		sort.Slice(r.Keys, func(x, y int) bool {
 			a, b := r.Keys[x], r.Keys[y]
 			return a.Object+"\x00"+a.Scheme+"\x00"+a.Value < b.Object+"\x00"+b.Scheme+"\x00"+b.Value
