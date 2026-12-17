@@ -12,9 +12,12 @@ enforced_by:
 amends:
   - adr: "0156"
     what: 결정 4의 KG를 옮기기 전에 보는 실행과 관문을 옛 세트에 먼저 주는 순서(확인을 기다리는 실행은 줄에 끼지 않는다)
+  - adr: "0256"
+    what: 결정 4의 `field-masks`가 호출자의 등급을 `open`으로 본다는 문장(실제로는 원본 레코드와 같이 호출자의 부여를 따른다)
   - adr: "0183"
     what: 결정 2의 확인(`:confirm`)이 실행을 계산으로 되돌리는 때와 그때 실행이 잡는 정의 세트
 touches_protected:
+  - docs/design-docs/adr/0256-rest-for-user-roles-token-rotation-webhook-keys-compat-and-raw-record-reads-and-what-stays-planned.md
   - docs/design-docs/adr/0156-a-run-takes-one-definition-set-the-lease-asks-for-it-and-org-properties-are-ingested.md
   - docs/design-docs/adr/0183-after-review-apply-server-schedule-and-resource-timeline.md
   - docs/product-specs/requirements-ingestion.md
@@ -24,10 +27,11 @@ updates_docs:
   - docs/product-specs/requirements-ingestion.md
   - docs/design-docs/ingestion-service.md
   - docs/guides/operate-the-server.md
+decision_hash: 5da6e0b82467b66c
 ---
 # ADR-0260 사람의 확인을 기다리는 실행은 KG 관문의 줄에 끼지 않고, 다른 실행을 기다리는 실행은 어느 실행인지 말한다
 
-요구사항은 REQ-1960~1969를 쓴다. 이 ADR은 ADR-0156의 결정 4(실행들의 차례)와 ADR-0183의 결정 2(확인)를 고친다. 마이그레이션은 필요 없다. 하네스의 작은 정리(결정 9)와 오류 문장의 작은 고침(결정 10, 11)도 같은 변경에 넣는다.
+요구사항은 REQ-1960~1969를 쓴다. 이 ADR은 ADR-0156의 결정 4(실행들의 차례)와 ADR-0183의 결정 2(확인)를 고친다. 마이그레이션은 필요 없다. 하네스의 작은 정리(결정 9)와 오류 문장의 작은 고침(결정 10, 11)와 ADR-0256의 문장 바로잡기(결정 12)도 같은 변경에 넣는다.
 
 ## 맥락
 
@@ -65,6 +69,8 @@ updates_docs:
 
 10. **409 둘의 `fix`를 구체적으로 한다.** KG 이름이 이미 있어서 거절하는 `POST /v1/kgs`는 `fix`에 그 KG를 읽거나(`GET /v1/kgs/{이름}`) 다른 이름으로 만들라고 쓴다. 실행이 끝나지 않아 삭제 승인(`:approve`)을 거절할 때는 `fix`에 그 실행을 취소하는 길(`POST /v1/sync-runs/{id}:cancel`, 검토를 기다리면 `:discard`)과 끝나기를 기다린 뒤 다시 승인하라고 쓴다. 전에는 둘 다 "자원을 읽고 `allowed_actions`를 보라"는 일반 문장이었다(`gat_fix_pg_test.go`).
 11. **시험 실행에서 `source_id`가 빠졌을 때의 문장을 짧게 한다.** `POST /v1/trial-ingests`에 `source_id`가 없으면 "`source_id`가 필요하다"를 먼저 말하고, `items`나 `branch_id`는 고를 수 있다고 짧게만 덧붙인다(`gat_fix_pg_test.go`).
+
+12. **ADR-0256의 `field-masks` 문장을 바로잡는다.** ADR-0256 결정 4는 `field-masks`가 호출자의 등급을 `open`으로 본다고 썼다. 실제 동작은 원본 레코드(`raw-records`)와 같이 호출자의 부여를 따른다. 그 소스를 살펴볼 수 있고(`inspect_sources`) 부여의 한도가 정해져 있으면 그 한도를 등급으로 쓰고, 그렇지 않으면 `open`만 쓴다. 그래서 부여가 없는 `viewer`는 `open` 등급만 본다. 읽는 데 `inspect_sources`가 필요 없다는 ADR-0256의 나머지 문장은 그대로다. 동작은 바꾸지 않고 문장만 바로잡는다.
 
 ## 이유
 
