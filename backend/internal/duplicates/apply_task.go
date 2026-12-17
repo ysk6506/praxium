@@ -23,7 +23,16 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 	if rec, merged := w.mergeOf(d.Row); merged {
 		return r.applySplit(ctx, kg, w, rec, d, sum)
 	}
+	if w.gone(a) || w.gone(b) {
+		return r.setApply(ctx, kg, d, "", nil) // an object that was merged into another has no keys of its own to contradict a decision
+	}
 	return r.checkContradiction(ctx, kg, d, a, b, sum)
+}
+
+// gone says the object was merged into another and is not live.
+func (w *work) gone(id graph.ObjectID) bool {
+	_, merged := w.absorbed[id.String()]
+	return merged
 }
 
 // mergeOf finds the merge that put the two objects of a row together, whichever went into the other.
@@ -190,19 +199,12 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 		return err
 	}
 	defer func() { _ = r.Writer.Release(ctx, lease) }()
-	job, err := r.splitJob(ctx, kg, rec)
+	batch, why, err := r.planSplit(ctx, kg, w, rec)
 	if err != nil {
 		return err
 	}
-	chain := w.chainOf(rec)
-	if err := r.attribute(ctx, kg, job, rec, chain); errors.Is(err, ErrOriginUnclear) {
-		return r.refuse(ctx, kg, d, ProblemMergeRefused, "key_origin_unclear", sum)
-	} else if err != nil {
-		return err
-	}
-	batch, err := r.splitBatch(job, rec, chain)
-	if err != nil {
-		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
+	if why != "" {
+		return r.refuse(ctx, kg, d, ProblemMergeRefused, why, sum)
 	}
 	res, err := r.Writer.Apply(ctx, kg, lease, batch)
 	if err != nil {
@@ -212,6 +214,24 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 		return err
 	}
 	return r.splitDone(ctx, kg, d, rec, res.ToSeq, sum)
+}
+
+// planSplit makes the batch of a split, after the key lines that were made while the objects were merged are attributed. why is the reason when the split is refused.
+func (r *Reconciler) planSplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord) (batch graph.Batch, why string, err error) {
+	job, err := r.splitJob(ctx, kg, rec)
+	if err != nil {
+		return batch, "", err
+	}
+	chain := w.chainOf(rec)
+	if err := r.attribute(ctx, kg, job, rec, chain); errors.Is(err, ErrOriginUnclear) {
+		return batch, "key_origin_unclear", nil
+	} else if err != nil {
+		return batch, "", err
+	}
+	if batch, err = r.splitBatch(job, rec, chain); err != nil {
+		return batch, string(kernel.CodeOf(err)), nil
+	}
+	return batch, "", nil
 }
 
 func (r *Reconciler) splitDone(ctx context.Context, kg graph.KGID, d Decision, rec MergeRecord, seq int64, sum *Summary) error {

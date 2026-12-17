@@ -38,3 +38,22 @@ func TestAKeyBothHeldIsKeptWithBoth(t *testing.T) {
 		t.Fatalf("keys: %+v", got)
 	}
 }
+
+// [REQ-1937]
+// Of a chain of merges, the row that joins the survivor to the object it went into keeps the keys of the object that went into the survivor before, until that merge is reverted:
+// then the row of different gives the key to that other object and the outer row settles to the keys of the survivor's own.
+func TestTheOuterRowOfAChainDropsTheKeysOfTheObjectThatWasSplitOff(t *testing.T) {
+	inner := duplicates.ExceptionRow{Pair: []string{"obj_a", "obj_c"}, Verdict: duplicates.VerdictDifferent, Keys: []duplicates.ExceptionKey{keyOf("obj_a", "serial_number", "SN-1"), keyOf("obj_c", "system_uuid", "uuid-2")}}
+	outer := duplicates.ExceptionRow{Pair: []string{"obj_a", "obj_b"}, Verdict: duplicates.VerdictSame, Keys: []duplicates.ExceptionKey{
+		keyOf("obj_a", "serial_number", "SN-1"), keyOf("obj_a", "system_uuid", "uuid-2"), keyOf("obj_b", "system_uuid", "uuid-1")}}
+	got := duplicates.SettleKeys([]duplicates.ExceptionRow{outer, inner})
+	if len(got[0].Keys) != 2 || got[0].Keys[0] != keyOf("obj_a", "serial_number", "SN-1") || got[0].Keys[1] != keyOf("obj_b", "system_uuid", "uuid-1") {
+		t.Fatalf("the settled keys: %+v", got[0].Keys)
+	}
+	if len(outer.Keys) != 3 {
+		t.Fatalf("the row was changed: %+v", outer.Keys)
+	}
+	if again := duplicates.SettleKeys([]duplicates.ExceptionRow{outer}); len(again[0].Keys) != 3 {
+		t.Fatalf("a row with no row of different keeps its keys: %+v", again[0].Keys)
+	}
+}

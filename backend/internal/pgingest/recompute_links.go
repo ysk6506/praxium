@@ -300,7 +300,7 @@ func (r *rclRun) t(table string) string { return r.sp.Ref(table) }
 func (r *rclRun) q(query string) string {
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{end}", r.t(pgschema.TableCalcEnd), "{bind}", r.t(pgschema.TableCalcBind), "{cref}", r.t(pgschema.TableCalcRef),
-		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
+		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
 		"{tokey}", r.t(pgschema.TableCalcToKey), "{win}", r.t(pgschema.TableCalcLinkWin), "{lost}", r.t(pgschema.TableCalcLinkLost), "{stlink}", r.t(pgschema.TableStageLink),
 		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState, "{defs}", r.defs(),
 		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(),

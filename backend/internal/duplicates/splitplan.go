@@ -181,40 +181,51 @@ func (j SplitJob) links(ctx context.Context, b *graph.Batch, rr, top graph.Objec
 	if err != nil {
 		return err
 	}
-	images := &imageSet{rows: map[graph.LinkID]graph.LinkRow{}}
-	restored := map[graph.LinkID]int{} // the place in b.Links of a link that is given back, by its id
+	g := &givenBack{rr: rr, top: top, merged: merged, images: &imageSet{rows: map[graph.LinkID]graph.LinkRow{}}, at: map[graph.LinkID]int{}}
 	for _, l := range had {
-		lt, ok := j.Reg.LinkTypeByNo(l.TypeNo)
-		if !ok {
-			return kernel.Errorf(graph.CodeBatchInvalid, "a link has an unknown type number %d", l.TypeNo)
-		}
-		l, live, err := j.farEndNow(ctx, l, rr, merged)
-		if err != nil || !live {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		id, err := graph.NewLinkID(lt.ID, l.Src, l.Dst, l.Discriminator)
-		if err != nil {
+		if err := j.giveBack(ctx, b, g, l); err != nil {
 			return err
-		}
-		if at, again := restored[id]; again { // two links of the absorbed object end at one object now: one link with the references of both
-			b.Links[at].SourceRefs = union(b.Links[at].SourceRefs, l.SourceRefs)
-		} else {
-			restored[id] = len(b.Links)
-			b.Links = append(b.Links, graph.LinkUpsert{Type: lt.ID, Src: l.Src, Dst: l.Dst, Discriminator: l.Discriminator, Grade: l.Grade, Basis: l.Basis, Attrs: l.Attrs, SourceRefs: l.SourceRefs, RefsChange: true})
-		}
-		if src, dst := swap(l.Src, rr, top), swap(l.Dst, rr, top); src != dst { // the link between the two has no image at the survivor
-			if err := j.takeOff(ctx, images, lt.ID, src, dst, l); err != nil {
-				return err
-			}
 		}
 	}
-	for _, id := range images.order {
-		if err := j.leave(b, id, images.rows[id]); err != nil {
+	for _, id := range g.images.order {
+		if err := j.leave(b, id, g.images.rows[id]); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// givenBack is what a split has done with the links so far: the links it gives back (their place in the batch, by id) and the links of the survivor it takes the references off.
+type givenBack struct {
+	rr, top graph.ObjectID
+	merged  map[graph.ObjectID]graph.ObjectID
+	images  *imageSet
+	at      map[graph.LinkID]int
+}
+
+// giveBack gives one link of the absorbed object back and takes its references off its image at the survivor.
+func (j SplitJob) giveBack(ctx context.Context, b *graph.Batch, g *givenBack, l graph.LinkRow) error {
+	rr, top := g.rr, g.top
+	lt, ok := j.Reg.LinkTypeByNo(l.TypeNo)
+	if !ok {
+		return kernel.Errorf(graph.CodeBatchInvalid, "a link has an unknown type number %d", l.TypeNo)
+	}
+	l, live, err := j.farEndNow(ctx, l, rr, g.merged)
+	if err != nil || !live {
+		return err
+	}
+	id, err := graph.NewLinkID(lt.ID, l.Src, l.Dst, l.Discriminator)
+	if err != nil {
+		return err
+	}
+	if at, again := g.at[id]; again { // two links of the absorbed object end at one object now: one link with the references of both
+		b.Links[at].SourceRefs = union(b.Links[at].SourceRefs, l.SourceRefs)
+	} else {
+		g.at[id] = len(b.Links)
+		b.Links = append(b.Links, graph.LinkUpsert{Type: lt.ID, Src: l.Src, Dst: l.Dst, Discriminator: l.Discriminator, Grade: l.Grade, Basis: l.Basis, Attrs: l.Attrs, SourceRefs: l.SourceRefs, RefsChange: true})
+	}
+	if src, dst := swap(l.Src, rr, top), swap(l.Dst, rr, top); src != dst { // the link between the two has no image at the survivor
+		return j.takeOff(ctx, g.images, lt.ID, src, dst, l)
 	}
 	return nil
 }
@@ -378,6 +389,17 @@ func (j SplitJob) Origin(ctx context.Context, rec MergeRecord, chain []graph.Obj
 		}
 	}
 	out.Absorbed.Sources, out.Survivor.Sources = sourcesOf(mine), sourcesOf(theirs)
+	out.Absorbed.Keys, err = j.keysOf(ctx, now, mine, hash)
+	if err != nil {
+		return out, err
+	}
+	out.Survivor.Keys, err = j.keysOf(ctx, now, theirs, hash)
+	return out, err
+}
+
+// keysOf are the keys (by signature) the values of an object that came from the given records make.
+func (j SplitJob) keysOf(ctx context.Context, now graph.ObjectRow, refs map[string]bool, hash KeyHasher) (map[string]bool, error) {
+	out := map[string]bool{}
 	ot, ok := j.Reg.ObjectTypeByNo(now.TypeNo)
 	if !ok {
 		return out, nil
@@ -386,25 +408,21 @@ func (j SplitJob) Origin(ctx context.Context, rec MergeRecord, chain []graph.Obj
 	if !ok {
 		return out, nil
 	}
-	facts := NewFacts(j.Reg, j.Now)
-	for side, refs := range map[*SplitSide]map[string]bool{&out.Absorbed: mine, &out.Survivor: theirs} {
-		row := now
-		row.Attrs = map[int]graph.Attr{}
-		for no, a := range now.Attrs {
-			if refs[a.SourceRef] {
-				row.Attrs[no] = a
-			}
+	row := now
+	row.Attrs = map[int]graph.Attr{}
+	for no, a := range now.Attrs {
+		if refs[a.SourceRef] {
+			row.Attrs[no] = a
 		}
-		f, err := facts.Of(ctx, judge, row)
-		if err != nil {
-			return out, err
-		}
-		side.Keys = map[string]bool{}
-		for name, values := range f.Keys {
-			for _, v := range values {
-				if h, ok := hash(name, v); ok {
-					side.Keys[h] = true
-				}
+	}
+	f, err := NewFacts(j.Reg, j.Now).Of(ctx, judge, row)
+	if err != nil {
+		return out, err
+	}
+	for name, values := range f.Keys {
+		for _, v := range values {
+			if h, ok := hash(name, v); ok {
+				out[h] = true
 			}
 		}
 	}

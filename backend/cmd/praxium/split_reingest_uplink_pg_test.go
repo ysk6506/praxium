@@ -12,11 +12,11 @@ const (
 	  "datasets":[{"id":"ds_servers","request":{"path":"/servers"},"response_format":"json_lines","natural_key":["asset_id"],
 	  "columns":[{"name":"asset_id"},{"name":"uuid"},{"name":"ip"},{"name":"host"},{"name":"swm"},{"name":"sws"}]},
 	  {"id":"ds_switches","request":{"path":"/switches"},"response_format":"json_lines","natural_key":["sw_id"],
-	  "columns":[{"name":"sw_id"},{"name":"mfr"},{"name":"sn"},{"name":"ip"}]}]}`
+	  "columns":[{"name":"sw_id"},{"name":"mfr"},{"name":"sn"},{"name":"host"},{"name":"ip"}]}]}`
 	splFeedSwitch = `{"id":"f_switch","dataset":"ds_switches","object_type":"NetworkDevice","creates_objects":true,"basis":"declared",
-	  "attributes":[{"attribute":"name","column":"sw_id"},{"attribute":"manufacturer","column":"mfr"},{"attribute":"serial_number","column":"sn"},{"attribute":"primary_address","column":"ip"}],
-	  "identity":[{"components":[{"property":"manufacturer","column":"mfr"},{"property":"serial_number","column":"sn"}],"priority":1}]}`
-	splLinksUplink = `,"links":[{"id":"l_uplink","link_type":"UPLINKED_VIA","from":{"feed":"f_src_b","columns":["uuid"]},"to":{"feed":"f_switch","columns":["mfr","sn"]},"condition":"same_key","basis":"declared"}]`
+	  "attributes":[{"attribute":"name","column":"sw_id"},{"attribute":"manufacturer","column":"mfr"},{"attribute":"serial_number","column":"sn"},{"attribute":"primary_address","column":"ip"},{"attribute":"hostname","column":"host"}],
+	  "identity":[{"components":[{"property":"manufacturer","column":"mfr"},{"property":"serial_number","column":"sn"}],"priority":1},{"components":[{"property":"hostname","column":"host"}],"priority":2}]}`
+	splLinksUplink = `,"links":[{"id":"l_uplink","link_type":"UPLINKED_VIA","from":{"feed":"f_src_b","columns":["swm","sws"]},"to":{"feed":"f_switch","columns":["mfr","sn"]},"condition":"same_key","basis":"declared"}]`
 )
 
 // [REQ-1933]
@@ -28,7 +28,7 @@ func TestSplALinkEndThatWasMergedMeanwhileIsGivenBackToTheDeviceThatStandsForIt(
 	})
 	s.a.set("/servers", splServerA("a-1", "SN-1", "192.0.2.10"))
 	s.b.set("/servers", `{"asset_id":"b-1","uuid":"uuid-1","ip":"192.0.2.10","host":"h1.example.test","swm":"Gamma","sws":"SW-1"}`)
-	s.b.set("/switches", `{"sw_id":"sw-1","mfr":"Gamma","sn":"SW-1","ip":"192.0.2.50"}`, `{"sw_id":"sw-2","mfr":"Gamma","sn":"SW-2","ip":"192.0.2.50"}`)
+	s.b.set("/switches", `{"sw_id":"sw-1","mfr":"Gamma","sn":"SW-1","host":"","ip":"192.0.2.50"}`, `{"sw_id":"sw-2","mfr":"","sn":"","host":"sw2.example.test","ip":"192.0.2.50"}`)
 	s.splRunClean(t, "src_a")
 	s.splRunClean(t, "src_b")
 	servers, switches := s.splServers(t), s.splList(t, "NetworkDevice")
@@ -47,6 +47,13 @@ func TestSplALinkEndThatWasMergedMeanwhileIsGivenBackToTheDeviceThatStandsForIt(
 		t.Fatalf("after both merges the survivor has the links %q, wanted %q", got, want)
 	}
 
+	// the server of src_b is read again while its device is merged: the link ends at the object that holds the device now and is kept
+	s.b.set("/servers", `{"asset_id":"b-1","uuid":"uuid-1","ip":"192.0.2.10","host":"h2.example.test","swm":"Gamma","sws":"SW-1"}`)
+	s.splRunClean(t, "src_b", "source_conflict") // the servers are one object, and say two names of it
+	if got, want := s.splLinks(t, idS), "out UPLINKED_VIA "+idNew; got != want {
+		t.Fatalf("after the read of the server with its device merged the survivor has the links %q, wanted %q", got, want)
+	}
+
 	s.splRevert(t, idR)
 	s.splApplied(t, "split", 1)
 	check := func(what string) {
@@ -63,6 +70,6 @@ func TestSplALinkEndThatWasMergedMeanwhileIsGivenBackToTheDeviceThatStandsForIt(
 	check("after the split")
 	s.splRunClean(t, "src_b")
 	check("after the read of src_b")
-	s.splRunClean(t, "src_a")
+	s.splRunClean(t, "src_a", "source_conflict") // the two devices of src_b are one object still, and say two things of it
 	check("after the read of both")
 }

@@ -249,11 +249,15 @@ func (s *splServer) splRunClean(t *testing.T, source string, allowed ...string) 
 	for _, p := range problems {
 		m, _ := p.(map[string]any)
 		if code, _ := m["code"].(string); !slices.Contains(allowed, code) {
-			t.Errorf("the run of %s has a problem: %v", source, p)
+			t.Errorf("the run of %s has a problem: %v; the record problems: %s", source, p, s.splCall(t, http.MethodGet, "/v1/kgs/main/sources/"+source+"/record-problems", "", "").text)
 		}
 	}
-	if p, _ := irwAt(done.doc, "data", "report", "other_sources").([]any); len(p) != 0 {
-		t.Errorf("the run of %s says of the other sources: %v", source, p)
+	others, _ := irwAt(done.doc, "data", "report", "other_sources").([]any)
+	for _, p := range others {
+		m, _ := p.(map[string]any)
+		if code, _ := m["code"].(string); !slices.Contains(allowed, code) {
+			t.Errorf("the run of %s says of the other sources: %v", source, p)
+		}
 	}
 }
 

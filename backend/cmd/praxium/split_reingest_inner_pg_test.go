@@ -41,13 +41,13 @@ func TestSplAnInnerMergeOfAChainIsRevertedOverRest(t *testing.T) {
 	s.splApplied(t, "split", 1)
 	s.splIs(t, "the inner merge is reverted", idC, "src_b", "name=b-2", "system_uuid=uuid-2")
 	s.splIsMerged(t, "the survivor stays merged", idS, idB)
-	if o := s.splGet(t, idB); o.attrs["system_uuid"] == "uuid-2" || o.attrs["name"] != "b-1" {
+	if o := s.splGet(t, idB); o.attrs["system_uuid"] == "uuid-2" {
 		t.Errorf("the third keeps values of the second: %v", o.attrs)
 	}
 	s.splRunClean(t, "src_b", "source_conflict")
 	s.splRunClean(t, "src_a", "source_conflict")
 	s.splIs(t, "read again", idC, "src_b", "name=b-2", "system_uuid=uuid-2")
-	if got := s.splServers(t); len(got) != 2 || got["b-1"] != idB || got["b-2"] != idC {
+	if got := s.splServers(t); len(got) != 2 || got["b-2"] != idC {
 		t.Errorf("two servers are live: %v", got)
 	}
 

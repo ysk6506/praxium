@@ -26,8 +26,8 @@ func StrongKeysOf(ctx context.Context, reg *model.Registry, snap graph.Snapshot,
 		if err != nil {
 			return nil, err
 		}
-		if !found {
-			continue
+		if !found || row.SeqTo != 0 {
+			continue // an object that was merged into another has no keys now: what it held went to the survivor
 		}
 		keys, err := strongOf(ctx, facts, j, row)
 		if err != nil {
@@ -147,4 +147,49 @@ func RevertKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
 		}
 	}
 	return out
+}
+
+// SettleKeys are the rows with the keys of the rows that say two objects are one thing settled against the rows that say an object is another thing: a key a row of the verdict
+// same gives an object, which a row of the verdict different gives to the other object it names (and not to this one), is that other object's (the object had taken it in by a
+// merge that was reverted since). A merge in a chain is reverted that way: the outer row keeps the keys of the object that went into its survivor before. The rows are not changed.
+func SettleKeys(rows []ExceptionRow) []ExceptionRow {
+	out := make([]ExceptionRow, len(rows))
+	copy(out, rows)
+	for i, r := range out {
+		if r.Verdict != VerdictSame || len(r.Pair) != 2 {
+			continue
+		}
+		var keep []ExceptionKey
+		for _, k := range r.Keys {
+			if !belongsToAnother(rows, r, k) {
+				keep = append(keep, k)
+			}
+		}
+		out[i].Keys = keep
+	}
+	return out
+}
+
+// belongsToAnother says a row of the verdict different keeps the key for another object than the one the row of the verdict same gives it to, and not for that one.
+func belongsToAnother(rows []ExceptionRow, same ExceptionRow, k ExceptionKey) bool {
+	for _, d := range rows {
+		if d.Verdict != VerdictDifferent || !slices.Contains(d.Pair, k.Object) {
+			continue
+		}
+		mine, other := false, false
+		for _, dk := range d.Keys {
+			if dk.Scheme != k.Scheme || dk.Value != k.Value {
+				continue
+			}
+			if dk.Object == k.Object {
+				mine = true
+			} else {
+				other = true
+			}
+		}
+		if other && !mine {
+			return true
+		}
+	}
+	return false
 }

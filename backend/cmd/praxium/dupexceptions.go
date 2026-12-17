@@ -24,7 +24,7 @@ func identityExceptionsOf(reg *model.Registry, items []definitions.ResolvedItem)
 		if len(problems) > 0 || !ok {
 			continue
 		}
-		for _, row := range doc.Rows {
+		for _, row := range duplicates.SettleKeys(doc.Rows) {
 			out = append(out, edgesOf(ot.TypeNo, row)...)
 		}
 	}
