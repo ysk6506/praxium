@@ -55,7 +55,7 @@
           },
           "display_name": {
             "type": "string",
-            "description": "The name of the object."
+            "description": "The name of the object. An object that is gone has the last name it had, when the caller reads it."
           },
           "link_counts": {
             "type": "object",
@@ -160,7 +160,7 @@
           },
           "apply_state": {
             "type": "string",
-            "description": "Only in the read of one candidate: how far the application of the decision is. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
             "enum": [
               "",
               "waiting_for_lease",
@@ -172,7 +172,7 @@
           },
           "problems": {
             "type": "array",
-            "description": "Only in the read of one candidate: what the application of the decision found.",
+            "description": "What the application of the decision found, in the list and in the read of one candidate. The list tells each problem by its kind and place; the key lines of key_origin_unclear are in the read of one candidate.",
             "items": {
               "$ref": "#/components/schemas/DuplicateProblem"
             }
@@ -527,7 +527,7 @@
           },
           "key_lines": {
             "type": "array",
-            "description": "Only for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of. Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
+            "description": "Only in the read of one candidate, and for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of. Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
             "items": {
               "$ref": "#/components/schemas/DuplicateKeyLine"
             }

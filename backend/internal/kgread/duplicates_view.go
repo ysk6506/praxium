@@ -28,7 +28,7 @@ func (s *Service) DuplicateView(it DuplicateItem, full bool) map[string]any {
 	}
 	objects := []any{}
 	for i, id := range []string{cd.A.String(), cd.B.String()} {
-		obj := duplicateObject(id, it.Objects[i])
+		obj := duplicateObject(id, it.Objects[i], it.Names[i])
 		if full && it.Objects[i] != nil {
 			obj["attributes"], obj["provenance_refs"] = attributesOrEmpty(it.Objects[i].Attributes), it.Objects[i].ProvenanceRefs
 			if obj["provenance_refs"] == nil {
@@ -39,17 +39,22 @@ func (s *Service) DuplicateView(it DuplicateItem, full bool) map[string]any {
 	}
 	out := map[string]any{"candidate_id": cd.ID, "object_type": it.TypeName, "verdict": cd.Verdict, "score": cd.Score, "state": cd.State, "decision": cd.Decision,
 		"evidence": evidence, "source_ids": sources, "objects": objects, "first_seq": cd.FirstSeq, "last_seq": cd.LastSeq}
+	out["apply_state"], out["problems"] = it.Apply.State, problemViews(it.Apply.Problems, full)
 	if full {
 		out["merge_preview"] = s.MergePreview(it)
-		out["apply_state"], out["problems"] = it.Apply.State, problemViews(it.Apply.Problems)
 	}
 	return out
 }
 
-// duplicateObject is one object of a candidate as the list shows it: who it is, and how many links it has when the caller read them. An object that is gone says so.
-func duplicateObject(id string, o *query.GetData) map[string]any {
+// duplicateObject is one object of a candidate as the list shows it: who it is, and how many links it has when the caller read them. An object that is gone says so, with the
+// last name it had when the caller reads it.
+func duplicateObject(id string, o *query.GetData, lastName string) map[string]any {
 	if o == nil {
-		return map[string]any{"object_id": id, "gone": true}
+		out := map[string]any{"object_id": id, "gone": true}
+		if lastName != "" {
+			out["display_name"] = lastName
+		}
+		return out
 	}
 	out := map[string]any{"object_id": o.Object.ObjectID, "object_type": o.Object.ObjectType, "display_name": o.Object.DisplayName}
 	if o.LinkCounts != nil {
@@ -123,11 +128,11 @@ func (s *Service) evidenceProperties(typeID, name string) []string {
 }
 
 // problemViews are the problems of the application of a decision: a kind, a place and a grade, never a value.
-func problemViews(list []duplicates.ApplyProblem) []map[string]any {
+func problemViews(list []duplicates.ApplyProblem, lines bool) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, p := range list {
 		view := map[string]any{"kind": p.Kind, "location": p.Location, "grade": p.Grade}
-		if len(p.Lines) > 0 {
+		if lines && len(p.Lines) > 0 {
 			view["key_lines"] = p.Lines
 		}
 		out = append(out, view)

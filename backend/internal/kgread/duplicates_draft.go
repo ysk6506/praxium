@@ -134,6 +134,17 @@ func (s *Service) checkAssignments(ctx context.Context, req Request, c duplicate
 	return nil
 }
 
+// RevertRetryRefused is the refusal of a revert that proposes what is held already (nothing to propose) without giving the key lines the split of the merge is stopped at: the
+// answer "unchanged" would tell a person who asks again that the split is on its way, when it is blocked and waits for them. It names the lines, as a decision that gives them
+// wrongly is refused with them. A pair whose split is not stopped at any line has none.
+func (s *Service) RevertRetryRefused(ctx context.Context, req Request, c duplicates.Candidate) *Problem {
+	lines, p := s.unclearLines(ctx, req, c)
+	if p != nil || len(lines) == 0 {
+		return p
+	}
+	return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "assign_each_unclear_line_once", "key_lines": lines}}
+}
+
 // unclearLines are the key lines the split of the merge of the pair of a candidate cannot give to a side by itself; none when the two are not merged.
 func (s *Service) unclearLines(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.KeyLine, *Problem) {
 	sc, ok := s.Duplicates.(DuplicateSplitScout)

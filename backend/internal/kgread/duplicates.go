@@ -59,6 +59,8 @@ type DuplicateItem struct {
 	Candidate duplicates.Candidate
 	TypeName  string
 	Objects   [2]*query.GetData
+	// Names are the last names of the two objects when they are gone, as the caller read them before they were retired.
+	Names [2]string
 	// Apply is how far the application of the decision about the pair is, when the book tells (the read of one candidate).
 	Apply duplicates.ApplyView
 }
@@ -106,20 +108,9 @@ func (s *Service) DuplicateList(ctx context.Context, req Request, in DuplicateLi
 	if p := r.fill(ctx, in); p != nil {
 		return zero, p
 	}
-	data := DuplicateListData{TotalRelation: query.TotalEqual}
-	more := len(r.kept) > r.limit
-	if more {
-		r.kept = r.kept[:r.limit]
-	}
-	for _, c := range r.kept {
-		data.Items = append(data.Items, s.duplicateItem(c, r.views))
-	}
-	switch {
-	case more:
-		tail := r.kept[len(r.kept)-1]
-		data.Next = &DuplicatePosition{ID: tail.ID, Score: tail.Score}
-	case !r.exhausted:
-		data.Next, data.Truncated = &DuplicatePosition{ID: r.last.ID, Score: r.last.Score}, true
+	data, p := r.page(ctx, in)
+	if p != nil {
+		return zero, p
 	}
 	if data.Total, data.TotalRelation, p = r.total(ctx, in, len(data.Items), data.Next != nil); p != nil {
 		return zero, p
@@ -129,6 +120,30 @@ func (s *Service) DuplicateList(ctx context.Context, req Request, in DuplicateLi
 		meta = map[string]any{}
 	}
 	return Result[DuplicateListData]{Data: data, Meta: meta, Reads: r.reads, Count: len(data.Items)}, nil
+}
+
+// page makes the page of items of the candidates a read kept, with where the next page starts.
+func (r *duplicateRead) page(ctx context.Context, in DuplicateListInput) (DuplicateListData, *Problem) {
+	s := r.s
+	data := DuplicateListData{TotalRelation: query.TotalEqual}
+	more := len(r.kept) > r.limit
+	if more {
+		r.kept = r.kept[:r.limit]
+	}
+	for _, c := range r.kept {
+		data.Items = append(data.Items, s.duplicateItem(c, r.views))
+	}
+	if p := s.completeItems(ctx, r.req, r.kg, data.Items); p != nil {
+		return data, p
+	}
+	switch {
+	case more:
+		tail := r.kept[len(r.kept)-1]
+		data.Next = &DuplicatePosition{ID: tail.ID, Score: tail.Score}
+	case !r.exhausted:
+		data.Next, data.Truncated = &DuplicatePosition{ID: r.last.ID, Score: r.last.Score}, true
+	}
+	return data, nil
 }
 
 // duplicateRead is one read of a page of candidates: what it asks and what it has found so far.
@@ -343,15 +358,73 @@ func (s *Service) DuplicateGet(ctx context.Context, req Request, id string) (Res
 	if !whole && (views[c.A.String()] == nil || views[c.B.String()] == nil) {
 		return zero, NotFound("duplicate_candidate", id)
 	}
-	item := s.duplicateItem(c, views)
-	if ar, ok := s.Duplicates.(DuplicateApplyReader); ok {
-		applied, err := ar.ApplyOf(ctx, kg, c.ID)
-		if err != nil {
-			return zero, s.Refuse(req, err)
-		}
-		item.Apply = applied[c.ID]
+	items := []DuplicateItem{s.duplicateItem(c, views)}
+	if p := s.completeItems(ctx, req, kg, items); p != nil {
+		return zero, p
 	}
-	return Result[DuplicateItem]{Data: item, Meta: meta, Reads: reads, Count: 1}, nil
+	return Result[DuplicateItem]{Data: items[0], Meta: meta, Reads: reads, Count: 1}, nil
+}
+
+// completeItems gives the candidates what the list and the read of one have besides their objects: how far the application of the decision is, and the last name of an object that
+// is gone.
+func (s *Service) completeItems(ctx context.Context, req Request, kg graph.KGID, items []DuplicateItem) *Problem {
+	if ar, ok := s.Duplicates.(DuplicateApplyReader); ok && len(items) > 0 {
+		ids := make([]string, len(items))
+		for i := range items {
+			ids[i] = items[i].Candidate.ID
+		}
+		applied, err := ar.ApplyOf(ctx, kg, ids...)
+		if err != nil {
+			return s.Refuse(req, err)
+		}
+		for i := range items {
+			items[i].Apply = applied[items[i].Candidate.ID]
+		}
+	}
+	return s.nameGone(ctx, req, kg, items)
+}
+
+// nameGone gives the objects of the candidates that are retired the name they had before the merge that retired them, as the caller reads it. It reads nothing when no object is
+// gone or the server keeps no history of identity.
+func (s *Service) nameGone(ctx context.Context, req Request, kg graph.KGID, items []DuplicateItem) *Problem {
+	var events []graph.IdentityEvent
+	read := false
+	for i := range items {
+		for end, id := range []graph.ObjectID{items[i].Candidate.A, items[i].Candidate.B} {
+			if items[i].Objects[end] != nil {
+				continue
+			}
+			if !read {
+				read = true
+				book, p := s.ReadyIdentityEvents()
+				if p != nil {
+					return nil
+				}
+				var err error
+				if events, err = book.IdentityEvents(ctx, kg); err != nil {
+					return s.Refuse(req, err)
+				}
+			}
+			if ev, ok := lastMergeOf(events, id); ok {
+				if before := s.readBefore(ctx, req, ev); before != nil {
+					items[i].Names[end] = before.Object.DisplayName
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// lastMergeOf is the newest merge that retired the object.
+func lastMergeOf(events []graph.IdentityEvent, id graph.ObjectID) (graph.IdentityEvent, bool) {
+	var found graph.IdentityEvent
+	ok := false
+	for _, e := range events {
+		if e.Kind == graph.EventMerge && e.Retired == id && (!ok || e.Seq > found.Seq) {
+			found, ok = e, true
+		}
+	}
+	return found, ok
 }
 
 // DuplicateScanData is where the scan of a KG is. A caller whose reads are cut is told how far the scan is and when it last ran, not what it found: the numbers

@@ -1,6 +1,7 @@
 package duplicates_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
@@ -116,5 +117,89 @@ func TestASplitGivesBackALinkToTheObjectThatStandsForAnEndMergedMeanwhile(t *tes
 	out, _ := snap.LinksOf(w.ctx, b, graph.Out)
 	if len(out) != 1 || out[0].Dst != rack2 || len(out[0].SourceRefs) != 1 || out[0].SourceRefs[0] != "src-b/cmdb/9" {
 		t.Fatalf("the absorbed object's link: %+v", out)
+	}
+}
+
+// splitWith plans the split of a merge with the values a stub makes of the records, and gives the plan.
+func splitWith(t *testing.T, w *world, rec duplicates.MergeRecord, a, b graph.ObjectID, values duplicates.ValueComputer) duplicates.SplitPlan {
+	t.Helper()
+	before, err := w.store.Snapshot(w.ctx, graph.ReadPoint{KG: w.kg.ID, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := duplicates.SplitJob{Reg: w.fx.Reg, Before: before, Now: w.planner().Snap, KG: w.kg.ID, Under: []string{a.String(), b.String()}, Values: values}
+	plan, err := job.PlanSplit(w.ctx, rec, []graph.ObjectID{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+// [REQ-1930] [REQ-1932]
+// The values of the two objects of a split are the ones their own records make, as the computation of the ingestion makes them, and not what the KG held before the merge or
+// what the merge left on the survivor. The records are given by the references the absorbed object was made of: the absorbed object takes those, the survivor the rest.
+func TestASplitGivesBothObjectsTheValuesTheirOwnRecordsMake(t *testing.T) {
+	w, a, b, _, _ := mergeWorld(t, false)
+	rec := mergeOf(t, w, a, b)
+	var taken [2][]string
+	values := func(_ context.Context, _ graph.KGID, under []string, groups []duplicates.ValueGroup) ([]duplicates.GroupValues, error) {
+		if len(under) != 2 {
+			t.Errorf("the objects whose records are read: %v", under)
+		}
+		var out []duplicates.GroupValues
+		for i, g := range groups {
+			for _, ref := range []string{"src-a/inv/1", "src-b/cmdb/9"} {
+				if g.Take(ref) {
+					taken[i] = append(taken[i], ref)
+				}
+			}
+			out = append(out, duplicates.GroupValues{Object: g.Object, Made: true, Name: "named-" + g.Object.String()[4:8], SourceRefs: taken[i], Lines: len(taken[i]),
+				Attrs: map[int]graph.Attr{attrHostname: {Value: "made-" + g.Object.String()[4:8], Grade: "fact", Basis: "declared", SourceRef: taken[i][0]}}})
+		}
+		return out, nil
+	}
+	plan := splitWith(t, w, rec, a, b, values)
+	if plan.Ghost {
+		t.Errorf("an object that has records is a ghost")
+	}
+	if len(taken[0]) != 1 || taken[0][0] != "src-b/cmdb/9" || len(taken[1]) != 1 || taken[1][0] != "src-a/inv/1" {
+		t.Fatalf("the records the groups were given: %v", taken)
+	}
+	if _, err := w.a.Apply(w.ctx, w.kg.ID, w.lease, plan.Batch); err != nil {
+		t.Fatal(err)
+	}
+	snap := w.planner().Snap
+	sa, _, _ := snap.Object(w.ctx, a)
+	sb, _, _ := snap.Object(w.ctx, b)
+	if sb.Attrs[attrHostname].Value != "made-"+b.String()[4:8] || sb.Name != "named-"+b.String()[4:8] || len(sb.SourceRefs) != 1 || sb.SourceRefs[0] != "src-b/cmdb/9" {
+		t.Errorf("the absorbed object does not have the values its record makes: %+v", sb)
+	}
+	if sa.Attrs[attrHostname].Value != "made-"+a.String()[4:8] || sa.Name != "named-"+a.String()[4:8] || len(sa.SourceRefs) != 1 || sa.SourceRefs[0] != "src-a/inv/1" {
+		t.Errorf("the survivor does not have the values its records make: %+v", sa)
+	}
+}
+
+// [REQ-1930] [REQ-1934]
+// An absorbed object that comes back with no record under it is a ghost (its record made an object of its own when its key changed while it was merged) when a run retires such
+// an object, and is not when it does not, or when the computation was not asked.
+func TestASplitThatGivesBackAnObjectWithNoRecordIsToRetireItOnlyWhenARunWould(t *testing.T) {
+	w, a, b, _, _ := mergeWorld(t, false)
+	rec := mergeOf(t, w, a, b)
+	none := func(retirable bool) duplicates.ValueComputer {
+		return func(_ context.Context, _ graph.KGID, _ []string, groups []duplicates.ValueGroup) ([]duplicates.GroupValues, error) {
+			out := []duplicates.GroupValues{}
+			for _, g := range groups {
+				out = append(out, duplicates.GroupValues{Object: g.Object, Retirable: retirable})
+			}
+			return out, nil
+		}
+	}
+	for what, c := range map[string]struct {
+		values duplicates.ValueComputer
+		ghost  bool
+	}{"a feed that retires": {none(true), true}, "a feed that does not": {none(false), false}, "no computation": {nil, false}} {
+		if got := splitWith(t, w, rec, a, b, c.values); got.Ghost != c.ghost {
+			t.Errorf("%s: ghost %v, wanted %v", what, got.Ghost, c.ghost)
+		}
 	}
 }

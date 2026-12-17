@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
-	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // pgTime is a time as the database keeps it: UTC with microseconds, so what is written is what is read back.
@@ -45,30 +43,8 @@ type attrJSON struct {
 // encodeAttrs turns the versioned attributes of a row into JSON (graph.EncodeAttrs, one meaning for both paths).
 func encodeAttrs(attrs map[int]graph.Attr) ([]byte, error) { return graph.EncodeAttrs(attrs) }
 
-// decodeAttrs is the reverse of encodeAttrs. An empty object is a nil map.
-func decodeAttrs(raw []byte) (map[int]graph.Attr, error) {
-	var in map[string]attrJSON
-	if err := unmarshal(raw, &in); err != nil {
-		return nil, err
-	}
-	if len(in) == 0 {
-		return nil, nil
-	}
-	out := make(map[int]graph.Attr, len(in))
-	for key, a := range in {
-		no, err := strconv.Atoi(key)
-		if err != nil {
-			return nil, kernel.Errorf(kernel.CodeInternal, "a stored attribute has the key %q", key)
-		}
-		v, err := plainValue(a.Value)
-		if err != nil {
-			return nil, err
-		}
-		out[no] = graph.Attr{Value: v, Grade: model.Grade(a.Grade), Basis: model.Basis(a.Basis),
-			SourceTime: a.SourceTime, SourceRef: a.SourceRef}
-	}
-	return out, nil
-}
+// decodeAttrs is the reverse of encodeAttrs (graph.DecodeAttrs, one meaning for both paths). An empty object is a nil map.
+func decodeAttrs(raw []byte) (map[int]graph.Attr, error) { return graph.DecodeAttrs(raw) }
 
 // encodeValue is the stored form of one value (a volatile value): nil, a string, an int64, a bool, a list or a map.
 func encodeValue(v any) ([]byte, error) { return marshal(v) }
@@ -101,37 +77,8 @@ func unmarshal(raw []byte, into any) error {
 	return nil
 }
 
-// plainValue turns what the decoder gives into the types of the port: a number is an int64 (the port has no
-// other number: decimals are strings), a list is []any and an object is map[string]any.
-func plainValue(v any) (any, error) {
-	switch x := v.(type) {
-	case json.Number:
-		n, err := x.Int64()
-		if err != nil {
-			return nil, kernel.Errorf(kernel.CodeInternal, "a stored number %s is not an int64", x)
-		}
-		return n, nil
-	case []any:
-		for i, e := range x {
-			p, err := plainValue(e)
-			if err != nil {
-				return nil, err
-			}
-			x[i] = p
-		}
-		return x, nil
-	case map[string]any:
-		for k, e := range x {
-			p, err := plainValue(e)
-			if err != nil {
-				return nil, err
-			}
-			x[k] = p
-		}
-		return x, nil
-	}
-	return v, nil
-}
+// plainValue turns what the decoder gives into the types of the port (graph.PlainValue).
+func plainValue(v any) (any, error) { return graph.PlainValue(v) }
 
 // refsJSON stores the source references of a row; nil is an empty list.
 func refsJSON(refs []string) ([]byte, error) { return graph.EncodeRefs(refs) }

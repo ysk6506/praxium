@@ -27,7 +27,9 @@ import (
 // irwServer is a development server whose one subject reads and operates, and the address its routes answer at.
 type irwServer struct {
 	base string
-	errs func() string
+	// token is the access token of the calls; the token of the one development subject when it is empty.
+	token string
+	errs  func() string
 	// seen is the text of every answer the server gave to a call of the test.
 	seen strings.Builder
 	// stop stops the server and waits for it; it may be called again (a test that starts the server again over the same store calls it first).
@@ -103,7 +105,11 @@ func (s *irwServer) irwCall(t *testing.T, method, path, key, body string) irwAns
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	token := fakeToken
+	if s.token != "" {
+		token = s.token
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

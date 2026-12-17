@@ -120,6 +120,9 @@ type Reconciler struct {
 	MaxLinks  int
 	// KeyHash is how the identification signs a key; with it a split tells the key lines of the two sides apart (ADR-0255). Without it a split gives back the lines the merge moved.
 	KeyHash KeyHasher
+	// Values makes the values of the two objects of a split from the records that stand under them, by the rule of the ingestion (ADR-0255 decision 3). Without it a split
+	// gives back what the KG had before the merge, and the next run makes the values again.
+	Values ValueComputer
 }
 
 // Summary says what a pass did.

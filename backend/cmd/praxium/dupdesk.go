@@ -44,10 +44,12 @@ type dupDesk struct {
 	// newWriter makes the writer of a KG over its key provider; keysFor is set by the service of the runs (setKeys), without which the job writes nothing.
 	newWriter func(graph.KeyProvider) (*graph.Applier, error)
 	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
-	log       *slog.Logger
-	base      context.Context
-	clock     kernel.Clock
-	every     time.Duration
+	// values makes the values of the objects of a split from their records by the rule of the runs (setValues); nil without the service of the runs.
+	values duplicates.ValueComputer
+	log    *slog.Logger
+	base   context.Context
+	clock  kernel.Clock
+	every  time.Duration
 
 	mu      sync.Mutex
 	pending map[string]graph.KGID
@@ -211,7 +213,7 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash,
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}
@@ -237,6 +239,36 @@ func (o *dupDesk) setKeys(f func(context.Context, graph.KGID) (graph.KeyProvider
 	o.mu.Lock()
 	o.keysFor = f
 	o.mu.Unlock()
+}
+
+// setValues is given by the service of the runs, which owns the plans of the sources: a split makes the values of its two objects by the rule a run makes them by.
+func (o *dupDesk) setValues(f func(ctx context.Context, kg graph.KGID, under []string, groups []ingest.ValueGroup) ([]ingest.GroupValues, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.values = func(ctx context.Context, kg graph.KGID, under []string, groups []duplicates.ValueGroup) ([]duplicates.GroupValues, error) {
+		asked := make([]ingest.ValueGroup, len(groups))
+		for i, g := range groups {
+			asked[i] = ingest.ValueGroup{Object: g.Object.String(), Take: g.Take}
+		}
+		got, err := f(ctx, kg, under, asked)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]duplicates.GroupValues, 0, len(got))
+		for i, v := range got {
+			out = append(out, duplicates.GroupValues{Object: groups[i].Object, Made: v.Made, Name: v.Name, Attrs: v.Attrs, SourceRefs: v.SourceRefs, MinGrade: v.MinGrade})
+		}
+		return out, nil
+	}
+	o.mu.Unlock()
+}
+
+func (o *dupDesk) valuesOf() duplicates.ValueComputer {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.values
 }
 
 func (o *dupDesk) keysOf() func(context.Context, graph.KGID) (graph.KeyProvider, error) {

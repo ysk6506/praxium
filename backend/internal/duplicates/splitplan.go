@@ -20,53 +20,104 @@ type SplitJob struct {
 	Reg    *model.Registry
 	Before graph.Snapshot
 	Now    graph.Snapshot
+	// KG, Under and Values make the values of the two objects from their records (ValueComputer): Under are the objects whose records are looked at. Without Values the values
+	// are the ones the KG held before the merge.
+	KG     graph.KGID
+	Under  []string
+	Values ValueComputer
 }
 
 // Plan plans the split of the record rec. chain are the objects that held what the merge moved, the survivor first and then each object it was merged into since (a chain of
 // merges: the survivor of the record may have been absorbed too); the last one is the live one, or the one that is not live any more (a source retired it).
 func (j SplitJob) Plan(ctx context.Context, rec MergeRecord, chain []graph.ObjectID) (graph.Batch, error) {
+	p, err := j.PlanSplit(ctx, rec, chain)
+	return p.Batch, err
+}
+
+// SplitPlan is the batch of a split and what the plan found out besides it: Ghost says the absorbed object comes back with no record under it (its records stand under other
+// objects now: a key of its record changed while it was merged, and the record made an object of its own) and a run retires such an object, so the split retires it again (ADR-0255
+// decision 3).
+type SplitPlan struct {
+	Batch graph.Batch
+	Ghost bool
+}
+
+// PlanSplit is Plan with what it found out.
+func (j SplitJob) PlanSplit(ctx context.Context, rec MergeRecord, chain []graph.ObjectID) (SplitPlan, error) {
+	b, ghost, err := j.plan(ctx, rec, chain)
+	return SplitPlan{Batch: b, Ghost: ghost}, err
+}
+
+// splitSides are what a split is about: the absorbed object and the survivor, the object that is the end of the chain, what the absorbed object was before the merge and the
+// references of the records it was made of.
+type splitSides struct {
+	rr, s, top graph.ObjectID
+	chain      []graph.ObjectID
+	before     graph.ObjectRow
+	ot         model.ObjectType
+	mine       map[string]bool
+}
+
+func (j SplitJob) sides(ctx context.Context, rec MergeRecord, chain []graph.ObjectID) (splitSides, error) {
 	rr, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
 	if err != nil {
-		return graph.Batch{}, err
+		return splitSides{}, err
 	}
 	s, err := kernel.ParseID[graph.ObjectKind](rec.Survivor)
 	if err != nil {
-		return graph.Batch{}, err
+		return splitSides{}, err
 	}
 	if len(chain) == 0 {
 		chain = []graph.ObjectID{s}
 	}
 	before, ok, err := j.Before.Object(ctx, rr)
 	if err != nil || !ok {
-		return graph.Batch{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object %s is not in the state before the merge", rec.Absorbed)
+		return splitSides{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object %s is not in the state before the merge", rec.Absorbed)
 	}
 	ot, ok := j.Reg.ObjectTypeByNo(before.TypeNo)
 	if !ok {
-		return graph.Batch{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object has an unknown type number %d", before.TypeNo)
+		return splitSides{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object has an unknown type number %d", before.TypeNo)
 	}
-	b := graph.Batch{Kind: graph.BatchMerge, EventRef: "duplicates/split/" + rec.Absorbed,
-		Objects: []graph.ObjectUpsert{{Type: ot.ID, Existing: rr, Revive: true, Name: before.Name, Attrs: before.Attrs, SourceRefs: before.SourceRefs, MinGrade: before.MinGrade}},
-		Events:  []graph.IdentityEvent{{Kind: graph.EventSplit, Retired: rr, Into: s}}}
-	mine := refsOf(before)
-	top := chain[len(chain)-1]
-	if up, changed, err := j.survivorWithout(ctx, ot, s, top, mine); err != nil {
-		return b, err
+	return splitSides{rr: rr, s: s, top: chain[len(chain)-1], chain: chain, before: before, ot: ot, mine: refsOf(before)}, nil
+}
+
+// back is the absorbed object as it comes back: the values its records make now, or when they make none the ones it had before the merge.
+func (c splitSides) back(rec MergeRecord, made map[graph.ObjectID]GroupValues) graph.Batch {
+	up := graph.ObjectUpsert{Type: c.ot.ID, Existing: c.rr, Revive: true, Name: c.before.Name, Attrs: c.before.Attrs, SourceRefs: c.before.SourceRefs, MinGrade: c.before.MinGrade}
+	if v, ok := made[c.rr]; ok && v.Made {
+		up.Name, up.Attrs, up.SourceRefs, up.MinGrade = v.Name, v.Attrs, v.SourceRefs, v.MinGrade
+	}
+	return graph.Batch{Kind: graph.BatchMerge, EventRef: "duplicates/split/" + rec.Absorbed, Objects: []graph.ObjectUpsert{up},
+		Events: []graph.IdentityEvent{{Kind: graph.EventSplit, Retired: c.rr, Into: c.s}}}
+}
+
+func (j SplitJob) plan(ctx context.Context, rec MergeRecord, chain []graph.ObjectID) (graph.Batch, bool, error) {
+	c, err := j.sides(ctx, rec, chain)
+	if err != nil {
+		return graph.Batch{}, false, err
+	}
+	made, err := j.computed(ctx, c.rr, c.top, c.mine)
+	if err != nil {
+		return graph.Batch{}, false, err
+	}
+	b := c.back(rec, made)
+	if up, changed, err := j.survivorWithout(ctx, c, made); err != nil {
+		return b, false, err
 	} else if changed {
 		b.Objects = append(b.Objects, up)
 	}
-	if err := j.links(ctx, &b, rr, top, mine); err != nil {
-		return b, err
+	if err := j.links(ctx, &b, c.rr, c.top, c.mine); err != nil {
+		return b, false, err
 	}
-	live, err := j.liveOf(ctx, chain)
+	live, err := j.liveOf(ctx, c.chain)
 	if err != nil {
-		return b, err
+		return b, false, err
 	}
-	ids, err := identifierWrites(rec, rr, live)
-	if err != nil {
-		return b, err
+	if b.Identifiers, err = identifierWrites(rec, c.rr, live); err != nil {
+		return b, false, err
 	}
-	b.Identifiers = ids
-	return b, nil
+	v, asked := made[c.rr]
+	return b, asked && !v.Made && v.Lines == 0 && v.Retirable && len(c.mine) > 0, nil
 }
 
 // identifierWrites close the identifiers the merge moved on the objects that hold them and open them on the absorbed object again.
@@ -98,75 +149,6 @@ func (j SplitJob) liveOf(ctx context.Context, chain []graph.ObjectID) ([]graph.O
 		}
 	}
 	return out, nil
-}
-
-// refsOf are the references of the records an object was made of: the list the object has and the record each value came from.
-func refsOf(r graph.ObjectRow) map[string]bool {
-	out := map[string]bool{}
-	for _, ref := range r.SourceRefs {
-		out[ref] = true
-	}
-	for _, a := range r.Attrs {
-		if a.SourceRef != "" {
-			out[a.SourceRef] = true
-		}
-	}
-	return out
-}
-
-// survivorWithout is the object that holds what the merge moved, without the values and the references that came from the records of the absorbed object: a value that came
-// from one of them goes, and one the survivor had of its own before the merge and lost to it comes back. changed says the object is not as it is.
-func (j SplitJob) survivorWithout(ctx context.Context, ot model.ObjectType, s, top graph.ObjectID, mine map[string]bool) (graph.ObjectUpsert, bool, error) {
-	now, found, err := j.Now.Object(ctx, top)
-	if err != nil || !found || now.SeqTo != 0 {
-		return graph.ObjectUpsert{}, false, err
-	}
-	var own graph.ObjectRow
-	hasOwn := false
-	if top == s {
-		if own, hasOwn, err = j.Before.Object(ctx, s); err != nil {
-			return graph.ObjectUpsert{}, false, err
-		}
-	}
-	live := map[string]bool{}
-	for _, ref := range now.SourceRefs {
-		live[ref] = true
-	}
-	attrs, changed := valuesWithout(now.Attrs, own.Attrs, hasOwn, mine, live)
-	refs := make([]string, 0, len(now.SourceRefs))
-	for _, ref := range now.SourceRefs {
-		if mine[ref] {
-			changed = true
-			continue
-		}
-		refs = append(refs, ref)
-	}
-	if !changed {
-		return graph.ObjectUpsert{}, false, nil
-	}
-	grade := now.MinGrade
-	if hasOwn {
-		grade = own.MinGrade
-	}
-	return graph.ObjectUpsert{Type: ot.ID, Existing: top, Name: now.Name, Attrs: attrs, SourceRefs: refs, MinGrade: grade}, true, nil
-}
-
-// valuesWithout are the values of an object but the ones that came from the given records; a value of its own the object had (own) is put back in the place of one that went,
-// when the record it came from is still one of the object (live): a record that left it since (a split of another merge) does not come back.
-func valuesWithout(now, own map[int]graph.Attr, hasOwn bool, mine, live map[string]bool) (map[int]graph.Attr, bool) {
-	attrs := make(map[int]graph.Attr, len(now))
-	changed := false
-	for no, a := range now {
-		if !mine[a.SourceRef] {
-			attrs[no] = a
-			continue
-		}
-		changed = true
-		if was, ok := own[no]; hasOwn && ok && !mine[was.SourceRef] && live[was.SourceRef] {
-			attrs[no] = was
-		}
-	}
-	return attrs, changed
 }
 
 // links gives the absorbed object its links back: every link it had before the merge (the ones that went out of it and the ones that came into it), and takes the references of

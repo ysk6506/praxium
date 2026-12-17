@@ -146,23 +146,38 @@ func (c *call) revertIdentityEvent() {
 	if !ok {
 		return
 	}
-	out := proposedChange{state: changeUnchanged}
-	if !w.same {
-		var err error
-		out, err = c.proposeChange(w.ch, branchTitle("duplicates/", draft.TypeName), "Revert a merge of "+draft.TypeName, w.plan.Changes)
-		if c.release != nil {
-			c.release()
-			c.release = nil
-		}
-		switch {
-		case errors.Is(err, errAnswered):
-			return
-		case err != nil:
-			c.changesFailed(err)
-			return
-		}
-		c.audit("duplicate_decision_proposed", "kg", c.r.PathValue("kg"), "proposal_id", out.proposal.ID, "identity_event", id, "pair", draft.Row.Pair, "verdict", draft.Row.Verdict,
-			"reason_length", utf8.RuneCountInString(draft.Row.Reason), "state", out.state)
+	out, ok := c.proposeRevert(id, body, draft, w)
+	if !ok {
+		return
 	}
 	c.answerDuplicateDecision(out, w, draft)
+}
+
+// proposeRevert proposes the change of a revert. A revert that changes nothing is refused again when the lines it was refused for are not assigned (ADR-0255 decision 5).
+func (c *call) proposeRevert(id string, body revertBody, draft kgread.DuplicateDraft, w *duplicateWrite) (proposedChange, bool) {
+	out := proposedChange{state: changeUnchanged}
+	if w.same {
+		if len(body.KeyAssignments) == 0 {
+			if p := c.v().read.RevertRetryRefused(c.r.Context(), c.request(), draft.Item.Candidate); p != nil {
+				c.failProblem(p)
+				return out, false
+			}
+		}
+		return out, true
+	}
+	out, err := c.proposeChange(w.ch, branchTitle("duplicates/", draft.TypeName), "Revert a merge of "+draft.TypeName, w.plan.Changes)
+	if c.release != nil {
+		c.release()
+		c.release = nil
+	}
+	switch {
+	case errors.Is(err, errAnswered):
+		return out, false
+	case err != nil:
+		c.changesFailed(err)
+		return out, false
+	}
+	c.audit("duplicate_decision_proposed", "kg", c.r.PathValue("kg"), "proposal_id", out.proposal.ID, "identity_event", id, "pair", draft.Row.Pair, "verdict", draft.Row.Verdict,
+		"reason_length", utf8.RuneCountInString(draft.Row.Reason), "state", out.state)
+	return out, true
 }

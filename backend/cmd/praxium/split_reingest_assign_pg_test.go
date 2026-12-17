@@ -104,3 +104,97 @@ func TestSplAKeyLineThatCannotBeToldIsGivenToASideByTheDecision(t *testing.T) {
 		t.Errorf("the servers: %v", got)
 	}
 }
+
+// [REQ-1934]
+// A person gave a key line to the wrong object when the split was refused for it. Nothing is lost by it: reading both sources again leaves every record with an object and
+// every value in the KG. It is corrected over REST: the two are decided to be the same again, merged, and the merge is reverted with the line given to the other object.
+func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgain(t *testing.T) {
+	s := splUpTwoKeys(t)
+	s.a.set("/servers", splServerA("a-9", "SN-9", "192.0.2.99"))
+	s.b.set("/servers", splServerB2("b-1", "", "RF-1", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
+	s.splRun(t, "src_a")
+	s.splRun(t, "src_b")
+	ids := s.splServers(t)
+	idS, idR := ids["b-2"], ids["b-1"]
+	candidate := s.splCandidate(t, idS, idR)
+	s.splDecide(t, candidate, "same", idS)
+	s.splApplied(t, "merge", 1)
+	s.b.set("/servers", splServerB2("b-1", "", "RF-1b", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
+	s.splRunClean(t, "src_b", "source_conflict")
+	s.splRevert(t, idR)
+	var lines []map[string]any
+	splWait(t, "the split is told as refused with its lines", func() {
+		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	}, func() bool { lines = s.splKeyLines(t, candidate); return len(lines) > 0 })
+
+	// asked again without the lines, the revert is refused with them and does not answer that nothing changed
+	if a := s.splRevertWith(t, idR, ""); a.status != http.StatusUnprocessableEntity || !strings.Contains(a.text, "key_assignments") || !strings.Contains(a.text, fmt.Sprint(lines[0]["line"])) {
+		t.Errorf("the revert asked again without the lines: %d %s", a.status, a.text)
+	}
+	// the candidate list tells the state and the problems, as the read of one does
+	list := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates?limit=50", "", "")
+	found := false
+	items, _ := irwAt(list.doc, "data").([]any)
+	for _, x := range items {
+		m, _ := x.(map[string]any)
+		if m["candidate_id"] != candidate {
+			continue
+		}
+		found = true
+		if m["apply_state"] != "blocked" || !strings.Contains(fmt.Sprint(m["problems"]), "key_origin_unclear") {
+			t.Errorf("the candidate in the list: %v", m)
+		}
+		if strings.Contains(fmt.Sprint(m["problems"]), "key_lines") || strings.Contains(fmt.Sprint(m["problems"]), "kl-") {
+			t.Errorf("the list carries the key lines: %v", m["problems"])
+		}
+	}
+	if !found {
+		t.Fatalf("the candidate is not in the list: %s", list.text)
+	}
+
+	// the line is given to the wrong object: the split goes through
+	line := fmt.Sprint(lines[0]["line"])
+	if a := s.splRevertWith(t, idR, fmt.Sprintf(`[{"line":%q,"keeps":%q}]`, line, idS)); a.status != http.StatusCreated {
+		t.Fatalf("the revert with the key assignments: %d %s", a.status, a.text)
+	}
+	s.splApplied(t, "split", 1)
+	// the record of b-1 now stands for two objects: the run says it (identity_conflict), and nothing is lost
+	s.splRunClean(t, "src_b", "identity_conflict", "source_conflict")
+	s.splRunClean(t, "src_a", "identity_conflict", "source_conflict")
+	for name, id := range map[string]string{"b-1": idR, "b-2": idS} {
+		_ = name
+		if o := s.splGet(t, id); o.status != http.StatusOK {
+			t.Errorf("the object %s after the wrong assignment: %d", id, o.status)
+		}
+	}
+	if got := s.splKeyOfRecord(t, "b-1"); got == "" {
+		t.Errorf("the record b-1 stands under no object")
+	}
+	t.Logf("after the wrong assignment: %v", s.splServers(t))
+
+	// corrected: decided to be the same again and merged (the record of b-1 stands for one object again). A line a person gave stays as it was given, so the line is asked again
+	// when the source changes the key once more while the objects are merged; the line is given to the right object then and the split goes through.
+	s.splDecide(t, s.splCandidate(t, idS, idR), "same", idS)
+	s.splApplied(t, "merge", 2)
+	s.b.set("/servers", splServerB2("b-1", "", "RF-1c", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
+	s.splRunClean(t, "src_b", "source_conflict")
+	s.splRevert(t, idR)
+	splWait(t, "the second split is told as refused with its lines", func() {
+		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	}, func() bool { lines = s.splKeyLines(t, s.splCandidate(t, idS, idR)); return len(lines) > 0 })
+	line = fmt.Sprint(lines[0]["line"])
+	if a := s.splRevertWith(t, idR, fmt.Sprintf(`[{"line":%q,"keeps":%q}]`, line, idR)); a.status != http.StatusCreated {
+		t.Fatalf("the corrected revert: %d %s", a.status, a.text)
+	}
+	s.splApplied(t, "split", 2)
+	s.splRunClean(t, "src_b")
+	s.splRunClean(t, "src_a")
+	s.splIs(t, "corrected", idR, "src_b", "name=b-1", "hostname=h1.example.test", "serial_number=SNB-1", "system_uuid=")
+	s.splIs(t, "corrected", idS, "src_b", "name=b-2", "hostname=h2.example.test", "system_uuid=uuid-2", "serial_number=")
+}
+
+// splKeyOfRecord is the object a record of src_b stands under, by the id of the object its values name: the id of the server that shows the name.
+func (s *splServer) splKeyOfRecord(t *testing.T, name string) string {
+	t.Helper()
+	return s.splServers(t)[name]
+}

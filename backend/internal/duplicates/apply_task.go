@@ -2,7 +2,7 @@ package duplicates
 
 import (
 	"context"
-	"errors"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -175,117 +175,6 @@ func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision
 	return r.refuse(ctx, kg, d, ProblemMergeRefused, "object_gone", sum)
 }
 
-// applySplit gives the absorbed object of a merge back: it comes alive again (the identity history says split), the lines of the index and the identifiers the merge moved
-// go back to it, and its records are marked as starting records so that the next compute makes its values and links again.
-func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord, d Decision, sum *Summary) error {
-	rr, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
-	if err != nil {
-		return nil
-	}
-	snap, err := r.snapshot(ctx, kg)
-	if err != nil {
-		return err
-	}
-	if row, ok, err := snap.Object(ctx, rr); err != nil {
-		return err
-	} else if ok && row.SeqTo == 0 {
-		return r.finishSplit(ctx, kg, d, rec, snap, sum) // the object lives: the batch was applied and the record was not written
-	}
-	lease, err := r.Writer.Acquire(ctx, kg)
-	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
-		sum.Waiting++
-		return r.setApply(ctx, kg, d, ApplyWaiting, nil)
-	}
-	if err != nil {
-		return err
-	}
-	defer func() { _ = r.Writer.Release(ctx, lease) }()
-	batch, refusal, err := r.planSplit(ctx, kg, w, rec, d)
-	if err != nil {
-		return err
-	}
-	if refusal != nil {
-		sum.Refused++
-		return r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{*refusal})
-	}
-	res, err := r.Writer.Apply(ctx, kg, lease, batch)
-	if err != nil {
-		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
-	}
-	if err := r.Ledger.Split(ctx, kg, rec.Absorbed, res.ToSeq); err != nil {
-		return err
-	}
-	return r.splitDone(ctx, kg, d, rec, res.ToSeq, sum)
-}
-
-// planSplit makes the batch of a split, after the key lines that were made while the objects were merged are attributed, with the lines the row of the decision gives to a side.
-// The refusal is the problem the split is refused with: key_origin_unclear names each line that is neither told nor given.
-func (r *Reconciler) planSplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord, d Decision) (batch graph.Batch, refusal *ApplyProblem, err error) {
-	job, err := r.splitJob(ctx, kg, rec)
-	if err != nil {
-		return batch, nil, err
-	}
-	chain := w.chainOf(rec)
-	var unclear *OriginUnclearError
-	if err := r.attribute(ctx, kg, job, rec, chain, AssignmentsOf(d.Row, rec)); errors.As(err, &unclear) {
-		return batch, &ApplyProblem{Kind: ProblemMergeRefused, Location: "key_origin_unclear", Lines: unclear.Lines}, nil
-	} else if err != nil {
-		return batch, nil, err
-	}
-	if batch, err = r.splitBatch(job, rec, chain); err != nil {
-		return batch, &ApplyProblem{Kind: ProblemMergeRefused, Location: string(kernel.CodeOf(err))}, nil
-	}
-	return batch, nil, nil
-}
-
-func (r *Reconciler) splitDone(ctx context.Context, kg graph.KGID, d Decision, rec MergeRecord, seq int64, sum *Summary) error {
-	sum.Split++
-	r.audit("identity_split_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "change_seq", seq)
-	r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
-	return r.setApply(ctx, kg, d, ApplyApplied, nil)
-}
-
-// finishSplit writes the record of a split whose batch was applied, from the identity history.
-func (r *Reconciler) finishSplit(ctx context.Context, kg graph.KGID, d Decision, rec MergeRecord, snap graph.Snapshot, sum *Summary) error {
-	events, err := snap.IdentityEvents(ctx)
-	if err != nil {
-		return err
-	}
-	var seq int64
-	for _, e := range events {
-		if e.Kind == graph.EventSplit && e.Retired.String() == rec.Absorbed {
-			seq = e.Seq
-		}
-	}
-	if err := r.Ledger.Split(ctx, kg, rec.Absorbed, seq); err != nil {
-		return err
-	}
-	return r.splitDone(ctx, kg, d, rec, seq, sum)
-}
-
-// splitJob reads the two states a split is planned from: the KG before the merge and now.
-func (r *Reconciler) splitJob(ctx context.Context, kg graph.KGID, rec MergeRecord) (SplitJob, error) {
-	before, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
-	if err != nil {
-		return SplitJob{}, err
-	}
-	now, err := r.snapshot(ctx, kg)
-	if err != nil {
-		return SplitJob{}, err
-	}
-	return SplitJob{Reg: r.Reg(), Before: before, Now: now}, nil
-}
-
-// splitBatch is the batch of a split: the absorbed object comes back as it was before the merge, and what the merge moved out of it (values, references of records, links and
-// identifiers) is taken off the survivor (SplitJob). chain are the survivor and the objects it went into after that.
-func (r *Reconciler) splitBatch(job SplitJob, rec MergeRecord, chain []string) (graph.Batch, error) {
-	ids, err := objectIDs(chain)
-	if err != nil {
-		return graph.Batch{}, err
-	}
-	return job.Plan(context.Background(), rec, ids)
-}
-
 // attribute puts the key lines that were made while the objects were one thing, and belong to the absorbed side, in the record of the merge. assigned are the lines a person gave
 // to a side. It gives an OriginUnclearError, and changes nothing, when a line is neither told nor given.
 func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) error {
@@ -405,6 +294,31 @@ func (w *work) chainOf(rec MergeRecord) []string {
 		}
 		out = append(out, next.Survivor)
 	}
+	return out
+}
+
+// under are the objects whose records make what the objects of a split hold: the absorbed object, the survivor and the objects it went into, and every object merged into any
+// of them.
+func (w *work) under(rec MergeRecord, chain []string) []string {
+	in := map[string]bool{rec.Absorbed: true}
+	out := []string{rec.Absorbed}
+	for _, id := range chain {
+		if !in[id] {
+			in[id] = true
+			out = append(out, id)
+		}
+	}
+	for grew := true; grew; {
+		grew = false
+		for absorbed, m := range w.absorbed {
+			if !in[absorbed] && in[m.Survivor] {
+				in[absorbed] = true
+				out = append(out, absorbed)
+				grew = true
+			}
+		}
+	}
+	sort.Strings(out[1:])
 	return out
 }
 
