@@ -14,34 +14,9 @@ import (
 // the grace period (never later than it was), so it stops by the same road as any token that runs out (access_token_expired) and a token of the
 // grace period is checked as any other. A failure after the new token was issued leaves the old one as it was, and the new one unused.
 func (s *Service) RotateToken(ctx context.Context, actor access.Subject, req access.RotateRequest) (access.RotatedToken, error) {
-	if req.Grace < 0 || req.Grace > access.MaxRotationGrace {
-		return access.RotatedToken{}, kernel.Errorf(kernel.CodeInvalidValue, "the grace period of a rotation is from 0 to %d seconds", int(access.MaxRotationGrace/time.Second))
-	}
-	owner, _, err := s.loadPrincipal(ctx, access.SubjectSystemAccount, req.Account)
+	old, roles, err := s.rotationPlan(ctx, req)
 	if err != nil {
 		return access.RotatedToken{}, err
-	}
-	if owner.Disabled {
-		return access.RotatedToken{}, kernel.Errorf(kernel.CodeConflict, "%q is disabled and can hold no new token", req.Account)
-	}
-	old, _, err := s.loadToken(ctx, req.TokenID)
-	if err != nil || old.Owner != req.Account {
-		if err == nil || kernel.CodeOf(err) == kernel.CodeNotFound {
-			return access.RotatedToken{}, kernel.Errorf(kernel.CodeNotFound, "the service account %q has no token %q", req.Account, req.TokenID)
-		}
-		return access.RotatedToken{}, err
-	}
-	if err := s.rotatable(old, req.TokenID); err != nil {
-		return access.RotatedToken{}, err
-	}
-	var roles []access.Role
-	for _, r := range rolesOf(old.Roles) {
-		if slices.Contains(owner.Roles, string(r)) {
-			roles = append(roles, r)
-		}
-	}
-	if len(roles) == 0 {
-		return access.RotatedToken{}, kernel.Errorf(kernel.CodeConflict, "token %q holds no role its account has now, so it has nothing to hand on", req.TokenID)
 	}
 	description := req.Description
 	if description == "" {
@@ -100,4 +75,45 @@ func (s *Service) endOldToken(ctx context.Context, id, replacement string, grace
 		return end, nil
 	}
 	return time.Time{}, kernel.Errorf(kernel.CodeConflict, "token %q was changed at the same time; try again", id)
+}
+
+// rotationPlan checks that a token can be rotated and says which token it replaces and which roles the new one holds: the roles the old one holds that the
+// account still has.
+func (s *Service) rotationPlan(ctx context.Context, req access.RotateRequest) (tokenRec, []access.Role, error) {
+	if req.Grace < 0 || req.Grace > access.MaxRotationGrace {
+		return tokenRec{}, nil, kernel.Errorf(kernel.CodeInvalidValue, "the grace period of a rotation is from 0 to %d seconds", int(access.MaxRotationGrace/time.Second))
+	}
+	owner, _, err := s.loadPrincipal(ctx, access.SubjectSystemAccount, req.Account)
+	if err != nil {
+		return tokenRec{}, nil, err
+	}
+	if owner.Disabled {
+		return tokenRec{}, nil, kernel.Errorf(kernel.CodeConflict, "%q is disabled and can hold no new token", req.Account)
+	}
+	old, _, err := s.loadToken(ctx, req.TokenID)
+	if err == nil && old.Owner != req.Account || kernel.CodeOf(err) == kernel.CodeNotFound {
+		return tokenRec{}, nil, kernel.Errorf(kernel.CodeNotFound, "the service account %q has no token %q", req.Account, req.TokenID)
+	}
+	if err != nil {
+		return tokenRec{}, nil, err
+	}
+	if err := s.rotatable(old, req.TokenID); err != nil {
+		return tokenRec{}, nil, err
+	}
+	roles := heldRoles(old, owner)
+	if len(roles) == 0 {
+		return tokenRec{}, nil, kernel.Errorf(kernel.CodeConflict, "token %q holds no role its account has now, so it has nothing to hand on", req.TokenID)
+	}
+	return old, roles, nil
+}
+
+// heldRoles are the roles a token holds that its owner has now.
+func heldRoles(tok tokenRec, owner subjectRec) []access.Role {
+	var roles []access.Role
+	for _, r := range rolesOf(tok.Roles) {
+		if slices.Contains(owner.Roles, string(r)) {
+			roles = append(roles, r)
+		}
+	}
+	return roles
 }

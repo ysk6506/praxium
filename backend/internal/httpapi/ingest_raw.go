@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
-	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
@@ -17,15 +16,12 @@ import (
 // the declaration gives the column against the highest the caller reads, the names that say a secret, and the columns no declaration judged. Every read is a
 // line of the audit log, read_raw_data, with the numbers and never a value.
 
-// IngestRawRecords is the read of the raw records a service of the runs gives; *ingestsvc.Service is it.
+// IngestRawRecords is the read of the raw records a service of the runs gives, each cell judged for the level of the reader; *ingestsvc.Service is it.
 type IngestRawRecords interface {
-	RawRecords(ctx context.Context, kg, source string, q ingestsvc.RawRecordQuery) (ingestsvc.RawRecords, error)
+	RawView(ctx context.Context, kg, source string, q ingestsvc.RawRecordQuery, level model.Sensitivity) (ingestsvc.RawView, error)
 }
 
 var _ IngestRawRecords = (*ingestsvc.Service)(nil)
-
-// The reasons a value is not shown that are not the column's: the content of the record was taken out (REQ-238).
-const maskRedacted = "redacted_at_intake"
 
 // rawListDef is what the list of the raw records may be cut by.
 var rawListDef = &listDef{outFields: []string{"content", "declaration", "fate", "fields", "key"}}
@@ -78,35 +74,51 @@ func rawField(name string, masked bool, reason, value string) map[string]any {
 	return f
 }
 
-// rawItem is a record as the caller may read it: the cells of the current declaration named by its columns and judged one by one. A record of an earlier
-// declaration has no names for its cells and shows none; one whose content was taken out shows its columns as masked.
-func rawItem(ds ingest.Dataset, masks []string, r ingest.StoredRaw) map[string]any {
-	item := map[string]any{"key": ingestsvc.KeyText(r.Key), "fate": r.Fate, "declaration": "current", "content": "present", "fields": []map[string]any{}}
-	fields := make([]map[string]any, 0, len(ds.Columns))
-	switch {
-	case r.Cells == nil:
-		item["content"] = "removed"
-		for _, col := range ds.Columns {
-			fields = append(fields, rawField(col.Name, true, maskRedacted, ""))
-		}
-	case !r.Current || len(r.Cells) != len(ds.Columns):
+// rawItem is a record as the service judged it for the caller.
+func rawItem(r ingestsvc.RawRow) map[string]any {
+	item := map[string]any{"key": r.Key, "fate": r.Fate, "declaration": "current", "content": "present"}
+	if r.Earlier {
 		item["declaration"] = "earlier"
-	default:
-		for i, col := range ds.Columns {
-			fields = append(fields, rawField(col.Name, masks[i] != "", masks[i], r.Cells[i]))
-		}
+	}
+	if r.Removed {
+		item["content"] = "removed"
+	}
+	fields := make([]map[string]any, 0, len(r.Fields))
+	for _, f := range r.Fields {
+		fields = append(fields, rawField(f.Name, f.Masked, f.Reason, f.Value))
 	}
 	item["fields"] = fields
 	return item
 }
 
-// columnMasks is why each column of the dataset is left out for a reader of the level, "" for one that is shown.
-func columnMasks(ds ingest.Dataset, level model.Sensitivity) []string {
-	out := make([]string, len(ds.Columns))
-	for i, col := range ds.Columns {
-		out[i] = ds.ColumnMask(col.Name, level)
+// rawQuery is the query of the store a list query stands for and the fingerprint its cursor is bound to; a cursor that is not this list's is answered.
+func (c *call) rawQuery(lq *listQuery, kg, source, dataset string) (ingestsvc.RawRecordQuery, string, bool) {
+	fp := fingerprint(kg, source, dataset, lq.fingerprint())
+	q := ingestsvc.RawRecordQuery{Dataset: dataset, Limit: min(lq.limit, ingestsvc.MaxRawPage), Count: lq.cursor == "" || lq.total}
+	if lq.cursor != "" {
+		cur, status := decodeCursor(lq.cursor, rawCursorGeneration, fp)
+		if status != cursorOK || len(cur.Keys) != 1 {
+			c.fail("invalid_input.cursor_invalid", nil)
+			return q, fp, false
+		}
+		q.After, q.HasAfter = cur.Keys[0], true
 	}
-	return out
+	return q, fp, true
+}
+
+// rawItems are the records of the page as the route shows them and the number of columns that are masked.
+func rawItems(view ingestsvc.RawView) ([]map[string]any, int) {
+	items := make([]map[string]any, 0, len(view.Rows))
+	for _, r := range view.Rows {
+		items = append(items, rawItem(r))
+	}
+	hidden := 0
+	for _, m := range view.Masks {
+		if m.Reason != "" {
+			hidden++
+		}
+	}
+	return items, hidden
 }
 
 // listRawRecords serves GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records.
@@ -125,39 +137,23 @@ func (c *call) listRawRecords() {
 	if !ok {
 		return
 	}
-	fp := fingerprint(kg, source, dataset, lq.fingerprint())
-	q := ingestsvc.RawRecordQuery{Dataset: dataset, Limit: min(lq.limit, ingestsvc.MaxRawPage), Count: lq.cursor == "" || lq.total}
-	if lq.cursor != "" {
-		cur, status := decodeCursor(lq.cursor, rawCursorGeneration, fp)
-		if status != cursorOK || len(cur.Keys) != 1 {
-			c.fail("invalid_input.cursor_invalid", nil)
-			return
-		}
-		q.After, q.HasAfter = cur.Keys[0], true
+	q, fp, ok := c.rawQuery(lq, kg, source, dataset)
+	if !ok {
+		return
 	}
-	page, err := reader.RawRecords(c.r.Context(), kg, source, q)
+	view, err := reader.RawView(c.r.Context(), kg, source, q, level)
 	if err != nil {
 		c.ingestError(err, ingestRef{kg: kg, source: source})
 		return
 	}
-	masks := columnMasks(page.Dataset, level)
-	items := make([]map[string]any, 0, len(page.Records))
-	hidden := 0
-	for _, r := range page.Records {
-		items = append(items, rawItem(page.Dataset, masks, r))
-	}
-	for _, m := range masks {
-		if m != "" {
-			hidden++
-		}
-	}
+	items, hidden := rawItems(view)
 	c.audit("read_raw_data", "kg", kg, "source", source, "dataset", dataset, "returned", len(items), "masked_columns", hidden)
 	var next, total any
-	if page.HasNext {
-		next = encodeCursor(cursorBody{Gen: rawCursorGeneration, Query: fp, Keys: []string{page.Next}, ID: "raw"})
+	if view.HasNext {
+		next = encodeCursor(cursorBody{Gen: rawCursorGeneration, Query: fp, Keys: []string{view.Next}, ID: "raw"})
 	}
 	if q.Count {
-		total = int(page.Total)
+		total = int(view.Total)
 	}
 	meta := c.kgRef(kg).Fields()
 	meta["result_complete"] = c.pagedComplete(total, len(items), next, false, nil)
@@ -166,14 +162,10 @@ func (c *call) listRawRecords() {
 }
 
 // maskView is one column in the list of what is masked.
-func maskView(position int, col ingest.Column, reason string) map[string]any {
-	sens := col.Sensitivity
-	if sens == "" {
-		sens = string(model.SensitivityOpen)
-	}
-	v := map[string]any{"name": col.Name, "position": position, "sensitivity": sens, "masked": reason != "", "reason": nil}
-	if reason != "" {
-		v["reason"] = reason
+func maskView(m ingestsvc.RawMask) map[string]any {
+	v := map[string]any{"name": m.Name, "position": m.Position, "sensitivity": m.Sensitivity, "masked": m.Reason != "", "reason": nil}
+	if m.Reason != "" {
+		v["reason"] = m.Reason
 	}
 	return v
 }
@@ -197,15 +189,15 @@ func (c *call) listFieldMasks() {
 	if k.filter != nil && k.filter.Exact() && sees.inspect(source) {
 		level = k.filter.Floor()
 	}
-	page, err := reader.RawRecords(c.r.Context(), kg, source, ingestsvc.RawRecordQuery{Dataset: dataset, Limit: 1})
+	view, err := reader.RawView(c.r.Context(), kg, source, ingestsvc.RawRecordQuery{Dataset: dataset, Limit: 1}, level)
 	if err != nil {
 		c.ingestError(err, ingestRef{kg: kg, source: source})
 		return
 	}
 	d := &listDef{filters: map[string][]string{"masked": opsEqIn, "reason": opsEqIn, "sensitivity": opsEqIn}, sorts: []string{"name", "position"}, defSort: []string{"position"}}
-	for i, col := range page.Dataset.Columns {
-		v := maskView(i+1, col, page.Dataset.ColumnMask(col.Name, level))
-		d.rows = append(d.rows, row{id: col.Name, out: v, vals: map[string]any{"masked": strconv.FormatBool(v["masked"].(bool)), "reason": textOf(v["reason"]), "sensitivity": v["sensitivity"]}})
+	for _, m := range view.Masks {
+		v := maskView(m)
+		d.rows = append(d.rows, row{id: m.Name, out: v, vals: map[string]any{"masked": strconv.FormatBool(v["masked"].(bool)), "reason": textOf(v["reason"]), "sensitivity": v["sensitivity"]}})
 	}
 	c.serveList(finishFields(d, "masked", "name", "position", "reason", "sensitivity"), "field-masks."+kg+"."+source+"."+dataset, "", c.kgRef(kg).Fields())
 }

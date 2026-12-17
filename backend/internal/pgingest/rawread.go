@@ -54,37 +54,11 @@ func (s *Store) ReadRawRecords(ctx context.Context, kg graph.KGID, source string
 				return err
 			}
 		}
-		args := []any{srcNo, dsNo, rev}
-		after := ""
-		if q.HasAfter {
-			args = append(args, q.After)
-			after = " AND " + pgschema.ColKey + " COLLATE \"C\" > $4"
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColKey+", "+pgschema.ColFate+", "+pgschema.ColDeclRev+" = $3, array_to_json("+pgschema.ColFields+")::text FROM "+table+
-			" WHERE "+pgschema.ColSrcNo+" = $1 AND "+pgschema.ColDatasetNo+" = $2"+after+" ORDER BY "+pgschema.ColKey+" COLLATE \"C\" LIMIT "+strconv.Itoa(q.Limit+1), args...)
+		records, err := readRawRows(ctx, tx, rawPlace{table: table, srcNo: srcNo, dsNo: dsNo, rev: rev}, q)
 		if err != nil {
 			return err
 		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var key, text string
-			var fate int16
-			var current bool
-			if err := rows.Scan(&key, &fate, &current, &text); err != nil {
-				return err
-			}
-			var cells []string
-			if err := json.Unmarshal([]byte(text), &cells); err != nil {
-				return err
-			}
-			if len(cells) == 0 {
-				cells = nil
-			}
-			out.Records = append(out.Records, ingest.StoredRaw{Key: key, Fate: fateText(fate), Current: current, Cells: cells})
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
+		out.Records = records
 		if len(out.Records) > q.Limit {
 			out.Records = out.Records[:q.Limit]
 			out.HasNext, out.Next = true, out.Records[q.Limit-1].Key
@@ -92,4 +66,46 @@ func (s *Store) ReadRawRecords(ctx context.Context, kg graph.KGID, source string
 		return nil
 	})
 	return out, dbErr(err, "read the raw records of a dataset")
+}
+
+// rawPlace is where the records of a dataset are: the partition of the source in the schema of the KG, the numbers of the source and the dataset, and the number of the declaration that is current.
+type rawPlace struct {
+	table       string
+	srcNo, dsNo int64
+	rev         int
+}
+
+// readRawRows reads the page of rows and one more, so that the caller knows whether another page follows. rev is the number of the declaration that is current.
+func readRawRows(ctx context.Context, tx *sql.Tx, at rawPlace, q ingest.RawRecordQuery) ([]ingest.StoredRaw, error) {
+	table := at.table
+	args := []any{at.srcNo, at.dsNo, at.rev}
+	after := ""
+	if q.HasAfter {
+		args = append(args, q.After)
+		after = " AND " + pgschema.ColKey + " COLLATE \"C\" > $4"
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT "+pgschema.ColKey+", "+pgschema.ColFate+", "+pgschema.ColDeclRev+" = $3, array_to_json("+pgschema.ColFields+")::text FROM "+table+
+		" WHERE "+pgschema.ColSrcNo+" = $1 AND "+pgschema.ColDatasetNo+" = $2"+after+" ORDER BY "+pgschema.ColKey+" COLLATE \"C\" LIMIT "+strconv.Itoa(q.Limit+1), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ingest.StoredRaw
+	for rows.Next() {
+		var key, text string
+		var fate int16
+		var current bool
+		if err := rows.Scan(&key, &fate, &current, &text); err != nil {
+			return nil, err
+		}
+		var cells []string
+		if err := json.Unmarshal([]byte(text), &cells); err != nil {
+			return nil, err
+		}
+		if len(cells) == 0 {
+			cells = nil
+		}
+		out = append(out, ingest.StoredRaw{Key: key, Fate: fateText(fate), Current: current, Cells: cells})
+	}
+	return out, rows.Err()
 }

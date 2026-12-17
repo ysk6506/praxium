@@ -66,11 +66,7 @@ func runAdmin(ctx context.Context, c *Client, opts options, w io.Writer) error {
 		return runAdminToken(ctx, c, adminCall{action: action, args: args, asJSON: opts.asJSON}, w)
 	}
 	if resource == "webhook-key" {
-		call := adminCall{action: action, args: args, asJSON: opts.asJSON}
-		if action == "list" {
-			return listWebhookKeys(ctx, c, call, w)
-		}
-		return adminWebhookKeyChange(ctx, c, call, w)
+		return runAdminWebhookKey(ctx, c, adminCall{action: action, args: args, asJSON: opts.asJSON}, w)
 	}
 	res, ok := adminResources[resource]
 	if !ok {

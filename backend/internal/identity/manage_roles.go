@@ -52,11 +52,8 @@ func sameRoles(a, b []string) bool {
 // the last administrator losing the role, for a person an identity provider manages (the next sign-in would write the roles over), and for the actor
 // changing its own roles unless the request allows it (the deployments that set solo_approval, access-control.md 9-4).
 func (s *Service) ChangeRoles(ctx context.Context, actor access.Subject, req access.RoleChange) (access.RoleChanged, error) {
-	reason := strings.TrimSpace(req.Reason)
-	if reason == "" {
-		return access.RoleChanged{}, kernel.Errorf(kernel.CodeInvalidValue, "the reason of a change of roles is needed")
-	}
-	if err := checkText("the reason", reason, maxReason); err != nil {
+	reason, err := changeReason(req.Reason)
+	if err != nil {
 		return access.RoleChanged{}, err
 	}
 	var out access.RoleChanged
@@ -65,40 +62,24 @@ func (s *Service) ChangeRoles(ctx context.Context, actor access.Subject, req acc
 		if err != nil {
 			return out, err
 		}
-		roles, err := checkRoles(req.Kind, req.Roles)
+		roles, same, err := s.checkRoleChange(ctx, actor, req, rec, version)
 		if err != nil {
 			return out, err
 		}
-		if req.ExpectVersion != 0 && version != req.ExpectVersion {
-			return out, kernel.Errorf(kernel.CodeConflict, "%q was changed since it was read; read it again", req.ID)
-		}
 		before := rec.principalAt(req.ID, version)
-		if rec.External != "" {
-			return out, kernel.Errorf(kernel.CodeConflict, "%q signs in through an identity provider, which decides its roles", req.ID)
-		}
-		if actor.ID == req.ID && !req.AllowSelf {
-			return out, kernel.Errorf(kernel.CodeConflict, "an actor does not change its own roles; ask another administrator")
-		}
-		if sameRoles(rec.Roles, roleNames(roles)) {
+		if same {
 			return access.RoleChanged{Before: before, After: before}, nil
-		}
-		if rec.isAdmin() && !slices.Contains(roles, access.RoleAdmin) {
-			if others, err := s.otherAdmins(ctx, req.ID); err != nil {
-				return out, err
-			} else if !others {
-				return out, kernel.Errorf(kernel.CodeConflict, "%q is the last administrator; make another one first", req.ID)
-			}
 		}
 		rec.Roles = roleNames(roles)
 		next, err := s.store.Put(ctx, kindSubject, req.ID, encode(rec), version)
 		if err != nil {
-			if kernel.CodeOf(err) == kernel.CodeConflict {
-				if req.ExpectVersion != 0 {
-					return out, kernel.Errorf(kernel.CodeConflict, "%q was changed since it was read; read it again", req.ID)
-				}
-				continue
+			if kernel.CodeOf(err) != kernel.CodeConflict {
+				return out, err
 			}
-			return out, err
+			if req.ExpectVersion != 0 {
+				return out, kernel.Errorf(kernel.CodeConflict, "%q was changed since it was read; read it again", req.ID)
+			}
+			continue
 		}
 		attrs := []any{"target", req.ID, "target_kind", string(req.Kind), "before", roleNames(before.Roles), "after", rec.Roles, "reason", reason}
 		if actor.ID == req.ID {
@@ -108,6 +89,43 @@ func (s *Service) ChangeRoles(ctx context.Context, actor access.Subject, req acc
 		return access.RoleChanged{Before: before, After: rec.principalAt(req.ID, next)}, nil
 	}
 	return out, kernel.Errorf(kernel.CodeConflict, "%q was changed at the same time; try again", req.ID)
+}
+
+// changeReason is the reason of a change of roles, trimmed, or the refusal of one that is missing or too long.
+func changeReason(text string) (string, error) {
+	reason := strings.TrimSpace(text)
+	if reason == "" {
+		return "", kernel.Errorf(kernel.CodeInvalidValue, "the reason of a change of roles is needed")
+	}
+	return reason, checkText("the reason", reason, maxReason)
+}
+
+// checkRoleChange judges a change of roles against the principal as it was read: the roles asked for, whether they are the roles it has already, or the
+// refusal.
+func (s *Service) checkRoleChange(ctx context.Context, actor access.Subject, req access.RoleChange, rec subjectRec, version int64) ([]access.Role, bool, error) {
+	roles, err := checkRoles(req.Kind, req.Roles)
+	if err != nil {
+		return nil, false, err
+	}
+	switch {
+	case req.ExpectVersion != 0 && version != req.ExpectVersion:
+		return nil, false, kernel.Errorf(kernel.CodeConflict, "%q was changed since it was read; read it again", req.ID)
+	case rec.External != "":
+		return nil, false, kernel.Errorf(kernel.CodeConflict, "%q signs in through an identity provider, which decides its roles", req.ID)
+	case actor.ID == req.ID && !req.AllowSelf:
+		return nil, false, kernel.Errorf(kernel.CodeConflict, "an actor does not change its own roles; ask another administrator")
+	case sameRoles(rec.Roles, roleNames(roles)):
+		return roles, true, nil
+	case rec.isAdmin() && !slices.Contains(roles, access.RoleAdmin):
+		others, err := s.otherAdmins(ctx, req.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		if !others {
+			return nil, false, kernel.Errorf(kernel.CodeConflict, "%q is the last administrator; make another one first", req.ID)
+		}
+	}
+	return roles, false, nil
 }
 
 // EnablePrincipal turns a disabled user on again. It first ends every token the user holds (still disabled, so nothing changes for anyone yet), then

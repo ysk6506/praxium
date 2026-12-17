@@ -101,6 +101,31 @@ func adminRotateToken(ctx context.Context, c *Client, call adminCall, w io.Write
 	return err
 }
 
+// runAdminWebhookKey handles `admin webhook-key list|issue|rotate|retire|revoke`.
+func runAdminWebhookKey(ctx context.Context, c *Client, call adminCall, w io.Writer) error {
+	if call.action == "list" {
+		return listWebhookKeys(ctx, c, call, w)
+	}
+	return adminWebhookKeyChange(ctx, c, call, w)
+}
+
+// webhookKeyRequest sends the change an action of `admin webhook-key` stands for to the routes under the source; names are the source and the webhook.
+func webhookKeyRequest(ctx context.Context, c *Client, action string, names []string, version int) (*Envelope, error) {
+	hook := url.PathEscape(names[1])
+	base := "/v1/sources/" + url.PathEscape(names[0]) + "/webhook-keys"
+	switch action {
+	case "issue":
+		return c.Change(ctx, base, map[string]any{"webhook_id": names[1]})
+	case "rotate":
+		return c.Change(ctx, base+"/"+hook+":rotate", struct{}{})
+	case "retire":
+		return c.Change(ctx, base+"/"+hook+"/versions/"+strconv.Itoa(version)+":retire", struct{}{})
+	case "revoke":
+		return revokeWebhookKey(ctx, c, base+"/"+hook)
+	}
+	return nil, usageError{msg: fmt.Sprintf("admin webhook-key has no %q: list, issue, rotate, retire or revoke", action)}
+}
+
 var webhookKeyColumns = []string{"webhook_id", "kind", "proof", "state", "version", "created_at"}
 
 func adminWebhookKeyChange(ctx context.Context, c *Client, call adminCall, w io.Writer) error {
@@ -113,21 +138,7 @@ func adminWebhookKeyChange(ctx context.Context, c *Client, call adminCall, w io.
 	if len(positional) != 2 || (call.action == "retire") != (*version > 0) {
 		return usageError{msg: call.action + " needs a source id and a webhook id (retire also needs --version N, the others do not take it)"}
 	}
-	source, hook := url.PathEscape(positional[0]), url.PathEscape(positional[1])
-	base := "/v1/sources/" + source + "/webhook-keys"
-	var env *Envelope
-	switch call.action {
-	case "issue":
-		env, err = c.Change(ctx, base, map[string]any{"webhook_id": positional[1]})
-	case "rotate":
-		env, err = c.Change(ctx, base+"/"+hook+":rotate", struct{}{})
-	case "retire":
-		env, err = c.Change(ctx, base+"/"+hook+"/versions/"+strconv.Itoa(*version)+":retire", struct{}{})
-	case "revoke":
-		env, err = revokeWebhookKey(ctx, c, base+"/"+hook)
-	default:
-		return usageError{msg: fmt.Sprintf("admin webhook-key has no %q: list, issue, rotate, retire or revoke", call.action)}
-	}
+	env, err := webhookKeyRequest(ctx, c, call.action, positional, *version)
 	if err != nil {
 		return err
 	}
@@ -188,11 +199,12 @@ func runKGRawRecords(ctx context.Context, c *Client, opts options, w io.Writer) 
 	if *masks {
 		return listAll(ctx, c, listRequest{path: path + "/field-masks", query: query, all: rf.all, asJSON: opts.asJSON, columns: []string{"position", "name", "sensitivity", "masked", "reason"}}, w)
 	}
-	return listRaw(ctx, c, path+"/raw-records", query, rf.all, opts.asJSON, w)
+	return listRaw(ctx, c, listRequest{path: path + "/raw-records", query: query, all: rf.all, asJSON: opts.asJSON}, w)
 }
 
 // listRaw reads the pages of raw records and prints each record on a line: the key, its fate and its values, a masked one as (reason).
-func listRaw(ctx context.Context, c *Client, path string, query url.Values, all, asJSON bool, w io.Writer) error {
+func listRaw(ctx context.Context, c *Client, req listRequest, w io.Writer) error {
+	path, query, all, asJSON := req.path, req.query, req.all, req.asJSON
 	var rows []map[string]any
 	for {
 		env, err := c.Get(ctx, path, query)
