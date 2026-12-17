@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,7 +67,12 @@ func (c *call) kgAdminError(err error, resource, id string) {
 	case kernel.CodeNotFound:
 		c.notFound(resource, id)
 	case kernel.CodeConflict:
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": resource, "id": id, "message": kgread.PlainMessage(err)})
+		params := map[string]any{"resource": resource, "id": id, "message": kgread.PlainMessage(err)}
+		var fixed *FixedConflict
+		if errors.As(err, &fixed) {
+			params["fix"] = fixed.Fix
+		}
+		c.fail("conflict.state_not_allowed", params)
 	case graph.CodeKGNotFound:
 		c.failErr(err)
 	default:
@@ -113,6 +119,9 @@ func (c *call) createKG() {
 		return
 	}
 	kg, err := svc.CreateKG(c.r.Context(), KGCreate{Name: body.Name, Role: role})
+	if kernel.CodeOf(err) == kernel.CodeConflict {
+		err = NewFixedConflict("A KG with this name exists already: read it with GET /v1/kgs/"+body.Name+" and use it, or make the KG with another name (a KG is named main only when it is the production KG, and there is one).", "%s", kgread.PlainMessage(err))
+	}
 	if err != nil {
 		c.kgAdminError(err, "kg", body.Name)
 		return

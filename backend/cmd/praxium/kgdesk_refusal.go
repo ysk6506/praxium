@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
@@ -62,7 +64,8 @@ func (g *kgDesk) ApprovalRefusal(ctx context.Context, no int64) error {
 		return err
 	}
 	if open != 0 {
-		return kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over, so the deletion is not approved now: cancel the runs of the KG (POST /v1/sync-runs/%s:cancel) or wait for them to end, then approve again", kernel.RunRef(open), d.KGName, kernel.RunRef(open))
+		return httpapi.NewFixedConflict(fmt.Sprintf("Cancel the run with POST /v1/sync-runs/%s:cancel (or :discard when it waits for review), or wait until it ends (GET /v1/sync-runs/%s), then approve the deletion again.", kernel.RunRef(open), kernel.RunRef(open)),
+			"run %s of KG %s is not over, so the deletion is not approved now: cancel the runs of the KG (POST /v1/sync-runs/%s:cancel) or wait for them to end, then approve again", kernel.RunRef(open), d.KGName, kernel.RunRef(open))
 	}
 	if busy, err := g.KGBusy(ctx, d.KG); err != nil {
 		return err

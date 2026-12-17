@@ -100,3 +100,17 @@ type KGRekey struct {
 func DeletionContentHash(kgID, name string) string {
 	return kernel.HashBytes([]byte("kg-deletion\x00" + kgID + "\x00" + name)).String()
 }
+
+// FixedConflict is a conflict of the lifecycle service that says its own fix: the answer carries it in place of the general fix of a conflict.
+type FixedConflict struct {
+	Fix string
+	err error
+}
+
+// NewFixedConflict is the conflict with the words of the error and the fix.
+func NewFixedConflict(fix, format string, args ...any) *FixedConflict {
+	return &FixedConflict{Fix: fix, err: kernel.Errorf(kernel.CodeConflict, format, args...)}
+}
+
+func (e *FixedConflict) Error() string { return e.err.Error() }
+func (e *FixedConflict) Unwrap() error { return e.err }
