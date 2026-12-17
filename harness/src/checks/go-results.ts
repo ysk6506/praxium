@@ -37,6 +37,8 @@ export interface ShardMeta {
 export interface Collected {
   readonly metas: readonly ShardMeta[];
   readonly events: readonly TestEvent[];
+  /** The events of each shard, by its name: where the time of a slow shard went. */
+  readonly byShard: ReadonlyMap<string, readonly TestEvent[]>;
   readonly plain: readonly string[];
   /** The merged coverage profile. */
   readonly profile: string;
@@ -104,6 +106,7 @@ function packagesRun(events: readonly TestEvent[]): Set<string> {
 interface Gathered {
   metas: ShardMeta[];
   events: TestEvent[];
+  byShard: Map<string, TestEvent[]>;
   plain: string[];
   profiles: string[];
   /** The shard that ran each package. */
@@ -141,6 +144,7 @@ function gather(into: Gathered, dir: string, name: string, head: string | undefi
   into.problems.push(...shardProblems(meta, head));
   const stream = readEvents(readFileSync(`${base}.json`, "utf8"));
   into.events.push(...stream.events);
+  into.byShard.set(meta.shard, [...stream.events]);
   into.plain.push(...stream.plain);
   into.profiles.push(readFileSync(`${base}.cover`, "utf8"));
   for (const pkg of packagesRun(stream.events)) {
@@ -168,6 +172,7 @@ export function collectResults(
   const got: Gathered = {
     metas: [],
     events: [],
+    byShard: new Map(),
     plain: [],
     profiles: [],
     owner: new Map(),
@@ -185,6 +190,7 @@ export function collectResults(
   return {
     metas: got.metas,
     events: got.events,
+    byShard: got.byShard,
     plain: got.plain,
     profile: mergeProfiles(got.profiles),
     seconds: Math.max(0, ...got.metas.map((m) => m.seconds)),

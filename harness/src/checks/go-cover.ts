@@ -8,6 +8,7 @@
  * GOTEST001 `go test` failed (a test or the build)
  * GOTEST002 a unit has Go code but no test
  * GOTEST007 a note, not a failure: the time of the run, the slowest packages and tests (go-test-json.ts)
+ * GOTEST008 a shard of the CI ran the Go tests for more than 70% of the limit of a run (only for shard results, ADR-0258)
  *
  * In the CI the tests are run by shard jobs, and this check reads their results instead of running `go test` (ADR-0258):
  * with the environment variable PRAXIUM_GO_RESULTS naming a folder of shard results (go-results.ts), `runTests` reads and
@@ -20,7 +21,7 @@ import { git, type Violation, violation } from "../common";
 import { openScratch } from "../scratch";
 import { type GoConfig, goFiles, unitOfPath } from "./go-config";
 import { funcsOf } from "./go-lex";
-import { collectResults, RESULTS_ENV } from "./go-results";
+import { type Collected, collectResults, RESULTS_ENV } from "./go-results";
 import {
   FAILURE_LINE_LIMIT,
   failureLines,
@@ -31,6 +32,7 @@ import {
 import {
   outputText,
   readEvents,
+  slowestOf,
   type TestStream,
   timesNote,
   unfinishedLines,
@@ -91,6 +93,12 @@ export interface GoTestRun {
  * slow CI runner are held to the same limit as the whole run (ADR-0165) instead of Go's default of ten minutes.
  */
 export const PACKAGE_TIME_LIMIT_MS = TOOL_TIME_LIMIT_MS - 60 * 1000;
+
+/**
+ * How long one shard's `go test` may take before the check fails (GOTEST008, ADR-0258): 70% of the limit of a run, so that the
+ * creep of a shard's time is caught while the shard still passes, and not at the run that times out.
+ */
+export const SHARD_EARLY_LIMIT_MS = (TOOL_TIME_LIMIT_MS / 10) * 7;
 
 /** The arguments of the one `go test` run: once, as JSON events, with the coverage profile, the package time limit. */
 export function goTestArgs(config: GoConfig, profile: string): string[] {
@@ -202,6 +210,26 @@ export function runTests(root: string, config: GoConfig): GoTestRun {
   }
 }
 
+/**
+ * GOTEST008 for each shard whose `go test` took longer than SHARD_EARLY_LIMIT_MS (ADR-0258): it names the shard, how long it ran, where
+ * the time went and the two ways out. A failure, not a note: a note on a time that creeps up is not read until the run times out.
+ */
+export function slowShards(config: GoConfig, found: Collected): Violation[] {
+  return found.metas
+    .filter((m) => m.seconds * 1000 > SHARD_EARLY_LIMIT_MS)
+    .map((m) => {
+      const top = slowestOf(found.byShard.get(m.shard) ?? [], config.module);
+      return violation(
+        "GOTEST008",
+        config.root,
+        0,
+        `shard ${m.shard} ran the Go tests for ${Math.round(m.seconds)} s, over ${SHARD_EARLY_LIMIT_MS / 1000} s, which is 70% of the ${TOOL_TIME_LIMIT_MS / 1000} s limit of a shard. ` +
+          `Slowest packages: ${top.packages}. Slowest tests: ${top.tests}.`,
+        `Rebalance the shards: download the go-test-<shard> artifacts of this run and run \`pnpm tsx harness/src/checks/go-shards.ts plan <the <shard>.json files> --write\` (more shards: --shards 5), or make the slow tests cheaper without weakening what they check. Do not raise a limit.`,
+      );
+    });
+}
+
 /** The import paths of every package of the module, or undefined when `go list` cannot say. */
 function listPackages(root: string, config: GoConfig): string[] | undefined {
   const result = runTool(path.join(root, config.root), "go", ["list", "./..."]);
@@ -222,6 +250,7 @@ export function runTestsFromResults(root: string, config: GoConfig, dir: string)
   const shards = found.metas.map((m) => `${m.shard} ${Math.round(m.seconds)} s`).join(", ");
   if (shards)
     notes.push(`NOTE coverage [GOTEST007] 조각별 Go 테스트 시간(함께 돌았다): ${shards}.`);
+  const slow = slowShards(config, found);
   if (found.problems.length > 0) {
     const stopped = found.metas.some((m) => m.timedOut);
     const message = testFailureMessage(
@@ -239,12 +268,13 @@ export function runTestsFromResults(root: string, config: GoConfig, dir: string)
           `the Go tests of the shards did not pass: ${found.problems.join("; ")}\n${message}`,
           "A failing test means the code is wrong, not the test: fix the code. A shard that left no result is a problem of the CI job.",
         ),
+        ...slow,
       ],
       units: new Map(),
       notes,
     };
   }
-  return { violations: [], units: unitCoverage(config, found.profile), notes };
+  return { violations: slow, units: unitCoverage(config, found.profile), notes };
 }
 
 /** A unit whose code has functions needs a test file with at least one `Test` function in its own folder. */

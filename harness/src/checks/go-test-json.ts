@@ -233,10 +233,13 @@ function slowest(found: Array<[string, number]>): string {
 }
 
 /**
- * The note on where the time went (GOTEST007), for a run that passed and for one that failed: the whole run, then the
- * SLOWEST_SHOWN packages and top-level tests that finished, slowest first (ties by name).
+ * The slowest packages and top-level tests that finished in the events, as the text of the time notes: at most SLOWEST_SHOWN
+ * of each, slowest first (ties by name).
  */
-export function timesNote(events: readonly TestEvent[], total: number, module: string): string {
+export function slowestOf(
+  events: readonly TestEvent[],
+  module: string,
+): { readonly packages: string; readonly tests: string } {
   const packages: Array<[string, number]> = [];
   const tests: Array<[string, number]> = [];
   for (const event of events) {
@@ -245,7 +248,16 @@ export function timesNote(events: readonly TestEvent[], total: number, module: s
     if (!event.Test) packages.push([pkg, event.Elapsed]);
     else if (!event.Test.includes("/")) tests.push([`${pkg} ${event.Test}`, event.Elapsed]);
   }
-  return `NOTE coverage [${TIMES_CODE}] Go 테스트 ${seconds(total)}. 오래 걸린 패키지: ${slowest(packages)}. 오래 걸린 테스트: ${slowest(tests)}.`;
+  return { packages: slowest(packages), tests: slowest(tests) };
+}
+
+/**
+ * The note on where the time went (GOTEST007), for a run that passed and for one that failed: the whole run, then the
+ * SLOWEST_SHOWN packages and top-level tests that finished, slowest first (ties by name).
+ */
+export function timesNote(events: readonly TestEvent[], total: number, module: string): string {
+  const top = slowestOf(events, module);
+  return `NOTE coverage [${TIMES_CODE}] Go 테스트 ${seconds(total)}. 오래 걸린 패키지: ${top.packages}. 오래 걸린 테스트: ${top.tests}.`;
 }
 
 /**

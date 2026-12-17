@@ -6,8 +6,9 @@ import YAML from "yaml";
 import { findRoot } from "../common";
 import { goLines, goRepo } from "../test-support/go-repo";
 import { loadGoConfig } from "./go-config";
-import { runTests } from "./go-cover";
+import { runTests, SHARD_EARLY_LIMIT_MS } from "./go-cover";
 import { collectResults, mergeProfiles, RESULTS_ENV } from "./go-results";
+import { TOOL_TIME_LIMIT_MS } from "./go-run";
 import {
   balance,
   formatPlan,
@@ -210,6 +211,40 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     expect(failed[0]?.message).toContain("the expectation broke");
     process.env[RESULTS_ENV] = scratch();
     expect(runTests(root, config).violations[0]?.message).toContain("no shard left its results");
+  });
+
+  test("a shard that ran the Go tests for more than 70% of the limit is GOTEST008, with where its time went and the way out", () => {
+    const root = goRepo();
+    const config = configOf(root);
+    const out = scratch();
+    for (const shard of ["s1", "s2"])
+      expect(runShard(root, config, split(root), shard, out)).toBe(0);
+    const setSeconds = (shard: string, seconds: number): void => {
+      const file = path.join(out, `${shard}.meta.json`);
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), seconds }));
+    };
+    process.env[RESULTS_ENV] = out;
+    setSeconds("s1", 630);
+    expect(runTests(root, config).violations).toEqual([]);
+    setSeconds("s1", 631);
+    const slow = runTests(root, config);
+    expect(slow.violations.map((v) => v.code)).toEqual(["GOTEST008"]);
+    expect(slow.violations[0]?.message).toContain(
+      "shard s1 ran the Go tests for 631 s, over 630 s",
+    );
+    expect(slow.violations[0]?.message).toContain("internal/kernel");
+    expect(slow.violations[0]?.fix).toContain("go-shards.ts plan");
+    expect([...slow.units.keys()].sort()).toEqual(["core.kernel", "core.model"]);
+    setSeconds("s2", 900);
+    expect(runTests(root, config).violations.map((v) => v.message.slice(0, 8))).toEqual([
+      "shard s1",
+      "shard s2",
+    ]);
+  });
+
+  test("the early limit of a shard is 70% of the limit of a run", () => {
+    expect(SHARD_EARLY_LIMIT_MS).toBe(630 * 1000);
+    expect(SHARD_EARLY_LIMIT_MS / TOOL_TIME_LIMIT_MS).toBeCloseTo(0.7, 10);
   });
 
   test("a shard of another commit is not trusted", () => {
