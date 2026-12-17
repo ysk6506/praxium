@@ -39,7 +39,7 @@ updates_docs:
   - docs/guides/install-on-kubernetes.md
   - docs/guides/definitions-and-upgrades.md
   - docs/design-docs/rest-api.md
-decision_hash: af7291a4b594456e
+decision_hash: 80c7af5e951f8592
 ---
 # ADR-0252 REST 검토에서 찾은 결함 일곱 가지를 고친다
 

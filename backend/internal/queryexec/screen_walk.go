@@ -1,8 +1,6 @@
 package queryexec
 
 import (
-	"strings"
-
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -138,6 +136,30 @@ func (w *walker) keyword(i int, rel bool) (next int, done bool, err *Error) {
 	if forbiddenWords[word] {
 		return i + 1, true, refused("the word " + word + " is not allowed")
 	}
+	if err = w.unusedForm(word, i); err != nil {
+		return i + 1, true, err
+	}
+	if word == "as" {
+		next, err = w.asWord(i)
+		return next, err != nil || next != i+1, err
+	}
+	w.clause(word, i, rel)
+	return i + 1, false, nil
+}
+
+// unusedForm refuses the two forms that the language has and a query does not use, and says what to write in their place.
+func (w *walker) unusedForm(word string, i int) *Error {
+	switch {
+	case word == "tablesample":
+		return refused("TABLESAMPLE is not used: the relations of a query are views, which cannot be sampled; take a part of the rows with WHERE random() < 0.1, or with ORDER BY random() LIMIT n")
+	case word == "operator" && isP(w.at(i+1), "("):
+		return refused("the form OPERATOR(...) is not used; write the operator itself (a + b, a || b)")
+	}
+	return nil
+}
+
+// clause notes where a table may be named after the word of a clause.
+func (w *walker) clause(word string, i int, rel bool) {
 	switch word {
 	case "from":
 		if !isBare(w.at(i-1), "distinct") && !w.top().fn {
@@ -151,17 +173,7 @@ func (w *walker) keyword(i int, rel bool) (next int, done bool, err *Error) {
 		w.rel = rel
 	case "where", "group", "having", "window", "order", "limit", "offset", "fetch", "union", "intersect", "except", "for", "select":
 		w.top().from = false
-	case "as":
-		next, err = w.asWord(i)
-		return next, err != nil || next != i+1, err
-	case "tablesample":
-		return i + 1, true, refused("TABLESAMPLE is not used: the relations of a query are views, which cannot be sampled; take a part of the rows with WHERE random() < 0.1, or with ORDER BY random() LIMIT n")
-	case "operator":
-		if isP(w.at(i+1), "(") {
-			return i + 1, true, refused("the form OPERATOR(...) is not used; write the operator itself (a + b, a || b)")
-		}
 	}
-	return i + 1, false, nil
 }
 
 // asWord reads the AS of CAST(x AS type), after which a type stands, and the AS before a list of columns with their types (f(x) AS (a int)).
@@ -369,77 +381,4 @@ func (w *walker) schemaBefore(name string, rel bool) *Error {
 		return refused("the table is named with the schema " + name + ", and a query reads the tables of its own schema: write the name of the table alone")
 	}
 	return nil
-}
-
-// configArgument judges the first argument of a function that may take a text search configuration. Whether it does is a matter of the number of arguments, not of what the
-// first one looks like: to_tsvector, to_tsquery and the other functions of the list take a configuration first when they have two arguments, ts_headline when it has
-// three or more (its two-argument form is a document and a query). A text constant in that place is one of the configurations of the system, and a parameter or a parenthesis (whose
-// value would be taken for a name) is not allowed there; a value that is written with a cast (the cast is judged on its own) is a text and not a name.
-func (w *walker) configArgument(name string, end int) *Error {
-	if !configFunctions[name] {
-		return nil
-	}
-	c := closeOf(w.toks, end)
-	if c < 0 {
-		return nil
-	}
-	args := commaCount(w.toks, end, c) + 1
-	if args < 2 || (name == "ts_headline" && args < 3) {
-		return nil
-	}
-	first := w.at(end + 1)
-	switch {
-	case first.kind == tString && isP(w.at(end+2), ",") && searchConfigs[unquoteConfig(first.text)]:
-		return nil
-	case (first.kind == tString || first.kind == tParam) && isP(w.at(end+2), ":") && isP(w.at(end+3), ":"):
-		return nil
-	case first.kind == tString || first.kind == tParam || isP(first, "("):
-		return refused("the first argument of " + name + " is a text search configuration or a text, and a constant there must be the name of one of the configurations of the database ('simple', 'english', ...); a parameter or a value in parentheses is not allowed there (write a text with a cast, 'text'::text, when it is a text)")
-	}
-	return nil
-}
-
-// commaCount is how many commas stand between the parentheses at open and c, at the depth of the call.
-func commaCount(toks []token, open, c int) int {
-	depth, n := 0, 0
-	for j := open + 1; j < c; j++ {
-		switch {
-		case isP(toks[j], "("), isP(toks[j], "["):
-			depth++
-		case isP(toks[j], ")"), isP(toks[j], "]"):
-			depth--
-		case depth == 0 && isP(toks[j], ","):
-			n++
-		}
-	}
-	return n
-}
-
-// unquoteConfig is the name inside a text constant 'english', e'english', $$english$$ or $tag$english$tag$ (and with pg_catalog. before the name), or an empty text for
-// any other constant.
-func unquoteConfig(lit string) string {
-	var body string
-	switch {
-	case len(lit) >= 2 && lit[0] == '\'' && lit[len(lit)-1] == '\'':
-		body = lit[1 : len(lit)-1]
-	case len(lit) >= 3 && (lit[0] == 'e' || lit[0] == 'E') && lit[1] == '\'' && lit[len(lit)-1] == '\'':
-		body = lit[2 : len(lit)-1]
-	case len(lit) >= 2 && lit[0] == '$':
-		end := strings.IndexByte(lit[1:], '$')
-		if end < 0 {
-			return ""
-		}
-		tag := lit[:end+2]
-		if len(lit) < 2*len(tag) || !strings.HasSuffix(lit, tag) {
-			return ""
-		}
-		body = lit[len(tag) : len(lit)-len(tag)]
-	default:
-		return ""
-	}
-	name := strings.TrimPrefix(body, "pg_catalog.")
-	if strings.ContainsAny(name, "'\\\"$") {
-		return ""
-	}
-	return name
 }
