@@ -15,6 +15,10 @@ enforced_by:
   - backend/internal/ingest/planconsumes_test.go
   - backend/internal/httpsource/hcp_adr_example_test.go
   - backend/internal/pgingest/unr_unread_test.go
+  - backend/internal/ingest/hns_notsent_test.go
+  - backend/internal/httpapi/hns_notsent_rest_test.go
+  - backend/cmd/praxium/hns_notsent_pg_test.go
+  - apps/web/src/run-outcome-screen.test.tsx
 touches_protected:
   - harness/src/checks/api-breaking.ts
   - harness/src/checks/api-breaking.test.ts
@@ -30,7 +34,7 @@ amends:
     what: 선언의 지문에 칼럼 변환과 단계의 값을 더한다(결정 3)
   - adr: "0239"
     what: 단계 안의 POST와 앞 단계 값의 변환 `from.transform`을 더하고, 예 4의 `expand`가 `items`가 빈 단계를 읽는 틀린 쓰임을 바로잡는다(결정 1, 2, 10)
-decision_hash: 447fa3c4f9c0f534
+decision_hash: a5bb8f17868edf8d
 ---
 # ADR-0251 HTTP 소스 정의 언어의 남은 틈을 닫는다
 
@@ -60,6 +64,7 @@ decision_hash: 447fa3c4f9c0f534
 8. **정의 오류와 걸러낸 값의 까닭을 다듬는다.** 읽기의 단계에서 나온 정의 오류는 읽기에서 한 번만 알리고, 그 읽기를 쓰는 데이터셋마다 되풀이하지 않는다. 오류의 `params.read`가 그 읽기를 가리킨다(`source.steps_invalid`와 `source.from_values_invalid`의 값에 `read`를 더했다). 단계의 요청 오류는 메시지에 단계가 속한 데이터셋이나 읽기와 단계의 이름을 쓰고, 숨은 데이터셋의 이름 `step`을 데이터셋 자리에 쓰지 않는다. 인코딩된 슬래시, 점, 역슬래시가 변환 뒤에도 남아 걸러진 값의 까닭은 `last_segment`나 `match`로 필요한 부분만 뽑거나 원본에서 인코딩하지 않은 값을 받으라고 알린다. 변환 `match`와 `map`은 디코딩하지 않으므로 디코딩하라고는 쓰지 않는다. 값 자체는 싣지 않는다.
 9. **쓰는 곳이 없는 데이터셋의 레코드는 바뀐 것으로 세지 않는다.** 쓰이지 않은 채 굳은 레코드는 전부터 다시 읽어 바뀐 것으로 세었다(찾지 못한 객체나 참조를 다시 찾아 보게 하려는 것이다). 그런데 매핑의 피드와 정제가 읽지 않는 데이터셋(`Plan.Consumes`)은 다시 찾아 볼 것이 없어서, 원본이 그대로여도 실행마다 바뀐 것으로 세어졌다. 읽는지는 피드가 읽는 데이터셋과 정제에서 시작해, 정제의 입력과 `join`의 `with`, `union`의 `inputs`를 따라가고, 행 연산으로 계획이 만든 파생 데이터셋의 입력(파생 위의 파생까지)도 따라가 정한다. 이런 데이터셋의 레코드는 행이 같으면 같은 것으로 센다. 읽는 데이터셋의 동작은 그대로다.
 10. **ADR-0239의 예 4를 바로잡는다.** `expand`는 단계의 `items`가 가리키는 배열의 원소 안에 있는 배열을 펼친다(ADR-0239 결정 2). 예 4는 `items`가 빈 단계(루트 객체 하나가 레코드인 단계)에 `expand`를 써서 검사기가 거절하는 정의였고, `from.values`의 값을 배열로 쓴 곳도 틀렸다. 루트 객체 안의 배열을 펼치는 쓰임은 `items`가 있어야 한다는 규칙을 그대로 두고 예를 고쳤다(`ds_nic`은 어댑터 배열을 품은 `Members`를 읽는 `systems` 단계를 읽는다). 고친 예는 시험이 ADR 본문에서 그대로 꺼내 끝에서 끝까지 읽는다.
+11. **보내지 못한 값은 실행 결과의 경고로 알린다.** 앞 단계의 값을 요청에 보내지 못해 불완전해진 데이터셋은 이유를 DB에만 두지 않는다. 읽는 쪽이 이유별 개수를 세어(`Completeness.NotSent`, 고정된 글이고 값은 없다) 실행의 받은 데이터셋 줄에 저장하고(`report.datasets[].not_sent`), 결과를 만드는 한 곳(`ingest.OutcomeOf`)이 `ingest.DatasetWarning`으로 데이터셋마다 경고 하나(`values_not_sent`)를 만든다. 그래서 실행과 목록과 시험 수집, 명령줄의 글과 `-json`, 웹의 실행 화면이 같은 경고를 보여 준다. 보고서는 실행의 기록에 저장되므로 서버를 다시 시작해도 남는다(ADR-0250의 경고처럼). 이유의 글은 소스를 살펴볼 수 있는 역할만 읽는다(`WithoutSamples`가 글을 비우고 개수는 남긴다). 데이터셋과 코드마다 경고 하나이고 이유가 여럿이면 한 글에 이어 쓴다(원인의 글은 300자에서 잘린다). 안내서는 이벤트가 이유를 가진다고 말하지 않고 경고와 보고서를 말한다.
 
 ## 이유
 

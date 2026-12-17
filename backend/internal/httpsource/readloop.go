@@ -304,6 +304,9 @@ func (l *loop) tokenOfTail() []byte {
 
 func (l *loop) finish(end ingest.Completeness) {
 	l.halt = true
+	if l.kid != nil && len(l.kid.whys) > 0 {
+		end.NotSent = append([]ingest.NotSent(nil), l.kid.whys...)
+	}
 	if !end.Complete {
 		l.rn.emit(ingest.Event{Kind: ingest.EventIncomplete, Reason: end.Reason})
 	}

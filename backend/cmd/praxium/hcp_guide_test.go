@@ -23,7 +23,7 @@ func TestHcpTheGuideAndTheContractSpeakOfTheTransformOfTheValuesAStepTakes(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"from.transform", "last_segment", "post_reads", "ADR-0251"} {
+	for _, want := range []string{"from.transform", "last_segment", "post_reads", "ADR-0251", "values_not_sent", "report.datasets[].not_sent"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("the guide does not mention %q", want)
 		}

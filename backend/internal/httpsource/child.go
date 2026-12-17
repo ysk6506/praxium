@@ -42,8 +42,9 @@ type kid struct {
 	// answered with a 200 has none), which are values of the parent that were not read, as a 404 passed over is.
 	total, invalid, skipped, unmatched, unread int
 	parentNote                                 string
-	// why is what was wrong with the first value of the parent that was not sent.
-	why string
+	// why is what was wrong with the first value of the parent that was not sent, and whys how many were not sent for each reason.
+	why  string
+	whys whyCount
 }
 
 // read notes an answer that is one object and made no row.
@@ -173,7 +174,7 @@ func (rn *run) readChild(ctx context.Context, ds ingest.Dataset, opts ingest.Pag
 		l.fail(err)
 		return
 	}
-	k.invalid, k.total, k.parentNote, k.why = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote, sc.why
+	k.invalid, k.total, k.parentNote, k.why, k.whys = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote, sc.why, sc.whys
 	if notes := sc.notes; len(notes) > 0 || sc.over > 0 {
 		if sc.over > 0 {
 			notes = append(notes, strconv.Itoa(sc.over)+" values of the steps before were not read, so what they have was not seen"+whyNote(sc.why))

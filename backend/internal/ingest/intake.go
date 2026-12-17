@@ -57,6 +57,8 @@ type DatasetIntake struct {
 	Complete   bool
 	Reason     string
 	NotRead    string
+	// NotSent is how many values of the steps before were not sent in a request, for each reason (Completeness.NotSent).
+	NotSent []NotSent
 	// SeenOnly is the dataset read as what the source showed (Completeness.SeenOnly), with Complete false.
 	SeenOnly bool
 	// Read says how an incremental dataset was read (ReadFull or ReadSince); empty for a dataset that is not incremental. CursorIn is the cursor
@@ -213,7 +215,7 @@ func (line *DatasetIntake) endOf(page Page, track *cursorTrack) error {
 	if line.Read == ReadSince && end.Complete {
 		end = Completeness{SeenOnly: true}
 	}
-	line.Complete, line.Reason, line.SeenOnly = end.Complete, end.Reason, end.SeenOnly
+	line.Complete, line.Reason, line.SeenOnly, line.NotSent = end.Complete, end.Reason, end.SeenOnly, page.End.NotSent
 	if track != nil && page.End.Complete {
 		line.CursorOut = track.max
 	}

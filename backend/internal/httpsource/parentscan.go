@@ -20,6 +20,8 @@ type scan struct {
 	invalid int
 	// why says what was wrong with the first value that is not sent (a fixed text, never the value).
 	why string
+	// whys counts the values that are not sent by the reason, for the warning of the run (ingest.NotSent).
+	whys whyCount
 	// reason is why the child is not read at all (the parent is not complete, has too many values, or a limit was reached); it is
 	// the reason of a dataset that is not complete. seenNote says that the parent was read as what was seen. partial says that the
 	// parent was read for the first values only (a check or a preview).

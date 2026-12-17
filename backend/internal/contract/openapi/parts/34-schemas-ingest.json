@@ -57,11 +57,11 @@
       },
       "SyncRunWarning": {
         "type": "object",
-        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so its warnings are always empty.",
+        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so it has no graph_copy_failed; it has the warnings of its datasets, made from its report.",
         "properties": {
           "code": {
             "type": "string",
-            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed."
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts)."
           },
           "dataset": {
             "type": ["string", "null"],
@@ -88,6 +88,22 @@
           }
         },
         "required": ["code", "dataset", "cause"]
+      },
+      "SyncRunNotSent": {
+        "type": "object",
+        "description": "A number of values that a request did not take, with the fixed words of why. The words never hold a value.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many values.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why they were not sent, in fixed words that say what to change (the transform last_segment or match for a slash or an encoded separator); empty for a caller who may not read the words of a cause."
+          }
+        },
+        "required": ["count", "reason"]
       },
       "SyncRunLineSamples": {
         "type": "object",
@@ -226,6 +242,13 @@
           },
           "samples": {
             "$ref": "#/components/schemas/SyncRunLineSamples"
+          },
+          "not_sent": {
+            "type": "array",
+            "description": "How many values of the steps before a request did not take, for each reason, when the dataset reads steps that take values (a value with a slash for a path, an encoded separator, a transform that gave nothing). The dataset is not what the source has, and the warnings of the run say so (code values_not_sent). The words of why are fixed and never hold a value; they are empty for a caller who may not read the words of a cause, with the counts. Left out for a dataset with none.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunNotSent"
+            }
           },
           "fates": {
             "$ref": "#/components/schemas/SyncRunReportFates"

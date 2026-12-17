@@ -186,7 +186,9 @@ type datasetCount struct {
 	Skipped    map[string]int `json:"skipped,omitempty"`
 	Complete   bool           `json:"complete"`
 	Reason     string         `json:"reason,omitempty"`
-	NotRead    string         `json:"not_read,omitempty"`
+	// NotSent is how many values of the steps before were not sent in a request, for each reason (ingest.NotSent), never the values.
+	NotSent []ingest.NotSent `json:"not_sent,omitempty"`
+	NotRead string           `json:"not_read,omitempty"`
 	// Coverage is how much of the dataset the next step may count (ingest.Coverage): complete, seen_only or incomplete. A dataset
 	// that gave no rows because its header changed is incomplete however its last page ended.
 	Coverage ingest.Coverage `json:"coverage"`
@@ -212,7 +214,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	complete := true
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
-			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
+			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotSent: d.NotSent, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
 			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive, Samples: d.Samples, DeclHash: sink.declHash[d.Dataset]})
 		complete = complete && d.Complete
 	}

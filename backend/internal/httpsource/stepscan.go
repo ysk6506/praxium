@@ -55,10 +55,10 @@ func tupleKey(names []string, cols [][]typedVal, idx []int, check func(name stri
 // tupleKeys is the values of a record of the parent, each tuple with its kinds joined; a path with [*] gives several tuples. invalid is
 // how many tuples had a value that is not sent, and why says what was wrong with the first of them. A record with a path that finds nothing
 // is one invalid tuple, except where the path has [*] and the array has no element, which gives no tuple.
-func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any, check func(name string, v typedVal) string) (keys []string, invalid int, why string, many bool) {
+func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any, check func(name string, v typedVal) string) (keys []string, invalid int, whys whyCount, many bool) {
 	cols, total, tooMany := tupleColumns(names, paths, rec, outer)
 	if tooMany || total == 0 {
-		return nil, 0, "", tooMany
+		return nil, 0, nil, tooMany
 	}
 	idx := make([]int, len(names))
 	for n := 0; n < total; n++ {
@@ -66,7 +66,7 @@ func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any
 			keys = append(keys, key)
 		} else {
 			invalid++
-			why = firstOf(why, w)
+			whys = whys.add(w, 1)
 		}
 		for i := len(idx) - 1; i >= 0; i-- { // the next tuple
 			if idx[i]++; idx[i] < len(cols[i]) {
@@ -75,7 +75,7 @@ func tupleKeys(names []string, paths map[string]ingest.ValuePath, rec, outer any
 			idx[i] = 0
 		}
 	}
-	return keys, invalid, why, false
+	return keys, invalid, whys, false
 }
 
 // scanState is what the reading of one parent keeps while its records come.
@@ -102,13 +102,14 @@ func (st *scanState) add(it item, ctxOf map[string]any) bool {
 	if it.expanded {
 		outer = it.outer
 	}
-	keys, invalid, why, many := tupleKeys(st.names, st.paths, rec, outer, st.check)
+	keys, invalid, whys, many := tupleKeys(st.names, st.paths, rec, outer, st.check)
 	if many {
 		sc.err = rn.fail(ingest.SrcResponseFormat, "a record of the step gave more than "+strconv.Itoa(maxValuesOfRecord)+" values (source.step_values_limit)", nil)
 		return false
 	}
 	sc.invalid += invalid
-	sc.why = firstOf(sc.why, why)
+	sc.whys = sc.whys.merge(whys)
+	sc.why = firstOf(sc.why, whys.first())
 	for _, key := range keys {
 		if _, dup := sc.seen[key]; dup {
 			continue
@@ -281,6 +282,7 @@ func (rn *run) noteUpstream(sc *scan, ds ingest.Dataset, sub *scan) {
 	sc.notes = append(sc.notes, sub.notes...)
 	sc.over += over
 	sc.total += total
+	sc.whys = sc.whys.merge(sub.whys)
 	sc.why = firstOf(sc.why, sub.why)
 	if sub.seenNote != "" {
 		sc.notes = append(sc.notes, "the step before "+stepName(ds)+" was read as what was seen: "+sub.seenNote)
@@ -390,4 +392,33 @@ func walkVars(out map[string]bool, v any) {
 			walkVars(out, e)
 		}
 	}
+}
+
+// whyCount is how many values were not sent for each reason (a fixed text of what is wrong with a value, never the value), in the order the reasons were
+// first met.
+type whyCount []ingest.NotSent
+
+func (w whyCount) add(why string, n int) whyCount {
+	for i := range w {
+		if w[i].Reason == why {
+			w[i].Count += n
+			return w
+		}
+	}
+	return append(w, ingest.NotSent{Reason: why, Count: n})
+}
+
+func (w whyCount) merge(other whyCount) whyCount {
+	for _, o := range other {
+		w = w.add(o.Reason, o.Count)
+	}
+	return w
+}
+
+// first is the reason met first, or nothing.
+func (w whyCount) first() string {
+	if len(w) == 0 {
+		return ""
+	}
+	return w[0].Reason
 }

@@ -74,23 +74,31 @@ func (a *hcpAPI) hcpHits(key string) int {
 
 // hcpSource is the source of five steps: the drives of the controllers of the storage of the systems.
 func hcpSource(base string) string {
+	return hcpSourceOf(base, `,"transform":{"drive":["last_segment"]}`)
+}
+
+// hcpSourceOf is that source with the transform of the last step as given: none sends the link itself, which no path or body takes.
+func hcpSourceOf(base, transform string) string {
 	read := `{"id":"rd_drive","post_reads":true,"steps":[` +
 		`{"id":"systems","request":{"path":"/Systems"},"items":"Members"},` +
 		`{"id":"system","from":{"values":{"href":"[\"@odata.id\"]"}},"request":{"follow":"{from.href}"}},` +
 		`{"id":"storage","from":{"values":{"href":"Storage[\"@odata.id\"]"}},"request":{"follow":"{from.href}"},"items":"Members"},` +
 		`{"id":"controller","from":{"values":{"href":"[\"@odata.id\"]"}},"request":{"follow":"{from.href}"}},` +
-		`{"id":"drive","from":{"values":{"drive":"Drives[*][\"@odata.id\"]"},"transform":{"drive":["last_segment"]}},"request":{"method":"POST","path":"/Drives:query","body":{"drive":"{from.drive}"}},"items":"items"}]}`
+		`{"id":"drive","from":{"values":{"drive":"Drives[*][\"@odata.id\"]"}` + transform + `},"request":{"method":"POST","path":"/Drives:query","body":{"drive":"{from.drive}"}},"items":"items"}]}`
 	return fmt.Sprintf(`{"version":1,"id":"src_api","adapter":"http","connection":{"base_url":%q,"follow_scope":"origin","requests_per_second":200,"auth":{"kind":"none"}},"reads":[%s],
 	  "datasets":[{"id":"ds_servers","read":"rd_drive","step":"drive","natural_key":["asset_id"],
 	  "columns":[{"name":"asset_id","paths":["Id"]},{"name":"serial_number","paths":["Serial"]},{"name":"manufacturer","value":"Acme"}]}]}`, base, read)
 }
 
 // hcpUp starts a server on the PostgreSQL store with the source of five steps defined, and gives it the way trial_pg_test.go does.
-func hcpUp(t *testing.T, api *hcpAPI) *trlServer {
+func hcpUp(t *testing.T, api *hcpAPI) *trlServer { return hcpUpWith(t, api, hcpSource) }
+
+// hcpUpWith is hcpUp with the source made by source from the address of the fake one.
+func hcpUpWith(t *testing.T, api *hcpAPI, source func(base string) string) *trlServer {
 	t.Helper()
 	r := srkNewRig(t)
 	host := "127.0.0.1:" + strconv.Itoa(api.srv.Listener.Addr().(*net.TCPAddr).Port)
-	r.srkDefine(hcpSource("http://"+host+"/v1"), "src_api")
+	r.srkDefine(source("http://"+host+"/v1"), "src_api")
 	r.srkPutToken("sec_api", "src_api", host, srkTok1)
 	dsn := pgstore.NewTestDatabase(t)
 	line := []string{"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion",

@@ -210,6 +210,10 @@ func TestHcpALinkWithASlashIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {
 	if last.Complete || (!strings.Contains(last.Reason, "last_segment") && !strings.Contains(last.Reason, "slash")) || strings.Contains(last.Reason, "Systems/S1") {
 		t.Errorf("the reason: %+v", last)
 	}
+	// the number and the words of what was not sent go to the run as a warning of the dataset: two links, the fixed words, no value
+	if len(last.NotSent) != 1 || last.NotSent[0].Count != 2 || !strings.Contains(last.NotSent[0].Reason, "last_segment") || strings.Contains(last.NotSent[0].Reason, "Systems") {
+		t.Errorf("what was not sent: %+v", last.NotSent)
+	}
 }
 
 // [REQ-1821]
@@ -229,6 +233,9 @@ func TestHcpAnEncodedSeparatorLeftAfterTheTransformIsNotSentAndTheReasonSaysWhat
 	if last.Complete || !strings.Contains(last.Reason, "encoded") || !strings.Contains(last.Reason, "last_segment") || !strings.Contains(last.Reason, "match") || !strings.Contains(last.Reason, "not encoded") || strings.Contains(last.Reason, "decode") ||
 		strings.Contains(last.Reason, "secret-tail") || strings.Contains(last.Reason, "S1") {
 		t.Errorf("the reason: %+v", last)
+	}
+	if len(last.NotSent) != 1 || last.NotSent[0].Count != 2 || !strings.Contains(last.NotSent[0].Reason, "encoded") || strings.Contains(last.NotSent[0].Reason, "secret-tail") {
+		t.Errorf("what was not sent: %+v", last.NotSent)
 	}
 }
 
