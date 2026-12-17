@@ -476,6 +476,7 @@
                 "example": {
                   "data": {
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "dry_run": true,
                     "outcome": "would_accept",
                     "from": {
@@ -624,9 +625,9 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
-                      "volatile_as_of": "current",
-                      "kg_alias": "main"
+                      "volatile_as_of": "current"
                     },
                     "evidence": {
                       "counts": {
@@ -917,6 +918,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -1252,6 +1254,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -1417,6 +1420,7 @@
                   "meta": {
                     "as_of": {
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "generation": 1,
                       "change_seq": 1,
                       "pinned": false,
@@ -1575,6 +1579,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "as_of": {
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "generation": 1
                     },
                     "model_version": 1,
@@ -1720,6 +1725,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },

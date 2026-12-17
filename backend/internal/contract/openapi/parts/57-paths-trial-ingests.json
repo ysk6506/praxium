@@ -63,6 +63,7 @@
                   "data": {
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "stage": "receiving",
                     "read": "incremental",
@@ -250,6 +251,7 @@
                     {
                       "id": "T-000003",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "source_id": "src_inventory",
                       "stage": "succeeded",
                       "read": "incremental",
@@ -492,6 +494,7 @@
                   "data": {
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "stage": "succeeded",
                     "read": "incremental",
@@ -723,6 +726,7 @@
                   "data": {
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "stage": "receiving",
                     "read": "incremental",

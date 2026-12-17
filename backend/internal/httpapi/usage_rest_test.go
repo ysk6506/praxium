@@ -273,18 +273,27 @@ func TestTheUnreadItemsOfTheDefinitions(t *testing.T) {
 	e := usageServer(t, access.RoleAuditor)
 	r := e.get("/v1/unread-items")
 	e.irFits("GET", "/v1/unread-items", r)
-	data := r.json(t)["data"].(map[string]any)
-	if feeds := data["feeds"].([]any); r.status != 200 || len(feeds) != 1 || feeds[0].(map[string]any)["id"] != "f_servers" || data["object_types"].([]any)[0] != "PhysicalServer" {
+	// ADR-0253: one list with a row for each type, attribute or feed; kind says which and status whether it is known that nobody read it
+	rows := r.json(t)["data"].([]any)
+	of := func(kind string) (found []map[string]any) {
+		for _, x := range rows {
+			if row := x.(map[string]any); row["kind"] == kind && row["status"] == "unread" {
+				found = append(found, row)
+			}
+		}
+		return found
+	}
+	if feeds := of("feed"); r.status != 200 || len(feeds) != 1 || feeds[0]["feed_id"] != "f_servers" || len(of("object_type")) == 0 || of("object_type")[0]["object_type"] != "PhysicalServer" {
 		t.Fatalf("nothing is read: %d %s", r.status, r.body)
 	}
 	e.called("agent-2", "server-names", day)
 	r = e.get("/v1/unread-items?days=30")
 	e.irFits("GET", "/v1/unread-items", r)
-	if data = r.json(t)["data"].(map[string]any); len(data["object_types"].([]any)) != 0 || len(data["feeds"].([]any)) != 0 {
+	if rows = r.json(t)["data"].([]any); len(of("object_type")) != 0 || len(of("feed")) != 0 {
 		t.Errorf("the saved query that reads the servers was called: %s", r.body)
 	}
-	if meta := r.json(t)["meta"].(map[string]any); meta["lines_read"] != 1.0 || meta["ad_hoc_statements"] != 0.0 {
-		t.Errorf("the meta: %v", meta)
+	if window := r.json(t)["meta"].(map[string]any)["window"].(map[string]any); window["lines_read"] != 1.0 || window["ad_hoc_statements"] != 0.0 {
+		t.Errorf("the window in meta: %v", window)
 	}
 	if r = e.get("/v1/unread-items?days=0"); r.status != 400 {
 		t.Errorf("a window below a day: %d", r.status)

@@ -83,6 +83,17 @@ func errorBody(r reply, known map[string]contract.ProblemCode) (map[string]any, 
 					wrong = append(wrong, "an entry of errors has no "+key)
 				}
 			}
+			// the message of a field is a sentence a person reads, never the code or a bare token such as unknown_field
+			if msg, _ := item["message"].(string); msg == item["code"] || !strings.Contains(strings.TrimSpace(msg), " ") {
+				wrong = append(wrong, "the message of an entry of errors is not a sentence: "+msg)
+			}
+		}
+	}
+	if r.status == http.StatusForbidden {
+		// every 403 says what the caller lacks (params.missing, a list of words) and, for a refusal for a role, the roles it holds
+		p, _ := e["params"].(map[string]any)
+		if list, ok := p["missing"].([]any); !ok || len(list) == 0 {
+			wrong = append(wrong, "a 403 has no params.missing")
 		}
 	}
 	if r.status == http.StatusPreconditionFailed {

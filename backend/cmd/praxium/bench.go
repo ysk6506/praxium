@@ -259,7 +259,7 @@ func benchOne(ctx context.Context, r *cliRun, db *benchDB, w wiring, name string
 	elapsed := w.clock.Now().Sub(start)
 	heap := mem.stop()
 	if d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
-		return benchRun{}, kernel.Errorf(kernel.CodeInternal, "the run %d of the measurement did not succeed: %s %s (%v)", no, d.res.End.Stage, d.res.End.Code, d.err)
+		return benchRun{}, kernel.Errorf(kernel.CodeInternal, "the run %s of the measurement did not succeed: %s %s (%v)", kernel.RunRef(no), d.res.End.Stage, d.res.End.Code, d.err)
 	}
 	after := db.stats(ctx)
 	out := benchRun{Name: name, Stage: string(d.res.End.Stage), Seconds: elapsed.Seconds(), PeakHeapMiB: mib(heap), PeakRSSMiB: mib(peakRSS()), Steps: map[string]float64{}}

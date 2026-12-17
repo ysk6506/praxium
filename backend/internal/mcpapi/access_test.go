@@ -1,6 +1,7 @@
 package mcpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -35,6 +36,16 @@ func TestTokenRuleInProductionTakesServiceAccountsOnly(t *testing.T) {
 	}
 	if err := jsonUnmarshal(r.body, &p); err != nil || p.Params["reason"] != reasonAccount {
 		t.Errorf("the body says why: %s", r.body)
+	}
+	// like every other 403 it names the roles that would do and the roles the token holds
+	if req, _ := p.Params["required"].([]any); len(req) != 1 || req[0] != "viewer" {
+		t.Errorf("the roles that would do: %s", r.body)
+	}
+	if held, ok := p.Params["held_roles"].([]any); !ok || len(held) != 1 || held[0] != "viewer" {
+		t.Errorf("the roles the token holds: %s", r.body)
+	}
+	if _, ok := p.Params["missing"].([]any); !ok {
+		t.Errorf("what is missing: %s", r.body)
 	}
 	for _, token := range []string{tokAdmin, tokTwoRoles, tokSvcEdit} {
 		if r := rg.do(modernCall(t, token, "tools/list", nil)); r.status != http.StatusForbidden {
@@ -86,6 +97,14 @@ func TestRowX4TokenRefusalsAre401WithAProblem(t *testing.T) {
 		r := rg.do(goodCall(t).withHeader("Authorization", c.auth))
 		if r.status != 401 || r.header.Get("WWW-Authenticate") != "Bearer" || r.problemCode(t) != c.code || !strings.HasPrefix(r.header.Get("Content-Type"), "application/problem+json") {
 			t.Errorf("%q: %d %v %s", c.auth, r.status, r.header, r.body)
+		}
+		// an answer of the entrance says which request it is about (RFC 9457 instance), as the routes of REST do
+		var p struct {
+			Instance string `json:"instance"`
+			Detail   string `json:"detail"`
+		}
+		if err := json.Unmarshal(r.body, &p); err != nil || p.Instance != Path || p.Detail == "" {
+			t.Errorf("%q: the 401 has instance %q and detail %q, want %q and a sentence", c.auth, p.Instance, p.Detail, Path)
 		}
 		if strings.Contains(r.header.Get("WWW-Authenticate"), "resource_metadata") {
 			t.Error("the 401 carries no resource_metadata while the server publishes no authorization metadata")

@@ -60,6 +60,10 @@
                       "type": "string",
                       "description": "The id of the KG."
                     },
+                    "kg_alias": {
+                      "type": ["string", "null"],
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+                    },
                     "name": {
                       "type": "string",
                       "description": "The name of the KG."
@@ -73,7 +77,7 @@
                       "description": "The state of the query schema of this KG."
                     }
                   },
-                  "required": ["kg", "name", "generator", "state"]
+                  "required": ["kg", "kg_alias", "name", "generator", "state"]
                 },
                 "description": "The generator number of each KG the database holds."
               }
@@ -103,9 +107,13 @@
                   "description": "One KG that is not moved yet.",
                   "properties": {
                     "kg": { "type": "string", "description": "The identifier of the KG." },
+                    "kg_alias": {
+                      "type": ["string", "null"],
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+                    },
                     "name": { "type": "string", "description": "The name of the KG." }
                   },
-                  "required": ["kg", "name"]
+                  "required": ["kg", "kg_alias", "name"]
                 }
               }
             },
@@ -132,6 +140,10 @@
                     "kg": {
                       "type": "string",
                       "description": "The id of the KG."
+                    },
+                    "kg_alias": {
+                      "type": ["string", "null"],
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
                     },
                     "name": {
                       "type": "string",
@@ -178,6 +190,7 @@
                   },
                   "required": [
                     "kg",
+                    "kg_alias",
                     "name",
                     "history_floor",
                     "history_floor_at",

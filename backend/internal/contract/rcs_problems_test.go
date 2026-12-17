@@ -48,10 +48,10 @@ func TestEveryCodeOfTheCatalogueSaysWhatHappenedAndWhatToDo(t *testing.T) {
 
 // [REQ-1864]
 func TestTheWordsOfAProblemTakeTheParamsAndNeverHaveAHole(t *testing.T) {
-	if got := MessageOf("not_found.resource", map[string]any{"resource": "object", "id": "obj_1"}); got != "No object obj_1 is visible to you." {
+	if got := MessageOf("not_found.resource", map[string]any{"resource": "object", "id": "obj_1"}); got != "The object obj_1 does not exist, or you may not read it." {
 		t.Errorf("message = %q", got)
 	}
-	if got := MessageOf("not_found.resource", map[string]any{"resource": "object"}); got != "No object is visible to you." {
+	if got := MessageOf("not_found.resource", map[string]any{"resource": "object"}); got != "The object does not exist, or you may not read it." {
 		t.Errorf("message without an id = %q", got)
 	}
 	if got := FixOf("rate_limited.requests", map[string]any{"retry_after_seconds": 5}); !strings.Contains(got, "Wait 5 seconds") {

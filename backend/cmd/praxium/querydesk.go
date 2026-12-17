@@ -170,9 +170,8 @@ func serveQueries(ctx context.Context, p serverPlan, d wiring, on servedStore) (
 		return nil, func() {}, kernel.Wrap(kernel.CodeInvalidValue, err, "the database is not ready for the queries: harden it once as a superuser with praxium api harden -grantee ROLE, or start with -queries-harden (see the guide to the operation of the server)")
 	}
 	cfg := savedquery.Config{Pool: pool, Runner: exec, Clock: d.clock, Log: on.log}
-	if dir := modelFolder(p.opts); dir != "" && definitionsExist(dir) {
-		// with a data folder the saved queries and the edge definitions are items of its definition store (ADR-0195)
-		cfg.Defs = newQueryDefs(dir, d, on.follow)
+	if defs := queryDefsFor(modelFolder(p.opts), d, on.follow); defs != nil {
+		cfg.Defs = defs
 	}
 	svc, err := savedquery.New(cfg)
 	if err != nil {

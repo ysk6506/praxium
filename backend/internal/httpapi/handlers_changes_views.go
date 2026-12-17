@@ -72,10 +72,6 @@ func conflictViews(list []definitions.Conflict) []map[string]any {
 	return out
 }
 
-func conflictReportView(r definitions.ConflictReport) map[string]any {
-	return map[string]any{"base_set_no": r.BaseSetNo, "head_set_no": r.HeadSetNo, "clear": r.Clear(), "conflicts": conflictViews(r.Conflicts)}
-}
-
 func impactViews(list []definitions.Impact) []map[string]any {
 	out := make([]map[string]any, len(list))
 	for i, im := range list {

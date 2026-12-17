@@ -63,7 +63,7 @@ func (h *Handler) authenticate(a answer, r *http.Request) (access.Subject, bool)
 		return subject, false
 	}
 	if reason := h.refusedToken(subject); reason != "" {
-		a.problem("permission.mcp_not_allowed", map[string]any{"reason": reason})
+		a.problem("permission.mcp_not_allowed", kgread.RoleParams(subject, []string{string(access.RoleViewer)}, reason))
 		return subject, false
 	}
 	return subject, true

@@ -191,3 +191,28 @@ func applyModeView(stored string) string {
 	}
 	return stored
 }
+
+// The views above name the KG of a run as the record has it; the answer gives it as every answer does, the id and the alias (ADR-0253 decision 4).
+
+// runOut is runView with the KG as kg and kg_alias.
+func (c *call) runOut(r ingestsvc.Run) map[string]any {
+	v := runView(r)
+	c.putKG(v, "kg")
+	return v
+}
+
+// sourceOut is sourceView with the KG of its last run as kg and kg_alias.
+func (c *call) sourceOut(s ingestsvc.SourceInfo) map[string]any {
+	v := sourceView(s)
+	if last, ok := v["last_run"].(map[string]any); ok {
+		c.putKG(last, "kg")
+	}
+	return v
+}
+
+// trialOut is trialView with the KG as kg and kg_alias.
+func (c *call) trialOut(t TrialIngest, samples bool, ov overlapsShown) map[string]any {
+	v := trialView(t, samples, ov)
+	c.putKG(v, "kg")
+	return v
+}

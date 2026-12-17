@@ -17,6 +17,8 @@ const (
 type answer struct {
 	w     http.ResponseWriter
 	trace string
+	// path is the path of the request: it is the `instance` of a problem the entrance answers with (RFC 9457), as on the routes of the REST door.
+	path string
 }
 
 // header sets the headers every answer of /mcp carries: JSON only, never cached, never sniffed.
@@ -51,7 +53,9 @@ func (a answer) problem(code string, params map[string]any) {
 	if entry.Status == http.StatusUnauthorized {
 		a.w.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	a.json(entry.Status, problemMediaType, contract.NewErrorAnswer(entry.Code, params, a.trace, nil, nil))
+	body := contract.NewErrorAnswer(entry.Code, params, a.trace, nil, nil)
+	body.Instance = a.path
+	a.json(entry.Status, problemMediaType, body)
 }
 
 // kgProblem answers with the problem the gate or the use case gave.
@@ -71,7 +75,9 @@ func (a answer) kgProblem(p *kgread.Problem) {
 	if entry.Status == http.StatusUnauthorized {
 		a.w.Header().Set("WWW-Authenticate", "Bearer")
 	}
-	a.json(entry.Status, problemMediaType, contract.NewErrorAnswer(entry.Code, p.Params, a.trace, fields, nil))
+	body := contract.NewErrorAnswer(entry.Code, p.Params, a.trace, fields, nil)
+	body.Instance = a.path
+	a.json(entry.Status, problemMediaType, body)
 }
 
 // rpcError answers an HTTP error with a JSON-RPC error body. id is the id of the request, when it had one.

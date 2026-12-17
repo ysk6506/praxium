@@ -90,9 +90,13 @@ func (c *call) serverInfo() {
 	kgs := make([]map[string]any, 0, len(n.KGs))
 	legacy := []map[string]any{}
 	for _, k := range n.KGs {
-		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "generator": k.Generator, "state": k.State})
+		m := map[string]any{"kg": k.KG, "name": k.Name, "generator": k.Generator, "state": k.State}
+		c.putKG(m, "kg")
+		kgs = append(kgs, m)
 		if k.LegacyHashKey {
-			legacy = append(legacy, map[string]any{"kg": k.KG, "name": k.Name})
+			l := map[string]any{"kg": k.KG, "name": k.Name}
+			c.putKG(l, "kg")
+			legacy = append(legacy, l)
 		}
 	}
 	out := map[string]any{
@@ -105,14 +109,14 @@ func (c *call) serverInfo() {
 		"ingest_hash_key":        map[string]any{"legacy_kgs": legacy},
 	}
 	if n.Retention != nil {
-		out["history_retention"] = retentionView(*n.Retention)
+		out["history_retention"] = c.retentionView(*n.Retention)
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(out, nil)
 }
 
 // retentionView is the retention of the history as the answer of the server numbers shows it.
-func retentionView(r Retention) map[string]any {
+func (c *call) retentionView(r Retention) map[string]any {
 	stamp := func(t time.Time) any {
 		if t.IsZero() {
 			return nil
@@ -129,8 +133,10 @@ func retentionView(r Retention) map[string]any {
 		if removed == nil {
 			removed = map[string]int64{}
 		}
-		kgs = append(kgs, map[string]any{"kg": k.KG, "name": k.Name, "history_floor": k.HistoryFloor, "history_floor_at": stamp(k.HistoryFloorAt),
-			"light_floor": k.LightFloor, "last_run_at": stamp(k.LastRunAt), "last_ok_at": stamp(k.LastOKAt), "last_error": failed, "removed": removed, "removed_total": k.RemovedTotal})
+		m := map[string]any{"kg": k.KG, "name": k.Name, "history_floor": k.HistoryFloor, "history_floor_at": stamp(k.HistoryFloorAt),
+			"light_floor": k.LightFloor, "last_run_at": stamp(k.LastRunAt), "last_ok_at": stamp(k.LastOKAt), "last_error": failed, "removed": removed, "removed_total": k.RemovedTotal}
+		c.putKG(m, "kg")
+		kgs = append(kgs, m)
 	}
 	return map[string]any{"history_days": r.HistoryDays, "light_change_days": r.LightChangeDays, "kgs": kgs}
 }

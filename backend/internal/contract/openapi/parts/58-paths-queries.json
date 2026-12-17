@@ -150,6 +150,7 @@
                         "rows": 3
                       },
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "checked_at": "2030-01-02T03:04:05Z",
                       "created_by": "u-editor",
                       "created_at": "2030-01-02T03:04:05Z",
@@ -324,6 +325,7 @@
                         "rows": 3
                       },
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "checked_at": "2030-01-02T03:04:05Z",
                       "created_by": "u-editor",
                       "created_at": "2030-01-02T03:04:05Z",
@@ -692,6 +694,7 @@
                       "rows": 3
                     },
                     "checked_kg": "main",
+                    "checked_kg_alias": "main",
                     "checked_at": "2030-01-02T03:04:05Z",
                     "created_by": "u-editor",
                     "created_at": "2030-01-02T03:04:05Z",
@@ -852,6 +855,7 @@
                         "rows": 3
                       },
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "checked_at": "2030-01-02T03:04:05Z",
                       "created_by": "u-editor",
                       "created_at": "2030-01-02T03:04:05Z",
@@ -1667,6 +1671,7 @@
                       "kgs": [
                         {
                           "kg": "main",
+                          "kg_alias": "main",
                           "state": "ok",
                           "min_grade": "open",
                           "reason": null,
@@ -1674,6 +1679,7 @@
                         },
                         {
                           "kg": "trial",
+                          "kg_alias": null,
                           "state": "unusable",
                           "min_grade": null,
                           "reason": "column \"rack\" does not exist",
@@ -1777,6 +1783,7 @@
                     "kgs": [
                       {
                         "kg": "main",
+                        "kg_alias": "main",
                         "state": "ok",
                         "min_grade": "open",
                         "reason": null,
@@ -1784,6 +1791,7 @@
                       },
                       {
                         "kg": "trial",
+                        "kg_alias": null,
                         "state": "unusable",
                         "min_grade": null,
                         "reason": "column \"rack\" does not exist",

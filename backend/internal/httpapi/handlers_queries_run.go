@@ -96,7 +96,7 @@ func (c *call) runSavedQuery() {
 	c.answerRows(ans, q.KG, page, rows, next, truncated)
 }
 
-// explainSavedQuery serves POST /v1/saved-queries/{query_id}:explain: the plan of a call, which runs nothing.
+// explainSavedQuery serves POST /v1/kgs/{kg}/saved-queries/{query_id}:explain: the plan of a call, which runs nothing.
 func (c *call) explainSavedQuery() {
 	svc, q, _, ok := c.savedCall("explain")
 	if !ok {

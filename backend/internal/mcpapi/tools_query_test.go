@@ -163,6 +163,8 @@ func TestSavedQueriesAreTools(t *testing.T) {
 	// a name that is no param is refused by name; a refusal of the port is its code
 	if _, isErr, text = callTool(t, rg, "q_servers_in_rack", map[string]any{"rack_name": "x", "sql": "SELECT 1"}); !isErr || errorCode(t, text) != "invalid_input.field" {
 		t.Errorf("an unknown argument: %v %s", isErr, text)
+	} else if strings.Contains(text, `"message":"unknown_field"`) || !strings.Contains(text, "not accepted here") {
+		t.Errorf("the message of an unknown argument is a sentence, not a bare code: %s", text)
 	}
 	fq.p = &kgread.Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"reason": "saved_query_broken"}}
 	if _, isErr, text = callTool(t, rg, "q_servers_in_rack", map[string]any{"rack_name": "x"}); !isErr || errorCode(t, text) != "conflict.state_not_allowed" {

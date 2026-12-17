@@ -25,12 +25,12 @@ const schemaDataSchema = `{"type":"object","properties":{"object_types":` + sche
 	`"traits":{"type":"array","items":{"type":"string"}},"properties":{"type":"array","items":{"type":"object"}},"link_rules":{"type":"array","items":{"type":"object"}},"hidden_properties":{"type":"integer"}}}},` +
 	`"required":["object_types","link_types","identifier_schemes","detail"]}`
 
-const schemaMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"model_version":{"type":"string"},"model_hash":{"type":"string"},"result_complete":{"type":"boolean"},` +
+const schemaMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"model_version":{"type":"string"},"model_hash":{"type":"string"},"result_complete":{"type":"boolean"},` +
 	`"truncated":{"type":"boolean"},"returned":{"type":"integer"},"values_truncated":{"type":"boolean"}},` +
-	`"required":["kg","model_version","model_hash","result_complete","truncated","returned","values_truncated"],"additionalProperties":false}`
+	`"required":["kg","kg_alias","model_version","model_hash","result_complete","truncated","returned","values_truncated"],"additionalProperties":false}`
 
 type schemaMeta struct {
-	KG              string `json:"kg"`
+	kgName
 	ModelVersion    string `json:"model_version"`
 	ModelHash       string `json:"model_hash"`
 	ResultComplete  bool   `json:"result_complete"`
@@ -89,7 +89,7 @@ func runSchema(ctx context.Context, deps ToolDeps, c Call) Result {
 	count := len(data.ObjectTypes) + len(data.LinkTypes) + len(data.IdentifierSchemes)
 	read.Count, read.Truncated = count, cut
 	return Result{Structured: envelope{
-		Meta: schemaMeta{KG: kg, ModelVersion: info.ModelVersion, ModelHash: info.ModelHash, ResultComplete: !cut, Truncated: cut, Returned: count, ValuesTruncated: valuesCut},
+		Meta: schemaMeta{kgName: deps.kgName(ctx, kg), ModelVersion: info.ModelVersion, ModelHash: info.ModelHash, ResultComplete: !cut, Truncated: cut, Returned: count, ValuesTruncated: valuesCut},
 		Next: next, Data: safe}, Read: read}
 }
 

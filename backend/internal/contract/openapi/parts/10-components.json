@@ -273,7 +273,7 @@
               "type": "/v1/problems/not_found.resource",
               "title": "Not found",
               "status": 404,
-              "detail": "No resource is visible to you.",
+              "detail": "The resource does not exist, or you may not read it.",
               "code": "not_found.resource",
               "trace_id": "tr-0123456789abcdef",
               "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.",

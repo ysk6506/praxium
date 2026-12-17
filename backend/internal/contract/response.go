@@ -1,7 +1,9 @@
 package contract
 
 import (
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,6 +35,9 @@ func (v *Validator) ValidateResponse(method, path string, status int, contentTyp
 	var problems []string
 	problems = append(problems, v.checkHeaders(response, headers)...)
 	problems = append(problems, v.checkBody(response, contentType, body)...)
+	if status/100 == 2 && path != "/v1/contract" && strings.HasPrefix(contentType, "application/json") {
+		problems = append(problems, kgNameProblems(body)...)
+	}
 	if len(problems) > 0 {
 		return kernel.Errorf(kernel.CodeInvalidValue, "%s %s %d: %s", method, path, status, strings.Join(problems, "; "))
 	}
@@ -90,4 +95,42 @@ func (v *Validator) checkBody(response map[string]any, contentType string, body 
 		return nil
 	}
 	return v.ValidateJSON(schema, body)
+}
+
+// kgNameProblems is the rule of ADR-0253 decision 4 held to every answer a test validates: a member `kg` (or `<x>_kg`) that is text is the id of the KG and has its
+// alias beside it as `kg_alias` (`<x>_kg_alias`); it is never the word the request used. A body that is not JSON is the schema's to judge.
+func kgNameProblems(body []byte) []string {
+	var doc any
+	if json.Unmarshal(body, &doc) != nil {
+		return nil
+	}
+	var out []string
+	var walk func(path string, node any)
+	walk = func(path string, node any) {
+		switch n := node.(type) {
+		case map[string]any:
+			for key, child := range n {
+				if id, ok := child.(string); ok && (key == "kg" || strings.HasSuffix(key, "_kg")) {
+					alias := key + "_alias"
+					if key == "kg" {
+						alias = "kg_alias"
+					}
+					if _, has := n[alias]; !has {
+						out = append(out, fmt.Sprintf("%s/%s names a KG and has no %s beside it", path, key, alias))
+					}
+					if id == "main" {
+						out = append(out, fmt.Sprintf("%s/%s is the alias; a KG is named by its id and the alias goes in %s", path, key, alias))
+					}
+				}
+				walk(path+"/"+key, child)
+			}
+		case []any:
+			for i, child := range n {
+				walk(fmt.Sprintf("%s/%d", path, i), child)
+			}
+		}
+	}
+	walk("", doc)
+	sort.Strings(out)
+	return out
 }

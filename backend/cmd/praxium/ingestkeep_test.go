@@ -47,7 +47,7 @@ func TestIngestDataDirKeepsTheKGAndTheStateAcrossRuns(t *testing.T) {
 	if code != exitOK || !strings.Contains(out, "diff object Rack added=") || !strings.Contains(out, "The result is in the KG main of the PostgreSQL database") {
 		t.Fatalf("the first run: %d\n%s%s", code, out, errText)
 	}
-	if code, out, _ = keepRun(t, r, keepRacks); code != exitOK || !strings.Contains(out, "ingest run=2 ") || !strings.Contains(out, "diff rows=0 ") {
+	if code, out, _ = keepRun(t, r, keepRacks); code != exitOK || !strings.Contains(out, "ingest run=R-000002 ") || !strings.Contains(out, "diff rows=0 ") {
 		t.Fatalf("the same files in a second process change nothing: %d\n%s", code, out)
 	}
 	one := keepOneRack(t)

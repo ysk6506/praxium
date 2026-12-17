@@ -64,7 +64,7 @@ func (f *fakeReads) check(who kgread.Who, kg string) error {
 	f.mu.Lock()
 	f.who = append(f.who, who)
 	f.mu.Unlock()
-	if kg != "main" && kg != "main-kg" {
+	if kg != "main" && kg != "main-kg" && kg != testKGID { // the KG by its alias, its name or its id
 		return kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
 	}
 	if f.problem != nil {
@@ -74,7 +74,7 @@ func (f *fakeReads) check(who kgread.Who, kg string) error {
 }
 
 func envelopeOf(rc query.ResultComplete) query.Envelope {
-	return query.Envelope{AsOf: query.AsOf{KGID: "kg-main", Generation: 3, ChangeSeq: 41}, VolatileAsOf: "current", ServedBy: query.ServedBy{Role: "api_sql"},
+	return query.Envelope{AsOf: query.AsOf{KGID: testKGID, KGAlias: &testKGAlias, Generation: 3, ChangeSeq: 41}, VolatileAsOf: "current", ServedBy: query.ServedBy{Role: "api_sql"},
 		ResultComplete: rc, ModelLimits: []string{}, Warnings: []string{}}
 }
 
@@ -199,3 +199,9 @@ func (f *fakeReads) asked() int {
 	defer f.mu.Unlock()
 	return len(f.reach)
 }
+
+// testKGID is the id of the one KG of the test worlds (the first id the seeded generator gives) and testKGAlias the alias it answers to; the fake reads tell the KG as the
+// engine does, by both.
+const testKGID = "kg-63033b0ca389c35a"
+
+var testKGAlias = "main"

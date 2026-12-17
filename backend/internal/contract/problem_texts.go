@@ -35,7 +35,7 @@ var problemTexts = map[string]problemText{
 		"Leave that attribute out of the filter, the sort and the grouping."},
 	"permission.mcp_not_allowed": {"The MCP interface does not take this token.",
 		"Use a service account token whose only role is the viewer role."},
-	"not_found.resource": {"No {resource} {id} is visible to you.",
+	"not_found.resource": {"The {resource} {id} does not exist, or you may not read it.",
 		"Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist."},
 	"invalid_input.field": {"One or more fields of the input are wrong.",
 		"Read errors for the fields, correct each one and send the request again."},

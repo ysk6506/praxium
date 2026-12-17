@@ -190,6 +190,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "as_of": {
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "change_seq": 41,
                       "generation": 1,
                       "sealed_version": null,
@@ -364,6 +365,7 @@
                     "trace_id": "tr-0123456789abcdef",
                     "as_of": {
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "change_seq": 41,
                       "generation": 1,
                       "sealed_version": null,
