@@ -253,7 +253,10 @@ function RunWarnings({ run }: { readonly run: SyncRun }) {
   const warnings = run.warnings ?? []; // a server older than this field does not send it
   if (warnings.length === 0) return null;
   return (
-    <Section title="경고" note="실행 중이나 끝난 뒤에 아래 일이 잘못됐지만, 실행은 위 결과로 끝났습니다.">
+    <Section
+      title="경고"
+      note="실행 중이나 끝난 뒤에 아래 일이 잘못됐지만, 실행은 위 결과로 끝났습니다."
+    >
       <ul className="flex flex-col gap-2 text-sm">
         {warnings.map((w) => (
           <li key={`${w.code}/${w.dataset ?? ""}`}>
