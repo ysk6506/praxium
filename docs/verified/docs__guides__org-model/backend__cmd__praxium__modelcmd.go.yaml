@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelcmd.go"
-hash: "b5f705054fce2b0b"
-date: "2026-12-16"
-note: "model apply over a server now removes the overlays the file leaves out and refuses a folder a server serves; the table rows and the sections on the lock and on the server were changed to say it (ADR-0252)"
+hash: "a0717f979c949fbc"
+date: "2026-12-17"
+note: "model apply 도움말과 안내서를 맞춰 읽었다: 서버로 보낸 제안은 REST로 승인한다고 고쳤고, 직접 쓴 것이 없으면 직접 썼다고 말하지 않는 동작은 안내서의 '바뀐 것이 없으면 아무것도 쓰지 않는다'와 같다"
 text_changed: true
-doc_hash: "e631b2bc7929e536"
+doc_hash: "3ab94b8b44807c6a"

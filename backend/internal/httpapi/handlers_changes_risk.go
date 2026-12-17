@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -94,6 +95,7 @@ func (s *Server) dryRunOf(ctx context.Context, ch *DefinitionChanges, p definiti
 		cand = &got
 		risk = proposalcheck.WithCandidate(risk, cand)
 	}
+	risk.Need.OrgStandard = orgStandardIn(ch, b.Entries)
 	d := proposalcheck.DryRunOf(b.Entries, risk)
 	d.Candidate = cand
 	if ch.Broken != nil {
@@ -441,4 +443,13 @@ func autoMergeGrades(on bool) []string {
 func differenceView(family string, d proposalcheck.Difference) map[string]any {
 	return map[string]any{"field": d.Field, "code": family + d.Field, "declared": d.Declared, "observed": d.Observed,
 		"params": map[string]any{"declared": d.Declared, "observed": d.Observed}, "message": d.Message}
+}
+
+// orgStandardIn says whether an entry of a branch is an item of the organization standard: the same Belonging that the approval is judged by (Policy.Belongs) says it, so that
+// the need that is shown and the approval that is refused cannot disagree.
+func orgStandardIn(ch *DefinitionChanges, entries []definitions.BranchEntry) bool {
+	if ch.Belongs == nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e definitions.BranchEntry) bool { return ch.Belongs(e).OrgStandard })
 }

@@ -44,7 +44,7 @@ func svgServer(t *testing.T, dir string) (server *lockServerFile, command wiring
 	}
 	t.Cleanup(server.stop)
 	for i := 0; ; i++ { // the record names the address a moment after the server listens
-		if raw, _ := os.ReadFile(filepath.Join(dir, servingFile)); strings.Contains(string(raw), server.addr) {
+		if strings.Contains(svgEntries(dir), server.addr) {
 			break
 		}
 		if i > 200 {
@@ -55,6 +55,16 @@ func svgServer(t *testing.T, dir string) (server *lockServerFile, command wiring
 	command = modelWiring(t)
 	command.pid = func() int { return os.Getpid() + 1 }
 	return server, command
+}
+
+// svgEntries is what the servers of the folder have written in their entries.
+func svgEntries(dir string) string {
+	var all strings.Builder
+	for _, path := range entryPaths(dir) {
+		raw, _ := os.ReadFile(path)
+		all.Write(raw)
+	}
+	return all.String()
 }
 
 type lockServerFile struct {
@@ -175,9 +185,10 @@ func TestSvgAServerThatDiesBlocksNoOneAfterwards(t *testing.T) {
 	if code != exitFailure || !strings.Contains(errOut, "process 4242") || definitionsExist(dir) {
 		t.Fatalf("a server of another process holds the folder: %d\n%s%s", code, out, errOut)
 	}
-	_ = held.file.Close() // the process ends: the system drops the lock, the record stays
-	if raw, err := os.ReadFile(filepath.Join(dir, servingFile)); err != nil || !strings.Contains(string(raw), "4242") {
-		t.Fatalf("the record stays in the file: %v %q", err, raw)
+	_ = held.entry.Close() // the process ends: the system drops the locks, the record stays
+	_ = held.file.Close()
+	if raw := svgEntries(dir); !strings.Contains(raw, "4242") {
+		t.Fatalf("the record stays in the entry: %q", raw)
 	}
 	code, out, errOut = modelCmd(t, d, "apply", "-file", org, "-data-dir", dir)
 	if lockDropsAtExit && (code != exitOK || !strings.Contains(out, "process 4242") || !strings.Contains(out, "not running any more")) {

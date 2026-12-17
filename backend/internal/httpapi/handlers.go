@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -17,14 +18,23 @@ const (
 	readyKeep = time.Second
 )
 
-// readyCache is the last answer of the storage to a probe.
+// errReadyTimeout is the answer of a storage that did not answer in readyAsk.
+var errReadyTimeout = errors.New("the storage did not answer within " + readyAsk.String())
+
+// readyCache is the last answer of the storage to a probe, and the probe that is out now. The driver of the database waits on its socket and does not look at the context
+// of a call (a database that is stopped, or a server that accepts the connection and says nothing, holds a call for as long as the driver's own time allows, five seconds
+// or the end of the server), so the probe is run on its own and the call waits for it only as long as readyAsk. One probe is out at a time: a storage that does not
+// answer is asked once, not once for every call that comes while it is silent.
 type readyCache struct {
-	mu  sync.Mutex
-	at  time.Time
-	err error
+	mu      sync.Mutex
+	at      time.Time
+	err     error
+	running chan struct{} // closed when the probe that is out has answered; nil when none is
+	late    bool          // a call has waited readyAsk for the probe that is out and given up: no other call waits for it
 }
 
-// storeReady asks the storage of the KGs whether it answers, as the answer of a moment ago when there is one. A server without a store has nothing to ask.
+// storeReady asks the storage of the KGs whether it answers, as the answer of a moment ago when there is one, and gives up after readyAsk. A server without a store has
+// nothing to ask.
 func (s *Server) storeReady(ctx context.Context) error {
 	v := s.view()
 	if v == nil || v.read == nil {
@@ -32,14 +42,49 @@ func (s *Server) storeReady(ctx context.Context) error {
 	}
 	now := s.clock.Now()
 	s.ready.mu.Lock()
-	defer s.ready.mu.Unlock()
 	if !s.ready.at.IsZero() && now.Sub(s.ready.at) < readyKeep {
-		return s.ready.err
+		err := s.ready.err
+		s.ready.mu.Unlock()
+		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, readyAsk)
+	if s.ready.running != nil && s.ready.late {
+		s.ready.mu.Unlock()
+		return errReadyTimeout // the probe that is out has had its time: it is not asked again, and not waited for again
+	}
+	if s.ready.running == nil {
+		s.ready.running = make(chan struct{})
+		go s.probeStore(v.read)
+	}
+	done := s.ready.running
+	s.ready.mu.Unlock()
+	wait, cancel := context.WithTimeout(ctx, readyAsk)
 	defer cancel()
-	s.ready.err, s.ready.at = v.read.StoreReady(ctx), now
-	return s.ready.err
+	select {
+	case <-done:
+		s.ready.mu.Lock()
+		defer s.ready.mu.Unlock()
+		return s.ready.err
+	case <-wait.Done():
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		s.ready.mu.Lock()
+		s.ready.late = s.ready.running == done
+		s.ready.mu.Unlock()
+		return errReadyTimeout
+	}
+}
+
+// probeStore asks the storage and keeps the answer; it is the one probe that is out.
+func (s *Server) probeStore(read interface{ StoreReady(context.Context) error }) {
+	ctx, cancel := context.WithTimeout(context.Background(), readyAsk)
+	err := read.StoreReady(ctx)
+	cancel()
+	s.ready.mu.Lock()
+	done := s.ready.running
+	s.ready.err, s.ready.at, s.ready.running, s.ready.late = err, s.clock.Now(), nil, false
+	s.ready.mu.Unlock()
+	close(done)
 }
 
 // healthLive says the process runs.

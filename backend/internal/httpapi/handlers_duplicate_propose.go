@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -169,19 +171,40 @@ func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal
 		}
 		typeName, rows := kgread.SameRows(base, e.Body)
 		for _, row := range rows {
-			// the route of an approval is a route of the proposal and has no KG in its path: the KG is the one the decision is about
-			req := c.request()
-			req.KG = c.v().read.DecisionKG(ctx, row.EvidenceRef)
-			blocker, prob := c.v().read.DuplicateApprovalGate(ctx, req, typeName, row.Pair)
-			if prob != nil {
-				c.failProblem(prob)
-				return false
-			}
-			if blocker != "" {
-				c.fail("blocked.proposal", map[string]any{"blockers": []string{blocker}, "object_type": typeName})
+			if !c.pairReadable(ctx, typeName, row.EvidenceRef, row.Pair) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// pairReadable judges one pair of a decision: the approver reads both objects of it. It answers the caller who does not and says false.
+func (c *call) pairReadable(ctx context.Context, typeName string, evidenceRef string, pair []string) bool {
+	// the route of an approval is a route of the proposal and has no KG in its path: the KG is the one the decision is about
+	req := c.request()
+	req.KG = c.v().read.DecisionKG(ctx, evidenceRef)
+	blocker, prob := c.v().read.DuplicateApprovalGate(ctx, req, typeName, pair)
+	if prob != nil && unseen(prob) {
+		// a KG, or an object of it, that the caller cannot see is one it cannot read: say that, and not the id of the KG that the caller was never told
+		blocker, prob = kgread.BlockerCannotReadBoth, nil
+	}
+	if prob != nil {
+		c.failProblem(prob)
+		return false
+	}
+	if blocker != "" {
+		params := map[string]any{"blockers": []string{blocker}}
+		if c.v().read.ReadsType(ctx, req, typeName) {
+			params["object_type"] = typeName // a type that the caller reads; one it does not is not named
+		}
+		c.fail("blocked.proposal", params)
+		return false
+	}
+	return true
+}
+
+// unseen says that a problem is the answer for something the caller may not see: a KG or an object that is not there for it, or one it has no right in.
+func unseen(p *kgread.Problem) bool {
+	return strings.HasPrefix(p.Code, "not_found.") || strings.HasPrefix(p.Code, "permission.")
 }

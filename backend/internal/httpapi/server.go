@@ -378,7 +378,7 @@ func (s *Server) wrap(spec routeSpec) http.HandlerFunc {
 			c.fail("invalid_input.not_acceptable", map[string]any{"accept": r.Header.Get("Accept")})
 			return
 		}
-		if !c.authorize(spec.roles) {
+		if !c.authorize(spec) {
 			return
 		}
 		if spec.needsIdempotencyKey() && !c.requireIdempotencyKey() {

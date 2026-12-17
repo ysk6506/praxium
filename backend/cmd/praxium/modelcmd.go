@@ -53,8 +53,9 @@ is merged. The output names the proposal: "stored D-2 (1a2b3c4d) by proposal P-.
 for over an hour (it stopped half way) is closed as abandoned; younger ones are left alone and counted.
 Nothing is written when nothing changed, and apply says so. Breaking changes are refused with what to do instead; there is
 no flag that forces them. The file says the whole state: a stored property the file leaves out is a breaking change (to
-retire a property, set its status to deprecated). -solo-approval=false leaves the proposal in review for another party;
-there is no command to approve it yet, so apply ends with exit code 1.
+retire a property, set its status to deprecated). With -data-dir, -solo-approval=false leaves the proposal in review for another party;
+no command approves it there, so apply ends with exit code 1. Over a server (-endpoint, no -data-dir) the proposals wait for the approval
+the grade asks of other people, which they give with POST /v1/proposals/{proposal_id}:approve.
 
 With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, apply sends each overlay of the file to the server as a proposal of its own
 (PUT or POST /v1/type-overlays), which the server grades and the people the grade asks for approve before it is merged (ADR-0252). The output
@@ -108,7 +109,7 @@ type modelFlags struct {
 // command that passes on its flags without it (ingest run) keeps the default.
 func soloApprovalFlag(fs *flag.FlagSet, review *bool) {
 	fs.BoolFunc("solo-approval", "the author approves their own proposal, which the record marks solo (default true); "+
-		"false leaves the proposal in review for the approval of another party, for which there is no command yet", func(v string) error {
+		"false leaves the proposal in review for the approval of another party; with -data-dir no command approves it, over a server it is approved by REST (POST /v1/proposals/{proposal_id}:approve)", func(v string) error {
 		on, err := strconv.ParseBool(v)
 		*review = !on
 		return err

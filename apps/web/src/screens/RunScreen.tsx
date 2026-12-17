@@ -213,6 +213,10 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
     ["걸린 시간", runDuration(run) ?? EMPTY_CELL],
     ["마지막 갱신", formatTimestamp(run.updated_at)],
   ];
+  // A run applied after review although it was not started to be says why, and what a person does (ADR-0252).
+  if (run.apply_mode_reason) {
+    items.splice(5, 0, ["확인을 거치는 이유", run.apply_mode_reason.message]);
+  }
   if (run.cancel_asked_at !== null) {
     items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했습니다`]);
   }

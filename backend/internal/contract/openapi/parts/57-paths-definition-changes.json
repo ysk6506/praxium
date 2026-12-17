@@ -1085,7 +1085,8 @@
                             "satisfied": false,
                             "satisfied_by": [],
                             "capability": "approve_proposals",
-                            "any_of_roles": ["approver", "model_steward"]
+                            "any_of_roles": ["approver", "model_steward"],
+                            "role_sets": [["approver"], ["model_steward"]]
                           }
                         ],
                         "missing": [

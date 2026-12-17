@@ -5558,7 +5558,7 @@
                   "type": "array"
                 },
                 "capability": {
-                  "description": "The ability the approval needs (approve_proposals for the people); null for a role.",
+                  "description": "The ability the approval needs: approve_proposals for the people, or approve_org_types when the proposal changes the organization standard (only the model steward approves it); null for a role.",
                   "type": [
                     "string",
                     "null"
@@ -5576,6 +5576,18 @@
                     "role"
                   ],
                   "type": "string"
+                },
+                "role_sets": {
+                  "description": "The combinations of roles one person holds to meet the requirement; any one combination is enough. For the people each role that approves is a combination of its own. For a role of the need each combination is that role together with a role that approves, because an approval is given by someone who approves and carries the roles that person holds (the admin alone does not approve).",
+                  "items": {
+                    "description": "The roles one person holds together.",
+                    "items": {
+                      "description": "A role.",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
                 },
                 "satisfied": {
                   "description": "True when the approvals given so far meet it.",
@@ -5612,6 +5624,7 @@
                 "count",
                 "capability",
                 "any_of_roles",
+                "role_sets",
                 "satisfied",
                 "satisfied_by"
               ],
@@ -48406,6 +48419,14 @@
                             "capability": "approve_proposals",
                             "count": 1,
                             "id": "approvals",
+                            "role_sets": [
+                              [
+                                "approver"
+                              ],
+                              [
+                                "model_steward"
+                              ]
+                            ],
                             "satisfied": false,
                             "satisfied_by": []
                           }

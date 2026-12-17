@@ -65,6 +65,12 @@ func changeRoutes() []routeSpec {
 	action := func(path, wild string, roles []string, h func(*call)) routeSpec {
 		return routeSpec{method: "POST", path: path, roles: roles, handle: h, mux: path[:strings.LastIndex(path, "/")] + "/{" + wild + "}"}
 	}
+	// the approvers' routes also let the admin in, to be told what it lacks; a caller that the route refuses is told the roles that approve, as a step refuses (deniedParams)
+	reviewer := func(verb string, h func(*call)) routeSpec {
+		r := action("/v1/proposals/{proposal_id}:"+verb, "proposal_action", approvers, h)
+		r.deny = &denial{ability: access.AbilityApprove, roles: approverRoleNames(), action: verb + " a proposal"}
+		return r
+	}
 	return []routeSpec{
 		get("/v1/branches", reader, (*call).listBranches),
 		post("/v1/branches", editors, (*call).openBranch),
@@ -75,8 +81,8 @@ func changeRoutes() []routeSpec {
 		get("/v1/proposals/{proposal_id}", reader, (*call).getProposal),
 		get("/v1/proposals/{proposal_id}/entries", reader, (*call).listProposalChanges),
 		action("/v1/proposals/{proposal_id}:request-review", "proposal_action", changeEditor, (*call).requestReview),
-		action("/v1/proposals/{proposal_id}:approve", "proposal_action", approvers, (*call).approveProposal),
-		action("/v1/proposals/{proposal_id}:reject", "proposal_action", approvers, (*call).rejectProposal),
+		reviewer("approve", (*call).approveProposal),
+		reviewer("reject", (*call).rejectProposal),
 		action("/v1/proposals/{proposal_id}:close", "proposal_action", changeEditor, (*call).closeProposal),
 		action("/v1/proposals/{proposal_id}:merge", "proposal_action", mergers, (*call).mergeProposal),
 		action("/v1/proposals/{proposal_id}:record-rationale", "proposal_action", changeEditor, (*call).recordRationale),

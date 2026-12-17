@@ -96,7 +96,7 @@ func definitionsRevert(f definitionsFlags, out io.Writer, w wiring) error {
 	if err := writeRevert(ctx, f, out, st, plan, w); err != nil {
 		return err
 	}
-	if !f.asJSON {
+	if !f.asJSON && !f.dryRun && len(plan.entries) > 0 { // it says it wrote the folder only when it wrote something
 		fmt.Fprintln(out, directWriteNote)
 	}
 	return nil

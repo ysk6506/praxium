@@ -2949,7 +2949,7 @@
                 },
                 "capability": {
                   "type": ["string", "null"],
-                  "description": "The ability the approval needs (approve_proposals for the people); null for a role."
+                  "description": "The ability the approval needs: approve_proposals for the people, or approve_org_types when the proposal changes the organization standard (only the model steward approves it); null for a role."
                 },
                 "any_of_roles": {
                   "type": "array",
@@ -2957,6 +2957,18 @@
                   "items": {
                     "type": "string",
                     "description": "A role."
+                  }
+                },
+                "role_sets": {
+                  "type": "array",
+                  "description": "The combinations of roles one person holds to meet the requirement; any one combination is enough. For the people each role that approves is a combination of its own. For a role of the need each combination is that role together with a role that approves, because an approval is given by someone who approves and carries the roles that person holds (the admin alone does not approve).",
+                  "items": {
+                    "type": "array",
+                    "description": "The roles one person holds together.",
+                    "items": {
+                      "type": "string",
+                      "description": "A role."
+                    }
                   }
                 },
                 "satisfied": {
@@ -2986,7 +2998,15 @@
                   }
                 }
               },
-              "required": ["id", "count", "capability", "any_of_roles", "satisfied", "satisfied_by"]
+              "required": [
+                "id",
+                "count",
+                "capability",
+                "any_of_roles",
+                "role_sets",
+                "satisfied",
+                "satisfied_by"
+              ]
             }
           },
           "missing": {

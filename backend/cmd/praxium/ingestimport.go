@@ -47,7 +47,7 @@ The new definition set is made by a proposal, as "praxium model apply" makes its
 two documents in it, a solo approval that the record marks, and the merge, which checks the whole set once more and is
 one atomic write. When a step fails, the proposal is closed with the reason and nothing is merged. The output names the
 proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
-party; there is no command to approve it yet, so the import ends with exit code 1.
+party; with -data-dir no command approves it, so the import ends with exit code 1 (a server's proposal: POST /v1/proposals/{proposal_id}:approve).
 
 ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files (a file source), and a
 source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A folder
@@ -145,10 +145,11 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	if err := writeImport(f, out, st, docs, w); err != nil {
+	wrote, err := writeImport(f, out, st, docs, w)
+	if err != nil {
 		return err
 	}
-	if !f.fromRun {
+	if wrote && !f.fromRun { // it says it wrote the folder only when it wrote something
 		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, false)
@@ -226,7 +227,7 @@ func importLocked(dir string, err error) error {
 
 // writeImport stores the documents that are new or changed as a new set made by a one-shot proposal (ADR-0143), or
 // says that nothing changed.
-func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc, w wiring) error {
+func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc, w wiring) (wrote bool, err error) {
 	command := "ingest import"
 	if f.fromRun {
 		command = "ingest run"
@@ -235,7 +236,7 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 		review: f.review, check: setCheck{st: st}}
 	byName, err := headItemsByName(st)
 	if err != nil {
-		return err
+		return false, err
 	}
 	changes, said := importChanges(docs, byName)
 	o.changes = changes
@@ -248,18 +249,18 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 	}
 	switch {
 	case err != nil:
-		return importFailed(err)
+		return false, importFailed(err)
 	case res.inReview:
-		return inReviewError(command, res.proposal.ID)
+		return false, inReviewError(command, res.proposal.ID)
 	case !res.changed:
 		fmt.Fprintf(out, "nothing changed: the stored definitions (D-%d) already hold %s as they are\n", res.set.No, strings.Join(docIDs(docs), " and "))
-		return nil
+		return false, nil
 	}
 	fmt.Fprintf(out, "stored D-%d (%s) by proposal %s: %s\n", res.set.No, short(res.set.Hash), res.proposal.ID, strings.Join(said, ", "))
 	if !f.fromRun {
 		printImportNext(out, f, docs)
 	}
-	return nil
+	return true, nil
 }
 
 // importChanges are the changes that store the documents, and a word each of what the import does with it: added, changed, unchanged.

@@ -2,7 +2,9 @@ package kgread
 
 import (
 	"context"
+	"slices"
 
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
@@ -56,4 +58,23 @@ func (s *Service) DecisionKG(ctx context.Context, evidenceRef string) string {
 		}
 	}
 	return graph.MainAlias
+}
+
+// ReadsType says whether the caller of the request may read the objects of a type in its KG: a grant that covers the type, or all of them. A caller that may not is not told the
+// name of the type (a refusal of an approval says a pair cannot be read and not of what type), and a KG the caller has no grant in reads nothing.
+func (s *Service) ReadsType(ctx context.Context, req Request, typeName string) bool {
+	ra, p := s.ReadAccess(ctx, req.Subject, req.KG)
+	if p != nil || !ra.Any() {
+		return false
+	}
+	t, ok := s.Registry.ObjectTypeByName(typeName)
+	if !ok {
+		return false
+	}
+	for _, tr := range ra.Triples {
+		if tr.Types == nil || slices.ContainsFunc(tr.Types, func(m access.Member) bool { return m.ID == t.ID.String() || m.ID == typeName }) {
+			return true
+		}
+	}
+	return false
 }

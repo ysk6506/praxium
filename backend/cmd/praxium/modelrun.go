@@ -175,7 +175,7 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	if err := writeApply(f, out, st, p, w); err != nil {
 		return err
 	}
-	if !f.asJSON {
+	if !f.asJSON && len(p.changed)+len(p.gone) > 0 { // it says it wrote the folder only when it wrote something
 		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, f.asJSON)

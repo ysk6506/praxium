@@ -71,7 +71,45 @@ follows:
 - 파일과 큰 객체: 큰 객체 함수 전부(`lo_*`), `pg_read_file`, `pg_ls_dir`, 설정 다시 읽기(`pg_reload_conf`), `pg_log_backend_memory_contexts`.
 - 언어: `plpgsql`의 사용 권한(`DO`).
 - **이 회수는 방어의 필수 부분이에요.** 스키마 관리기의 설치 역할이 회수하고(역할 만들기와 카탈로그 함수의 권한 바꾸기가 필요해요. 필요한 권한은 배포 안내서에 적어요), 점검 명령이 회수되어 있는지 확인해요.
-- 내장 함수는 수천 개라서 허용 목록으로 갈 수 없어요. 대신 **전용 데이터베이스를 전제로** 하고, 시작할 때 설치된 확장을 점검하고(`dblink` 같은 것이 있으면 막아요), **주 버전이 오를 때 새로 생긴 함수 가운데 부작용이 있는 것을 보는 점검**을 업그레이드 절차에 넣어요.
+- DB의 권한은 내장 함수가 수천 개이고 제품의 뷰도 쓰는 것이 많아 허용 목록으로 갈 수 없어요. 대신(질의 화면의 허용 목록은 2.3절이에요) **전용 데이터베이스를 전제로** 하고, 시작할 때 설치된 확장을 점검하고(`dblink` 같은 것이 있으면 막아요), **주 버전이 오를 때 새로 생긴 함수 가운데 부작용이 있는 것을 보는 점검**을 업그레이드 절차에 넣어요.
+
+### 2.3 질의 화면이 허용하는 함수와 타입(허용 목록)
+
+질의 화면(`Screen`)은 DB 앞에서 한 번 더 거르는 곳이에요(마지막 방어선은 아니에요. 마지막 방어선은 DB 역할이에요). 화면은 이름을 한 가지 모양으로 읽고 나서 검사해요. 따옴표 안의 이름은 있는 그대로이고, 따옴표 없는 낱말은 서버가 읽는 대로 영어 대문자만 소문자로 바꿔요. 그래서 `"session_user"()`, `Session_User()`, `pg_catalog.session_user()`는 모두 같은 이름이에요(ADR-0252). `U&"…"` 같은 유니코드 이스케이프 이름은 화면이 눈으로 읽을 수 없어서 거절해요.
+
+- **함수는 허용 목록이에요.** 이름 뒤에 `(`가 오는 호출은 아래 표의 함수이거나, 질의 스키마가 가진 그래프 함수(`reachable`, `shortest_path`, `object_detail`, `<타입>_at`)여야 해요. `pg_catalog.lower(…)`처럼 `pg_catalog`를 앞에 써도 같은 목록으로 봐요. 다른 스키마를 앞에 쓴 함수 호출(`public.f()`)은 거절해요. 목록에 없는 함수는 이름과 이 절을 알려 주며 거절해요. 역할이나 테이블 이름을 받아 예, 아니오를 답하는 함수(`has_*_privilege`, `pg_has_role`, `to_regclass`, `row_security_active`, `pg_input_is_valid`)와 서버 정보를 주는 함수(`version`, `current_database`, `inet_server_*`)는 목록에 없어요. `current_setting`은 질의 실행 자신의 설정 여섯 개(`work_mem`, `max_parallel_workers_per_gather`, `statement_timeout`, `lock_timeout`, `transaction_read_only`, `transaction_isolation`)를 글자 그대로 이름으로 읽을 때만 허용해요.
+- **캐스트의 타입도 허용 목록이에요.** `::타입`, `CAST(x AS 타입)`, `타입 '글자'`(예: `date '2024-01-01'`), 열 정의 목록(`AS t(a int)`)이 모두 같은 목록을 써요. 배열은 대괄호나 `ARRAY`를 붙여 써요. `reg*` 타입과 `oid`는 목록에 없어요. 숫자를 이름으로(`10::oid::regrole`), 이름을 숫자로 바꾸는 타입이라서 역할과 테이블 이름을 하나씩 알아낼 수 있게 되기 때문이에요.
+- **서버를 가리키는 낱말은 괄호 없이 써도 거절해요.** `current_user`, `session_user`, `current_role`, `user`, `current_catalog`, `current_schema`, `system_user`. 날짜와 시간 낱말(`current_date`, `current_time`, `current_timestamp`, `localtime`, `localtimestamp`)은 허용해요.
+- **테이블은 질의 스키마에서만 읽어요.** 테이블 이름 자리(`FROM`, `JOIN`, `TABLE`, `ONLY` 뒤)에 다른 스키마를 앞에 쓰면 거절해요(`public.x`, `pg_catalog.pg_class`, `information_schema.tables`, 다른 KG의 스키마, 저장 스키마). 따옴표를 어떻게 쓰든 같아요. 호출자 등급의 현재 질의 스키마(`q_<번호>_<등급>`)를 앞에 쓰는 것은 허용하고 `CheckSchemas`가 등급과 세트를 확인해요.
+- 접두어 `pg_`의 이름과 `information_schema`는 이름이 쓰인 곳이 어디든 거절해요(아래 목록의 `pg_typeof`, `pg_size_pretty`, `pg_column_size`만 함수 호출로 허용해요).
+
+이 표와 코드(`backend/internal/queryexec/screen_allow.go`)의 목록이 같음을 `TestScreenThePageListsWhatTheCodeAllows`가 비교해요. 한쪽만 고치면 시험이 깨져요. 또 `TestAllowListsAgreeWithTheCatalogOfTheServer`가 시험하는 서버의 카탈로그와 목록을 맞춰 봐요: 목록의 함수 가운데 `oid`, `name`, `reg*` 인자를 받는 것이 없고, 언어의 낱말이 시스템 함수 이름과 겹치지 않아요.
+
+<!-- allowed:functions -->
+| 분류 | 함수 |
+|---|---|
+| 문자열 | `ascii`, `bit_length`, `btrim`, `char_length`, `character_length`, `chr`, `concat`, `concat_ws`, `decode`, `encode`, `format`, `initcap`, `left`, `length`, `lower`, `lpad`, `ltrim`, `md5`, `normalize`, `octet_length`, `overlay`, `position`, `quote_ident`, `quote_literal`, `quote_nullable`, `regexp_count`, `regexp_instr`, `regexp_like`, `regexp_match`, `regexp_matches`, `regexp_replace`, `regexp_split_to_array`, `regexp_split_to_table`, `regexp_substr`, `repeat`, `replace`, `reverse`, `right`, `rpad`, `rtrim`, `sha224`, `sha256`, `sha384`, `sha512`, `split_part`, `starts_with`, `string_to_array`, `string_to_table`, `strpos`, `substr`, `substring`, `to_hex`, `translate`, `trim`, `unistr`, `upper` |
+| 숫자 | `abs`, `acos`, `acosh`, `asin`, `asinh`, `atan`, `atan2`, `atanh`, `bit_count`, `cbrt`, `ceil`, `ceiling`, `cos`, `cosh`, `cot`, `degrees`, `div`, `exp`, `factorial`, `floor`, `gcd`, `gen_random_uuid`, `get_bit`, `get_byte`, `lcm`, `ln`, `log`, `log10`, `min_scale`, `mod`, `pi`, `power`, `radians`, `random`, `random_normal`, `round`, `scale`, `sign`, `sin`, `sinh`, `sqrt`, `tan`, `tanh`, `trim_scale`, `trunc`, `width_bucket` |
+| 변환 | `to_char`, `to_date`, `to_json`, `to_jsonb`, `to_number`, `to_timestamp` |
+| 날짜와 시간 | `age`, `clock_timestamp`, `current_time`, `current_timestamp`, `date_bin`, `date_part`, `date_trunc`, `extract`, `isfinite`, `justify_days`, `justify_hours`, `justify_interval`, `localtime`, `localtimestamp`, `make_date`, `make_interval`, `make_time`, `make_timestamp`, `make_timestamptz`, `now`, `statement_timestamp`, `timezone`, `transaction_timestamp` |
+| 집계 | `any_value`, `array_agg`, `avg`, `bit_and`, `bit_or`, `bit_xor`, `bool_and`, `bool_or`, `corr`, `count`, `covar_pop`, `covar_samp`, `cube`, `every`, `grouping`, `json_agg`, `json_object_agg`, `jsonb_agg`, `jsonb_object_agg`, `max`, `min`, `mode`, `percentile_cont`, `percentile_disc`, `regr_avgx`, `regr_avgy`, `regr_count`, `regr_intercept`, `regr_r2`, `regr_slope`, `regr_sxx`, `regr_sxy`, `regr_syy`, `rollup`, `stddev`, `stddev_pop`, `stddev_samp`, `string_agg`, `sum`, `var_pop`, `var_samp`, `variance` |
+| 창(윈도) | `cume_dist`, `dense_rank`, `first_value`, `lag`, `last_value`, `lead`, `nth_value`, `ntile`, `percent_rank`, `rank`, `row_number` |
+| JSON | `array_to_json`, `json_array_elements`, `json_array_elements_text`, `json_array_length`, `json_build_array`, `json_build_object`, `json_each`, `json_each_text`, `json_extract_path`, `json_extract_path_text`, `json_object`, `json_object_keys`, `json_strip_nulls`, `json_to_record`, `json_to_recordset`, `json_typeof`, `jsonb_array_elements`, `jsonb_array_elements_text`, `jsonb_array_length`, `jsonb_build_array`, `jsonb_build_object`, `jsonb_each`, `jsonb_each_text`, `jsonb_extract_path`, `jsonb_extract_path_text`, `jsonb_insert`, `jsonb_object`, `jsonb_object_keys`, `jsonb_path_exists`, `jsonb_path_exists_tz`, `jsonb_path_match`, `jsonb_path_match_tz`, `jsonb_path_query`, `jsonb_path_query_array`, `jsonb_path_query_array_tz`, `jsonb_path_query_first`, `jsonb_path_query_first_tz`, `jsonb_path_query_tz`, `jsonb_pretty`, `jsonb_set`, `jsonb_set_lax`, `jsonb_strip_nulls`, `jsonb_to_record`, `jsonb_to_recordset`, `jsonb_typeof`, `row_to_json` |
+| 배열 | `array_append`, `array_cat`, `array_dims`, `array_fill`, `array_length`, `array_lower`, `array_ndims`, `array_position`, `array_positions`, `array_prepend`, `array_remove`, `array_replace`, `array_to_string`, `array_upper`, `cardinality`, `generate_series`, `generate_subscripts`, `trim_array`, `unnest` |
+| 조건 | `cast`, `coalesce`, `greatest`, `least`, `nullif`, `num_nonnulls`, `num_nulls` |
+| 네트워크 주소 | `abbrev`, `broadcast`, `family`, `host`, `hostmask`, `masklen`, `netmask`, `network`, `set_masklen` |
+| 값 정보 | `current_setting`, `pg_column_size`, `pg_size_pretty`, `pg_typeof` |
+<!-- /allowed:functions -->
+
+<!-- allowed:types -->
+| 분류 | 타입 |
+|---|---|
+| 숫자 | `bigint`, `bool`, `boolean`, `dec`, `decimal`, `double`, `float`, `float4`, `float8`, `int`, `int2`, `int4`, `int8`, `integer`, `money`, `numeric`, `real`, `smallint` |
+| 문자와 이진 | `bit`, `bpchar`, `bytea`, `char`, `character`, `national`, `nchar`, `text`, `uuid`, `varbit`, `varchar` |
+| 날짜와 시간 | `date`, `interval`, `time`, `timestamp`, `timestamptz`, `timetz` |
+| JSON | `json`, `jsonb`, `jsonpath` |
+| 네트워크 주소 | `cidr`, `inet`, `macaddr`, `macaddr8` |
+<!-- /allowed:types -->
 
 ## 3. 그래프 함수
 
@@ -158,7 +196,7 @@ shortest_path(from_id, to_id, edges, direction, max_depth, max_nodes)
 - **감싸기가 정당한 질의를 깨지 않는가**: 끝의 세미콜론(깨지므로 실행기가 떼요), 줄 끝 주석, 블록 주석, `WITH`로 시작, 자체 `ORDER BY`와 `LIMIT`, 재귀 CTE, `VALUES`, `TABLE`, `UNION` 뒤 `ORDER BY`, 열 이름이 겹치는 `SELECT`, 따옴표와 달러 따옴표 안의 세미콜론, 파라미터 `$1`을 쓰는 질의(제한 인자의 번호는 사용자 인자 뒤에 이어 붙여요).
 - **새로 더하는 것**: 복제본에서 질의 스키마 전체를 실행하는 테스트, 큰 적용 중용 스키마를 고르는 테스트, 민감 등급이 숨기는 것(뷰, `provenance`, `attribute`, 과거 시점, 변경 기록) 테스트, 질의 역할로 그래프 함수를 도는 테스트.
 
-카탈로그로 보이는 것(역할 이름, 함수 본문, 다른 KG의 테이블 개수, 서버 버전과 설정)은 ADR-0252부터 질의 화면(`Screen`)이 **허용 목록**으로 막아요. 접두어 `pg_`가 붙은 이름(`pg_database`, `pg_user`, `pg_settings`, `pg_class` 같은 카탈로그 뷰와 함수 모두)과 `information_schema`는 거절하고, 값의 모양을 알려 주는 몇 개(`pg_typeof`, `pg_size_pretty`, `pg_column_size`, `pg_input_is_valid`, `pg_input_error_info`)만 허용해요. 서버 정보를 주는 함수와 말(`version()`, `current_setting`(질의 실행 자신의 설정인 `work_mem`, `max_parallel_workers_per_gather`, `statement_timeout`, `lock_timeout`, `transaction_read_only`, `transaction_isolation`을 글자 그대로 이름으로 읽을 때만 허용해요), `current_database`, `current_user`, `session_user`, `has_*_privilege`, `to_reg*`, `inet_server_*`, `reg*` 타입 같은 것)도 거절해요. 거절은 사유 `rejected`로 감사에 남아요. **이것은 낱말 검사라서 마지막 방어선이 아니에요.** 마지막 방어선은 DB 역할이에요: 질의는 등급마다 `SET LOCAL ROLE`로 낮춘 역할로 읽기 전용 트랜잭션에서 돌고, 그래서 서버의 로그인이 슈퍼유저여도 같아요(`catalog_test.go`가 슈퍼유저 로그인으로 모든 등급의 카탈로그 질의가 거절됨을 확인해요). DB에서 카탈로그 권한을 회수하지 않은 이유는 ADR-0252에 있어요([질의 스키마](query-schema.md) 8절).
+카탈로그로 보이는 것(역할 이름, 함수 본문, 다른 KG의 테이블 개수, 서버 버전과 설정)은 ADR-0252부터 질의 화면(`Screen`)이 **허용 목록**으로 막아요. 함수와 캐스트의 타입은 2.3절의 표에 있는 것만 허용하고, 서버를 가리키는 낱말(`current_user` 같은 것)과 다른 스키마의 테이블 이름, 접두어 `pg_`의 이름과 `information_schema`는 이름을 어떻게 쓰든 거절해요. 검토에서 `"session_user"()`, `10::oid::"regrole"`를 `generate_series(10,17000)`으로 훑어 모든 역할 이름을, `1259::oid::"regclass"`를 훑어 모든 KG의 스키마와 테이블 이름을 읽은 것이 처음 방식(거절 목록)의 허점이었고, 이름을 한 모양으로 읽고 나서 허용 목록만 보는 지금 방식이 이를 막아요. 거절은 사유 `rejected`로 감사에 남아요. **이것은 낱말 검사라서 마지막 방어선이 아니에요.** 마지막 방어선은 DB 역할이에요: 질의는 등급마다 `SET LOCAL ROLE`로 낮춘 역할로 읽기 전용 트랜잭션에서 돌고, 그래서 서버의 로그인이 슈퍼유저여도 같아요(`catalog_test.go`가 슈퍼유저 로그인으로 모든 등급의 카탈로그 질의가 거절됨을 확인해요). DB에서 카탈로그 권한을 회수하지 않은 이유는 ADR-0252에 있어요([질의 스키마](query-schema.md) 8절).
 
 ## 7. 약속이 바뀌는 것(REQ-250~256)
 
