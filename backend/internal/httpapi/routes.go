@@ -117,6 +117,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, sourceOpRoutes()...)
 	specs = append(specs, trialRoutes()...)
 	specs = append(specs, secretRoutes()...)
+	specs = append(specs, webhookKeyRoutes()...)
 	specs = append(specs, secretHoldRoutes()...)
 	specs = append(specs, lineageRoutes()...)
 	specs = append(specs, changeRoutes()...)

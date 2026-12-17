@@ -27640,6 +27640,269 @@
         ],
         "type": "object"
       },
+      "WebhookKey": {
+        "description": "A webhook a source declares and the key it has. It never holds a value.",
+        "properties": {
+          "created_at": {
+            "description": "When the key was first made, UTC.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the webhook is for, as its definition says.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proof": {
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The newest version that is in use; null when none is.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            },
+            "type": "array"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook in the definition of its source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyAnswer": {
+        "description": "One webhook and its key.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKey"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyDeleted": {
+        "description": "A key that was deleted.",
+        "properties": {
+          "deleted": {
+            "description": "True.",
+            "type": "boolean"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyDeletedAnswer": {
+        "description": "A key that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyIssued": {
+        "description": "A webhook's key with the value of the version just made, shown this once.",
+        "properties": {
+          "created_at": {
+            "description": "When the key was first made, UTC.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "etag": {
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match.",
+            "type": "string"
+          },
+          "key_file_created": {
+            "description": "True when this call made the webhook key file; keep a copy of it.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "What the webhook is for, as its definition says.",
+            "type": "string"
+          },
+          "profile": {
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proof": {
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ],
+            "type": "string"
+          },
+          "secret": {
+            "description": "The value to give to the product that calls the webhook: whsec_ and a key for hmac, else the token. Shown this once and never again.",
+            "type": "string"
+          },
+          "state": {
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The newest version that is in use; null when none is.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            },
+            "type": "array"
+          },
+          "webhook_id": {
+            "description": "The id of the webhook in the definition of its source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag",
+          "secret",
+          "key_file_created"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyIssuedAnswer": {
+        "description": "A key with the value of its new version.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyIssued"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyList": {
+        "description": "The webhooks of a source and their keys.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/WebhookKey"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "WebhookKeyRequest": {
+        "description": "Which webhook to make a key of.",
+        "properties": {
+          "webhook_id": {
+            "description": "The id of a webhook the definition of the source declares.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_id"
+        ],
+        "type": "object"
+      },
       "WorstFreshness": {
         "description": "The attribute with the oldest data.",
         "properties": {
@@ -54536,6 +54799,860 @@
         "x-safe": true
       }
     },
+    "/v1/sources/{source_id}/webhook-keys": {
+      "get": {
+        "description": "One row for each webhook the definition of the source declares, with the proof its calls carry, whether it has a key (state not_issued, active, or retired when every version is retired) and the versions of the key. Never a value. For operators and administrators; auditors read what there is (never a value).",
+        "operationId": "listWebhookKeys",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "proof": {
+                  "description": "Filter on proof.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "webhook_id": {
+                  "description": "Filter on webhook_id.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: webhook_id.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, etag, kind, profile, proof, state, version, versions, webhook_id.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                      "kind": "alert",
+                      "profile": "standard_webhooks",
+                      "proof": "hmac",
+                      "state": "active",
+                      "version": 1,
+                      "versions": [
+                        {
+                          "created_at": "2030-01-02T03:04:05Z",
+                          "retired_at": null,
+                          "version": 1
+                        }
+                      ],
+                      "webhook_id": "alerts"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the keys of the webhooks of a source",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator",
+          "auditor"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Makes the first key of a webhook the definition of the source declares, and shows its value once, in secret: it is never given again, so give it to the product that calls the webhook. The kind of the key follows the proof the definition declares (hmac, header_token, basic or url_token). A webhook that has a key is refused (409): rotate it. The key is sealed with the webhook key file, which is made the first time (key_file_created true; keep a copy of it, the keys cannot be checked without it). The same command-line `praxium secret webhook-issue` makes the same key. The Idempotency-Key is needed. For operators and administrators only.",
+        "operationId": "issueWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "webhook_id": "alerts"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WebhookKeyRequest"
+              }
+            }
+          },
+          "description": "Which webhook of the source to make the key of.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "key_file_created": false,
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "secret": "whsec_<base64 key, shown once>",
+                    "state": "active",
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyIssuedAnswer"
+                }
+              }
+            },
+            "description": "The new key with its value.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Make the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}": {
+      "delete": {
+        "description": "Deletes the key with all its versions: the product that calls the webhook is refused from then on. Needs If-Match with the ETag of the webhook as read (428 without it, 412 when its key changed since). A webhook with no key is not found. For operators and administrators.",
+        "operationId": "deleteWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "deleted": true,
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyDeletedAnswer"
+                }
+              }
+            },
+            "description": "The key that was deleted.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Delete the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      },
+      "get": {
+        "description": "One webhook of the source with its key's state and versions, and the tag (the ETag header and the field etag) a delete of it sends back as If-Match. Never a value. For operators and administrators; auditors read what there is (never a value).",
+        "operationId": "getWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "state": "active",
+                    "version": 1,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyAnswer"
+                }
+              }
+            },
+            "description": "The webhook and its key.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator",
+          "auditor"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire": {
+      "post": {
+        "description": "Retires one version: it proves nothing from then on, and its value is gone from the store. A version that is retired already is refused (409). The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "retireWebhookKeyVersion",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the version, from 1.",
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "state": "active",
+                    "version": 2,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": "2030-01-03T00:00:00Z",
+                        "version": 1
+                      },
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 2
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyAnswer"
+                }
+              }
+            },
+            "description": "The webhook with its key as it is now.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Retire a version of the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate": {
+      "post": {
+        "description": "Makes a new version of the key and shows its value once, in secret. The older versions stay good until they are retired, so the product that calls the webhook can be changed over without a gap. A webhook with no key is not found. The Idempotency-Key is needed. For operators and administrators.",
+        "operationId": "rotateWebhookKey",
+        "parameters": [
+          {
+            "description": "The id of the source whose definition declares the webhook.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "etag": "\"4f0c2a9d7b1e8c35a6d94e0b7f21c8a35d6e90b4a7c1f2e83b5d0a9c64e7f108\"",
+                    "key_file_created": false,
+                    "kind": "alert",
+                    "profile": "standard_webhooks",
+                    "proof": "hmac",
+                    "secret": "whsec_<base64 key, shown once>",
+                    "state": "active",
+                    "version": 2,
+                    "versions": [
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 1
+                      },
+                      {
+                        "created_at": "2030-01-02T03:04:05Z",
+                        "retired_at": null,
+                        "version": 2
+                      }
+                    ],
+                    "webhook_id": "alerts"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "issue",
+                        "allowed": false,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "rotate",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "retire",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "delete",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookKeyIssuedAnswer"
+                }
+              }
+            },
+            "description": "The key with the value of its new version.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Rotate the key of a webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/sources/{source_id}:check": {
       "post": {
         "description": "Reads the first page of each dataset of the source (or of the one named) for real and says how each step came out: the secret, the connection, the sign-in, the statement and the first page; a database source also says in a note when its account may write, which a source never should. A step that fails is the answer (200 with ok false), not an error of the call. A value of a secret is never in the answer, the log or an error: the words of a step are the reader's own and are cut so that they hold none. The call is made as a run reads the source (the same egress rules and the same opening of the secret, which a source that is not in the scope of the secret or an address that is not among its allowed addresses refuses) and is one line of the audit log naming who, the source, the address and the purpose. It is a synchronous call of at most 60 seconds, not kept for an Idempotency-Key. The role is the one that inspects sources; a definition that is not stored is checked by POST /v1/sources:check.",
@@ -60842,6 +61959,10 @@
     {
       "description": "The secrets the sources sign in with: put in, given a new version, retired by version and bound to the sources and addresses they may be used for. No call gives a value.",
       "name": "secrets"
+    },
+    {
+      "description": "The keys the products that call the receiving webhooks of a source prove themselves with: made, rotated, retired by version and deleted. A value is shown once, when it is made.",
+      "name": "webhook-keys"
     },
     {
       "description": "The sources of the definitions and the runs that read them into a KG, on a server started with -source-ingestion.",

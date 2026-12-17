@@ -122,6 +122,8 @@ type Config struct {
 	TrialIngests TrialIngests
 	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
 	Secrets SecretAdmin
+	// WebhookKeys is the administration of the keys of the receiving webhooks (ADR-0256). Nil means the server was not started with -source-ingestion.
+	WebhookKeys WebhookKeys
 	// Changes is what the routes that change the definitions need (ADR-0175). Nil means the server serves none: they answer server.unavailable.
 	Changes DefinitionChangesSource
 	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
@@ -214,6 +216,7 @@ type Server struct {
 	sourceOps    SourceOps
 	trials       TrialIngests
 	secrets      SecretAdmin
+	webhookKeys  WebhookKeys
 	samples      *sampleStore
 	streamAudit  streamAudits
 	soloApproval bool
@@ -262,7 +265,7 @@ func New(cfg Config) (*Server, error) {
 		items:    cfg.DefinitionItems,
 		defKinds: cfg.DefinitionKinds,
 		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
-		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
+		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, webhookKeys: cfg.WebhookKeys, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
 	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays

@@ -1,0 +1,269 @@
+{
+  "components": {
+    "schemas": {
+      "WebhookKey": {
+        "type": "object",
+        "description": "A webhook a source declares and the key it has. It never holds a value.",
+        "properties": {
+          "webhook_id": {
+            "type": "string",
+            "description": "The id of the webhook in the definition of its source."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the webhook is for, as its definition says."
+          },
+          "proof": {
+            "type": "string",
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ]
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others."
+          },
+          "state": {
+            "type": "string",
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The newest version that is in use; null when none is."
+          },
+          "versions": {
+            "type": "array",
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            }
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the key was first made, UTC.",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match."
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag"
+        ]
+      },
+      "WebhookKeyIssued": {
+        "type": "object",
+        "description": "A webhook's key with the value of the version just made, shown this once.",
+        "properties": {
+          "webhook_id": {
+            "type": "string",
+            "description": "The id of the webhook in the definition of its source."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the webhook is for, as its definition says."
+          },
+          "proof": {
+            "type": "string",
+            "description": "The proof its calls carry, as its definition says.",
+            "enum": [
+              "hmac",
+              "header_token",
+              "basic",
+              "url_token"
+            ]
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The form of the signature of a webhook of the proof hmac; null for the others."
+          },
+          "state": {
+            "type": "string",
+            "description": "not_issued: no key yet; active: a version can be used; retired: every version is retired.",
+            "enum": [
+              "not_issued",
+              "active",
+              "retired"
+            ]
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The newest version that is in use; null when none is."
+          },
+          "versions": {
+            "type": "array",
+            "description": "The versions of the key, with when each was made and retired.",
+            "items": {
+              "$ref": "#/components/schemas/SecretVersion"
+            }
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the key was first made, UTC.",
+            "format": "date-time"
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the webhook's key as it is now (the ETag header of its read); a delete sends it back as If-Match."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The value to give to the product that calls the webhook: whsec_ and a key for hmac, else the token. Shown this once and never again."
+          },
+          "key_file_created": {
+            "type": "boolean",
+            "description": "True when this call made the webhook key file; keep a copy of it."
+          }
+        },
+        "required": [
+          "webhook_id",
+          "kind",
+          "proof",
+          "profile",
+          "state",
+          "version",
+          "versions",
+          "created_at",
+          "etag",
+          "secret",
+          "key_file_created"
+        ]
+      },
+      "WebhookKeyAnswer": {
+        "type": "object",
+        "description": "One webhook and its key.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKey"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "WebhookKeyIssuedAnswer": {
+        "type": "object",
+        "description": "A key with the value of its new version.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyIssued"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "WebhookKeyList": {
+        "type": "object",
+        "description": "The webhooks of a source and their keys.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/WebhookKey"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "WebhookKeyRequest": {
+        "type": "object",
+        "description": "Which webhook to make a key of.",
+        "properties": {
+          "webhook_id": {
+            "type": "string",
+            "description": "The id of a webhook the definition of the source declares."
+          }
+        },
+        "required": [
+          "webhook_id"
+        ]
+      },
+      "WebhookKeyDeleted": {
+        "type": "object",
+        "description": "A key that was deleted.",
+        "properties": {
+          "webhook_id": {
+            "type": "string",
+            "description": "The id of the webhook."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True."
+          }
+        },
+        "required": [
+          "webhook_id",
+          "deleted"
+        ]
+      },
+      "WebhookKeyDeletedAnswer": {
+        "type": "object",
+        "description": "A key that was deleted.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookKeyDeleted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      }
+    }
+  }
+}
