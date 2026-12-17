@@ -74,8 +74,8 @@ func TestPshAnEnvelopeIsReceivedFromAnIngesterAndRefusedFromOtherRoles(t *testin
 	r := e.send(sample{method: http.MethodPost, target: "/v1/ingest/envelopes", body: psrEnvelope}, true)
 	e.irFits("POST", "/v1/ingest/envelopes", r)
 	data := irData(t, r)
-	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/9" || data["capture_id"] != "cap_0007" || data["accepted"] != 1.0 ||
-		data["rejected"] != 1.0 || data["run_id"] != 9.0 || data["duplicate"] != false || len(f.pushes) != 1 || f.pushes[0].SourceID != "src_inventory" {
+	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/R-000009" || data["capture_id"] != "cap_0007" || data["accepted"] != 1.0 ||
+		data["rejected"] != 1.0 || data["run_id"] != "R-000009" || data["duplicate"] != false || len(f.pushes) != 1 || f.pushes[0].SourceID != "src_inventory" {
 		t.Fatalf("an envelope: %d %v %s", r.status, r.header, r.body)
 	}
 	var seen bool
@@ -138,7 +138,7 @@ func TestPshARefreshStartsARunOfTheRecordsItNames(t *testing.T) {
 	body := `{"source_id":"src_inventory","targets":[{"dataset_id":"ds_servers","keys":["srv-1","srv-2"]}]}`
 	r := e.irPost("/v1/kgs/main/refreshes", body, "key-00000001")
 	e.irFits("POST", "/v1/kgs/{kg}/refreshes", r)
-	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/10" || irData(t, r)["id"] != 10.0 || len(f.refresh) != 1 ||
+	if r.status != http.StatusAccepted || r.header.Get("Location") != "/v1/sync-runs/R-000010" || irData(t, r)["id"] != "R-000010" || len(f.refresh) != 1 ||
 		f.refresh[0].KG != "main" || f.refresh[0].Source != "src_inventory" || len(f.refresh[0].Targets) != 1 || len(f.refresh[0].Targets[0].Keys) != 2 {
 		t.Fatalf("a refresh: %d %v %s %+v", r.status, r.header, r.body, f.refresh)
 	}

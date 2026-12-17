@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -25,8 +27,25 @@ func (c *call) approvalFailed(err error, approval *definitions.ApprovalError) {
 		if code == "" {
 			code = "permission.role_missing"
 		}
-		c.fail(code, map[string]any{"reason": approval.Reason, "items": approval.Items})
+		c.fail(code, c.approvalRefusedParams(approval, err))
 	}
+}
+
+// approvalRefusedParams are the params of a refusal of an approval for who approves: the reason and the items, and, as every refusal for a role says, the roles the caller holds,
+// the roles that may do what it asked, and a sentence. The roles are the ones the rule of who approves names (approverRolesFor), the organization standard being the
+// model steward's alone.
+func (c *call) approvalRefusedParams(approval *definitions.ApprovalError, err error) map[string]any {
+	required, ability := approverRoleNames(), access.AbilityApprove
+	if approval.Reason == definitions.RefusedOrgStandard {
+		required, ability = rolesOf(access.AbilityApproveOrgTypes), access.AbilityApproveOrgTypes
+	}
+	params := c.deniedParams(ability, required, "", "approve this proposal")
+	params["reason"], params["items"] = approval.Reason, nonNilStrings(approval.Items)
+	params["message"] = kgread.PlainMessage(err)
+	if approval.Reason == definitions.RefusedSelf {
+		params["message"] = kgread.PlainMessage(err) + "; another person who holds the role " + strings.Join(required, " or ") + " approves it"
+	}
+	return params
 }
 
 type proposalBody struct {
@@ -47,14 +66,14 @@ func (c *call) approveProposal() {
 // approvals it needs. A route that makes a change in one call (ADR-0208) takes the same step, so a change that way is approved as any other.
 func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.Actor, contentHash string) (any, error) {
 	pol := definitions.Policy{SoloApproval: c.s.soloApproval, Belongs: ch.Belongs,
-		HoldsOrgStandard:    c.subject.Holds(access.RoleModelSteward),
+		HoldsOrgStandard:    c.holdsOrgStandard(),
 		SensitivityApprover: c.subject.Holds(access.RoleAdmin), EmergencyApprover: c.subject.Holds(access.RoleAdmin), Roles: c.rolesOfApprover()}
 	before, err := ch.Svc.Proposal(c.r.Context(), id)
 	if err != nil {
 		return nil, err
 	}
-	if !c.subject.HoldsAny(access.RoleApprover, access.RoleModelSteward) && before.Emergency == "" {
-		return nil, &roleMissing{}
+	if !c.holdsAnyOf(approverRoleNames()) && before.Emergency == "" {
+		return nil, &roleMissing{ability: access.AbilityApprove, required: approverRoleNames()}
 	}
 	if ans, has, ok := c.dryRun(ch, before, false); !ok {
 		return nil, errAnswered
@@ -63,6 +82,9 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 		if !c.migrationGate(ans) {
 			return nil, errAnswered
 		}
+	}
+	if !c.duplicateApprovalOK(ch, before) {
+		return nil, errAnswered
 	}
 	if pol.ApproverScopes, err = c.approverScopes(); err != nil {
 		return nil, err
@@ -82,17 +104,95 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 // errAnswered is what a step returns after it answered the call itself.
 var errAnswered = errors.New("answered")
 
-// roleMissing is the refusal of a role that holds the route but not this proposal.
-type roleMissing struct{}
+// roleMissing is the refusal of a role that holds the route but not this proposal: what the step needs (the ability and the roles that hold it) says what is missing.
+type roleMissing struct {
+	ability  access.Ability
+	required []string
+	reason   string // what the step asks when no ability says it: who may do it
+}
 
 func (*roleMissing) Error() string { return "the role does not approve this proposal" }
+
+// roleMissingParams are the params of the refusal of a role that holds the route but not this proposal: what the step needs and what the caller holds, so that a caller who is
+// refused knows what to ask for. An admin who is refused an approval is told that the role admin does not approve (ADR-0252).
+func (c *call) roleMissingParams(rm *roleMissing, verb string) map[string]any {
+	if rm.ability == "" {
+		reason := rm.reason
+		if reason == "" {
+			reason = "this proposal is not yours to " + verb
+		}
+		return c.deniedParams("", rm.required, reason, verb+" a proposal")
+	}
+	return c.deniedParams(rm.ability, rm.required, "this proposal is not yours to "+verb, verb+" a proposal")
+}
+
+// heldRoles are the roles of the caller, as names.
+func (c *call) heldRoles() []string {
+	held := make([]string, 0, len(c.subject.Roles))
+	for _, r := range c.subject.Roles {
+		held = append(held, string(r))
+	}
+	return held
+}
+
+// holdsAnyOf says whether the caller holds one of the roles.
+func (c *call) holdsAnyOf(roles []string) bool {
+	return slices.ContainsFunc(roles, func(r string) bool { return c.subject.Holds(access.Role(r)) })
+}
+
+// deniedParams is the one answer of a refusal for a role (permission.role_missing, and the refusals of an approval): the roles the caller holds, the roles of which one may do
+// what it asked and the ability they hold, and a sentence. A route that refuses for its roles and a step that refuses for the proposal say it with this function, so that a
+// caller is told the same things whichever of the two refused it.
+func (c *call) deniedParams(ability access.Ability, required []string, reason, action string) map[string]any {
+	held := c.heldRoles()
+	params := map[string]any{"held_roles": held, "required": nonNilStrings(required)}
+	if reason != "" {
+		params["reason"] = reason
+	}
+	if ability != "" {
+		params["ability"] = string(ability)
+	}
+	holds := "no role"
+	if len(held) > 0 {
+		holds = strings.Join(held, ", ")
+	}
+	msg := "to " + action + " a person needs one of the roles " + strings.Join(required, " or ")
+	if ability == "" && reason != "" {
+		msg = reason
+	}
+	if ability != "" {
+		msg = "to " + action + " a person needs the ability " + string(ability) + ", which comes with " + roleWords(required)
+	}
+	msg += "; this caller holds " + holds
+	if ability == access.AbilityApprove && c.subject.Holds(access.RoleAdmin) {
+		msg += "; the role admin does not approve by itself: an admin grants the role approver to the one who approves (POST /v1/grants), and an approval that a proposal of a high risk asks of an admin is given by someone who holds both"
+	}
+	params["message"] = msg
+	return params
+}
+
+// roleWords says which roles an ability comes with: "the role operator", "the roles approver and model_steward".
+func roleWords(roles []string) string {
+	if len(roles) == 1 {
+		return "the role " + roles[0]
+	}
+	return "each of the roles " + strings.Join(roles, " and ")
+}
+
+// failRole answers a call that lacks the ability a route asks of its caller with permission.role_missing, as every refusal for a role says it: the roles it holds, the
+// roles that hold the ability, the ability and a sentence. extra is what else the route knows of the refusal (the item of a batch).
+func (c *call) failRole(ability access.Ability, action string, extra map[string]any) {
+	params := c.deniedParams(ability, rolesOf(ability), "", action)
+	maps.Copy(params, extra)
+	c.fail("permission.role_missing", params)
+}
 
 func (c *call) closeProposal() {
 	c.proposalStep("close", "definition_proposal_closed", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
 		if !c.isAdmin() {
 			b, err := c.authorOf(ch, id, actor)
 			if err != nil || !b {
-				return nil, errors.Join(err, &roleMissing{})
+				return nil, errors.Join(err, &roleMissing{required: []string{string(access.RoleAdmin)}, reason: "a proposal is closed by the person who wrote it or by an admin"})
 			}
 		}
 		return ch.Svc.Close(c.r.Context(), id, actor, definitions.CloseReason(body.CloseReason))
@@ -120,7 +220,7 @@ func (c *call) authorOf(ch *DefinitionChanges, proposalID string, actor definiti
 func (c *call) mergeProposal() {
 	c.proposalStep("merge", "definition_merged", func(ch *DefinitionChanges, id string, actor definitions.Actor, _ *proposalBody) (any, error) {
 		if !actor.IsPerson() {
-			return nil, &roleMissing{}
+			return nil, &roleMissing{reason: "a proposal is merged by a person, not by a service account or an agent on its own"}
 		}
 		in := definitions.MergeInput{ProposalID: id, Actor: actor, Check: ch.Check, Solo: c.s.soloApproval}
 		if ch.Baseline != nil {
@@ -141,7 +241,8 @@ func (c *call) mergeProposal() {
 			}
 			waits, err := ch.Svc.NextInQueue(c.r.Context(), id)
 			if err == nil && len(waits) > 0 {
-				c.fail("blocked.proposal", map[string]any{"blockers": []string{"queue_order"}, "waits_for": waits})
+				c.fail("blocked.proposal", map[string]any{"blockers": []string{"queue_order"}, "waits_for": waits,
+					"message": "an earlier proposal of the queue is merged or closed first (see waits_for)"})
 				return nil, errAnswered
 			}
 		}

@@ -39,7 +39,8 @@ func (p hashKeyPlace) path(ctx context.Context) (string, error) {
 	if raw == "" {
 		cfg, err := p.configDir()
 		if err != nil || cfg == "" {
-			return "", kernel.Errorf(secrets.CodeHashKeyMissing, "this system has no user configuration folder to keep the hash key in; name the key file with -hash-key-file <file>")
+			return "", kernel.Errorf(secrets.CodeHashKeyMissing, "this system has no user configuration folder to keep the hash key in; name the key file with -hash-key-file <file> "+
+				"(in a container, the file is the secret that docs/guides/install-on-kubernetes.md, section 2, makes before the first start)")
 		}
 		token, err := p.token(ctx)
 		if err != nil {
@@ -131,6 +132,24 @@ func (h *hashKeys) For(ctx context.Context, kg graph.KGID) (graph.KeyProvider, e
 	return installKeys{key: key}, nil
 }
 
+// ForTrial is the key provider of a trial ingest, which writes nothing of the KG: a KG of the second generation is hashed with the key of the
+// installation, as a run of it is, and a KG of the first generation, or one with no generation yet, with the fixed key that hashes as the KG did (a new
+// KG has no rows a trial compares with, and the hashes a trial makes stay in the trial). It gives the second generation to no KG and makes no key file.
+func (h *hashKeys) ForTrial(ctx context.Context, kg graph.KGID) (graph.KeyProvider, error) {
+	st, err := h.keeper.HashKeyOf(ctx, kg)
+	if err != nil {
+		return nil, err
+	}
+	if st.Gen == graph.HashKeyLegacy {
+		return graph.NewLegacyKeyProvider(), nil
+	}
+	key, err := h.load(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return installKeys{key: key}, nil
+}
+
 // start gives a new KG the second generation, after the key file is there.
 func (h *hashKeys) start(ctx context.Context, kg graph.KGID) (graph.HashKeyState, error) {
 	head, err := h.heads.Head(ctx, kg)
@@ -203,7 +222,8 @@ func (h *hashKeys) load(ctx context.Context, create bool) (*secrets.MasterKey, e
 		return nil, err
 	case !create:
 		return nil, kernel.Errorf(secrets.CodeHashKeyMissing,
-			"the hash key file %s is not there, but a KG is hashed with it; put the file back in its place or name the file the KG was made with (-hash-key-file). "+
+			"the hash key file %s is not there, but a KG is hashed with it; put the file back in its place or name the file the KG was made with (-hash-key-file; "+
+				"on Kubernetes it is the secret praxium-hash-key, docs/guides/install-on-kubernetes.md, section 2). "+
 				"A new key would hash every confidential value anew and every run would see them as changed", path)
 	default:
 		if key, err = makeHashKey(path, h.bytes); err != nil {

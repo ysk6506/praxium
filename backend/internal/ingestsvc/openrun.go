@@ -46,7 +46,7 @@ func (s *Service) openRefused(ctx context.Context, err error, kg graph.KGID, sou
 		// the run ended in the meantime: the start is refused all the same, and may be made again
 		return err
 	}
-	open := &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %d, which is not over", source, runs[0].No)}
+	open := &OpenRunError{Existing: runs[0].No, err: kernel.Errorf(ingest.CodeRunOpen, "the source %q has the run %s, which is not over", source, kernel.RunRef(runs[0].No))}
 	if runs[0].Stage == ingest.RunAwaitingConfirmation {
 		// the run waits for a person and goes on only when it is confirmed or discarded, or expires: the sender is told so, and when to come back at the latest
 		open.Reason, open.RetryAfter = ReasonAwaitingReview, s.reviewEndsIn()

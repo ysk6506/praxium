@@ -49,7 +49,7 @@ POST /v1/type-similarity-checks
 표준 모델(`std`)의 타입은 읽기만 돼요. 오버레이(`type_overlay`)로만 수정해요(정의 3-1).
 
 ## 3. 수집
-소스, 데이터셋, 피드 같은 설정은 정의의 항목이에요. 그래서 읽기만 있고, 수정 경로는 4그룹의 브랜치 항목이에요. 소스와 매핑은(ADR-0058, ADR-0174) 직접 적용이 허용된 배포에서 `POST /v1/definition-items:apply`로도 써요([정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 4절). 운영 조작(일시 정지, 즉시 실행)은 정의를 바꾸지 않아서 `operator`가 바로 해요. **브랜치에만 있는 소스**(새 소스는 병합 전에 브랜치에만 있어요)를 다루는 소스 탐색, 점검, 미리 보기, 업로드, 트라이얼 수집은 본문에 `branch_id`를 받아요(읽기는 `?branch_id`).
+소스, 데이터셋, 피드 같은 설정은 정의의 항목이에요. 그래서 읽기만 있고, 수정 경로는 4그룹의 브랜치 항목이에요. 소스와 매핑은(ADR-0245) `POST|PUT|DELETE /v1/source-definitions`, `/v1/mapping-definitions`나 `POST /v1/proposals`로 써요([정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 4절). 운영 조작(일시 정지, 즉시 실행)은 정의를 바꾸지 않아서 `operator`가 바로 해요. **브랜치에만 있는 소스**(새 소스는 병합 전에 브랜치에만 있어요)를 다루는 소스 탐색, 점검, 미리 보기, 업로드, 트라이얼 수집은 본문에 `branch_id`를 받아요(읽기는 `?branch_id`).
 
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
@@ -91,7 +91,7 @@ POST /v1/ingest/envelopes   Authorization: Bearer <`ingester` 서비스 계정 �
 | 경로 | 메서드 | 설명 | 역할 | 작업 | 원천 |
 |---|---|---|---|---|---|
 | `/v1/sync-runs` | GET | 실행 목록. 필터링: `source_id`, `dataset_id`, `status`, `started_at`(`range`), `guard_verdict` | 읽기 | - | data-observability 9.1 |
-| `/v1/sync-runs/{run_id}` | GET | 실행 하나: `status`, `capture_range`, `definition_set`, `executor_version`, `diff_summary`, `guard_verdict`, `trace_id`. 예정(ADR-0058): 상태는 작업과 같은 용어를 쓰고, 필드와 두 가지 문제(실행의 문제, KG의 문제)는 [수집 서비스와 실행](ingestion-service.md) 8절이에요. **구현(ADR-0135)**: 목록(`GET /v1/sync-runs`)은 `kg`, `source_id`, `stage`로 필터링하고 최신순이며 총 개수가 없어요. 실행 하나는 `id`(정수), `kg`, `source_id`, `kind`, `trigger`, `apply_mode`, `stage`, `started_at`, `updated_at`, `ended_at`, `end`(분류, 코드, 이유), `accept`, `cancel_asked_at`, `report`(실행기의 보고), `guard`(안전장치가 찾은 이유와 멈췄는지. 통과한 실행에도 있어요, ADR-0154)이고 실행을 맡은 서버의 이름과 임대 시각은 없어요. 소스의 레코드 문제는 KG의 경로 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`예요(KG를 읽는 역할). 상태 같은 값은 저장된 값 그대로 줘요 | 읽기 | - | data-observability 9.1 |
+| `/v1/sync-runs/{run_id}` | GET | 실행 하나(`{run_id}`와 응답의 `id`, `run_id`는 `R-000007` 같은 글자예요. ADR-0253): `status`, `capture_range`, `definition_set`, `executor_version`, `diff_summary`, `guard_verdict`, `trace_id`. 예정(ADR-0058): 상태는 작업과 같은 용어를 쓰고, 필드와 두 가지 문제(실행의 문제, KG의 문제)는 [수집 서비스와 실행](ingestion-service.md) 8절이에요. **구현(ADR-0135)**: 목록(`GET /v1/sync-runs`)은 `kg`, `source_id`, `stage`로 필터링하고 최신순이며 총 개수가 없어요. 실행 하나는 `id`(정수), `kg`, `source_id`, `kind`, `trigger`, `apply_mode`, `stage`, `started_at`, `updated_at`, `ended_at`, `end`(분류, 코드, 이유), `accept`, `cancel_asked_at`, `report`(실행기의 보고), `guard`(안전장치가 찾은 이유와 멈췄는지. 통과한 실행에도 있어요, ADR-0154)이고 실행을 맡은 서버의 이름과 임대 시각은 없어요. 소스의 레코드 문제는 KG의 경로 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`예요(KG를 읽는 역할). 상태 같은 값은 저장된 값 그대로 줘요 | 읽기 | - | data-observability 9.1 |
 | `/v1/sync-runs` | POST | 전체 읽기를 시작해요(202, `Location`). **구현(ADR-0135)**: 본문은 `kg`, `source_id`, `accept`(안전장치의 이유 코드. 새 소스의 첫 실행은 `first_apply`)이고 `Idempotency-Key`가 필수예요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`(`params.run_id`). **예정(ADR-0058)**: 재계산(`recompute`, `source_id` 없이 KG만)과 확인을 기다리는 재계산이 있을 때의 409 | `run_sources` | - | ingestion-service 5 |
 | `/v1/sync-runs/{run_id}:cancel` | POST | 취소 요청(202. 실행은 취소를 받는 단계에서 끝나요). 이미 끝난 실행은 409 `conflict.state_not_allowed`. **구현(ADR-0135)** | `run_sources` | - | ingestion-service 6 |
 | `/v1/sync-runs/{run_id}:confirm`, `:discard` | POST | **예정(ADR-0058).** 확인을 기다리는 실행의 확인(그때 재계산해 보였던 차이와 다르면 적용하지 않고 다시 보여요) / 버리기 | `confirm_guards` | - | ingestion-service 7 |
@@ -144,7 +144,7 @@ POST /v1/branches/br_12/items    Idempotency-Key: 31c9...
 | `/v1/proposals:from-items` | POST | **작은 변경을 제안 하나로**: 항목 목록을 받아 브랜치를 열고 항목을 기록하고 초안 제안을 생성해요(`request_review: true`면 검토 요청까지). 항목마다 일반 권한과 검사가 그대로 적용돼요 | `editor`(항목의 소속을 범위에 가진) | - | definitions 3-2 |
 | `/v1/proposals/{proposal_id}:request-review` | POST | `draft` → `in_review`. 개별 항목의 유효성 검사를 통과해야 해요 | `editor` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}/approvals` | GET | 필요한 승인(항목별, 소속 범위)과 받은 승인 | 읽기 | - | definitions 5 |
-| `/v1/proposals/{proposal_id}:approve`, `:reject` | POST | 승인 / 거부. 현재 `content_hash`에 묶여요. 자기가 수정한 것은 `permission.self_approval`로 거절 | `approver`(조직 표준 타입은 `model_steward`, 느슨하게 하는 제안은 `admin`) | - | definitions 5, access-control 10 |
+| `/v1/proposals/{proposal_id}:approve`, `:reject` | POST | 승인 / 거부. 현재 `content_hash`에 묶여요. 자기가 수정한 것은 `permission.self_approval`로 거절. 제안의 응답(`risk.approval_requirements`)이 요건과 모자란 승인을 말하고, 승인할 수 없는 호출자의 403은 무엇이 모자란지 말해요(ADR-0252) | `approver`(조직 표준 타입은 `model_steward`. 느슨하게 하는 제안과 R3는 그 승인 가운데 하나를 `admin`도 가진 사람이 해요. `admin`만으로는 승인하지 못해요) | - | definitions 5, access-control 10 |
 | `/v1/proposals/{proposal_id}:enqueue` | POST | 큐에 등록. 차단 사유가 있으면 `blocked.proposal` | `editor` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}:close` | POST | 닫기(`close_reason`: `abandoned`, `rejected`, `superseded`) | `editor`(수정한 사람), `admin` | - | definitions 4-1 |
 | `/v1/proposals/{proposal_id}:merge` | POST | 승인된 제안의 병합(ADR-0175). 큐가 생기기 전까지 사람이 부르는 경로예요. 오래된 기준은 `stale.branch_behind_trunk`, 의미 충돌과 검사 실패는 `blocked.proposal`로 거절해요 | `editor`, `approver`, `admin` | - | definitions 4-1 |
@@ -162,7 +162,9 @@ POST /v1/branches/br_12/items    Idempotency-Key: 31c9...
 | `/v1/proposals/{proposal_id}/candidate-runs` | POST | **드라이 런**: 수집해 둔 원본 레코드로 후보 KG를 빌드해요. 소스에 접속하지 않아요 | `editor` | 작업 | definitions 4-3 |
 | `/v1/candidate-runs/{run_id}` | GET | 드라이 런의 결과: 정의의 차이와 KG의 차이를 함께, `inputs_digest`, `guard_verdict` | 읽기 | - | definitions 4-3 |
 | `/v1/candidate-runs/{run_id}/diff` | GET | 후보 KG와 현재 KG 버전의 차이(타입별 추가·변경·삭제, 페이지네이션) | 읽기 | - | definitions 4-3 |
-| `/v1/trial-ingests` | POST | **트라이얼 수집**: 새 소스를 브랜치에서 시범으로 수집해요(`branch_id`, `source_id`). 읽기 전용 요청만 | `operator`(시크릿 규칙은 3절) | 작업 | definitions 9 |
+| `/v1/trial-ingests/{trial_id}` | GET | 트라이얼의 상태와 결과. `ETag`. 만든 사람과 관리자만 읽고 표본은 만든 사람만 봐요 | `editor`와 `admin` | - | definitions 9 |
+| `/v1/trial-ingests/{trial_id}:cancel` | POST | 트라이얼을 중단해요(`202`). 끝 코드 `ingest_trial_canceled` | `editor`와 `admin` | 작업 | definitions 9 |
+| `/v1/trial-ingests` | POST, GET | **트라이얼 수집**: 저장하지 않은 소스·매핑 정의(`items`) 또는 브랜치(`branch_id`)로 실제 원본을 읽어, 실제 실행과 같은 흐름이 검토 대기 직전까지 만드는 차이와 안전장치 판정을 보여요(ADR-0245). 시작은 `202` + `Location`, 목록은 만든 사람의 것(관리자는 전체) | `editor`와 `admin`. 시작은 `edit_definitions`에 `inspect_sources`(연결을 바꾸면 `run_sources`) | 작업 | definitions 9 |
 | `/v1/proposals/{proposal_id}/reverts` | POST | 병합된 제안을 리버트하는 새 브랜치와 제안(`origin: revert`). `item_ids`로 일부만, `emergency: true`로 긴급 리버트 | `editor`(긴급할 때는 `admin`이나 해당 범위의 `approver`) | - | definitions 8 |
 | `/v1/proposals/{proposal_id}/revert-preview` | GET | 리버트의 결과와 영향받는 것, 함께 리버트할 목록 | 읽기 | - | definitions 8 |
 | `/v1/definition-sets/{set_no}/restores` | POST | 정의 세트 `D-N`의 버전으로 복원하는 새 제안(`origin: restore`). `scope`(소스, 객체 타입, 항목의 목록)를 받아요 | `editor` | - | definitions 8 |

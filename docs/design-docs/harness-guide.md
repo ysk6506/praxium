@@ -40,7 +40,7 @@ covers:
 - 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)
 - 테스트 잠금 `TLOCK*`는 검사에서 뺐다. 코드(`test-lock.ts`)와 마지막 잠금 파일(`harness/config/test-lock.json`)은 되돌릴 때를 위해 남겼고 아무것도 읽지 않는다.
 
-그대로 실패하는 것: 테스트 실패와 약화(`TEST*`, `GOTEST004`~`GOTEST006`), 문서가 가리키는 경로·명령(`DOC031`, `DOC094`, `DOC095`), 생성물 수동 수정(`DOC099`), 보호 경로에 ADR 없음(`PROT001`), 의존 방향·새 의존성, 라이선스, 무시 주석, 부채, API 계약, 비밀·내부 사실.
+그대로 실패하는 것: 테스트 실패와 약화(`TEST*`, `GOTEST004`~`GOTEST006`), 조각 하나의 Go 시험 시간이 한도의 70%(630초)를 넘는 것(`GOTEST008`, ADR-0258), 문서가 가리키는 경로·명령(`DOC031`, `DOC094`, `DOC095`), 생성물 수동 수정(`DOC099`), 보호 경로에 ADR 없음(`PROT001`), 의존 방향·새 의존성, 라이선스, 무시 주석, 부채, API 계약, 비밀·내부 사실.
 
 ## Go 코드를 읽는 검사 (ADR-0019)
 
@@ -112,7 +112,8 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 
 `.github/workflows/ci.yml`이 병합 게이트다. 필수 검사는 `gate` 하나다. main에 병합한 뒤(push)에도 같은 전체 경로가 실행돼야 하고, `test` 잡은 측정한 커버리지를 기록 파일에 기록해(`quality.ts record`가 생성하고, 커밋하지 않는다) 품질 등급표의 커버리지 항목이 "알 수 없음"으로 남지 않게 한다. 기록은 앞 단계가 `coverage/`에 남긴 요약(TypeScript는 `pnpm test`, Go는 `run-all --with-coverage`)을 읽기만 하고 테스트를 다시 돌리지 않는다(ADR-0155).
 
-- 일반 변경: `lint-types`(Biome와 타입), `test`(테스트와 커버리지를 한 번에 실행하고, 그 커버리지로 구조 검사 전체를 실행한다).
+- 일반 변경: `lint-types`(Biome와 타입), `go-test`(Go 시험을 조각(shard) 여러 개로 나눠 서로 다른 러너에서 동시에 돌린다. 조각 이름은 `backend/ci-shards.json`이 정하고, 조각마다 자기 일회용 PostgreSQL과 커버리지로 돌아 결과를 산출물로 남긴다, ADR-0258), `test`(조각의 결과를 받아 합치고 TypeScript 시험과 커버리지를 실행해, 그 커버리지로 구조 검사 전체를 실행한다). 조각의 결과는 환경 변수 `PRAXIUM_GO_RESULTS`가 가리키는 폴더에서 읽는다. 변수가 없으면 구조 검사가 `go test`를 직접 돌린다(로컬).
+- Go 시험 조각의 계획 다시 만들기(ADR-0258): 시험이 늘거나 조각의 시간이 어긋나면 CI의 산출물 `go-test-<조각>`의 `<조각>.json`을 모두 내려받아 `pnpm tsx harness/src/checks/go-shards.ts plan <json 파일>... --write`를 돌린다. 걸린 시간이 긴 패키지부터 가장 가벼운 조각에 넣는다(조각 개수는 `--shards 5`처럼 바꾼다). `backend/ci-shards.json`에 없는 패키지는 기본 조각에서 돌아 빠지지 않는다. 시험은 이 파일이 가리키는 패키지가 없으면 실패해서 지운 패키지가 계획에 남지 않게 한다. 한 조각만 로컬에서 보려면 `scripts/with-postgres.sh pnpm tsx harness/src/checks/go-shards.ts run <조각> --out <폴더>`를 돌린다.
 - `go-sum`: `backend/go.sum`의 줄을 공식 체크섬 데이터베이스에 다시 묻는다(`scripts/verify-go-sum.sh`, ADR-0032). 외부 모듈을 처음 들일 때 데이터베이스를 거치지 않았기 때문이다.
 - 문서(`*.md`)만 바뀐 풀 리퀘스트: `docs`(구조 검사만).
 - `.github/workflows/entropy.yml`은 아무도 푸시하지 않아도 주 1회 구조 검사를 실행한다. 문서는 시간이 지나면 오래된 것이 되고 부채는 기한이 도래한다.
@@ -123,7 +124,7 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 
 - 로컬: `scripts/with-postgres.sh <명령>`이 일회용 서버를 소켓에만 띄우고 변수를 정해 명령을 실행한 뒤 서버와 데이터를 지운다. 예: `scripts/with-postgres.sh pnpm check`, `scripts/with-postgres.sh bash -c 'cd backend && go test ./...'`. 서버 프로그램(`initdb`, `pg_ctl`)이 있는 PostgreSQL 18이 필요하다(찾는 순서는 `PG_BIN`, `pg_config`, PATH, `/usr/lib/postgresql/<버전>/bin`의 가장 새 것이고, 18 미만이면 이유를 알리고 실패한다). root이면 비특권 사용자로 띄운다. 변수가 이미 있으면(자기 서버, CI) 명령만 실행한다.
 - TCP 연결(원본 PostgreSQL에 붙는 어댑터의 테스트용): 일회용 서버는 소켓 외에 `127.0.0.1`의 빈 포트 하나도 연다(실행마다 고르고, 쓰이면 다른 포트로 다시 시도한다). 명령에는 네 변수가 함께 주어진다. `PRAXIUM_TEST_PG_TCP_HOST`는 `127.0.0.1`, `PRAXIUM_TEST_PG_TCP_PORT`는 그 포트, `PRAXIUM_TEST_PG_TCP_USER`는 `CREATEDB`만 가진 로그인 역할(슈퍼유저 아님), `PRAXIUM_TEST_PG_TCP_PASSWORD`는 실행마다 무작위로 만든 비밀번호다. TCP 연결은 `scram-sha-256` 비밀번호를 요구하고, 소켓 연결은 전과 같이 신뢰한다. TLS는 켜지 않는다. `PRAXIUM_TEST_PG_DSN`이 이미 있어 스크립트가 명령만 실행하면 이 네 변수는 주어지지 않는다.
-- CI: `test` 잡이 `scripts/ci-install-postgres.sh`로 러너에 PostgreSQL 18의 서버 프로그램을 깔고, 같은 `scripts/with-postgres.sh`로 검사를 돌린다(ADR-0082). 서비스 컨테이너는 쓰지 않는다.
+- CI: `go-test`의 조각 잡마다 `scripts/ci-install-postgres.sh`로 러너에 PostgreSQL 18의 서버 프로그램을 깔고, 같은 `scripts/with-postgres.sh`로 Go 시험을 돌린다(ADR-0082, ADR-0258). 서비스 컨테이너는 쓰지 않는다. 일회용 서버는 JIT를 끈다(`jit=off`). 짧은 시험 문장에는 JIT이 이득이 없고 컴파일 시간만 들 수 있으며, 계획은 그대로다(ADR-0249). 조각 잡은 Go 가비지 수집을 `GOGC=400`으로 돌리고, 시험 실행 전에 릴리스 빌드의 컴파일(`CGO_ENABLED=0 go build -trimpath`)을 한 번 해 두어 `cmd/praxium`의 릴리스 빌드 시험이 링크만 하게 한다(ADR-0249).
 - 기동 코드의 `os/exec`가 막혀 있어(`restricted_stdlib`) Go 테스트가 서버를 직접 띄우지 못하므로 서버는 테스트 바깥에서 준비한다.
 
 ## 리포지토리 호스트에서 활성화해야 하는 설정 (리포지토리 밖)

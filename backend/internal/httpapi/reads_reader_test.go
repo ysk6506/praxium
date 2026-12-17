@@ -68,7 +68,7 @@ func TestReadsTheReachableSetIsAskedOfTheReaderWithItsPin(t *testing.T) {
 		t.Errorf("reach without an object: %d %s", r.status, r.body)
 	}
 	reads.refusal = kernel.Errorf(graph.CodeGenerationChanged, "the KG is at generation 2")
-	if r = w.post("/v1/kgs/main/queries:find", `{"generation":1}`); r.status != http.StatusConflict || r.code(t) != "conflict.generation_changed" {
+	if r = w.post("/v1/kgs/main/objects:search", `{"generation":1}`); r.status != http.StatusConflict || r.code(t) != "conflict.generation_changed" {
 		t.Errorf("a changed generation: %d %s", r.status, r.body)
 	}
 }
@@ -94,11 +94,11 @@ func TestReadsTheSchemaIsDescribedUnderTheKGPath(t *testing.T) {
 // direction, its type and the object at its far end, so that the nodes and the edges of a picture are the object and its peers and the items.
 func TestReadsTheNeighborsOfAnObjectCanBeDrawnAsNodesAndEdges(t *testing.T) {
 	w := newKGHarness(t)
-	r := w.post("/v1/kgs/main/queries:neighbors", `{"object_id":"`+sampleRackID+`","direction":"both","max_steps":2,"shape":"items"}`)
+	r := w.get("/v1/kgs/main/objects/" + sampleRackID + "/links?max_steps=2&shape=items")
 	if r.status != http.StatusOK {
 		t.Fatalf("neighbors: %d %s", r.status, r.body)
 	}
-	items, _ := irData(t, r)["items"].([]any)
+	items, _ := r.json(t)["data"].([]any)
 	if len(items) < 2 {
 		t.Fatalf("the rack has %d links in two steps", len(items))
 	}

@@ -18,7 +18,9 @@ type BatchGetInput struct {
 }
 
 // BatchGetData is the body of the answer of batch-get: the objects the caller may read, in the order of the ids asked (an id asked twice is given once),
-// and the ids that are none of these: an id that names no object, one that is retired at the read point and one that is hidden from the caller look alike.
+// and the ids that are none of these: an id that names no object, one that is retired at the read point without a merge, and one that is hidden from the caller look alike.
+// The old id of an object that was merged into another is answered as get answers it: with the survivor, which says it was asked by the old id (ResolvedFrom),
+// when the caller may read the survivor; there is an item for each id asked, so the survivor is there twice when its own id is asked too.
 type BatchGetData struct {
 	Items    []GetData `json:"items"`
 	NotFound []string  `json:"not_found"`
@@ -68,7 +70,7 @@ func (e *Engine) BatchGet(ctx context.Context, in BatchGetInput, f ReadFilter) (
 			data.NotFound = append(data.NotFound, text)
 			continue
 		}
-		v, err := e.object(ctx, r, id)
+		v, asked, err := e.objectOrSurvivor(ctx, r, id)
 		if err != nil {
 			return zero, err
 		}
@@ -80,6 +82,7 @@ func (e *Engine) BatchGet(ctx context.Context, in BatchGetInput, f ReadFilter) (
 		if err != nil {
 			return zero, err
 		}
+		one.ResolvedFrom = asked
 		data.Items = append(data.Items, one)
 	}
 	env, err := e.envelope(ctx, r, ResultComplete{Total: len(data.Items), Returned: len(data.Items)})

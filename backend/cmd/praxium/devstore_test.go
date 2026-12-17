@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/cli"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // writeWorld generates a small world into a directory and returns the path of its truth file.
 func writeWorld(t *testing.T) string {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	dir := t.TempDir()
 	var out, errOut bytes.Buffer
 	if code := execute([]string{"worldgen", "-seed", "4", "-scale", "500", "-out", dir}, &out, &errOut, wiring{deps: fixedDeps()}); code != exitOK {
@@ -37,14 +39,14 @@ func serveDev(t *testing.T, extra ...string) (client func(args ...string) (int, 
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	t.Cleanup(func() {
 		stop()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-patience(t, 10*time.Second):
 			t.Error("the server did not stop")
 		}
 	})

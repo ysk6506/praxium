@@ -7,6 +7,7 @@
  */
 import type { QueryObject, SyncRun, SyncRunStage, SyncRunStart } from "../api";
 import type { ErrorView } from "./errors";
+import { runRef } from "./router";
 
 /** The tones a stage is shown in; the screen maps them to its badges. A tone never stands alone: the stage has a name. */
 export type StageTone = "accent" | "ok" | "danger" | "warn" | "neutral";
@@ -100,6 +101,21 @@ export const triggerName = (trigger: string): string => nameOf(TRIGGER_NAMES, tr
 /** How a run goes on to the apply (`apply_mode`). */
 export const applyModeName = (mode: string): string => nameOf(APPLY_MODE_NAMES, mode);
 
+const APPLY_MODE_REASON_TEXTS: Readonly<Record<string, string>> = {
+  first_run_high_risk:
+    "위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서 사람의 확인을 기다립니다.",
+  schedule_after_review: "일정이 '확인 뒤 적용'으로 시작한 실행이라서 사람의 확인을 기다립니다.",
+};
+
+/**
+ * Why a run that was started to apply by itself waits for a person (`apply_mode_reason`): a sentence in the words of the screen for a code it knows, and the message of the
+ * server, as it came, for one it does not, so that a new reason is not hidden.
+ */
+export const applyModeReasonText = (reason: { code: string; message: string }): string =>
+  Object.hasOwn(APPLY_MODE_REASON_TEXTS, reason.code)
+    ? (APPLY_MODE_REASON_TEXTS[reason.code] ?? reason.message)
+    : reason.message;
+
 /** Why a run failed (`end.class`): a setting a person mends, trouble that passes, or a fault of the product. */
 export const endClassName = (endClass: string): string => nameOf(END_CLASS_NAMES, endClass);
 
@@ -107,7 +123,7 @@ export const endClassName = (endClass: string): string => nameOf(END_CLASS_NAMES
 export const RUN_POLL_MS = 3000;
 
 /** What a screen reader is told when the stage of a run changes. */
-export const stageChangeMessage = (id: number, from: string, to: string): string =>
+export const stageChangeMessage = (id: string, from: string, to: string): string =>
   `실행 ${id}의 단계가 바뀌었습니다. 이전: ${stageName(from)}, 지금: ${stageName(to)}.`;
 
 /** The safeguard reasons a start may accept (`accept`), in the order the form lists them. */
@@ -402,11 +418,10 @@ const ROLE_VERB: Readonly<Record<Exclude<RunAction, "read">, string>> = {
   discard: "버리",
 };
 
-/** The number of the run an error says is open (`conflict.ingest_run_open`), when it says one. */
-export function openRunOf(error: Pick<ErrorView, "code" | "params">): number | undefined {
+/** The id of the run an error says is open (`conflict.ingest_run_open`), when it says one. */
+export function openRunOf(error: Pick<ErrorView, "code" | "params">): string | undefined {
   if (error.code !== "conflict.ingest_run_open") return undefined;
-  const no = error.params?.run_id;
-  return typeof no === "number" && Number.isInteger(no) && no >= 1 ? no : undefined;
+  return runRef(error.params?.run_id as string | undefined);
 }
 
 /**

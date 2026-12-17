@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -138,7 +139,7 @@ func (c *call) createGrant() {
 	}
 	role, known := access.ParseRole(body.Role)
 	if !known {
-		c.fail("invalid_input.field", nil, field("/role", "invalid_input.field_format", map[string]any{"reason": "not one of the eight roles"}))
+		c.fail("invalid_input.field", nil, field("/role", "invalid_input.field_format", map[string]any{"reason": "The role must be one of the eight roles: " + strings.Join(allRoleNames(), ", ") + "."}))
 		return
 	}
 	req := access.GrantRequest{SubjectID: body.SubjectID, Role: role, Scope: access.Scope{KGs: body.Scope.KGs, Members: body.Scope.Members, Conditions: body.Scope.Conditions},
@@ -156,7 +157,7 @@ func (c *call) createGrant() {
 		for _, r := range body.Delegate.GrantableRoles {
 			gr, known := access.ParseRole(r)
 			if !known {
-				c.fail("invalid_input.field", nil, field("/delegate/grantable_roles", "invalid_input.field_format", map[string]any{"reason": "unknown role " + r}))
+				c.fail("invalid_input.field", nil, field("/delegate/grantable_roles", "invalid_input.field_format", map[string]any{"reason": "The role " + strconv.Quote(r) + " is not one of the eight roles: " + strings.Join(allRoleNames(), ", ") + "."}))
 				return
 			}
 			d.GrantableRoles = append(d.GrantableRoles, gr)
@@ -201,30 +202,32 @@ func (c *call) revokeGrant() {
 // auditReadCap is how many of the newest lines one list reads from the record before the list filters and pages them.
 const auditReadCap = 5000
 
-func auditView(e access.AuditEntry) map[string]any {
+func (c *call) auditView(e access.AuditEntry) map[string]any {
 	detail := e.Detail
 	if detail == nil {
 		detail = map[string]any{}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id": strconv.FormatInt(e.Seq, 10), "at": timeText(e.At), "actor": e.Actor, "actor_kind": textOrNil(e.ActorKind), "action": e.Action,
-		"target_kind": textOrNil(e.TargetKind), "target_id": textOrNil(e.TargetID), "kg": textOrNil(e.KG), "outcome": e.Outcome,
+		"target_kind": textOrNil(e.TargetKind), "target_id": textOrNil(e.TargetID), "kg": textOrNil(e.KG), "kg_alias": nil, "outcome": e.Outcome,
 		"trace_id": textOrNil(e.TraceID), "detail": detail,
 	}
+	c.putKG(out, "kg") // lines written before the record held ids name the KG by its alias; the answer gives the id and the alias either way
+	return out
 }
 
-func auditList(items []access.AuditEntry) *listDef {
+func (c *call) auditList(items []access.AuditEntry) *listDef {
 	d := &listDef{
 		filters: map[string][]string{"action": {"equals", "in", "prefix"}, "actor": opsEqIn, "target_kind": opsEqIn, "target_id": opsEqIn, "outcome": opsEqIn, "at": {"prefix", "range"}},
 		sorts:   []string{"at", "seq", "action", "actor", "target_kind", "outcome"}, defSort: []string{"-seq"}, times: []string{"at"},
 	}
 	for _, e := range items {
-		d.rows = append(d.rows, row{id: strconv.FormatInt(e.Seq, 10), out: auditView(e), vals: map[string]any{
+		d.rows = append(d.rows, row{id: strconv.FormatInt(e.Seq, 10), out: c.auditView(e), vals: map[string]any{
 			"action": e.Action, "actor": e.Actor, "target_kind": e.TargetKind, "target_id": e.TargetID, "outcome": e.Outcome, "at": e.At.UTC().Format(time.RFC3339),
 			"seq": fmt.Sprintf("%020d", e.Seq),
 		}})
 	}
-	return finishFields(d, "id", "at", "actor", "actor_kind", "action", "target_kind", "target_id", "kg", "outcome", "trace_id", "detail")
+	return finishFields(d, "id", "at", "actor", "actor_kind", "action", "target_kind", "target_id", "kg", "kg_alias", "outcome", "trace_id", "detail")
 }
 
 // listAuditRecords serves GET /v1/audit-records. Every filter the record can judge is given to the record (auditPick), so a question about one secret, one
@@ -243,7 +246,7 @@ func (c *call) listAuditRecords() {
 		c.fail("server.unavailable", nil)
 		return
 	}
-	def := auditList(items)
+	def := c.auditList(items)
 	if len(items) >= auditReadCap {
 		def.cut = "read_cap"
 	}
@@ -254,3 +257,6 @@ func (c *call) listAuditRecords() {
 func (c *call) grantActions(g access.Grant) map[string]any {
 	return actionsMeta(c.abilityHint("revoke", access.AbilityManageGrants, "grant", g.ID, g.Active(c.s.clock.Now())))
 }
+
+// allRoleNames are the eight roles, as a grant names them.
+func allRoleNames() []string { return roleNames(access.Roles()) }

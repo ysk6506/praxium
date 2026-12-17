@@ -87,6 +87,8 @@ type Service struct {
 	// Alerts are the alerts of the product (ADR-0216): the issues made from the health, how they were handed over and whether the way they go is well. Nil means the
 	// server makes none: its routes answer server.unavailable. They need Observe, which judges what a caller sees.
 	Alerts *alert.Service
+	// Duplicates keeps the candidates for duplicates the scan found (ADR-0242). Nil means the server keeps none: its routes answer server.unavailable.
+	Duplicates DuplicateBook
 }
 
 // Capped is the service with a cap on the grade it lets out: the lower of the cap it has and the one given.
@@ -145,6 +147,15 @@ func (s *Service) ReadyKGs() *Problem {
 	return nil
 }
 
+// StoreReady says whether the storage the KGs are read from answers: a source that can tell (Ready) is asked, and one that cannot is taken to answer. It is
+// what /v1/health/ready is made of besides the state of the process (ADR-0252).
+func (s *Service) StoreReady(ctx context.Context) error {
+	if r, ok := s.KGs.(interface{ Ready(context.Context) error }); ok {
+		return r.Ready(ctx)
+	}
+	return nil
+}
+
 // ReadyHistory says whether the store can give the difference of two versions and the list of them.
 func (s *Service) ReadyHistory() *Problem {
 	if s.Queries == nil || s.KGs == nil {
@@ -198,7 +209,7 @@ func (s *Service) Get(ctx context.Context, req Request, in query.GetInput) (Resu
 		return Result[query.GetData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Get(ctx, who, in)
+	ans, err := s.getResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.GetData]{}, s.Refuse(req, err)
 	}
@@ -217,7 +228,7 @@ func (s *Service) Neighbors(ctx context.Context, req Request, in query.Neighbors
 		return Result[query.NeighborsData]{}, p
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Neighbors(ctx, who, in)
+	ans, err := s.neighborsResolving(ctx, req, rd, who, in)
 	if err != nil {
 		return Result[query.NeighborsData]{}, s.Refuse(req, err)
 	}
@@ -242,7 +253,7 @@ func (s *Service) Reach(ctx context.Context, req Request, in query.ReachInput) (
 		return Result[query.ReachData]{}, &Problem{Code: "permission.not_in_scope", Params: map[string]any{"reason": "no_whole_read", "kg": req.KG}}
 	}
 	capped := s.capWait(&in.Common)
-	ans, err := rd.Reach(ctx, who, in)
+	ans, err := s.reachResolving(ctx, req, rd, who, in)
 	if err != nil {
 		if req.Object == "" {
 			req.Object = in.ObjectID
@@ -390,7 +401,7 @@ var queryProblems = map[kernel.Code]queryProblem{
 	}},
 }
 
-// MetaOf turns an envelope of the queries into the meta of an answer (rest-api.md 3-2): the KG id is `kg`,
+// MetaOf turns an envelope of the queries into the meta of an answer (rest-api.md 3-2): the KG id is `kg` and its alias `kg_alias` (null when it has none),
 // volatile_as_of lies in as_of, and hidden, which only the reads of the snapshots (the difference of two versions) have, says whether anything was hidden.
 func MetaOf(env query.Envelope) map[string]any {
 	raw, _ := json.Marshal(env)

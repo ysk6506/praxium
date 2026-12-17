@@ -60,6 +60,11 @@
           },
           "body": {
             "description": "The content of the item, a JSON value. Only in the answer of one branch."
+          },
+          "before": {
+            "description": "The document the item held where the branch began, with include=before; null for an item the branch adds. Not there without include=before.",
+            "type": ["object", "null"],
+            "additionalProperties": true
           }
         },
         "required": [
@@ -247,6 +252,10 @@
           "emergency_reason": {
             "type": ["string", "null"],
             "description": "Why the proposal is an emergency revert; null for any other proposal."
+          },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true in the answer to a request for review when the caller had a proposal with the very same changes in review or approved already: the draft was closed, and this is the proposal that holds the changes (POST /v1/proposals/{proposal_id}:request-review)."
           },
           "version": {
             "type": "integer",
@@ -471,6 +480,9 @@
               "human_confirmation": {
                 "type": "boolean",
                 "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+              },
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
               }
             },
             "required": [
@@ -481,7 +493,8 @@
               "reasons",
               "approvals_needed",
               "approvals_given",
-              "human_confirmation"
+              "human_confirmation",
+              "approval_requirements"
             ]
           },
           "intent_check": {
@@ -791,34 +804,6 @@
           }
         },
         "required": ["class", "item_id", "code", "message"]
-      },
-      "DefinitionConflictReport": {
-        "type": "object",
-        "description": "Every conflict of a branch with the main line now.",
-        "properties": {
-          "base_set_no": {
-            "type": "integer",
-            "description": "The base of the branch.",
-            "minimum": 0
-          },
-          "head_set_no": {
-            "type": "integer",
-            "description": "The head of the main line.",
-            "minimum": 0
-          },
-          "clear": {
-            "type": "boolean",
-            "description": "True when nothing stops the merge."
-          },
-          "conflicts": {
-            "type": "array",
-            "description": "The conflicts.",
-            "items": {
-              "$ref": "#/components/schemas/DefinitionConflict"
-            }
-          }
-        },
-        "required": ["base_set_no", "head_set_no", "clear", "conflicts"]
       },
       "DefinitionImpact": {
         "type": "object",
@@ -1423,6 +1408,9 @@
                   "human_confirmation": {
                     "type": "boolean",
                     "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+                  },
+                  "approval_requirements": {
+                    "$ref": "#/components/schemas/DefinitionApprovalRequirements"
                   }
                 },
                 "required": [
@@ -1433,7 +1421,8 @@
                   "reasons",
                   "approvals_needed",
                   "approvals_given",
-                  "human_confirmation"
+                  "human_confirmation",
+                  "approval_requirements"
                 ]
               },
               "intent_check": {
@@ -1730,15 +1719,44 @@
         },
         "required": ["data", "meta"]
       },
-      "DefinitionConflictReportAnswer": {
+      "DefinitionConflictList": {
         "type": "object",
-        "description": "The conflicts of a branch.",
+        "description": "The conflicts of a branch with the main line now, as a list; the sets it was judged between and whether anything stops the merge are in meta.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/DefinitionConflictReport"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionConflict"
+            },
+            "description": "The conflicts of this page; none when nothing stops the merge."
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string",
+                "description": "The id of this call, for the audit record and the logs."
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "base_set_no": {
+                "type": "integer",
+                "description": "The base of the branch.",
+                "minimum": 0
+              },
+              "head_set_no": {
+                "type": "integer",
+                "description": "The head of the main line.",
+                "minimum": 0
+              },
+              "clear": {
+                "type": "boolean",
+                "description": "True when nothing stops the merge."
+              }
+            },
+            "required": ["trace_id", "result_complete", "base_set_no", "head_set_no", "clear"],
+            "description": "What is known about the answer itself."
           }
         },
         "required": ["data", "meta"]
@@ -1977,6 +1995,9 @@
           "human_confirmation": {
             "type": "boolean",
             "description": "True from R2: a person confirms the first application; R0 and R1 are applied and told."
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           }
         },
         "required": [
@@ -1987,7 +2008,8 @@
           "reasons",
           "approvals_needed",
           "approvals_given",
-          "human_confirmation"
+          "human_confirmation",
+          "approval_requirements"
         ]
       },
       "DefinitionIntentCheck": {
@@ -2602,20 +2624,6 @@
           "ready"
         ]
       },
-      "DefinitionMergeQueue": {
-        "type": "object",
-        "description": "The merge queue.",
-        "properties": {
-          "queue": {
-            "type": "array",
-            "description": "In the order the merges go.",
-            "items": {
-              "$ref": "#/components/schemas/DefinitionQueueEntry"
-            }
-          }
-        },
-        "required": ["queue"]
-      },
       "DefinitionMergePolicies": {
         "type": "object",
         "description": "The table of risk grades, the floors, the limits of one principal and the automatic merge.",
@@ -2727,13 +2735,17 @@
       },
       "DefinitionMergeQueueAnswer": {
         "type": "object",
-        "description": "One proposal.",
+        "description": "The merge queue: the approved proposals in the order the merges go, in data.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/DefinitionMergeQueue"
+            "type": "array",
+            "description": "In the order the merges go.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionQueueEntry"
+            }
           },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "$ref": "#/components/schemas/ListMeta"
           }
         },
         "required": ["data", "meta"]
@@ -2904,6 +2916,121 @@
           }
         },
         "required": ["trace_id", "result_complete", "proposal_id", "proposal_content_hash"]
+      },
+      "DefinitionApprovalRequirements": {
+        "type": ["object", "null"],
+        "description": "What the approvals of a proposal still lack, taken apart from the risk grade: each requirement with the approvals that satisfy it so far, and what is missing with a sentence that says what to do. Null where nothing is graded or the proposal is over.",
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "True when the approvals of the content that is judged are enough to merge."
+          },
+          "required": {
+            "type": "array",
+            "description": "What the grade asks of the approvals. The approval with a role counts among the people, it is not one more.",
+            "items": {
+              "type": "object",
+              "description": "One requirement.",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["approvals", "role"],
+                  "description": "approvals: how many people approve. role: one of the approvals is given with one of the roles."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many approvals it asks for.",
+                  "minimum": 1
+                },
+                "capability": {
+                  "type": ["string", "null"],
+                  "description": "The ability the approval needs: approve_proposals for the people, or approve_org_types when the proposal changes the organization standard (only the model steward approves it); null for a role."
+                },
+                "any_of_roles": {
+                  "type": "array",
+                  "description": "The roles that hold the ability (for the people), or the roles of which one has to be on the approval (for a role).",
+                  "items": {
+                    "type": "string",
+                    "description": "A role."
+                  }
+                },
+                "role_sets": {
+                  "type": "array",
+                  "description": "The combinations of roles one person holds to meet the requirement; any one combination is enough. For the people each role that approves is a combination of its own. For a role of the need each combination is that role together with a role that approves, because an approval is given by someone who approves and carries the roles that person holds (the admin alone does not approve).",
+                  "items": {
+                    "type": "array",
+                    "description": "The roles one person holds together.",
+                    "items": {
+                      "type": "string",
+                      "description": "A role."
+                    }
+                  }
+                },
+                "satisfied": {
+                  "type": "boolean",
+                  "description": "True when the approvals given so far meet it."
+                },
+                "satisfied_by": {
+                  "type": "array",
+                  "description": "The approvals of the content that count towards it.",
+                  "items": {
+                    "type": "object",
+                    "description": "One approval that counts.",
+                    "properties": {
+                      "by": {
+                        "$ref": "#/components/schemas/DefinitionActor"
+                      },
+                      "roles": {
+                        "type": "array",
+                        "description": "The roles the person approved with.",
+                        "items": {
+                          "type": "string",
+                          "description": "A role."
+                        }
+                      }
+                    },
+                    "required": ["by", "roles"]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "count",
+                "capability",
+                "any_of_roles",
+                "role_sets",
+                "satisfied",
+                "satisfied_by"
+              ]
+            }
+          },
+          "missing": {
+            "type": "array",
+            "description": "What is still lacking, empty when complete.",
+            "items": {
+              "type": "object",
+              "description": "One thing that is lacking.",
+              "properties": {
+                "requirement": {
+                  "type": "string",
+                  "enum": ["approvals", "role"],
+                  "description": "Which requirement."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How many approvals are lacking.",
+                  "minimum": 1
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What a person does about it, in words."
+                }
+              },
+              "required": ["requirement", "count", "message"]
+            }
+          }
+        },
+        "required": ["complete", "required", "missing"]
       }
     }
   }

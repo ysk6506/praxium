@@ -73,10 +73,22 @@ func (s *itemsDesk) plan(ctx context.Context, st *modelState, in httpapi.ItemsIn
 	for i, item := range in.Items {
 		p.readItem(i, item, byID, byName, seen, withTags)
 	}
-	if len(p.shape) > 0 || p.missing != nil {
+	p.explainStale(ctx, byID)
+	if len(p.shape) > 0 || p.missing != nil || in.DocumentsOnly {
 		return p, nil
 	}
 	return p, s.compileSet(ctx, p)
+}
+
+// explainStale says which fields of the stale item changed since the revision the caller read: the revisions of the item are kept, so the two documents are
+// compared. When the service cannot tell, the list stays nil and the answer leaves changed_fields out.
+func (p *itemPlan) explainStale(ctx context.Context, byID map[string]definitions.ResolvedItem) {
+	if p.stale == nil || p.st == nil {
+		return
+	}
+	if revs, err := p.st.svc.ItemHistory(ctx, p.stale.ItemID); err == nil {
+		p.stale.Changed = httpapi.ChangedSince(revs, p.stale.Sent, byID[p.stale.ItemID].RevNo)
+	}
 }
 
 // resolved is an item of the change set against the head: the id it has there (none for a new one), the item it names there when it
@@ -92,7 +104,7 @@ type resolved struct {
 // item that exists by its kind and name, as there is no tag to hold it to. It gives false for an id that is of no item.
 func (p *itemPlan) resolveItem(i int, in httpapi.ItemInput, byID, byName map[string]definitions.ResolvedItem, withTags bool) (resolved, bool) {
 	r := resolved{id: in.ItemID, kind: in.Kind, name: in.Name}
-	if !withTags && r.id == "" {
+	if (!withTags || in.IfMatch != "") && r.id == "" { // an item that exists may be named by its kind and name; a tag says the caller means to change it
 		if other, ok := byName[r.kind+"/"+r.name]; ok {
 			r.id = other.ItemID
 		}
@@ -153,12 +165,15 @@ func (p *itemPlan) checkTag(i int, ifMatch string, have definitions.ResolvedItem
 	if ifMatch == "" {
 		p.problem(i, itemAt(i, "if_match"), "invalid_input.field_required", "an item that exists is stored with the tag it was read with", map[string]any{})
 	} else if ifMatch != httpapi.ItemETag(have.RevNo) && p.stale == nil {
-		p.stale = &httpapi.ItemsStale{Item: i, ItemID: have.ItemID, Current: httpapi.ItemETag(have.RevNo)}
+		p.stale = &httpapi.ItemsStale{Item: i, ItemID: have.ItemID, Current: httpapi.ItemETag(have.RevNo), Sent: ifMatch}
 	}
 }
 
 // readItem reads one item of the change into the plan.
 func (p *itemPlan) readItem(i int, in httpapi.ItemInput, byID, byName map[string]definitions.ResolvedItem, seen map[string]bool, withTags bool) {
+	if in.Elsewhere {
+		return
+	}
 	r, ok := p.resolveItem(i, in, byID, byName, withTags)
 	if !ok || !p.firstUse(i, r, seen) {
 		return
@@ -172,12 +187,36 @@ func (p *itemPlan) readItem(i int, in httpapi.ItemInput, byID, byName map[string
 	} else if other, taken := byName[r.kind+"/"+r.name]; taken && r.name != "" && p.taken == nil {
 		p.taken = &httpapi.ItemsNameTaken{Item: i, Kind: r.kind, Name: r.name, ItemID: other.ItemID}
 	}
-	if isItemKind(r.kind) && r.name != "" {
+	p.readWhole(i, in, &v, r)
+	p.verdicts = append(p.verdicts, v)
+}
+
+// readWhole reads what the item is to become: its removal, or its document.
+func (p *itemPlan) readWhole(i int, in httpapi.ItemInput, v *httpapi.ItemVerdict, r resolved) {
+	switch {
+	case in.Remove:
+		p.removeItem(i, v, r)
+	case isItemKind(r.kind) && r.name != "":
 		if body, ok := p.readDocument(i, r.kind, r.name, in.Body); ok {
-			p.keep(&v, r, body)
+			p.keep(v, r, body)
 		}
 	}
-	p.verdicts = append(p.verdicts, v)
+}
+
+// removeItem plans the removal of an item that exists; taking a source out of the definitions is a change of the connection (the source is no
+// longer reached), a mapping only a change of the mapping.
+func (p *itemPlan) removeItem(i int, v *httpapi.ItemVerdict, r resolved) {
+	if !r.exists {
+		if p.missing == nil {
+			p.missing = &httpapi.ItemsMissing{Item: i, ItemID: r.kind + "/" + r.name}
+		}
+		return
+	}
+	v.Status = "removed"
+	if r.kind == ingest.ItemKindSource {
+		v.Change, v.Reasons = "connection", []string{"removed"}
+	}
+	p.changes = append(p.changes, definitions.Change{ItemID: r.id, Kind: r.kind, Name: r.name, Remove: true})
 }
 
 // keep puts a document that was read well in the verdict of its item and in the changes of the plan.
@@ -335,7 +374,7 @@ func emptyState(d deps) (*modelState, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st.svc, err = definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: d.clock, IDs: d.ids}); err != nil {
+	if st.svc, err = definitions.New(definitions.Config{Store: definitions.NewMemoryStore(), Clock: d.clock, IDs: d.ids, Rebase: rebaseKinds}); err != nil {
 		return nil, err
 	}
 	return st, nil
@@ -349,7 +388,7 @@ func (p *itemPlan) problems() []httpapi.ItemProblem {
 	}
 	if p.stale != nil {
 		out = append(out, httpapi.ItemProblem{Item: p.stale.Item, Pointer: fmt.Sprintf("/items/%d/if_match", p.stale.Item), Code: "conflict.version_mismatch",
-			Params: map[string]any{"item_id": p.stale.ItemID, "current_etag": p.stale.Current}, Message: "the item has a newer revision than the one that was read"})
+			Params: map[string]any{"item_id": p.stale.ItemID, "current_etag": p.stale.Current}, Message: "the item has a newer revision than the one that was read", Changed: p.stale.Changed})
 	}
 	if p.taken != nil {
 		out = append(out, httpapi.ItemProblem{Item: p.taken.Item, Pointer: fmt.Sprintf("/items/%d/name", p.taken.Item), Code: "conflict.state_not_allowed",

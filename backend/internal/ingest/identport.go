@@ -80,6 +80,9 @@ type IdentifyStart struct {
 	// end among them is read as ever, because the run sets what it makes of it aside (WaitingKeeper) and the end that is not read would not be.
 	Waiting []WaitingRef
 	Feeds   []IdentifyFeed
+	// Exceptions are the decisions of people about pairs of objects (PlanBundle.WithExceptions): a pair that is one thing joins two keys, a pair that is two things
+	// keeps a record from holding both (ADR-0242 decision 3).
+	Exceptions []IdentityException
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
 	BucketRows int

@@ -106,7 +106,7 @@ func (f *ospFlow) ospImport(t *testing.T, other bool, l ledgerFiles, flags impor
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	err = writeImport(flags, &out, f.ospView(t, other), docs, f.d)
+	_, err = writeImport(flags, &out, f.ospView(t, other), docs, f.d)
 	return out.String(), err
 }
 

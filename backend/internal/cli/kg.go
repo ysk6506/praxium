@@ -111,7 +111,7 @@ func runKG(ctx context.Context, c *Client, opts options, w io.Writer) error {
 		if *limit > 0 {
 			query.Set("limit", strconv.Itoa(*limit))
 		}
-		columns := []string{"kg_id", "name", "alias", "role", "state", "generation", "head_change_seq", "readable_through"}
+		columns := []string{"id", "alias", "name", "role", "state", "generation", "head_change_seq", "readable_through"}
 		return listAll(ctx, c, listRequest{path: "/v1/kgs", query: query, all: *all, asJSON: opts.asJSON, columns: columns}, w)
 	case "get":
 		if len(opts.rest) > 3 {
@@ -273,7 +273,7 @@ func askFind(ctx context.Context, c *Client, opts options, w io.Writer) error {
 		if cursor != "" {
 			body["cursor"] = cursor
 		}
-		return c.Post(ctx, kgPath(rf.kg)+"/queries:find", body)
+		return c.Post(ctx, kgPath(rf.kg)+"/objects:search", body)
 	})
 }
 
@@ -282,6 +282,7 @@ func sliceOf(v any) []any {
 	return s
 }
 
+// askGet reads one object by its id, or by an identifier: the identifier is looked up with the one search of objects and the object it finds is read.
 func askGet(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	fs, rf := newReadFlags("query get")
 	include := fs.String("include", "", "")
@@ -293,22 +294,24 @@ func askGet(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	if (len(positional) == 1) == (*identifier != "") {
 		return usageError{msg: "query get needs an object id or --identifier scheme:value"}
 	}
-	body := rf.body()
+	var id string
 	if len(positional) == 1 {
-		body["object_id"] = positional[0]
-	} else if body["identifier"], err = identifierBody(*identifier); err != nil {
+		id = positional[0]
+	} else if id, err = objectOfIdentifier(ctx, c, rf, *identifier); err != nil {
 		return err
 	}
+	q := rf.query()
 	if *include != "" {
-		body["include"] = strings.Split(*include, ",")
+		q.Set("include", *include)
 	}
-	env, err := c.Post(ctx, kgPath(rf.kg)+"/queries:get", body)
+	env, err := c.Get(ctx, kgPath(rf.kg)+"/objects/"+url.PathEscape(id), q)
 	if err != nil {
 		return err
 	}
 	return printEnvelope(w, env, opts.asJSON, printGetData)
 }
 
+// askNeighbors reads the links of an object: the one route GET objects/{id}/links gives them.
 func askNeighbors(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	fs, rf := newReadFlags("query neighbors")
 	direction := fs.String("direction", "", "")
@@ -324,61 +327,55 @@ func askNeighbors(ctx context.Context, c *Client, opts options, w io.Writer) err
 	if len(positional) != 1 {
 		return usageError{msg: "query neighbors needs one object id"}
 	}
-	body := rf.body()
-	body["object_id"] = positional[0]
-	for name, list := range map[string]multiFlag{"link_types": linkTypes, "meanings": meanings, "peer_types": peerTypes} {
+	q := rf.query()
+	for name, list := range map[string]multiFlag{"link_type": linkTypes, "meaning": meanings, "peer_type": peerTypes} {
 		if len(list) > 0 {
-			body[name] = []string(list)
+			q.Set("filter["+name+"][in]", strings.Join(list, ","))
 		}
 	}
 	if *direction != "" {
-		body["direction"] = *direction
+		q.Set("filter[direction][equals]", *direction)
 	}
 	if *steps > 0 {
-		body["max_steps"] = *steps
+		q.Set("max_steps", strconv.Itoa(*steps))
 	}
+	path := kgPath(rf.kg) + "/objects/" + url.PathEscape(positional[0]) + "/links"
 	return runPages(rf, opts, w, printNeighborsData, func(cursor string) (*Envelope, error) {
 		if cursor != "" {
-			body["cursor"] = cursor
+			q.Set("cursor", cursor)
 		}
-		return c.Post(ctx, kgPath(rf.kg)+"/queries:neighbors", body)
+		return c.Get(ctx, path, q)
 	})
 }
 
-// runPages reads one page, or every page with --all, merges the items and prints the result.
-func runPages(rf *readFlags, opts options, w io.Writer, show func(io.Writer, map[string]any) error, fetch func(string) (*Envelope, error)) error {
-	var data map[string]any
-	var items []any
-	var last map[string]any
+// runPages reads one page, or every page with --all, merges the rows and prints the result. The rows are the data of the answer; what rides beside them
+// (the counts per type, the object a walk starts from, the groups of links) is in its meta.
+func runPages(rf *readFlags, opts options, w io.Writer, show func(io.Writer, []map[string]any, map[string]any) error, fetch func(string) (*Envelope, error)) error {
+	var rows []map[string]any
+	var meta map[string]any
 	cursor := ""
 	for {
 		env, err := fetch(cursor)
 		if err != nil {
 			return err
 		}
-		var page map[string]any
+		var page []map[string]any
 		if err := json.Unmarshal(env.Data, &page); err != nil {
 			return transportError{err: err}
 		}
-		if data == nil {
-			data = page
-		}
-		items = append(items, sliceOf(page["items"])...)
-		last = env.Meta
+		rows = append(rows, page...)
+		meta = env.Meta
 		if cursor = nextCursor(env.Meta); !rf.all || cursor == "" {
 			break
 		}
 	}
-	if _, has := data["items"]; has {
-		data["items"] = items
-	}
 	if opts.asJSON {
-		return printJSON(w, data)
+		return printJSON(w, map[string]any{"data": rows, "meta": meta})
 	}
-	if err := show(w, data); err != nil {
+	if err := show(w, rows, meta); err != nil {
 		return err
 	}
-	return printFooter(w, last, len(items))
+	return printFooter(w, meta, len(rows))
 }
 
 // printFooter says how much of the answer is shown when there is more.
@@ -414,29 +411,33 @@ func rowsOf(v any) []map[string]any {
 	return rows
 }
 
-func printFindData(w io.Writer, data map[string]any) error {
-	if err := printTable(w, rowsOf(data["counts_by_type"]), []string{"object_type", "count"}); err != nil {
+func printFindData(w io.Writer, rows []map[string]any, meta map[string]any) error {
+	counts := rowsOf(meta["counts_by_type"])
+	if err := printTable(w, counts, []string{"object_type", "count"}); err != nil {
 		return err
 	}
-	if _, has := data["items"]; !has {
+	if len(rows) == 0 && len(counts) > 0 {
 		return nil
 	}
-	fmt.Fprintln(w)
-	return printTable(w, rowsOf(data["items"]), []string{"object_id", "object_type", "display_name"})
+	if len(counts) > 0 {
+		fmt.Fprintln(w)
+	}
+	return printTable(w, rows, []string{"object_id", "object_type", "display_name"})
 }
 
-func printNeighborsData(w io.Writer, data map[string]any) error {
-	if obj, ok := data["object"].(map[string]any); ok {
+func printNeighborsData(w io.Writer, rows []map[string]any, meta map[string]any) error {
+	if obj, ok := meta["object"].(map[string]any); ok {
 		fmt.Fprintf(w, "%s  %s  %s\n\n", scalar(obj["object_id"]), scalar(obj["object_type"]), scalar(obj["display_name"]))
 	}
-	if err := printTable(w, rowsOf(data["groups"]), []string{"link_type", "meaning", "direction", "peer_type", "count"}); err != nil {
+	groups := rowsOf(meta["groups"])
+	if err := printTable(w, groups, []string{"link_type", "meaning", "direction", "peer_type", "count"}); err != nil {
 		return err
 	}
-	if _, has := data["items"]; !has {
+	if len(rows) == 0 && len(groups) > 0 {
 		return nil
 	}
 	fmt.Fprintln(w)
-	return printTable(w, rowsOf(data["items"]), []string{"step", "link_type", "direction", "peer_object_id", "peer_type", "peer_display_name", "grade"})
+	return printTable(w, rows, []string{"step", "link_type", "direction", "peer_object_id", "peer_type", "peer_display_name", "grade"})
 }
 
 func printGetData(w io.Writer, data map[string]any) error {

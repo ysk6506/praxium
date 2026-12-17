@@ -1,18 +1,19 @@
 /** Objects: a page of one type, the attributes of each row, one object in full, and its neighbors. */
 import { useCallback, useEffect, useState } from "react";
 import {
-  askFind,
-  askGet,
-  askNeighbors,
   batchGetObjects,
   createClient,
   type FindItem,
   type GetData,
+  getObject,
+  listObjectLinks,
+  type NeighborGroup,
   type NeighborItem,
-  type NeighborsData,
+  type ObjectRef,
   type QueryMeta,
   type Requester,
   type ResultComplete,
+  searchObjects,
 } from "../api";
 import { useToken } from "./connection";
 import { describeError, type ErrorView } from "./errors";
@@ -31,11 +32,11 @@ export function useObjectPage(
 ): AsyncResult<ObjectPage> {
   const load = useCallback(
     async (client: Requester): Promise<ObjectPage> => {
-      const answer = await askFind(client, {
+      const answer = await searchObjects(client, {
         path: { kg },
         body: { object_type: type, shape: "items", limit, cursor, include_subtypes: false },
       });
-      return { items: answer.data.items ?? [], page: answer.meta.result_complete };
+      return { items: answer.data, page: answer.meta.result_complete };
     },
     [kg, type, limit, cursor],
   );
@@ -87,7 +88,7 @@ export function useRowDetails(
             body: { object_ids: chunk, include: ["attributes", "identifiers"] },
           });
           const entries = new Map<string, RowDetail>();
-          for (const data of answer.data.items) {
+          for (const data of answer.data) {
             const id = data.object.object_id;
             if (chunk.includes(id)) entries.set(id, { status: "ready", data });
           }
@@ -114,11 +115,10 @@ export interface ObjectDetail {
 export function useObject(kg: string, id: string): AsyncResult<ObjectDetail> {
   const load = useCallback(
     async (client: Requester): Promise<ObjectDetail> => {
-      const answer = await askGet(client, {
-        path: { kg },
-        body: {
-          object_id: id,
-          include: ["attributes", "identifiers", "link_counts", "evidence", "provenance"],
+      const answer = await getObject(client, {
+        path: { kg, object_id: id },
+        query: {
+          include: "attributes,identifiers,link_counts,evidence,provenance",
           shape: "items",
         },
       });
@@ -129,8 +129,15 @@ export function useObject(kg: string, id: string): AsyncResult<ObjectDetail> {
   return useAsync(load);
 }
 
+/** The links of an object as the screens read them: the rows are the data of the answer, the object and the counts per group are its meta. */
+export interface NeighborsView {
+  readonly object?: ObjectRef;
+  readonly groups: readonly NeighborGroup[];
+  readonly items: readonly NeighborItem[];
+}
+
 export interface NeighborResult {
-  readonly data: NeighborsData;
+  readonly data: NeighborsView;
   readonly page: ResultComplete;
 }
 
@@ -139,11 +146,14 @@ export const NEIGHBOR_STEPS = [100, 300, 1000] as const;
 export function useNeighbors(kg: string, id: string, limit: number): AsyncResult<NeighborResult> {
   const load = useCallback(
     async (client: Requester): Promise<NeighborResult> => {
-      const answer = await askNeighbors(client, {
-        path: { kg },
-        body: { object_id: id, direction: "both", shape: "items", limit },
+      const answer = await listObjectLinks(client, {
+        path: { kg, object_id: id },
+        query: { shape: "items", limit },
       });
-      return { data: answer.data, page: answer.meta.result_complete };
+      return {
+        data: { object: answer.meta.object, groups: answer.meta.groups ?? [], items: answer.data },
+        page: answer.meta.result_complete,
+      };
     },
     [kg, id, limit],
   );
@@ -157,9 +167,9 @@ export interface NeighborGroupView {
 }
 
 /** The neighbor items grouped by link type and direction, in the order the API listed them. */
-export function groupNeighbors(data: NeighborsData): NeighborGroupView[] {
+export function groupNeighbors(data: NeighborsView): NeighborGroupView[] {
   const groups = new Map<string, { linkType: string; direction: string; items: NeighborItem[] }>();
-  for (const item of data.items ?? []) {
+  for (const item of data.items) {
     const key = `${item.link_type}\u0000${item.direction}`;
     const group = groups.get(key) ?? {
       linkType: item.link_type,
@@ -173,7 +183,7 @@ export function groupNeighbors(data: NeighborsData): NeighborGroupView[] {
 }
 
 /** How many links a link type and direction have in all, not only among the ones loaded: the sum of the API's groups. */
-export function groupTotals(data: NeighborsData): ReadonlyMap<string, number> {
+export function groupTotals(data: NeighborsView): ReadonlyMap<string, number> {
   const totals = new Map<string, number>();
   for (const group of data.groups) {
     const key = `${group.link_type}\u0000${group.direction}`;

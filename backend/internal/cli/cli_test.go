@@ -100,7 +100,7 @@ func newFake(t *testing.T) *fakeServer {
 	f := &fakeServer{}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.requests = append(f.requests, r)
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "application/problem+json")
 		switch {
 		case r.URL.Path == "/v1/health/live" || r.URL.Path == "/v1/health/ready":
 			fmt.Fprint(w, `{"data":{},"meta":{"trace_id":"t"}}`)
@@ -118,7 +118,7 @@ func newFake(t *testing.T) *fakeServer {
 		case r.URL.Path == "/v1/catalog":
 			fmt.Fprint(w, `{"data":[],"meta":{}}`)
 		case r.URL.Path == "/v1/roles" && r.Header.Get("Authorization") == "":
-			w.Header().Set("Content-Type", "application/problem+json")
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(401)
 			fmt.Fprint(w, `{"code":"auth.token_missing","status":401,"title":"Unauthorized","trace_id":"tr-9"}`)
 		case r.URL.Path == "/v1/object-types/ot.none":

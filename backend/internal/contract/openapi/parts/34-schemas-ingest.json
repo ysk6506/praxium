@@ -55,6 +55,56 @@
         },
         "required": ["class", "code", "reason"]
       },
+      "SyncRunWarning": {
+        "type": "object",
+        "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so it has no graph_copy_failed; it has the warnings of its datasets, made from its report.",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts)."
+          },
+          "dataset": {
+            "type": ["string", "null"],
+            "description": "The dataset the warning is about; null for a warning about the run as a whole."
+          },
+          "cause": {
+            "type": ["object", "null"],
+            "description": "Why, from the error itself with every secret taken out and cut to 300 characters; null when none is kept. An object whose shown is false says that there are words the caller may not read: the same rule as the cause of the end of a run.",
+            "properties": {
+              "code": {
+                "type": ["string", "null"],
+                "description": "The code the failure ended with, which a screen may translate."
+              },
+              "text": {
+                "type": ["string", "null"],
+                "description": "The words; null when shown is false."
+              },
+              "shown": {
+                "type": "boolean",
+                "description": "Whether the caller may read the words."
+              }
+            },
+            "required": ["code", "text", "shown"]
+          }
+        },
+        "required": ["code", "dataset", "cause"]
+      },
+      "SyncRunNotSent": {
+        "type": "object",
+        "description": "A number of values that a request did not take, with the fixed words of why. The words never hold a value.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many values.",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why they were not sent, in fixed words that say what to change (the transform last_segment or match for a slash or an encoded separator); empty for a caller who may not read the words of a cause."
+          }
+        },
+        "required": ["count", "reason"]
+      },
       "SyncRunLineSamples": {
         "type": "object",
         "description": "The first lines of a dataset that could not be read, with why (ADR-0238); left out for a dataset with none. The number of such lines is the dataset's unreadable; at most 10 are kept. A line has no record, so it is no row of the record problems.",
@@ -192,6 +242,13 @@
           },
           "samples": {
             "$ref": "#/components/schemas/SyncRunLineSamples"
+          },
+          "not_sent": {
+            "type": "array",
+            "description": "How many values of the steps before a request did not take, for each reason, when the dataset reads steps that take values (a value with a slash for a path, an encoded separator, a transform that gave nothing). The dataset is not what the source has, and the warnings of the run say so (code values_not_sent). The words of why are fixed and never hold a value; they are empty for a caller who may not read the words of a cause, with the counts. Left out for a dataset with none.",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunNotSent"
+            }
           },
           "fates": {
             "$ref": "#/components/schemas/SyncRunReportFates"
@@ -829,13 +886,17 @@
         "description": "One run of a source: the ingestion of one source into one KG, from the receiving of its pages to the cleaning after the apply. It never holds the server that drives it, a lease or a value of the source.",
         "properties": {
           "id": {
-            "type": "integer",
-            "description": "The number of the run; never given to another run.",
-            "minimum": 1
+            "type": "string",
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run, R- and the number with at least six digits (R-000007); never given to another run."
           },
           "kg": {
             "type": "string",
             "description": "The id of the KG the run writes."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
           },
           "source_id": {
             "type": "string",
@@ -858,6 +919,23 @@
             "enum": ["auto", "after_review"],
             "x-open-enum": true,
             "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know."
+          },
+          "apply_mode_reason": {
+            "type": ["object", "null"],
+            "description": "Why the run is applied after review although it was not started to be: the first run of a source that a definition set of a high risk grade reaches waits for review whatever the start asked, and so does a run of a schedule that asks for review. Null for a run that is applied as it was asked.",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": ["first_run_high_risk", "schedule_after_review"],
+                "x-open-enum": true,
+                "description": "A short stable name of the reason. The list may grow: a client keeps a value it does not know."
+              },
+              "message": {
+                "type": "string",
+                "description": "The reason in words, and what a person does about it."
+              }
+            },
+            "required": ["code", "message"]
           },
           "stage": {
             "$ref": "#/components/schemas/SyncRunStage"
@@ -902,6 +980,13 @@
               "$ref": "#/components/schemas/SyncRunGuardReason"
             }
           },
+          "warnings": {
+            "type": "array",
+            "description": "What went wrong or was left out after the run, without changing how it ended; empty when nothing did. Made with the end, once, for every reader of a run (ADR-0250).",
+            "items": {
+              "$ref": "#/components/schemas/SyncRunWarning"
+            }
+          },
           "times": {
             "type": "array",
             "description": "How long each step of the run took, in the order the steps go; only the steps the run has done so far. It is beside the report, which holds counts only: the same rows give the same report and other times.",
@@ -916,10 +1001,12 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "kind",
           "trigger",
           "apply_mode",
+          "apply_mode_reason",
           "stage",
           "started_at",
           "updated_at",
@@ -929,6 +1016,7 @@
           "cancel_asked_at",
           "report",
           "guard",
+          "warnings",
           "review"
         ]
       },
@@ -1107,13 +1195,17 @@
             "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
             "properties": {
               "id": {
-                "type": "integer",
-                "description": "The number of the run.",
-                "minimum": 1
+                "type": "string",
+                "pattern": "^R-[0-9]{6,}$",
+                "description": "The id of the run (R-000007)."
               },
               "kg": {
                 "type": "string",
                 "description": "The id of the KG the run writes."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               },
               "stage": {
                 "$ref": "#/components/schemas/SyncRunStage"
@@ -1129,7 +1221,7 @@
                 "format": "date-time"
               }
             },
-            "required": ["id", "kg", "stage", "started_at", "ended_at"]
+            "required": ["id", "kg", "kg_alias", "stage", "started_at", "ended_at"]
           },
           "windows": {
             "type": "array",
@@ -1512,10 +1604,31 @@
         },
         "required": ["dataset", "column", "score", "reasons", "has_identity"]
       },
-      "DatasetCandidates": {
+      "DatasetCandidatesAnswer": {
         "type": "object",
-        "description": "The datasets of a source that may give an attribute of an object type, the surest first.",
+        "description": "The datasets of a source that may give an attribute of an object type, the surest first, in data; the source, the type and the attribute asked about are in meta.",
         "properties": {
+          "data": {
+            "type": "array",
+            "description": "The datasets, the surest first; none when no dataset has a column for it.",
+            "items": {
+              "$ref": "#/components/schemas/DatasetCandidate"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DatasetCandidatesMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DatasetCandidatesMeta": {
+        "type": "object",
+        "description": "The meta of the datasets that may give an attribute: what was asked about and how much of the list this is.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
           "source": {
             "type": "string",
             "description": "The id of the source."
@@ -1528,28 +1641,11 @@
             "type": "string",
             "description": "The attribute."
           },
-          "datasets": {
-            "type": "array",
-            "description": "The datasets, the surest first; none when no dataset has a column for it.",
-            "items": {
-              "$ref": "#/components/schemas/DatasetCandidate"
-            }
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
           }
         },
-        "required": ["source", "object_type", "attribute", "datasets"]
-      },
-      "DatasetCandidatesAnswer": {
-        "type": "object",
-        "description": "The datasets that may give an attribute.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/DatasetCandidates"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/MappingSuggestionMeta"
-          }
-        },
-        "required": ["data", "meta"]
+        "required": ["trace_id", "source", "object_type", "attribute", "result_complete"]
       },
       "MappingSuggestionMeta": {
         "type": "object",
@@ -1829,9 +1925,9 @@
             "minimum": 0
           },
           "run_id": {
-            "type": "integer",
-            "description": "The run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. 0 when the capture was received before and its run is no longer known.",
-            "minimum": 0
+            "type": ["string", "null"],
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. null when the capture was received before and its run is no longer known."
           },
           "duplicate": {
             "type": "boolean",
@@ -2076,7 +2172,10 @@
               "type": "/v1/problems/invalid_input.accept_invalid",
               "title": "Invalid input",
               "status": 400,
+              "detail": "The accept list names a reason the safeguards do not give, or has too many entries.",
               "code": "invalid_input.accept_invalid",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Name only the reasons in the allowed list of the problem.",
               "params": {
                 "allowed": [
                   "computation_rules_changed",
@@ -2085,8 +2184,7 @@
                   "incomplete",
                   "mass_loss"
                 ]
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -2107,11 +2205,13 @@
               "type": "/v1/problems/conflict.ingest_run_open",
               "title": "Conflict",
               "status": 409,
+              "detail": "The source already has a run that is not over.",
               "code": "conflict.ingest_run_open",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Wait for run of the source to end, or cancel it, then start again.",
               "params": {
-                "run_id": 7
-              },
-              "trace_id": "tr-0123456789abcdef"
+                "run_id": "R-000007"
+              }
             }
           }
         }
@@ -2132,13 +2232,15 @@
               "type": "/v1/problems/conflict.state_not_allowed",
               "title": "Conflict",
               "status": 409,
+              "detail": "The current state of the resource does not allow this action.",
               "code": "conflict.state_not_allowed",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Read the resource, look at allowed_actions in its meta and do what its state allows.",
               "params": {
                 "resource": "sync-run",
                 "id": "7",
                 "stage": "succeeded"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }
@@ -2159,13 +2261,15 @@
               "type": "/v1/problems/server.feature_disabled",
               "title": "Server error",
               "status": 503,
+              "detail": "This server does not offer the feature this feature.",
               "code": "server.feature_disabled",
+              "trace_id": "tr-0123456789abcdef",
+              "fix": "Ask the operator of the server to start it with the flag that turns it on; trying again does not help.",
               "params": {
                 "feature": "source_ingestion",
                 "flag": "-source-ingestion",
                 "store": "postgres"
-              },
-              "trace_id": "tr-0123456789abcdef"
+              }
             }
           }
         }

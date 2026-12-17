@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -32,10 +34,13 @@ type isvSource struct {
 	release chan struct{}
 	entered chan struct{}
 	once    sync.Once
+	// rows are the lines the source gives instead of the two it has (a test sets them before it reads the source).
+	rows atomic.Pointer[string]
 }
 
 func isvNewSource(t *testing.T, token string) *isvSource {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	s := &isvSource{release: make(chan struct{}), entered: make(chan struct{})}
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.once.Do(func() { close(s.entered) })
@@ -49,6 +54,9 @@ func isvNewSource(t *testing.T, token string) *isvSource {
 			return
 		}
 		body := `{"asset_id":"a1","serial_number":"SN-1","manufacturer":"Acme"}` + "\n" + `{"asset_id":"a2","serial_number":"SN-2","manufacturer":"Acme"}` + "\n"
+		if rows := s.rows.Load(); rows != nil {
+			body = *rows
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		_, _ = w.Write([]byte(body))
 	}))
@@ -64,6 +72,7 @@ type isvServer struct {
 	errs func() string
 	once sync.Once
 	code int
+	t    *testing.T
 }
 
 // isvServe starts a server with the arguments given after the store's; it is stopped when the test ends, if the test did not stop it.
@@ -81,7 +90,7 @@ func isvServe(t *testing.T, dsn string, extra ...string) *isvServer {
 	services := make(chan *ingestsvc.Service, 1)
 	d.ingestReady = func(s *ingestsvc.Service) { services <- s }
 	errFile, errText := logFile(t)
-	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText}
+	s := &isvServer{stop: cancel, done: make(chan int, 1), errs: errText, t: t}
 	args := append([]string{"api", "serve", "-addr", "127.0.0.1:0", "-mode", "development", "-dev-token-file", "/dev-token",
 		"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn)}, extra...)
 	go func() { s.done <- execute(args, &bytes.Buffer{}, errFile, d) }()
@@ -89,12 +98,12 @@ func isvServe(t *testing.T, dsn string, extra ...string) *isvServer {
 	case <-listeners:
 	case code := <-s.done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	select {
 	case s.svc = <-services:
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server gave no service of the runs: %s", errText())
 	}
 	t.Cleanup(func() { s.isvStop() })
@@ -109,7 +118,7 @@ func (s *isvServer) isvStop() int {
 		s.code = -1
 		select {
 		case s.code = <-s.done:
-		case <-time.After(20 * time.Second):
+		case <-patience(s.t, 20*time.Second):
 		}
 	})
 	return s.code
@@ -245,7 +254,7 @@ func TestIsvTheServiceIsOnlyWithTheFlagAndItsNameIsChecked(t *testing.T) {
 	}()
 	select {
 	case <-listeners:
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatal("the server did not listen")
 	}
 	cancel()

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
@@ -17,6 +18,8 @@ import (
 type kindsDesk struct {
 	dir string
 	d   deps
+	// items plans the documents of the sources and the mappings (their check needs the whole of the definitions); nil on a server that does not hold them.
+	items httpapi.DefinitionItems
 }
 
 var _ httpapi.DefinitionKinds = kindsDesk{}
@@ -25,7 +28,7 @@ var _ httpapi.DefinitionKinds = kindsDesk{}
 func (k kindsDesk) Kinds() []httpapi.DefinitionKindInfo {
 	var out []httpapi.DefinitionKindInfo
 	for _, kind := range defkinds.Kinds() {
-		if kind.Prefix == "" || kind.Collection == "" || kind.Name == definitions.KindSavedQuery {
+		if kind.Collection == "" || kind.Name == definitions.KindSavedQuery {
 			continue
 		}
 		out = append(out, httpapi.DefinitionKindInfo{Name: kind.Name, Prefix: kind.Prefix, Collection: kind.Collection})
@@ -60,9 +63,20 @@ func docProblems(ps []defkinds.Problem) []httpapi.DocProblem {
 
 // Plan implements httpapi.DefinitionKinds.
 func (k kindsDesk) Plan(ctx context.Context, kind, name string, body json.RawMessage, remove bool) (httpapi.DefinitionPlan, error) {
+	plan, err := k.plan(ctx, kind, name, body, remove)
+	if err == nil && !remove {
+		plan.Notices = docProblems(defkinds.Notices(kind, body))
+	}
+	return plan, err
+}
+
+func (k kindsDesk) plan(ctx context.Context, kind, name string, body json.RawMessage, remove bool) (httpapi.DefinitionPlan, error) {
 	words := strings.ReplaceAll(kind, "_", " ")
 	if kind == model.OverlayKind {
 		return k.planOverlay(name, body, remove)
+	}
+	if isItemKind(kind) {
+		return k.planDocument(ctx, kind, name, body, remove)
 	}
 	info, ok := defkinds.Lookup(kind)
 	if !ok {
@@ -72,12 +86,10 @@ func (k kindsDesk) Plan(ctx context.Context, kind, name string, body json.RawMes
 		return httpapi.DefinitionPlan{Name: name, Title: "remove the " + words + " " + name,
 			Changes: []definitions.Change{{ItemID: info.Prefix + name, Kind: kind, Name: name, Remove: true}}}, nil
 	}
-	if name == "" { // a new one: its name is the id its document says
-		var head struct {
-			ID string `json:"id"`
-		}
-		_ = json.Unmarshal(body, &head)
-		name = head.ID
+	if name == "" { // a new one: its name is the id its document says (the type of the exceptions of identity)
+		name = documentName(kind, body)
+	} else if kind == definitions.KindIdentityExceptions {
+		body = withDocumentType(body, name)
 	} else if filled, changed := withDocumentID(body, name); changed { // the id is the one in the path when the document leaves it out
 		body = filled
 	}
@@ -90,6 +102,54 @@ func (k kindsDesk) Plan(ctx context.Context, kind, name string, body json.RawMes
 	}
 	return httpapi.DefinitionPlan{Name: name, Title: words + " " + name,
 		Changes: []definitions.Change{{ItemID: info.Prefix + name, Kind: kind, Name: name, SchemaVersion: 1, Body: norm}}}, nil
+}
+
+// planDocument plans a source or a mapping: the service of the definition items judges it against the head (the whole set compiled with it, no value of a
+// secret) and says how it reaches a source; the caller holds the tag, so the item is named by its kind and name.
+func (k kindsDesk) planDocument(ctx context.Context, kind, name string, body json.RawMessage, remove bool) (httpapi.DefinitionPlan, error) {
+	if k.items == nil {
+		return httpapi.DefinitionPlan{}, httpapi.ErrDefinitionItemsOff
+	}
+	if name == "" && !remove { // a new one: its name is the id its document says
+		var head struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(body, &head)
+		name = head.ID
+	}
+	planned, err := k.items.Plan(ctx, httpapi.ItemsInput{ByName: true, Items: []httpapi.ItemInput{{Kind: kind, Name: name, Body: body, Remove: remove}}}, httpapi.ItemsWho{AllowConnection: true})
+	var invalid *httpapi.ItemsInvalid
+	if errors.As(err, &invalid) {
+		return httpapi.DefinitionPlan{Name: name, Problems: itemProblemsAsDocument(invalid.Problems)}, nil
+	}
+	if err != nil {
+		return httpapi.DefinitionPlan{}, err
+	}
+	title := kind + " " + name
+	if remove {
+		title = "remove the " + title
+	}
+	plan := httpapi.DefinitionPlan{Name: name, Title: title, Changes: planned.Changes}
+	for _, v := range planned.Items {
+		if v.Change == "connection" {
+			plan.Connection = v.Reasons
+		}
+	}
+	return plan, nil
+}
+
+// itemProblemsAsDocument are the problems of a change of one item as the problems of its document: the pointer is into the document, not into the items of a
+// request.
+func itemProblemsAsDocument(ps []httpapi.ItemProblem) []httpapi.DocProblem {
+	out := make([]httpapi.DocProblem, 0, len(ps))
+	for _, p := range ps {
+		pointer := strings.TrimPrefix(p.Pointer, "/items/0/body")
+		if strings.HasPrefix(pointer, "/items/0") {
+			pointer = strings.TrimPrefix(pointer, "/items/0")
+		}
+		out = append(out, httpapi.DocProblem{Pointer: pointer, Code: p.Code, Params: p.Params, Message: p.Message})
+	}
+	return out
 }
 
 // withDocumentID puts the id in a document that has none (the one of the path).
@@ -190,6 +250,37 @@ func planProblems(p *modelPlan) []httpapi.DocProblem {
 }
 
 // kindsFor is the kinds of the definitions the server serves: the catalogs and the check of a document need no data folder, the writes do (the routes say so).
-func kindsFor(o serveOptions, d wiring) httpapi.DefinitionKinds {
+func kindsFor(o serveOptions, d wiring) kindsDesk {
 	return kindsDesk{dir: modelFolder(o), d: d.deps}
+}
+
+// documentName is the name a document gives its item: its id, or the type of the exceptions of identity.
+func documentName(kind string, body json.RawMessage) string {
+	var head struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(body, &head)
+	if kind == definitions.KindIdentityExceptions {
+		return head.Type
+	}
+	return head.ID
+}
+
+// withDocumentType puts the type of the path in a document of the exceptions of identity that leaves it out.
+func withDocumentType(body json.RawMessage, name string) json.RawMessage {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil {
+		return body
+	}
+	if _, has := doc["type"]; has {
+		return body
+	}
+	quoted, _ := json.Marshal(name)
+	doc["type"] = quoted
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return body
+	}
+	return out
 }

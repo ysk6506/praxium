@@ -118,12 +118,14 @@ export {
   repairedHash,
   resolveRoute,
   routeHash,
-  runNumber,
+  runNo,
+  runRef,
   useHash,
   useHashParams,
   useRoute,
   withParams,
 } from "./router";
+export { runWarningName, type SampledDataset, sampledDatasets } from "./runCause";
 export {
   GUARD_STOP_CODE,
   type GuardView,
@@ -187,6 +189,7 @@ export {
   acceptedReasons,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   DEFAULT_KG,
   describeEnd,
   describeRunError,

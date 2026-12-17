@@ -38,6 +38,7 @@
                     "kgs": [
                       {
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "name": "main",
                         "applied_set_no": 12,
                         "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -47,6 +48,7 @@
                       },
                       {
                         "kg": "kg-0000000000000d52",
+                        "kg_alias": null,
                         "name": "lab",
                         "applied_set_no": 11,
                         "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
@@ -108,6 +110,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -130,6 +135,7 @@
                     "kgs": [
                       {
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "name": "main",
                         "applied_set_no": 12,
                         "applied_set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -139,6 +145,7 @@
                       },
                       {
                         "kg": "kg-0000000000000d52",
+                        "kg_alias": null,
                         "name": "lab",
                         "applied_set_no": 11,
                         "applied_set_hash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",

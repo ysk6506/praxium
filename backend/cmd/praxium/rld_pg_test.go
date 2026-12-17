@@ -64,7 +64,7 @@ func rldServe(t *testing.T, dsn, dir, poll string) *rldServer {
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	stopped := false

@@ -23,8 +23,34 @@ var (
 	errTooLarge     = errors.New("the response is larger than the limit")
 )
 
+// fail makes the error of a kind with the finer cause the kind says (defaultSub) and where the request that failed went (ADR-0250).
 func (rn *run) fail(kind, message string, cause error) *ingest.SourceError {
-	return ingest.NewSourceError(kind, rn.clean(message), cause)
+	return rn.failSub(kind, defaultSub[kind], message, 0, cause)
+}
+
+// failSub makes the error of a kind with its sub-code, where the last request went (host:port, no address or query) and the status of the answer, 0 when
+// there is none. The words of the cause are the person's, so the values of the secrets are taken out of the message and nothing more is put in.
+func (rn *run) failSub(kind, sub, message string, status int, cause error) *ingest.SourceError {
+	return ingest.NewSourceError(kind, rn.clean(message), cause).WithCause(sub, rn.target(), status, "")
+}
+
+// target is host:port of the request that was sent last, empty before there is one.
+func (rn *run) target() string {
+	if rn.where.host == "" {
+		return ""
+	}
+	host := rn.where.host
+	if strings.Contains(host, ":") { // an IPv6 address
+		host = "[" + host + "]"
+	}
+	return host + ":" + strconv.Itoa(rn.where.port)
+}
+
+// defaultSub is the sub-code a kind of failure has when nothing says a finer one: the answers that were not a success are told by statusError.
+var defaultSub = map[string]string{
+	ingest.SrcResponseFormat: ingest.SubResponseFormat, ingest.SrcAuthFailed: ingest.SubAuthRejected, ingest.SrcTimeout: ingest.SubTimeout,
+	ingest.SrcPolicyDenied: ingest.SubPolicyDenied, ingest.SrcNameNotFound: ingest.SubDNS, ingest.SrcTLSRejected: ingest.SubTLS,
+	ingest.SrcConnectionLost: ingest.SubConnectFailed,
 }
 
 // transportError says what an error of a request or of reading its answer is. The error of the caller's context is given
@@ -46,6 +72,9 @@ func (rn *run) transportError(ctx context.Context, err error) error {
 		}
 		return rn.fail(ingest.SrcNameNotFound, "the name of the source has no address", err)
 	case egress.KindConnect:
+		if ee.Refused {
+			return rn.failSub(ingest.SrcConnectionLost, ingest.SubConnectRefused, "the source refused the connection: nothing listens at its address and port", 0, err)
+		}
 		return rn.fail(ingest.SrcConnectionLost, "the connection to the source failed or broke", err)
 	case egress.KindTLS:
 		return rn.fail(ingest.SrcTLSRejected, "the certificate of the source was refused: "+ee.Reason, err)
@@ -63,7 +92,7 @@ func (rn *run) transportError(ctx context.Context, err error) error {
 // of the answer; any other is an address that may not be followed.
 func (rn *run) pageValueError(ctx context.Context, err error) error {
 	if errors.Is(err, errPageValue) {
-		return rn.fail(ingest.SrcResponseFormat, "a value the source gave for the next page (a cursor or an address) is longer than "+strconv.Itoa(pageValueMax)+" bytes", nil)
+		return rn.failSub(ingest.SrcResponseFormat, ingest.SubTooLarge, "a value the source gave for the next page (a cursor or an address) is longer than "+strconv.Itoa(pageValueMax)+" bytes", 0, nil)
 	}
 	return rn.transportError(ctx, err)
 }
@@ -73,21 +102,21 @@ func (rn *run) statusError(status int, token bool) *ingest.SourceError {
 	code := strconv.Itoa(status)
 	switch {
 	case status == 401:
-		return rn.fail(ingest.SrcAuthFailed, "the source refused the credentials (401)", errUnauthorized)
+		return rn.failSub(ingest.SrcAuthFailed, ingest.SubAuthRejected, "the source refused the credentials (401)", status, errUnauthorized)
 	case status == 403:
-		return rn.fail(ingest.SrcAuthFailed, "the account may not read this (403)", nil)
+		return rn.failSub(ingest.SrcAuthFailed, ingest.SubAuthRejected, "the account may not read this (403)", status, nil)
 	case status == 408:
-		return rn.fail(ingest.SrcTimeout, "the source answered that the request took too long (408)", nil)
+		return rn.failSub(ingest.SrcTimeout, ingest.SubHTTPStatus, "the source answered that the request took too long (408)", status, nil)
 	case status == 429:
-		return rn.fail(ingest.SrcRateLimited, "the source limits the requests (429)", nil)
+		return rn.failSub(ingest.SrcRateLimited, ingest.SubHTTPStatus, "the source limits the requests (429)", status, nil)
 	case status >= 500:
-		return rn.fail(ingest.SrcSourceBusy, "the source failed or is busy ("+code+")", nil)
+		return rn.failSub(ingest.SrcSourceBusy, ingest.SubHTTPStatus, "the source failed or is busy ("+code+")", status, nil)
 	}
 	var cause error
 	if status == 404 && !token { // the 404 of the request for a token is no value that is gone: no token was given
 		cause = errNotFound
 	}
-	return rn.fail(ingest.SrcRequestRejected, "the source answered "+code+" to the request; the request, its path or its parameters may be wrong", cause)
+	return rn.failSub(ingest.SrcRequestRejected, ingest.SubHTTPStatus, "the source answered "+code+" to the request; the request, its path or its parameters may be wrong", status, cause)
 }
 
 // rpcErrorPaths are the places of the error object of a JSON-RPC response (the specification of JSON-RPC 2.0): a response that has no
@@ -136,15 +165,26 @@ const secretNotPutIn = "the secret the source refers to is not put in yet: put i
 // openError says what a failure to open a secret is: the secret may not be used for this source and address, or is not
 // there, or is of no use (the setting's); or the store or its key is at fault (the product's). The error of the caller's
 // context is given as it is.
-func openError(ctx context.Context, err error) error {
+func openError(ctx context.Context, err error) error { return openErrorFor(ctx, "", err) }
+
+// openErrorFor is openError that says which secret it was: the name of the secret goes to the cause of the run (ADR-0250), never its value.
+func openErrorFor(ctx context.Context, secretID string, err error) error {
 	if cerr := ctx.Err(); cerr != nil {
 		return cerr
 	}
+	target := "secret"
+	if secretID != "" {
+		target += " " + secretID
+	}
 	switch kernel.CodeOf(err) {
 	case kernel.CodeNotFound:
-		return ingest.NewSourceError(ingest.SrcSecretUnusable, secretNotPutIn, err)
-	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, secrets.CodeVersionRetired, kernel.CodeInvalidValue:
-		return ingest.NewSourceError(ingest.SrcSecretUnusable, "the secret of the source cannot be used for this source and address, or does not exist", err)
+		return ingest.NewSourceError(ingest.SrcSecretUnusable, secretNotPutIn, err).WithCause(ingest.SubSecretNotFound, target, 0, "")
+	case secrets.CodeVersionRetired:
+		return ingest.NewSourceError(ingest.SrcSecretUnusable, "the secret of the source cannot be used for this source and address, or does not exist", err).
+			WithCause(ingest.SubSecretRetired, target, 0, "the version is retired")
+	case secrets.CodeScopeDenied, secrets.CodeAddressDenied, kernel.CodeInvalidValue:
+		return ingest.NewSourceError(ingest.SrcSecretUnusable, "the secret of the source cannot be used for this source and address, or does not exist", err).
+			WithCause(ingest.SubSecretDenied, target, 0, "")
 	}
 	return ingest.NewSourceError(ingest.SrcInternal, "the secret of the source could not be opened", err)
 }
@@ -163,7 +203,7 @@ func (rn *run) ofTokenRequest(p plan, err error) error {
 	if !ok || !p.token || !rn.crossToken {
 		return err
 	}
-	out := ingest.NewSourceError(se.Kind, rn.clean("the token request to the authentication host: "+se.Message), se.Err)
+	out := ingest.NewSourceError(se.Kind, rn.clean("the token request to the authentication host: "+se.Message), se.Err).WithCause(se.Sub, se.Target, se.Status, se.Note)
 	if se.Detail != "" {
 		out = out.WithDetail(se.Detail)
 	}

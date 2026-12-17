@@ -27,7 +27,7 @@ alone is used. Run "praxium model <command> --help" for the flags.
 
 const (
 	modelCheckUsage   = "usage: praxium model check -file <org-model.json> [-data-dir <folder>] [--json]"
-	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> -data-dir <folder> [-m <message>] [-solo-approval=false] [-endpoint URL] [--json]"
+	modelApplyUsage   = "usage: praxium model apply -file <org-model.json> (-endpoint URL [-token TOKEN] | -data-dir <folder> [-endpoint URL]) [-m <message>] [-solo-approval=false] [--json]"
 	modelShowUsage    = "usage: praxium model show -data-dir <folder> [-set N] [--json]"
 	modelExportUsage  = "usage: praxium model export -data-dir <folder> [-set N]"
 	modelHistoryUsage = "usage: praxium model history -data-dir <folder> [-limit N] [--json]"
@@ -53,16 +53,20 @@ is merged. The output names the proposal: "stored D-2 (1a2b3c4d) by proposal P-.
 for over an hour (it stopped half way) is closed as abandoned; younger ones are left alone and counted.
 Nothing is written when nothing changed, and apply says so. Breaking changes are refused with what to do instead; there is
 no flag that forces them. The file says the whole state: a stored property the file leaves out is a breaking change (to
-retire a property, set its status to deprecated). -solo-approval=false leaves the proposal in review for another party;
-there is no command to approve it yet, so apply ends with exit code 1.
+retire a property, set its status to deprecated). With -data-dir, -solo-approval=false leaves the proposal in review for another party;
+no command approves it there, so apply ends with exit code 1. Over a server (-endpoint, no -data-dir) the proposals wait for the approval
+the grade asks of other people, which they give with POST /v1/proposals/{proposal_id}:approve.
 
-A server on PostgreSQL (api serve -store postgres -store-data-dir) reads the folder without a lock and follows its head while
-it runs: within its -definitions-poll, or at once when -endpoint names it (apply then says what the server holds). The
-folder must not be open in another praxium that holds it (local, api serve -store file, an ingest run): such a one reads
-the definitions only when it starts, so apply does not change them under it. Stop it, apply, and start it again.
+With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, apply sends each overlay of the file to the server as a proposal of its own
+(PUT or POST /v1/type-overlays), which the server grades and the people the grade asks for approve before it is merged (ADR-0252). The output
+says each proposal (one that is open already with the very same change is said as "already proposed" and no second one is opened). An overlay the file leaves out is removed by a proposal too (DELETE /v1/type-overlays/{target_id}), as a direct apply removes it. With
+-data-dir the folder is written directly with no grade and no approval of another person: that is for the first install and for a machine with
+no server, the output says so, and the write is in the audit record. A folder that a running server serves (api serve, local) is not written: apply
+refuses and says to name the server instead. -endpoint with -data-dir, with no server on the folder, asks a server that reads it to follow (ADR-0162).
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
+  praxium model apply -file org-model.json -endpoint https://praxium.example.test -token $TOKEN
   praxium model apply -file org-model.json -data-dir data -m "add the department"
 `
 
@@ -105,7 +109,7 @@ type modelFlags struct {
 // command that passes on its flags without it (ingest run) keeps the default.
 func soloApprovalFlag(fs *flag.FlagSet, review *bool) {
 	fs.BoolFunc("solo-approval", "the author approves their own proposal, which the record marks solo (default true); "+
-		"false leaves the proposal in review for the approval of another party, for which there is no command yet", func(v string) error {
+		"false leaves the proposal in review for the approval of another party; with -data-dir no command approves it, over a server it is approved by REST (POST /v1/proposals/{proposal_id}:approve)", func(v string) error {
 		on, err := strconv.ParseBool(v)
 		*review = !on
 		return err
@@ -149,7 +153,30 @@ func modelHelpEntries(out map[string]helpEntry) {
 	entry("history", modelHistoryUsage, modelHistoryBody)
 }
 
-func parseModel(command string, args []string) (modelFlags, error) {
+// checkModelStore refuses a store of the definitions that is not there.
+func checkModelStore(store string) error {
+	switch store {
+	case "file", "":
+		return nil
+	case "postgres":
+		return kernel.Errorf(kernel.CodeUnsupported, "the PostgreSQL store of the definitions is not there yet: use -data-dir with the built-in file store")
+	default:
+		return kernel.Errorf(kernel.CodeInvalidValue, "unknown -store %q: the definitions are kept in a data folder (-data-dir)", store)
+	}
+}
+
+// modelNeeds says what a command needs that its flags leave out: a file for check and apply, and a data folder for every command but check (apply may name a server instead).
+func modelNeeds(command string, f modelFlags, w wiring) error {
+	if (command == "check" || command == "apply") && f.file == "" {
+		return kernel.Errorf(kernel.CodeInvalidValue, "model %s needs -file <org-model.json>", command)
+	}
+	if command != "check" && f.dataDir == "" && !(command == "apply" && serverNamed(w, f.server)) {
+		return kernel.Errorf(kernel.CodeInvalidValue, "model %s needs -data-dir <folder>: the folder that holds the definitions", command)
+	}
+	return nil
+}
+
+func parseModel(command string, args []string, w wiring) (modelFlags, error) {
 	var f modelFlags
 	fs := newModelFlags(command, &f)
 	if err := fs.Parse(args); err != nil {
@@ -158,18 +185,11 @@ func parseModel(command string, args []string) (modelFlags, error) {
 	if fs.NArg() > 0 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "unexpected argument %q", fs.Arg(0))
 	}
-	switch f.store {
-	case "file", "":
-	case "postgres":
-		return f, kernel.Errorf(kernel.CodeUnsupported, "the PostgreSQL store of the definitions is not there yet: use -data-dir with the built-in file store")
-	default:
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "unknown -store %q: the definitions are kept in a data folder (-data-dir)", f.store)
+	if err := checkModelStore(f.store); err != nil {
+		return f, err
 	}
-	if (command == "check" || command == "apply") && f.file == "" {
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "model %s needs -file <org-model.json>", command)
-	}
-	if command != "check" && f.dataDir == "" {
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "model %s needs -data-dir <folder>: the folder that holds the definitions", command)
+	if err := modelNeeds(command, f, w); err != nil {
+		return f, err
 	}
 	if f.set < 0 || f.limit < 0 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "-set and -limit want a number from 1")
@@ -183,7 +203,7 @@ func runModel(args []string, stdout, stderr io.Writer, w wiring) int {
 		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "model needs check, apply, show, export or history"), "model")
 	}
 	command := args[0]
-	f, err := parseModel(command, args[1:])
+	f, err := parseModel(command, args[1:], w)
 	if err != nil {
 		return usageFail(stderr, err, "model "+command)
 	}

@@ -203,6 +203,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -354,6 +357,19 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "before adds the document each item had where the branch began (the definition set it is based on) beside what the branch makes of it; null for an item the branch adds.",
+            "schema": {
+              "type": "string",
+              "enum": ["before"]
+            }
           }
         ],
         "responses": {
@@ -362,6 +378,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -467,6 +486,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -492,6 +514,16 @@
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "before adds the document each item had where the branch began (the definition set it is based on) beside what the branch makes of it; null for an item the branch adds.",
+            "schema": {
+              "type": "string",
+              "enum": ["before"]
+            }
           }
         ],
         "requestBody": {
@@ -523,6 +555,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -690,6 +725,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -698,33 +742,46 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DefinitionConflictReportAnswer"
+                  "$ref": "#/components/schemas/DefinitionConflictList"
                 },
                 "example": {
-                  "data": {
+                  "data": [
+                    {
+                      "class": "same_item",
+                      "item_id": "item-000001",
+                      "code": "changed_on_main",
+                      "message": "the item item-000001 was changed on the main line (D-4) after the base of the branch (D-3)"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false,
+                      "has_more": false
+                    },
                     "base_set_no": 3,
                     "head_set_no": 4,
-                    "clear": false,
-                    "conflicts": [
-                      {
-                        "class": "same_item",
-                        "item_id": "item-000001",
-                        "code": "changed_on_main",
-                        "message": "the item item-000001 was changed on the main line (D-4) after the base of the branch (D-3)"
-                      }
-                    ]
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "clear": false
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -750,6 +807,11 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
+        },
+        "x-list-exempt": {
+          "fields": "A conflict is a few small fields; there is nothing to leave out.",
+          "filter": "The answer is the whole set of conflicts of one branch, read once.",
+          "sort": "The conflicts come in the one fixed order the merge check finds them."
         }
       }
     },
@@ -949,6 +1011,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -957,6 +1022,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -1035,6 +1103,27 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": {
+                        "complete": false,
+                        "required": [
+                          {
+                            "id": "approvals",
+                            "count": 1,
+                            "satisfied": false,
+                            "satisfied_by": [],
+                            "capability": "approve_proposals",
+                            "any_of_roles": ["approver", "model_steward"],
+                            "role_sets": [["approver"], ["model_steward"]]
+                          }
+                        ],
+                        "missing": [
+                          {
+                            "requirement": "approvals",
+                            "count": 1,
+                            "message": "1 more approval(s) by a person who may approve (the role approver, or model_steward for the organization standard), other than the author and the people who approved"
+                          }
+                        ]
+                      },
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -1105,6 +1194,9 @@
           },
           "503": {
             "$ref": "#/components/responses/Unavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -1113,7 +1205,7 @@
       "post": {
         "operationId": "requestDefinitionReview",
         "summary": "Ask for review",
-        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. When the caller has a proposal in review or approved that holds the very same changes (the same items on the same base, the same author), the draft is closed and the answer is that proposal, with already_proposed true: a push that is sent again opens no second proposal. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
         "tags": ["definitions"],
         "x-required-role": ["editor", "admin"],
         "x-safe": false,
@@ -1150,6 +1242,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1302,6 +1397,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1467,6 +1565,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1617,6 +1718,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1755,6 +1859,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1846,6 +1953,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -1978,6 +2088,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -2054,6 +2167,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -2181,6 +2295,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -2218,6 +2335,7 @@
                         "roles": []
                       },
                       "approvals_given": 0,
+                      "approval_requirements": null,
                       "human_confirmation": false
                     },
                     "intent_check": {
@@ -2307,13 +2425,26 @@
         "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Read the merge queue",
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -2322,26 +2453,36 @@
                   "$ref": "#/components/schemas/DefinitionMergeQueueAnswer"
                 },
                 "example": {
-                  "data": {
-                    "queue": [
-                      {
-                        "position": 1,
-                        "proposal_id": "P-000001",
-                        "title": "Add an owner property",
-                        "approved_at": "2030-01-02T03:04:05Z",
-                        "items": ["item-1"],
-                        "stale": false,
-                        "waits_for": [],
-                        "ready": true
-                      }
-                    ]
-                  },
+                  "data": [
+                    {
+                      "position": 1,
+                      "proposal_id": "P-000001",
+                      "title": "Add an owner property",
+                      "approved_at": "2030-01-02T03:04:05Z",
+                      "items": ["item-1"],
+                      "stale": false,
+                      "waits_for": [],
+                      "ready": true
+                    }
+                  ],
                   "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -2367,6 +2508,11 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
+        },
+        "x-list-exempt": {
+          "fields": "Each entry is a few small fields; there is nothing to leave out.",
+          "filter": "The queue is one line of approved proposals; the order is the point and nothing narrows it.",
+          "sort": "The queue has one fixed order: the order the merges go."
         }
       }
     },
@@ -2499,6 +2645,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {

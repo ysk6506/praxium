@@ -128,7 +128,22 @@ func (g Gate) Authorize(subject access.Subject, roles []string) *Problem {
 			return nil
 		}
 	}
-	return &Problem{Code: "permission.role_missing", Params: map[string]any{"required": roles}}
+	return &Problem{Code: "permission.role_missing", Params: RoleParams(subject, roles, "")}
+}
+
+// RoleParams is what every refusal for a role says of itself, in the one way: the roles that would do (`required`), the roles the subject holds (`held_roles`) and,
+// when there is one, the reason. The refusals of a gate and the refusal of a token the MCP interface does not take are told with it, as the routes of the REST
+// server tell theirs.
+func RoleParams(subject access.Subject, required []string, reason string) map[string]any {
+	held := make([]string, 0, len(subject.Roles))
+	for _, r := range subject.Roles {
+		held = append(held, string(r))
+	}
+	params := map[string]any{"required": required, "held_roles": held}
+	if reason != "" {
+		params["reason"] = reason
+	}
+	return params
 }
 
 // Satisfies says whether the subject meets one entry of x-required-role: a pseudo role of this package or a role name.

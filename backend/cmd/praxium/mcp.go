@@ -140,6 +140,8 @@ type mcpGate struct {
 	now     func() time.Time
 	cap     access.Grade
 	observe *observe.Service
+	// duplicates keeps the candidates for duplicates (nil without PostgreSQL, ADR-0242).
+	duplicates kgread.DuplicateBook
 }
 
 // mcpSourceOf builds the source over the engine of the queries, the store and the desk of the queries (nil without -queries). held gives the model the
@@ -150,7 +152,7 @@ func mcpSourceOf(engine *query.Engine, store graph.Store, reg *model.Registry, h
 		if held != nil {
 			r = held()
 		}
-		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap, Observe: gate.observe}
+		svc := &kgread.Service{Registry: r, Queries: engine.With(r), KGs: store, Log: gate.log, Grants: gate.grants, Now: gate.now, Cap: gate.cap, Observe: gate.observe, Duplicates: gate.duplicates}
 		if desk != nil {
 			svc.Reads = desk.reads.With(r)
 		}

@@ -217,7 +217,7 @@ func (e *Engine) readPoint(ctx context.Context, r *read, fp string) (graph.ReadP
 // asOf builds the as_of of the envelope; it names the sealed version when the
 // read point is one (or equals the change number of one).
 func (e *Engine) asOf(ctx context.Context, r *read) (AsOf, error) {
-	a := AsOf{KGID: r.kg.ID.String(), Generation: r.info.Generation, ChangeSeq: r.info.Seq}
+	a := AsOf{KGID: r.kg.ID.String(), KGAlias: AliasOf(r.kg), Generation: r.info.Generation, ChangeSeq: r.info.Seq}
 	if !r.info.Version.IsZero() {
 		v := r.info.Version.String()
 		a.SealedVersion = &v
@@ -293,4 +293,13 @@ func (e *Engine) object(ctx context.Context, r *read, id graph.ObjectID) (visibl
 	}
 	r.cache[id] = v
 	return v, nil
+}
+
+// AliasOf is the alias a KG answers to: "main" for the production KG, nil for any other.
+func AliasOf(kg graph.KG) *string {
+	if kg.Role != graph.RoleProduction {
+		return nil
+	}
+	alias := graph.MainAlias
+	return &alias
 }

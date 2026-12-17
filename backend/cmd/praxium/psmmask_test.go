@@ -39,6 +39,7 @@ type psmAccount struct {
 
 func psmTCP(t *testing.T) psmAccount {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	get := func(name string) string {
 		v, ok := kernel.LookupEnv("PRAXIUM_TEST_PG_TCP_" + name)
 		if !ok || v == "" {
@@ -242,7 +243,7 @@ func psmServe(t *testing.T, dsn string, extra ...string) psmServed {
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(20 * time.Second):
+		case <-patience(t, 20*time.Second):
 		}
 	})
 	out := psmServed{errs: errText}
@@ -251,12 +252,12 @@ func psmServe(t *testing.T, dsn string, extra ...string) psmServed {
 		out.addr = ln.Addr().String()
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	select {
 	case out.svc = <-services:
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server gave no service of the runs: %s", errText())
 	}
 	return out
@@ -265,11 +266,20 @@ func psmServe(t *testing.T, dsn string, extra ...string) psmServed {
 // psmGet is the body of a GET of the API of the server, with the development token.
 func psmGet(t *testing.T, s psmServed, path string) string {
 	t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+s.addr+path, nil)
+	return psmSend(t, s, http.MethodGet, path, "")
+}
+
+// psmSend is the body of a call of the API of the server, with the development token.
+func psmSend(t *testing.T, s psmServed, method, path, sent string) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), method, "http://"+s.addr+path, strings.NewReader(sent))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	if sent != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +346,7 @@ func TestPsmTheValuesOfTheSecretOfTwoPostgresSourcesWhoseValuesLoseAreInNoSenten
 		!strings.Contains(joined, "src_a duplicate_key web-*** ") {
 		t.Fatalf("the problems of the records:\n%s", joined)
 	}
-	objects := psmGet(t, s, "/v1/kgs/main/objects?filter[object_type][equals]=PhysicalServer")
+	objects := psmSend(t, s, http.MethodPost, "/v1/kgs/main/objects:search", `{"object_type":"PhysicalServer","shape":"items"}`)
 	if !strings.Contains(objects, `"web-***"`) || strings.Contains(objects, "node-") {
 		t.Errorf("the objects: %s", objects)
 	}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // scriptsDir is the folder of the release scripts of this work tree.
@@ -42,6 +44,7 @@ type planRepo struct {
 
 func newPlanRepo(t *testing.T) planRepo {
 	t.Helper()
+	pgconn.TestInParallel(t) // its own repository and its own environment for every command (ADR-0257)
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
 	gitIn(t, dir, "commit", "-q", "--allow-empty", "-m", "first")

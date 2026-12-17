@@ -57,16 +57,18 @@ type identState struct {
 	// KeyLinks are the link definitions that find their end by a key of the To side (ingest.IdentifyStart.KeyLinks).
 	KeyLinks []ingest.KeyLinks `json:"key_links,omitempty"`
 	// Waiting are the references that wait for a source that is not collected (ingest.IdentifyStart.Waiting).
-	Waiting  []ingest.WaitingRef   `json:"waiting_refs,omitempty"`
-	Reread   map[string]int        `json:"reread,omitempty"`
-	Feeds    []ingest.IdentifyFeed `json:"feeds"`
-	Schemes  map[string]int        `json:"schemes"`
-	Size     int                   `json:"size"`
-	Pages    int                   `json:"pages"`
-	Rounds   int                   `json:"rounds"`
-	Turns    int                   `json:"turns"`
-	Datasets []identDataset        `json:"datasets"`
-	Phase    string                `json:"phase"`
+	Waiting []ingest.WaitingRef   `json:"waiting_refs,omitempty"`
+	Reread  map[string]int        `json:"reread,omitempty"`
+	Feeds   []ingest.IdentifyFeed `json:"feeds"`
+	// Exceptions are the decisions of people about pairs of objects (ingest.IdentifyStart.Exceptions).
+	Exceptions []identException `json:"exceptions,omitempty"`
+	Schemes    map[string]int   `json:"schemes"`
+	Size       int              `json:"size"`
+	Pages      int              `json:"pages"`
+	Rounds     int              `json:"rounds"`
+	Turns      int              `json:"turns"`
+	Datasets   []identDataset   `json:"datasets"`
+	Phase      string           `json:"phase"`
 	// Cur and Cur2 and CurKey are the place in the range the phase goes through: the last record, page or group done.
 	Cur    int64  `json:"cur"`
 	Cur2   int64  `json:"cur2"`
@@ -108,7 +110,7 @@ func (s *identState) need() ingest.IdentifyNeed {
 
 // identRun is what a unit works for.
 type identRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	srcNo int64
 	runNo int64
 	st    *identState
@@ -118,7 +120,7 @@ type identRun struct {
 }
 
 // t is the name of a table of the KG of the run.
-func (r *identRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *identRun) t(table string) string { return r.sp.Ref(table) }
 
 // feedSQL are the literals of the feeds that the statements of the identification use: the feeds that make objects, and the order of
 // the keys of the model, for the feeds of every source whose plan was given (a feed is by the source and its number).
@@ -188,11 +190,11 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		if !slices.ContainsFunc(start.Feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == run.srcNo }) {
@@ -218,7 +220,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
@@ -272,22 +274,22 @@ func (s *Store) loadIdent(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err != nil {
 		return nil, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
-	return &identRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
+	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
 }
 
 // ownsCalc says that the tables of the computation are the run's: the comparison of the step before wrote its number there, and a
 // run that is not that one (it went back to wait for a confirmation and another run took the tables, or the tables were emptied) must
 // not read what is in them.
-func ownsCalc(ctx context.Context, tx *sql.Tx, kgNo, runNo int64) error {
+func ownsCalc(ctx context.Context, tx *sql.Tx, sp pgschema.Space, runNo int64) error {
 	var owned bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgschema.TableRef(kgNo, pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owned); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+sp.Ref(pgschema.TableCalcOwner)+" WHERE "+pgschema.ColRunNo+" = $1)", runNo).Scan(&owned); err != nil {
 		return dbErr(err, "read whose the tables of the computation are")
 	}
 	if !owned {

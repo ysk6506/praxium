@@ -3,6 +3,7 @@ import {
   ACCEPT_REASONS,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   describeEnd,
   describeRunError,
   EMPTY_CELL,
@@ -12,6 +13,7 @@ import {
   kindName,
   routeHash,
   runDuration,
+  runWarningName,
   type StartPermission,
   type SyncRun,
   titleOf,
@@ -36,7 +38,7 @@ import {
 } from "../ui";
 import { Async } from "./Async";
 import { GuardSection } from "./RunGuard";
-import { StageBadge } from "./RunParts";
+import { CellCode, StageBadge } from "./RunParts";
 import { ProblemsSection } from "./RunProblems";
 import { Report } from "./RunReport";
 
@@ -45,7 +47,7 @@ const reasonName = (code: string): string =>
 
 /** The cancel button, the question before it is sent, and what the server answered. */
 function CancelRun(props: {
-  readonly id: number;
+  readonly id: string;
   readonly asked: boolean;
   readonly newKey?: () => string;
 }) {
@@ -199,6 +201,40 @@ function ReviewRun(props: {
   );
 }
 
+/** The words of the cause as the server gave them: one line, the secrets already taken out. They are the source's own words, so they are shown as text and never as markup. */
+/** What a reader is told when there are words of a cause that the server did not give them (it decides who may read them). */
+const CAUSE_NOT_SHOWN =
+  "원인의 글에 소스의 낱말이 들어 있어서, 소스를 살펴볼 수 있는 역할(editor, operator, admin)만 볼 수 있습니다.";
+
+function CauseText({ text }: { readonly text: string }) {
+  return <span className="break-words">{text}</span>;
+}
+
+/** What a run that is over says of its end: the result, what to do next, and the code, class, reason and cause as the server gave them. */
+function endItems(
+  run: SyncRun,
+  end: NonNullable<ReturnType<typeof describeEnd>>,
+): (readonly [string, ReactNode])[] {
+  const items: (readonly [string, ReactNode])[] = [
+    [
+      "결과",
+      <Badge key="end" tone={end.tone}>
+        {end.title}
+      </Badge>,
+    ],
+    ["다음에 할 일", end.next],
+  ];
+  // The code is kept as it came: it is what a person gives the support to look the run up.
+  if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
+  if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
+  if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
+  const cause = run.end?.cause;
+  if (cause?.shown && cause.text !== null)
+    items.push(["끝 원인", <CauseText key="cause" text={cause.text} />]);
+  else if (cause) items.push(["끝 원인", CAUSE_NOT_SHOWN]);
+  return items;
+}
+
 function RunFacts({ run }: { readonly run: SyncRun }) {
   const end = describeEnd(run);
   const items: (readonly [string, ReactNode])[] = [
@@ -213,25 +249,46 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
     ["걸린 시간", runDuration(run) ?? EMPTY_CELL],
     ["마지막 갱신", formatTimestamp(run.updated_at)],
   ];
+  // A run applied after review although it was not started to be says why, and what a person does (ADR-0252).
+  if (run.apply_mode_reason) {
+    items.splice(5, 0, ["확인을 거치는 이유", applyModeReasonText(run.apply_mode_reason)]);
+  }
   if (run.cancel_asked_at !== null) {
     items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했습니다`]);
   }
-  if (end) {
-    items.push(
-      [
-        "결과",
-        <Badge key="end" tone={end.tone}>
-          {end.title}
-        </Badge>,
-      ],
-      ["다음에 할 일", end.next],
-    );
-    // The code is kept as it came: it is what a person gives the support to look the run up.
-    if (run.end?.code) items.push(["끝 코드", <Mono key="code">{run.end.code}</Mono>]);
-    if (run.end?.class) items.push(["끝 분류", endClassName(run.end.class)]);
-    if (run.end?.reason) items.push(["끝 이유", run.end.reason]);
-  }
+  if (end) items.push(...endItems(run, end));
   return <KeyValues items={items} />;
+}
+
+/** What went wrong after the run ended without changing how it ended, each with the server's words for why (or that there are words this reader may not read). */
+function RunWarnings({ run }: { readonly run: SyncRun }) {
+  const warnings = run.warnings ?? []; // a server older than this field does not send it
+  if (warnings.length === 0) return null;
+  return (
+    <Section
+      title="경고"
+      note="실행 중이나 끝난 뒤에 아래 일이 잘못됐지만, 실행은 위 결과로 끝났습니다."
+    >
+      <ul className="flex flex-col gap-2 text-sm">
+        {warnings.map((w) => (
+          <li key={`${w.code}/${w.dataset ?? ""}`}>
+            <p>
+              {w.dataset ? <CellCode>{w.dataset}</CellCode> : null} {runWarningName(w)}
+            </p>
+            {w.cause ? (
+              <p className="text-xs text-muted">
+                {w.cause.shown && w.cause.text !== null ? (
+                  <CauseText text={w.cause.text} />
+                ) : (
+                  CAUSE_NOT_SHOWN
+                )}
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
 }
 
 function RunBody(props: {
@@ -288,6 +345,7 @@ function RunBody(props: {
           </div>
         ) : null}
       </Section>
+      <RunWarnings run={run} />
       <GuardSection run={run} />
       <Section
         title="실행 보고서"
@@ -301,7 +359,7 @@ function RunBody(props: {
 }
 
 export interface RunScreenProps {
-  readonly id: number;
+  readonly id: string;
   /** Makes the `Idempotency-Key` of a cancel; tests give a counter. */
   readonly newKey?: () => string;
 }

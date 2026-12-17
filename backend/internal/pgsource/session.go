@@ -94,9 +94,9 @@ func (s *session) connect(ctx context.Context) error {
 		return conn.PingContext(cctx)
 	})
 	if err != nil && ctx.Err() == nil && cctx.Err() != nil {
-		return sourceErr(ingest.SrcTimeout, "the source did not answer within the time of the connection", nil)
+		return atTarget(withSub(sourceErr(ingest.SrcTimeout, "the source did not answer within the time of the connection", nil), ingest.SubTimeout), s.st.host, s.st.port)
 	}
-	return classifyPinned(ctx, err, s.st.pins)
+	return atTarget(classifyPinned(ctx, err, s.st.pins), s.st.host, s.st.port)
 }
 
 // closeLater closes every connection of the read a little after the context ends (cancelled or out of time), whatever

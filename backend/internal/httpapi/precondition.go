@@ -12,6 +12,12 @@ import (
 
 // ifMatch holds a change to the tag the caller read the resource with. It answers the problem itself and says false when the change must not go on.
 func (c *call) ifMatch(current string) bool {
+	return c.ifMatchChanged(current, nil)
+}
+
+// ifMatchChanged is ifMatch for a resource that keeps its earlier forms: changed says which fields differ between the tag the caller sent and the current
+// one (nil when it cannot tell, and then the answer leaves changed_fields out).
+func (c *call) ifMatchChanged(current string, changed func(sent string) []string) bool {
 	got := c.r.Header.Get("If-Match")
 	switch {
 	case strings.TrimSpace(got) == "":
@@ -22,7 +28,11 @@ func (c *call) ifMatch(current string) bool {
 		if current != "" {
 			c.w.Header().Set("ETag", current)
 		}
-		c.fail("conflict.version_mismatch", map[string]any{"current_etag": current})
+		var fields []string
+		if changed != nil {
+			fields = changed(got)
+		}
+		c.failWith("conflict.version_mismatch", map[string]any{"current_etag": current}, fields, nil)
 	}
 	return false
 }

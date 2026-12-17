@@ -111,6 +111,14 @@ const (
 	TriggerRefresh = "refresh"
 )
 
+// The reasons a run is applied after confirmation although it was started to be applied at once (RunOpen.ApplyReason).
+const (
+	// ApplyReasonFirstRun is the first run of a source that a definition set of a high risk grade reaches: it waits for a person to see what it would change.
+	ApplyReasonFirstRun = "first_run_high_risk"
+	// ApplyReasonSchedule is a run that the schedule of its source starts and asks to apply after review.
+	ApplyReasonSchedule = "schedule_after_review"
+)
+
 // RunOpen is what opens a run: the source of a KG, what starts it, and the server that does it for the term of a lease. The
 // definition set is the hash of the definitions the run reads its rows by (the plans of the sources of its KG and their model,
 // PlanBundle.DefinitionSet); a run that sees another set later is not the run it began as. SetNo and SetHash are the number D-n and
@@ -119,11 +127,14 @@ const (
 // definition set of the run's source (PlanBundle.SourceSet, ADR-0235): the set the marks of the source are told by, whether the source
 // applied by the set it has now or by another. A run opened without it is told by DefinitionSet.
 type RunOpen struct {
-	KG            graph.KGID
-	Source        string
-	Kind          string
-	Trigger       string
-	ApplyMode     string
+	KG        graph.KGID
+	Source    string
+	Kind      string
+	Trigger   string
+	ApplyMode string
+	// ApplyReason says why the run is applied after confirmation when it was not asked to be (ApplyReasonFirstRun, ApplyReasonSchedule); empty for a run that is applied
+	// as it was asked (ADR-0252).
+	ApplyReason   string
 	DefinitionSet kernel.Hash
 	SourceSet     kernel.Hash
 	SetNo         int64

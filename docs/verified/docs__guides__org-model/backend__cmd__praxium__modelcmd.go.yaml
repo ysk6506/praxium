@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelcmd.go"
-hash: "7864b97fdd263074"
-date: "2026-12-03"
-note: "modelcmd.go와 modelrun.go의 apply 도움말과 출력이 PostgreSQL 서버의 도는 중 반영과 -endpoint를 말하게 바뀐 것과 대조해 1절, 7절, 9절을 고침(ADR-0162)"
-text_changed: true
-doc_hash: "1d15028c604909bf"
+hash: "d08a19208f30cbc0"
+date: "2026-12-17"
+note: "modelcmd.go의 apply 도움말에 같은 변경을 다시 보내면 already proposed로 말한다는 한 문장만 더했다. 안내서의 서버로 보내는 설명과 대조했고 고칠 것은 없었다"
+text_changed: false
+doc_hash: "3ab94b8b44807c6a"

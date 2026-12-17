@@ -36,6 +36,8 @@ type held struct {
 	// sources are the sources of the set by id, every one of them: a source with no mapping, or whose mapping another source pairs
 	// with, has no plan of its own and is still a source of the set (a run names it, and is told what it is).
 	sources map[string]ingest.Source
+	// exceptions are the decisions of people about pairs of objects the identification reads (ADR-0242); they are no part of the set's hash.
+	exceptions []ingest.IdentityException
 }
 
 // holder holds the bundle of a server. cur is what the requests take; staged is the bundle a following brings the KGs to while it
@@ -218,21 +220,33 @@ func (r heldReader) read(ctx context.Context) (*held, error) {
 	if err != nil {
 		return nil, &heldError{dir: r.dir, cause: err}
 	}
-	var plans []*ingest.Plan
-	if len(stored.sources)+len(stored.mappings) > 0 {
-		if plans, err = ingest.CompileSet(reg, stored.set()); err != nil {
-			return nil, &heldError{dir: r.dir, cause: err, compile: true}
-		}
+	plans, err := compileStored(reg, stored)
+	if err != nil {
+		return nil, &heldError{dir: r.dir, cause: err, compile: true}
 	}
 	setHash, err := effectiveHash(st.std, st.head)
 	if err != nil {
 		return nil, err
 	}
 	h, err := r.bundle(st.head.No, setHash, reg, plans)
-	if err == nil {
-		h.sources = stored.sources
+	if err != nil {
+		return h, err
 	}
-	return h, err
+	h.sources = stored.sources
+	items, err := st.svc.SetItems(ctx, st.head.No)
+	if err != nil {
+		return nil, &heldError{dir: r.dir, cause: err}
+	}
+	h.exceptions = identityExceptionsOf(reg, items)
+	return h, nil
+}
+
+// compileStored compiles the sources and mappings of a set (no plans when it has none).
+func compileStored(reg *model.Registry, stored *storedIngestion) ([]*ingest.Plan, error) {
+	if len(stored.sources)+len(stored.mappings) == 0 {
+		return nil, nil
+	}
+	return ingest.CompileSet(reg, stored.set())
 }
 
 // effectiveHash is the effective hash of a set: its content hash with the standard model of this build as the baseline (ADR-0142

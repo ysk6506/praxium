@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"cmp"
+	"math"
 	"slices"
 )
 
@@ -74,4 +75,26 @@ func RankTies(plans []*Plan) []RankTie {
 			cmp.Compare(x.AttrRank, y.AttrRank))
 	})
 	return out
+}
+
+// SourceRankOf gives, for the plans of a set, the place a source has for an attribute of an object type: the rank of the source and the lowest rank of the attribute among
+// its feeds that give it. A source that gives the attribute in no feed gets the rank of the source and the highest of the attribute, so it comes after the ones that do.
+// A merge of two objects (ADR-0242 decision 4) orders the values of the two by it.
+func SourceRankOf(plans []*Plan) func(typeName, attr, source string) (sourceRank, attrRank int) {
+	givers := rankGivers(plans)
+	ranks := map[string]int{}
+	for _, p := range plans {
+		if p != nil {
+			ranks[p.Source.ID] = p.Source.Rank
+		}
+	}
+	return func(typeName, attr, source string) (int, int) {
+		attrRank := math.MaxInt
+		for _, g := range givers[rankAttr{typeName, attr}] {
+			if g.source == source && g.arank < attrRank {
+				attrRank = g.arank
+			}
+		}
+		return ranks[source], attrRank
+	}
 }

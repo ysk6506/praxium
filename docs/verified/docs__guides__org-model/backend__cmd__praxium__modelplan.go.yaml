@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelplan.go"
-hash: "f52d13b0902ef78b"
-date: "2026-12-03"
-note: "modelplan.go의 compareOverlays가 판정 함수를 늘 받게 정리한 것뿐이라 안내서의 명령, 분류, 출력에 바뀔 것이 없음을 확인"
+hash: "0352e7a5898d5f85"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
 text_changed: true
-doc_hash: "b7bec773eab8da59"
+doc_hash: "9b267221f0a03dd7"

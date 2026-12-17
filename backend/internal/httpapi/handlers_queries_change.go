@@ -62,6 +62,8 @@ type proposedChange struct {
 	graded   bool
 	state    string
 	setNo    int64
+	// repeated says the caller had the very same change open already: the proposal is that one and nothing new was opened.
+	repeated bool
 }
 
 func (p proposedChange) view(saved any) map[string]any { return p.viewAs("saved_query", saved) }
@@ -84,9 +86,15 @@ func (p proposedChange) viewAs(key string, saved any) map[string]any {
 		count = 0 // nothing was proposed (the table of a server with no definition store, or a definition that is as it was)
 	}
 	out := map[string]any{"state": p.state, "proposal_id": textOrNil(p.proposal.ID), "risk_grade": textOrNil(string(p.risk.Grade)),
-		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "set_no": nil, key: saved}
+		"approvals_needed": map[string]any{"count": count, "roles": roles}, "approvals_given": given, "approval_requirements": nil, "set_no": nil, key: saved}
+	if p.proposal.ID != "" && p.graded && p.state != changeMerged {
+		out["approval_requirements"] = approvalRequirementsView(need, p.proposal)
+	}
 	if p.state == changeMerged && p.setNo > 0 {
 		out["set_no"] = p.setNo
+	}
+	if p.repeated {
+		out["already_proposed"] = true
 	}
 	return out
 }
@@ -105,8 +113,13 @@ func branchTitle(prefix, name string) string {
 // caller approve it, the caller does, and an approved proposal that nothing waits in front of is merged. A proposal that is not merged is left in review. A
 // change that the check of the merged set refuses is closed as rejected and answered with its problems.
 func (c *call) proposeChange(ch *DefinitionChanges, branch, title string, changes []definitions.Change) (proposedChange, error) {
+	return c.proposeChangeBy(ch, branch, title, changes, "", "")
+}
+
+// proposeChangeBy is proposeChange for a caller that states the person it acts for and its run (an agent; a person states neither).
+func (c *call) proposeChangeBy(ch *DefinitionChanges, branch, title string, changes []definitions.Change, onBehalfOf, runID string) (proposedChange, error) {
 	ctx := c.r.Context()
-	actor, ok := c.changeActor("", "")
+	actor, ok := c.changeActor(onBehalfOf, runID)
 	if !ok {
 		return proposedChange{}, errAnswered
 	}
@@ -124,6 +137,9 @@ func (c *call) proposeChange(ch *DefinitionChanges, branch, title string, change
 		out.state = changeUnchanged
 		return out, err
 	}
+	if twin, found, err := ch.Svc.OpenTwin(ctx, p); err != nil || found {
+		return c.repeatedChange(ch, out, twin, actor, err)
+	}
 	if out.proposal, err = ch.Svc.RequestReview(ctx, p.ID, actor); err != nil {
 		return out, c.closeFailed(ch, p.ID, actor, err)
 	}
@@ -137,6 +153,29 @@ func (c *call) proposeChange(ch *DefinitionChanges, branch, title string, change
 		return out, nil
 	}
 	return c.approveAndMerge(ch, out, actor)
+}
+
+// repeatedChange is the end of a change that the caller has open already: the draft that was just made is closed, and the answer is the proposal that holds the same
+// change, with what it still needs, so that sending a change again opens no second proposal for the approvers to look at (ADR-0252).
+func (c *call) repeatedChange(ch *DefinitionChanges, out proposedChange, twin definitions.Proposal, actor definitions.Actor, cause error) (proposedChange, error) {
+	if cause != nil {
+		return out, c.closeFailed(ch, out.proposal.ID, actor, cause)
+	}
+	if _, err := ch.Svc.Close(c.r.Context(), out.proposal.ID, actor, definitions.CloseAbandoned); err != nil {
+		return out, err
+	}
+	out = proposedChange{proposal: twin, state: changeInReview, repeated: true}
+	if twin.State == definitions.ProposalApproved {
+		out.state = changeApproved
+	}
+	ans, has, ok := c.dryRun(ch, twin, false)
+	if !ok {
+		return out, errAnswered
+	}
+	if has {
+		out.risk, out.graded = ans.DryRun.Risk, true
+	}
+	return out, nil
 }
 
 // gradeProposal runs the dry run of the proposal in review and keeps its risk grade; a migration the change needs and has not written closes the proposal.
@@ -296,7 +335,7 @@ func (c *call) answerWithoutProposal(svc QueryService, plan SavedQueryPlan) bool
 		return true
 	}
 	c.w.Header().Set("ETag", cur.ETag())
-	c.ok(proposedChange{state: changeUnchanged}.view(savedQueryView(cur)), nil)
+	c.ok(proposedChange{state: changeUnchanged}.view(c.savedQueryView(cur)), nil)
 	return true
 }
 
@@ -317,5 +356,5 @@ func (c *call) answerMerged(svc QueryService, plan SavedQueryPlan, out proposedC
 	if plan.New {
 		status = http.StatusCreated
 	}
-	c.writeJSON(status, jsonMediaType, envelope{Data: out.view(savedQueryView(cur)), Meta: map[string]any{"trace_id": c.trace}})
+	c.writeJSON(status, jsonMediaType, envelope{Data: out.view(c.savedQueryView(cur)), Meta: map[string]any{"trace_id": c.trace}})
 }

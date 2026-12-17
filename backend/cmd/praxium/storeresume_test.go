@@ -11,6 +11,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -18,6 +19,7 @@ import (
 // KG and the head it had before the work started.
 func rsmLeftHalfDone(t *testing.T, restore bool) (dsn string, kg graph.KG, before graph.Head) {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	ctx := context.Background()
 	dsn = pgstore.NewTestDatabase(t)
 	st, err := pgstore.Open(ctx, pgstore.Config{DSN: dsn, LeaseClock: pgstore.LeaseClockCaller})

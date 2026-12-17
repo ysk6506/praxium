@@ -99,7 +99,7 @@ func (r Request) normalize(c *collector, source string, d Dataset, at string) Re
 			"source %s, dataset %s: the method %q is neither GET nor POST", source, d.ID, clip(r.Method, idClipAt))
 	case r.Method == MethodPost && !d.PostReads:
 		c.add(ecAdPostRead, at+ptr("method"), Params{"source": source, "dataset": d.ID},
-			"source %s, dataset %s: the request is a POST, so the dataset has to say \"post_reads\": true, that this POST only reads", source, d.ID)
+			"source %s, dataset %s: the request is a POST, so the dataset has to say \"post_reads\": true, that this POST only reads (a POST among the steps of a dataset: the dataset says it; among the steps of a read: the read says it)", source, d.ID)
 	}
 	if r.Body != nil && r.Method != MethodPost {
 		c.add(ecAdBodyPost, at+ptr("body"), Params{"source": source, "dataset": d.ID}, "source %s, dataset %s: a body is for a POST", source, d.ID)

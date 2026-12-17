@@ -95,7 +95,7 @@ func (c *call) unsavedInput() (SourceOpInput, sourceOpBody, bool) {
 	target := access.Target{Kind: "source"}
 	for _, ability := range []access.Ability{access.AbilityEditDefinitions, access.AbilityRunSources} {
 		if !c.s.authz.Decide(c.subject, ability, target).Allowed {
-			c.fail("permission.role_missing", map[string]any{"required": rolesOf(ability), "ability": string(ability)})
+			c.failRole(ability, "check a source definition that is not stored", nil)
 			return SourceOpInput{}, body, false
 		}
 	}
@@ -227,7 +227,7 @@ func (c *call) runSourceIntrospect(in SourceOpInput) {
 // else's handle is found.
 func (c *call) handleSamples(handle string) (map[string][]json.RawMessage, bool) {
 	if !c.s.authz.Decide(c.subject, access.AbilityInspectSources, access.Target{Kind: "source"}).Allowed {
-		c.fail("permission.role_missing", map[string]any{"required": rolesOf(access.AbilityInspectSources), "ability": string(access.AbilityInspectSources)})
+		c.failRole(access.AbilityInspectSources, "read the samples of a source", nil)
 		return nil, false
 	}
 	rows, ok := c.s.samples.take(c.subject.ID, handle)

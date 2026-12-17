@@ -1027,7 +1027,7 @@
           },
           "group": {
             "type": "string",
-            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay) or definition for what is wrong before the document is read."
+            "description": "The group: one of the nine groups of the problems; for a code of a check, the first word of the code, which is the kind of document it is about (source, mapping, objective, alert_rule, edge_definition, saved_query, type_overlay, identity_exceptions) or definition for what is wrong before the document is read."
           },
           "status": {
             "type": ["integer", "null"],
@@ -1041,6 +1041,14 @@
           "meaning": {
             "type": "string",
             "description": "What the code means, in English. The words a screen shows are the screen's own: it builds them from the code and params."
+          },
+          "message": {
+            "type": "string",
+            "description": "For a problem: what happened, in the words the server gives when it has no params to fill in. The answer of a real failure has the same sentence with its params in it."
+          },
+          "fix": {
+            "type": "string",
+            "description": "For a problem: what the caller does next. Every problem has one."
           },
           "params": {
             "type": "array",

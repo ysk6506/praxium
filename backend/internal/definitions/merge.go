@@ -56,7 +56,8 @@ func (s *Service) Merge(ctx context.Context, in MergeInput) (MergeResult, error)
 	if err != nil {
 		return MergeResult{}, err
 	}
-	if err := s.checkStale(ctx, b, head, headNo); err != nil {
+	entries, err := s.rebaseEntries(ctx, b, head, headNo)
+	if err != nil {
 		return MergeResult{}, err
 	}
 	semantic, err := s.semanticConflicts(ctx, b, head)
@@ -66,10 +67,12 @@ func (s *Service) Merge(ctx context.Context, in MergeInput) (MergeResult, error)
 	if len(semantic) > 0 {
 		return MergeResult{}, conflictRefusal(semantic)
 	}
-	if err := s.runCheck(ctx, in.Check, head, b); err != nil {
+	rebased := b
+	rebased.Entries = entries
+	if err := s.runCheck(ctx, in.Check, head, rebased); err != nil {
 		return MergeResult{}, err
 	}
-	return s.writeMerge(ctx, in, b, p, head)
+	return s.writeMerge(ctx, in, b, entries, p, head)
 }
 
 // checkStale refuses a branch that touches an item the main line has changed since the base.
@@ -116,9 +119,9 @@ func headEntries(head *Set) []SetEntry {
 	return head.Entries
 }
 
-func (s *Service) writeMerge(ctx context.Context, in MergeInput, b Branch, p Proposal, head *Set) (MergeResult, error) {
-	changes := make([]Change, len(b.Entries))
-	for i, e := range b.Entries {
+func (s *Service) writeMerge(ctx context.Context, in MergeInput, b Branch, entries []BranchEntry, p Proposal, head *Set) (MergeResult, error) {
+	changes := make([]Change, len(entries))
+	for i, e := range entries {
 		changes[i] = Change{ItemID: e.ItemID, Kind: e.Kind, Name: e.Name, SchemaVersion: e.SchemaVersion, Body: e.Body, Remove: e.Op == OpRemove}
 	}
 	now := s.now()

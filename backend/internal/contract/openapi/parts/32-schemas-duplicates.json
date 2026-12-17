@@ -1,0 +1,895 @@
+{
+  "components": {
+    "schemas": {
+      "DuplicateEvidence": {
+        "type": "object",
+        "description": "One thing that made two objects a candidate: the name of the key or sign that matched and a hash of the value. The scan keeps no value; the one read of a candidate reads the values again from the two objects, within the caller's grade.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The key or sign that matched, as the identity judge of the type names it (for example management_address)."
+          },
+          "value_hash": {
+            "type": "string",
+            "description": "A hash of the value both objects have. The same value gives the same hash within a type, so two candidates that matched on one value can be told. Empty when the match has no single value."
+          },
+          "values": {
+            "type": "array",
+            "description": "Only in the read of one candidate: the value each object has for the sign, as the caller reads it. A value above the caller's grade is masked (masked true, no value).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "description": "The object."
+                },
+                "attribute": {
+                  "type": "string",
+                  "description": "The property the value is of."
+                },
+                "value": {
+                  "description": "The value."
+                },
+                "masked": {
+                  "type": "boolean",
+                  "description": "True when the caller's grade does not let it read the value."
+                }
+              },
+              "required": ["object_id", "attribute"]
+            }
+          }
+        },
+        "required": ["name", "value_hash"]
+      },
+      "DuplicateObject": {
+        "type": "object",
+        "description": "One of the two objects of a candidate. In a list: who it is and how many links it has. In the read of one candidate: the object as get gives it (attributes within the caller's grade, link counts, provenance). An object that was retired since the scan is told as gone.",
+        "properties": {
+          "object_id": {
+            "type": "string",
+            "description": "The id of the object."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The type of the object."
+          },
+          "display_name": {
+            "type": "string",
+            "description": "The name of the object. An object that is gone has the last name it had, when the caller reads it."
+          },
+          "link_counts": {
+            "type": "object",
+            "description": "How many links go out of the object and into it.",
+            "properties": {
+              "out": {
+                "type": "integer",
+                "description": "Links out."
+              },
+              "in": {
+                "type": "integer",
+                "description": "Links in."
+              }
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "description": "Only in the read of one candidate: the attributes of the object within the caller's grade, as get gives them (a value above the grade is masked).",
+            "items": {
+              "type": "object",
+              "description": "One attribute with its evidence: name, value, grade, basis, masked and the rest of what get gives."
+            }
+          },
+          "provenance_refs": {
+            "type": "array",
+            "description": "Only in the read of one candidate: where the object's values came from (source/dataset/key).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "gone": {
+            "type": "boolean",
+            "description": "True when the object is retired and the caller reads nothing of it."
+          }
+        },
+        "required": ["object_id"]
+      },
+      "DuplicateCandidate": {
+        "type": "object",
+        "description": "Two objects of one type that may be one thing. The scan found them by evidence (ADR-0242); it never merges them. A caller sees a candidate only when it reads both objects.",
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "description": "The id of the candidate; the same pair always has the same id."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The type of the two objects."
+          },
+          "verdict": {
+            "type": "string",
+            "enum": ["same", "possibly_same", "none"],
+            "description": "What the evidence says: same (a strong key matches), possibly_same (signs add up to the score), none (a pair that a person decided and the scan never found)."
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "How strong the evidence is, from 0 to 1."
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open", "decided", "stale", "merged_without_decision"],
+            "description": "open: to be looked at. decided: a row of the definitions decides it. stale: the evidence or an object is gone; it is kept for seven days and then removed. merged_without_decision: the two were merged and no row decides it now (the row was taken out); the merge stays, and splitting needs a decision of different."
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["", "same", "different"],
+            "description": "What the definitions decide of the pair; empty while it is open. It follows the row of the exceptions of the type and is derived from it."
+          },
+          "evidence": {
+            "type": "array",
+            "description": "What matched.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateEvidence"
+            }
+          },
+          "source_ids": {
+            "type": "array",
+            "description": "The sources that hold either of the two objects.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "objects": {
+            "type": "array",
+            "description": "The two objects, the one with the lower id first.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateObject"
+            }
+          },
+          "first_seq": {
+            "type": "integer",
+            "description": "The change number the candidate was first found at."
+          },
+          "last_seq": {
+            "type": "integer",
+            "description": "The change number it was last found at."
+          },
+          "merge_preview": {
+            "$ref": "#/components/schemas/DuplicateMergePreview"
+          },
+          "apply_state": {
+            "type": "string",
+            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "enum": [
+              "",
+              "waiting_for_lease",
+              "applied",
+              "too_large",
+              "blocked",
+              "decision_contradicted"
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "description": "What the application of the decision found, in the list and in the read of one candidate. The list tells each problem by its kind and place; the key lines of key_origin_unclear are in the read of one candidate.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateProblem"
+            }
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only in the read of one candidate whose two objects are merged: every key line of the merge with the object that gets it back in a split when nobody assigns it (owner; null for a line nothing tells, which a revert has to assign). Any of them can be given to either object in the key_assignments of the revert, which overrides the owner. Lines are told by reference and key name, never by a value.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            }
+          }
+        },
+        "required": [
+          "candidate_id",
+          "object_type",
+          "verdict",
+          "score",
+          "state",
+          "decision",
+          "evidence",
+          "source_ids",
+          "objects",
+          "first_seq",
+          "last_seq"
+        ]
+      },
+      "DuplicateMeta": {
+        "type": "object",
+        "description": "The meta of a read of candidates: the state of the KG the objects were read at and how it was served. The counts of what was hidden are left out on purpose: a candidate with an object the caller cannot read is not there for it.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "served_by": {
+            "type": "object",
+            "description": "How the read was served."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model_limits": {
+            "type": "array",
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["trace_id"]
+      },
+      "DuplicateListMeta": {
+        "type": "object",
+        "description": "DuplicateMeta with how much of the list the page holds. For a caller whose reads are cut, total counts what the pages proved; truncated with the reason scan_window says one request looked at as many candidates as it may and the page is short: go on with the cursor.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "as_of": {
+            "$ref": "#/components/schemas/AsOf"
+          },
+          "served_by": {
+            "type": "object",
+            "description": "How the read was served."
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Warnings of the read.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model_limits": {
+            "type": "array",
+            "description": "What the model does not say.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": ["trace_id", "result_complete"]
+      },
+      "DuplicateCandidateList": {
+        "type": "object",
+        "description": "A page of candidates, the likeliest first. For a caller whose reads are cut by type or by row, total counts what the pages proved and is gte when more may follow.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The candidates of this page.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCandidate"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateCandidateAnswer": {
+        "type": "object",
+        "description": "One candidate with its objects read as the caller reads them.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateCandidate"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateScan": {
+        "type": "object",
+        "description": "How far the scan for duplicates of a KG is. A caller whose reads are cut by type or by row is told how far and when (detail false), not what the scan found: those counts are of the whole KG.",
+        "properties": {
+          "watermark_seq": {
+            "type": "integer",
+            "description": "The change number up to which the scan has seen the changes."
+          },
+          "behind": {
+            "type": "integer",
+            "description": "How many change numbers the KG is ahead of the scan."
+          },
+          "passes": {
+            "type": "integer",
+            "description": "How many passes the scan has made."
+          },
+          "last_pass_at": {
+            "type": ["string", "null"],
+            "description": "When the last pass ended, UTC; null before the first."
+          },
+          "detail": {
+            "type": "boolean",
+            "description": "Whether the counts below are given."
+          },
+          "last_pass": {
+            "type": "object",
+            "description": "What the last pass did. Only when detail is true.",
+            "properties": {
+              "seen": {
+                "type": "integer",
+                "description": "Objects looked at."
+              },
+              "candidates": {
+                "type": "integer",
+                "description": "Candidates kept."
+              },
+              "shared_value": {
+                "type": "integer",
+                "description": "Values that too many objects share."
+              },
+              "conflicts": {
+                "type": "integer",
+                "description": "Pairs that conflict."
+              },
+              "millis": {
+                "type": "integer",
+                "description": "How long it took, in milliseconds."
+              }
+            }
+          },
+          "shared_value": {
+            "type": "integer",
+            "description": "How many values were left out because more objects share them than the block holds. Only when detail is true."
+          },
+          "conflicts": {
+            "type": "integer",
+            "description": "How many pairs were judged to conflict. Only when detail is true."
+          },
+          "candidate_cap_reached": {
+            "type": "array",
+            "description": "The types that reached their limit of candidates, whose new candidates are not kept. Only when detail is true.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rescans": {
+            "type": "array",
+            "description": "The types asked to be scanned again that are not done. Only when detail is true.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["watermark_seq", "behind", "passes", "last_pass_at", "detail"]
+      },
+      "DuplicateScanAnswer": {
+        "type": "object",
+        "description": "The state of the scan.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DuplicateScan"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateRescanRequest": {
+        "type": "object",
+        "description": "The type to scan again.",
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "description": "The name of an object type of the model.",
+            "minLength": 1
+          }
+        },
+        "required": ["object_type"]
+      },
+      "DuplicateRescanAnswer": {
+        "type": "object",
+        "description": "The rescan was asked.",
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The rescan that was asked: the type and that the scan will look at it again.",
+            "properties": {
+              "object_type": {
+                "type": "string",
+                "description": "The type."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["asked"],
+                "description": "asked: the scan looks at the type again soon."
+              }
+            },
+            "required": ["object_type", "state"]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "DuplicateDecisionRequest": {
+        "type": "object",
+        "description": "What a person decides about a candidate (ADR-0242 decision 5).",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "description": "same: the two objects are one thing and are merged. different: they are two things and the pair is never raised again.",
+            "enum": ["same", "different"]
+          },
+          "survivor": {
+            "type": "string",
+            "description": "For same: the object that stays (one of the two). Left out, the one that was made first stays, and the smaller id when both were made at once."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the person decided so. It is needed, is at most 1000 characters, and is never put in an audit line.",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": ["verdict", "reason"]
+      },
+      "DuplicateKeyAssignments": {
+        "type": "array",
+        "description": "For the proposal to revert a merge: which of the two objects keeps each key line of the merge (the key_lines of the read of the candidate or of the event). Any line of the merge may be given, at most once, and a given line overrides the owner it has; a line left out keeps its owner. A line nothing tells (owner null) has to be given. A line that is not of the merge, a line given twice and an object that is not of the pair are refused. It is approved like any revert and applied by the same split.",
+        "maxItems": 64,
+        "items": {
+          "$ref": "#/components/schemas/DuplicateKeyAssignment"
+        }
+      },
+      "IdentityRevertRequest": {
+        "type": "object",
+        "description": "The reason to undo a merge, and optionally who keeps each key line of the merge.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the merge is undone. It is needed, is at most 1000 characters, and is never put in an audit line.",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "key_assignments": {
+            "$ref": "#/components/schemas/DuplicateKeyAssignments"
+          }
+        },
+        "required": ["reason"]
+      },
+      "DuplicateMergePreview": {
+        "type": "object",
+        "description": "What putting the two objects of a candidate together would do, as far as the caller reads them. It tells places and counts, never a value.",
+        "properties": {
+          "links_if_absorbed": {
+            "type": "array",
+            "description": "For each object, how many links would move to the other if it were the one that is absorbed.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object_id": {
+                  "type": "string",
+                  "description": "The object."
+                },
+                "links": {
+                  "type": "integer",
+                  "description": "How many links it has."
+                }
+              },
+              "required": ["object_id", "links"]
+            }
+          },
+          "differing_properties": {
+            "type": "array",
+            "description": "The properties both objects have a value of and that differ. The value of the source that comes first in the order of the sources stays; the other is told as merge_value_differs.",
+            "items": {
+              "type": "string",
+              "description": "The name of the property."
+            }
+          },
+          "scope_changes": {
+            "type": "array",
+            "description": "The scope keys whose value differs: who reads by them sees the merged object change scope, so an approval needs to cover both.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "property": {
+                  "type": "string",
+                  "description": "The scope key."
+                }
+              },
+              "required": ["property"]
+            }
+          }
+        },
+        "required": ["links_if_absorbed", "differing_properties", "scope_changes"]
+      },
+      "DuplicateProblem": {
+        "type": "object",
+        "description": "A thing the application of a decision found: where and how sure, never the value.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "merge_value_differs (a value lost to another), decision_contradicted (a pair decided to be different has a strong key in common now) or merge_refused (the merge was refused, location says why).",
+            "enum": ["merge_value_differs", "decision_contradicted", "merge_refused"]
+          },
+          "location": {
+            "type": "string",
+            "description": "The property, the key or the reason."
+          },
+          "grade": {
+            "type": "string",
+            "description": "The grade of the value that lost; empty for the other kinds."
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only in the read of one candidate, and for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of (owner null). Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            }
+          }
+        },
+        "required": ["kind", "location", "grade"]
+      },
+      "DuplicateKeyLine": {
+        "type": "object",
+        "description": "A key line of the identification index that the objects of a merge hold: one the merge moved, one the survivor had of its own, or one made while they were one thing. It tells the key by its name and the line by a reference, never by a value.",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The reference of the line (kl- and sixteen hexadecimal characters). It is the same for the same line and says nothing of the value.",
+            "pattern": "^kl-[0-9a-f]{16}$"
+          },
+          "key": {
+            "type": "string",
+            "description": "The name of the key: the names of the properties and the identifier schemes it is made of, joined by +. It is read from the text the index kept of the line, and else from the keys the values of the two objects make, now and before the merge. Empty when nothing says it; key_reason then says why."
+          },
+          "key_reason": {
+            "type": "string",
+            "description": "Only when key is empty: value_gone means the index kept no text of the key and no value of the two objects, now or before the merge, makes it (the source changed the value since, or the line is older).",
+            "enum": ["value_gone"]
+          },
+          "sides": {
+            "type": "array",
+            "description": "The two objects the line may go to: the one that was absorbed, then the one it was merged into. A key assignment names one of them.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "description": "The sources whose runs made the line.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "description": "The object that gets the line in a split when nobody assigns it: the absorbed object for a line the merge moved from it or that its records made, the other one for a line the survivor had of its own. null when nothing tells the owner of a line made while merged; then a revert has to assign it. A key assignment overrides it."
+          }
+        },
+        "required": ["line", "key", "sides", "sources", "owner"]
+      },
+      "DuplicateKeyAssignment": {
+        "type": "object",
+        "description": "Gives one key line to one of the two objects of the pair.",
+        "properties": {
+          "line": {
+            "type": "string",
+            "description": "The reference of the key line, as the key_lines of the candidate or of the event tell it (any line of the merge).",
+            "pattern": "^kl-[0-9a-f]{16}$"
+          },
+          "keeps": {
+            "type": "string",
+            "description": "The id of the object that holds the line after the split: the absorbed object takes it back, the other one keeps it. It overrides what the origin of the line says."
+          }
+        },
+        "required": ["line", "keeps"]
+      },
+      "DuplicateDecisionAnswer": {
+        "type": "object",
+        "description": "The proposal a decision made, with what it would do.",
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "Where the proposal stands and what it would do.",
+            "properties": {
+              "state": {
+                "type": "string",
+                "description": "unchanged: the definitions hold the decision already. in_review: the proposal waits for approval. approved: approved and waiting in the queue. merged: merged."
+              },
+              "proposal_id": {
+                "type": ["string", "null"],
+                "description": "The proposal; null when nothing was proposed."
+              },
+              "risk_grade": {
+                "type": ["string", "null"],
+                "description": "The risk grade of the proposal (R1 to R3)."
+              },
+              "approvals_needed": {
+                "type": "object",
+                "description": "How many approvals, by which roles.",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "description": "How many approvals."
+                  },
+                  "roles": {
+                    "type": "array",
+                    "description": "The roles that may approve.",
+                    "items": {
+                      "type": "string",
+                      "description": "A role."
+                    }
+                  }
+                },
+                "required": ["count", "roles"]
+              },
+              "already_proposed": {
+                "type": "boolean",
+                "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change."
+              },
+              "approvals_given": {
+                "type": "integer",
+                "description": "How many approvals the proposal has."
+              },
+              "set_no": {
+                "type": ["integer", "null"],
+                "description": "The number of the set of definitions the merge made; null before the merge."
+              },
+              "item": {
+                "description": "Always null: the item of the exceptions is not given back, the caller reads it by its own route."
+              },
+              "candidate_id": {
+                "type": "string",
+                "description": "The candidate the decision is about."
+              },
+              "pair": {
+                "type": "array",
+                "description": "The two objects of the pair, the smaller id first.",
+                "items": {
+                  "type": "string",
+                  "description": "An object id."
+                }
+              },
+              "verdict": {
+                "type": "string",
+                "description": "The verdict of the row.",
+                "enum": ["same", "different"]
+              },
+              "merge_preview": {
+                "$ref": "#/components/schemas/DuplicateMergePreview"
+              },
+              "dry_run": {
+                "type": "object",
+                "description": "The summary of the dry run of the proposal.",
+                "properties": {
+                  "adds": {
+                    "type": "integer",
+                    "description": "Items it adds."
+                  },
+                  "modifies": {
+                    "type": "integer",
+                    "description": "Items it changes."
+                  },
+                  "removes": {
+                    "type": "integer",
+                    "description": "Items it removes."
+                  },
+                  "kg_effect": {
+                    "type": "string",
+                    "description": "What it does to the KG: none, for the item of the exceptions, since the merge is the work of the job after the approval."
+                  }
+                },
+                "required": ["adds", "modifies", "removes", "kg_effect"]
+              },
+              "approval_requirements": {
+                "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+              }
+            },
+            "required": [
+              "state",
+              "proposal_id",
+              "risk_grade",
+              "approvals_needed",
+              "approvals_given",
+              "set_no",
+              "item",
+              "candidate_id",
+              "pair",
+              "verdict",
+              "merge_preview",
+              "dry_run",
+              "approval_requirements"
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IdentityEvent": {
+        "type": "object",
+        "description": "A merge, a split or a revival of an object (kg-model 10.4). The history is never rewound.",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "description": "The id of the event."
+          },
+          "kind": {
+            "type": "string",
+            "description": "merge: retired went into into. split: the retired object came back. revive: an object retired for another reason came back.",
+            "enum": ["merge", "split", "revive"]
+          },
+          "change_seq": {
+            "type": "integer",
+            "description": "The change number the event was written at."
+          },
+          "object_type": {
+            "type": "string",
+            "description": "The type of the two objects."
+          },
+          "retired": {
+            "type": "object",
+            "description": "One of the two objects of an event: who it is, and how many links it has when the caller read them. An object that is gone is told as gone.",
+            "properties": {
+              "object_id": {
+                "type": "string",
+                "description": "The object."
+              },
+              "object_type": {
+                "type": "string",
+                "description": "Its type."
+              },
+              "display_name": {
+                "type": "string",
+                "description": "Its name."
+              },
+              "gone": {
+                "type": "boolean",
+                "description": "True when the object is not in the KG now."
+              },
+              "link_counts": {
+                "type": "object",
+                "description": "How many links it has.",
+                "properties": {
+                  "out": {
+                    "type": "integer",
+                    "description": "Links out of it."
+                  },
+                  "in": {
+                    "type": "integer",
+                    "description": "Links into it."
+                  }
+                }
+              }
+            },
+            "required": ["object_id"]
+          },
+          "into": {
+            "type": "object",
+            "description": "One of the two objects of an event: who it is, and how many links it has when the caller read them. An object that is gone is told as gone.",
+            "properties": {
+              "object_id": {
+                "type": "string",
+                "description": "The object."
+              },
+              "object_type": {
+                "type": "string",
+                "description": "Its type."
+              },
+              "display_name": {
+                "type": "string",
+                "description": "Its name."
+              },
+              "gone": {
+                "type": "boolean",
+                "description": "True when the object is not in the KG now."
+              },
+              "link_counts": {
+                "type": "object",
+                "description": "How many links it has.",
+                "properties": {
+                  "out": {
+                    "type": "integer",
+                    "description": "Links out of it."
+                  },
+                  "in": {
+                    "type": "integer",
+                    "description": "Links into it."
+                  }
+                }
+              }
+            },
+            "required": ["object_id"]
+          },
+          "links_moved": {
+            "type": "integer",
+            "description": "How many links moved from the absorbed object to the survivor."
+          },
+          "revertible": {
+            "type": "boolean",
+            "description": "True for a merge nobody has split: the revert of it can be proposed."
+          },
+          "link_map": {
+            "type": "array",
+            "description": "Only in the read of one event: the old link id and the new one of each link that moved. A change notice and the fulfilment read it as a link that moved, not as a delete and an add.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_link_id": {
+                  "type": "string",
+                  "description": "The id the link had."
+                },
+                "new_link_id": {
+                  "type": "string",
+                  "description": "The id it has now."
+                }
+              },
+              "required": ["old_link_id", "new_link_id"]
+            }
+          },
+          "key_lines": {
+            "type": "array",
+            "description": "Only in the read of one event of a merge that can be reverted: every key line of the merge with the object that gets it back in a split when nobody assigns it (owner; null for a line nothing tells). Give any of them to either object in the key_assignments of the revert.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateKeyLine"
+            }
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "change_seq",
+          "object_type",
+          "retired",
+          "into",
+          "links_moved",
+          "revertible"
+        ]
+      },
+      "IdentityEventList": {
+        "type": "object",
+        "description": "A page of events, the newest first.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The events of this page.",
+            "items": {
+              "$ref": "#/components/schemas/IdentityEvent"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateListMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      },
+      "IdentityEventAnswer": {
+        "type": "object",
+        "description": "One event.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IdentityEvent"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/DuplicateMeta"
+          }
+        },
+        "required": ["data", "meta"]
+      }
+    }
+  }
+}

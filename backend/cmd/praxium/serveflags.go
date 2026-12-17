@@ -24,7 +24,7 @@ func newServeFlags(o *serveOptions) *flag.FlagSet {
 		"the parts share it, and a start that cannot fit them is refused")
 	fs.BoolVar(&o.web, "web", true, "serve the web UI at / (false: the API only)")
 	fs.StringVar(&o.storeDataDir, "store-data-dir", "", "-store file: the data folder that keeps the KG (and, in production, the users and tokens); "+
-		"-store postgres: the data folder of the definitions and secrets, which the server only reads, without a lock")
+		"-store postgres: the data folder of the definitions and secrets; the server marks it as served (the file SERVING), so no command writes it behind the server")
 	fs.StringVar(&o.tlsCert, "tls-cert", "", "the PEM file of the TLS certificate; with -tls-key the server speaks HTTPS")
 	fs.StringVar(&o.tlsKey, "tls-key", "", "the PEM file of the TLS private key")
 	fs.BoolVar(&o.behindProxy, "behind-proxy", false, "a reverse proxy in front ends TLS and sets X-Forwarded-For; allows plain HTTP on a non-loopback address")

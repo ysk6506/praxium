@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The timeline of a source (REQ-185, data-observability.md 9.4): one event for each run of the source, newest first, made from the record
@@ -63,19 +64,19 @@ func TimelineOf(r Run) TimelineEvent {
 	switch {
 	case r.Stage == string(ingest.RunSucceeded):
 		e.Kind, e.At = EventSyncSucceeded, r.EndedAt
-		e.Summary = fmt.Sprintf("run %d succeeded: %s", r.ID, counts)
+		e.Summary = fmt.Sprintf("run %s succeeded: %s", kernel.RunRef(r.ID), counts)
 	case r.Stage == string(ingest.RunFailed):
 		e.Kind, e.At, e.Severity = EventSyncFailed, r.EndedAt, SeverityError
-		e.Summary = fmt.Sprintf("run %d failed (%s)", r.ID, orWord(r.End.Class, "unknown"))
+		e.Summary = fmt.Sprintf("run %s failed (%s)", kernel.RunRef(r.ID), orWord(r.End.Class, "unknown"))
 	case r.Stage == string(ingest.RunCanceled) && r.End.Code == string(ingest.CodeGuardStop):
 		e.Kind, e.At, e.Severity = EventGuardBlocked, r.EndedAt, SeverityWarning
-		e.Summary = fmt.Sprintf("run %d was stopped by the safeguards before its apply", r.ID)
+		e.Summary = fmt.Sprintf("run %s was stopped by the safeguards before its apply", kernel.RunRef(r.ID))
 	case r.Stage == string(ingest.RunCanceled):
 		e.Kind, e.At = EventSyncCanceled, r.EndedAt
-		e.Summary = fmt.Sprintf("run %d was canceled (%s)", r.ID, orWord(r.End.Code, "canceled"))
+		e.Summary = fmt.Sprintf("run %s was canceled (%s)", kernel.RunRef(r.ID), orWord(r.End.Code, "canceled"))
 	case r.Stage == string(ingest.RunDiscarded):
 		e.Kind, e.At = EventSyncDiscarded, r.EndedAt
-		e.Summary = fmt.Sprintf("run %d was discarded", r.ID)
+		e.Summary = fmt.Sprintf("run %s was discarded", kernel.RunRef(r.ID))
 	case r.Stage == string(ingest.RunAwaitingConfirmation):
 		e.Kind, e.Severity = EventSyncWaiting, SeverityWarning
 		e.Summary = fmt.Sprintf("run %d waits for a confirm: %s", r.ID, counts)

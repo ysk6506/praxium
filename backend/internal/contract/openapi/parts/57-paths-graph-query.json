@@ -52,12 +52,7 @@
                   "$ref": "#/components/schemas/GraphQueryAnswer"
                 },
                 "example": {
-                  "data": {
-                    "columns": ["s.praxium_name", "s.model"],
-                    "rows": [["srv-0001", "Model A"], ["srv-0002", "Model A"]],
-                    "truncated": false,
-                    "elapsed_ms": 3
-                  },
+                  "data": [["srv-0001", "Model A"], ["srv-0002", "Model A"]],
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
                     "graph": {
@@ -70,11 +65,16 @@
                       "max_sensitivity": "open"
                     },
                     "result_complete": {
+                      "total": 2,
+                      "total_relation": "eq",
                       "returned": 2,
                       "truncated": false,
                       "reason": null,
-                      "next_cursor": null
-                    }
+                      "next_cursor": null,
+                      "has_more": false
+                    },
+                    "columns": ["s.praxium_name", "s.model"],
+                    "elapsed_ms": 3
                   }
                 }
               }

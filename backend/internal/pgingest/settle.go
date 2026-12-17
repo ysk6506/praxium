@@ -39,12 +39,13 @@ type stlState struct {
 
 // stlRun is what a bucket is done for: the KG and the source of the run, its number, and its record.
 type stlRun struct {
-	kgNo, srcNo, runNo int64
-	defSet             []byte
-	at                 string
-	cover              []rawDiffDataset
-	st                 *stlState
-	seen               identObserver
+	sp           pgschema.Space
+	srcNo, runNo int64
+	defSet       []byte
+	at           string
+	cover        []rawDiffDataset
+	st           *stlState
+	seen         identObserver
 	// marks is what the run read of the marks of its source (ADR-0130), which the cleaning puts out (⑤).
 	marks runMarks
 	// recheck says that the identification made the problems of the definitions again for the records of the source it read again from
@@ -126,11 +127,11 @@ func (s *Store) BeginSettle(ctx context.Context, lease ingest.RunLease, start in
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		in, err := stlCountsOf(run.counts)
@@ -145,7 +146,7 @@ func (s *Store) BeginSettle(ctx context.Context, lease ingest.RunLease, start in
 			return kernel.Errorf(ingest.CodeRunStage, "the computing of the run %d is not done, so it cannot be cleaned", lease.No)
 		}
 		st := stlState{Rows: orInt(start.Rows, ingest.DefaultSettleRows), Feeds: start.Feeds}
-		q := "SELECT COALESCE(max(" + pgschema.ColRid + "), 0) FROM " + pgschema.TableRef(kgNo, pgschema.TableCalcRecord)
+		q := "SELECT COALESCE(max(" + pgschema.ColRid + "), 0) FROM " + sp.Ref(pgschema.TableCalcRecord)
 		if err := tx.QueryRowContext(ctx, q).Scan(&st.MaxRid); err != nil {
 			return dbErr(err, "read the records of the run")
 		}
@@ -233,16 +234,16 @@ func (s *Store) loadSettle(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 	case ingest.SettleJob(run.job) != job || run.part != part:
 		return nil, kernel.Errorf(ingest.CodeRunStage, "the cleaning of the run %d is at the bucket %d of the job %d, not at %d of %d", lease.No, run.part, run.job, part, job)
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, err
 	}
 	if job < ingest.SettleJobAnalyze {
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return nil, err
 		}
 	}
-	r := &stlRun{kgNo: kgNo, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen,
+	r := &stlRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen,
 		recheck: in.Identify.Recheck}
 	if in.Marks != nil {
 		r.marks = *in.Marks
@@ -281,7 +282,7 @@ func (r *stlRun) ridRange() (lo, hi int64, last bool) {
 	return lo, hi, false
 }
 
-func (r *stlRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *stlRun) t(table string) string { return r.sp.Ref(table) }
 
 // exec runs one statement and gives the rows it wrote.
 func (r *stlRun) exec(ctx context.Context, tx *sql.Tx, what, query string, args ...any) (int, error) {

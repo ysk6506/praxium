@@ -23,7 +23,10 @@ export interface ErrorView {
   readonly traceId?: string;
   /** What the server said about the cause: the fields of the answer that name the field, the message, the target. */
   readonly params?: Readonly<Record<string, unknown>>;
-  readonly fieldErrors?: readonly { readonly pointer: string; readonly code: string }[];
+  readonly fieldErrors?: ApiError["errors"];
+  /** For a 412: the version the server holds now, and the fields that changed since the caller read it. */
+  readonly currentEtag?: string;
+  readonly changedFields?: readonly string[];
 }
 
 const BY_CODE: Readonly<Record<string, Pick<ErrorView, "kind" | "title" | "message" | "hint">>> = {
@@ -309,7 +312,7 @@ function refinedFeature(view: ErrorView): ErrorView {
 
 /** The version the server holds now, when it refused a change because the version sent was old (412). */
 export function currentEtag(view: ErrorView): string | undefined {
-  const sent = view.params?.current_etag;
+  const sent = view.currentEtag ?? view.params?.current_etag;
   return view.code === "conflict.version_mismatch" && typeof sent === "string" && sent !== ""
     ? sent
     : undefined;
@@ -330,6 +333,8 @@ export function describeError(error: unknown): ErrorView {
     traceId: error.traceId,
     params: error.params,
     fieldErrors: error.errors,
+    currentEtag: error.currentEtag,
+    changedFields: error.changedFields,
   };
   if (error.code === CLIENT_CODES.network) {
     return {
@@ -353,7 +358,8 @@ export function describeError(error: unknown): ErrorView {
   if (known) return refined({ ...base, ...known });
   const group = BY_GROUP[error.code.split(".")[0] ?? ""];
   if (group) return refinedRun({ ...base, ...group });
-  return { ...base, kind: "other", title: error.title, message: error.code };
+  const message = error.detail ?? error.code;
+  return { ...base, kind: "other", title: error.title, message, hint: error.fix };
 }
 
 /** Whether the person has to change the token to get past this error. */

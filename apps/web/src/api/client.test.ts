@@ -90,10 +90,14 @@ describe("[REQ-278] the client turns every failure into an ApiError", () => {
       type: "/v1/problems/auth.token_missing",
       title: "Unauthorized",
       status: 401,
+      detail: "Send a token.",
       code: "auth.token_missing",
       trace_id: "tr-1",
+      fix: "Send a token.",
       params: { why: "none" },
-      errors: [{ pointer: "/a", code: "invalid_input.field", params: {} }],
+      errors: [{ pointer: "/a", code: "invalid_input.field", message: "wrong" }],
+      current_etag: '"rev-2"',
+      changed_fields: ["/name"],
     };
     const { fetch } = fakeFetch(() => json(problem, 401, "application/problem+json"));
     const error = await createClient({ fetch })
@@ -109,6 +113,34 @@ describe("[REQ-278] the client turns every failure into an ApiError", () => {
     ]);
     expect(api.params).toEqual({ why: "none" });
     expect(api.errors).toHaveLength(1);
+    expect([api.fix, api.currentEtag, api.changedFields]).toEqual([
+      "Send a token.",
+      '"rev-2"',
+      ["/name"],
+    ]);
+  });
+
+  it("leaves changedFields undefined when the answer omits it", async () => {
+    const problem = {
+      type: "/v1/problems/conflict.version_mismatch",
+      title: "Conflict",
+      status: 412,
+      detail: "The resource changed.",
+      code: "conflict.version_mismatch",
+      trace_id: "tr-3",
+      fix: "Read it again.",
+      current_etag: '"rev-3"',
+    };
+    const { fetch } = fakeFetch(() => json(problem, 412, "application/problem+json"));
+    const error = await createClient({ fetch })
+      .request({ method: "GET", path: "/v1/x" })
+      .catch((e: unknown) => e);
+    const api = error as ApiError;
+    expect([api.currentEtag, api.changedFields, api.detail]).toEqual([
+      '"rev-3"',
+      undefined,
+      "The resource changed.",
+    ]);
   });
 
   it("names an answer that is not a problem", async () => {

@@ -59,6 +59,8 @@ type Exporter struct {
 	// MaxSensitivity is the highest sensitivity of a property that goes into the graph (empty: open, the lowest). The graph has no access
 	// control of the KG's, so what is above it is not copied (ADR-0207).
 	MaxSensitivity model.Sensitivity
+	// CauseText gives the words of a failure that the state keeps, taken out of the shapes of a secret (ingest.CauseText); nil keeps none.
+	CauseText func(error) string
 
 	mu    sync.Mutex
 	locks map[graph.KGID]*sync.Mutex
@@ -96,7 +98,7 @@ func (e *Exporter) Sync(ctx context.Context, kg graph.KG, graphName string, full
 	whole := out.Full
 	out.Graph, out.At = graphName, e.Clock.Now()
 	if err != nil {
-		out = graph.ExportState{Loaded: prev.Loaded, Generation: prev.Generation, Seq: prev.Seq, Graph: graphName, At: out.At, Code: string(kernel.CodeOf(err))}
+		out = graph.ExportState{Loaded: prev.Loaded, Generation: prev.Generation, Seq: prev.Seq, Graph: graphName, At: out.At, Code: string(kernel.CodeOf(err)), Cause: e.causeOf(err)}
 		if whole {
 			// the whole load began, so the graph was deleted and holds part of the KG at best: the next try loads it whole again, and does not
 			// catch up over what is left (ADR-0212)
@@ -106,9 +108,17 @@ func (e *Exporter) Sync(ctx context.Context, kg graph.KG, graphName string, full
 		out.OK = true
 	}
 	if kerr := e.Cursors.KeepExport(ctx, kg.ID, target, out); kerr != nil && err == nil {
-		out.OK, out.Code, err = false, string(kernel.CodeOf(kerr)), kerr
+		out.OK, out.Code, out.Cause, err = false, string(kernel.CodeOf(kerr)), e.causeOf(kerr), kerr
 	}
 	return out, err
+}
+
+// causeOf is the words of a failure for the state that is kept: CauseText when it is given (the words are taken out of the shapes of a secret), none otherwise.
+func (e *Exporter) causeOf(err error) string {
+	if e.CauseText == nil {
+		return ""
+	}
+	return e.CauseText(err)
 }
 
 func (e *Exporter) run(ctx context.Context, kg graph.KG, graphName, target string, prev graph.ExportState, full bool) (graph.ExportState, error) {

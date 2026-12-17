@@ -51,14 +51,18 @@ type servedStore struct {
 	jobs *auditJobs
 	// kafka is the consumers of the Kafka sources, which the status of a source and the health read; empty where the server reads no source.
 	kafka *kafkaHolder
+	// trials is where the service of the trial ingests (ADR-0245) is given what the service of the runs has; nil in the tests that make a part alone.
+	trials *trialHolder
 	// observe is the observability of the data (ADR-0203): the signals of the runs, the health, the quality and the objectives; nil only in the tests that make a part alone.
 	observe *observeDesk
+	// dups is the scan for duplicates (ADR-0242) and the candidates it keeps; nil for a store that is not PostgreSQL.
+	dups *dupDesk
 }
 
 // ownerAfterChecks is the name this server holds its runs by, once it is known that it can write in its temporary directory (ADR-0238): a server that
 // cannot does not start.
 func ownerAfterChecks(p serverPlan, d wiring, addr net.Addr) (string, error) {
-	if err := checkSpoolDir(""); err != nil {
+	if err := checkSpoolDir(d.tmpDir); err != nil {
 		return "", err
 	}
 	return instanceName(p.opts.sources.instance, d, addr)
@@ -90,8 +94,10 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	kit.audit = on.audit
 	on.observe.alertDesk().attach(kit)
 	keys := newHashKeys(runs, kgs, p.opts.sources.hashKeyFile, d, on.log)
+	on.trials.set(ctx, runs, owner, kit.trial, keys.ForTrial)
+	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
-		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(""), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(d.tmpDir), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)
@@ -99,15 +105,18 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if sink != nil {
 		cfg.Note, cfg.Sealed = sink.note, sink.sealed
 	}
-	if cfg.Ended, err = endedHook(p, d, on, kgs, runs); err != nil {
+	cp, err := copyHook(p, d, on, kgs, runs)
+	if err != nil {
 		_ = closeRuns()
 		return func() {}, err
 	}
+	cfg.Ended = endedOf(cp)
 	service, err := ingestsvc.New(ctx, cfg)
 	if err != nil {
 		_ = closeRuns()
 		return func() {}, err
 	}
+	on.dups.setValues(service.ObjectValues)
 	if on.follow != nil {
 		on.follow.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
 			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)
@@ -123,6 +132,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	stopKafka := startKafka(ctx, kit, service, on, on.holdFunc(), d.clock)
 	return func() {
 		stopKafka()
+		on.trials.close()
 		if err := service.Close(httpapi.DefaultGrace); err != nil {
 			on.log.Warn("praxium left runs of the sources that did not stop in time", slog.String("error", err.Error()))
 		}
@@ -148,6 +158,9 @@ func changedHook(on servedStore, sink *eventSink) func(ingestsvc.RunChange) {
 	}
 	if on.observe != nil {
 		tell = append(tell, on.observe.changed)
+	}
+	if on.dups != nil {
+		tell = append(tell, on.dups.changed)
 	}
 	switch len(tell) {
 	case 0:
@@ -178,20 +191,24 @@ func streamStatsHook(on servedStore) func(ingestsvc.StreamStat) {
 	return on.observe.streamStat
 }
 
-// endedHook is the hook after a run that copies the KG into FalkorDB: that of the desk of the graph stores when the server has one, else one
-// over the flags of the server alone, else none (ADR-0172, ADR-0173).
-func endedHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *pgingest.Store) (func(context.Context, int64, graph.KGID, ingest.FlowResult), error) {
+// endedOf is the hook after a run that the copy gives (ingestsvc.Config.Ended); none for a server that copies nowhere.
+func endedOf(cp *falkorCopy) func(context.Context, int64, graph.KGID, ingest.FlowResult) {
+	if cp == nil {
+		return nil
+	}
+	return cp.ended
+}
+
+// copyHook is the copy of the KG into FalkorDB that follows a run: that of the desk of the graph stores when the server has one, else one over the flags of the
+// server alone, else none (ADR-0172, ADR-0173).
+func copyHook(p serverPlan, d wiring, on servedStore, kgs ingestsvc.KGs, runs *pgingest.Store) (*falkorCopy, error) {
 	if on.graphs != nil {
-		return on.graphs.cp.ended, nil
+		return on.graphs.cp, nil
 	}
 	if !p.opts.falkor.enabled() {
 		return nil, nil
 	}
-	cp, err := newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
-	if err != nil {
-		return nil, err
-	}
-	return cp.ended, nil
+	return newFalkorCopy(p.opts.falkor, d, kgs, runs, func() *model.Registry { return servedRegistry(on) }, on.log)
 }
 
 // serveRuns starts the graph stores and then the reading of sources and the service of the runs over it. The function it gives closes the
@@ -220,11 +237,14 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.observe = observing
+	var closeDups func()
+	on.dups, closeDups = serveDuplicates(ctx, d, *on, observing.pool, modelFolder(p.opts))
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
 	}
 	if err != nil {
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()
@@ -232,6 +252,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	}
 	return func() {
 		closeSources()
+		closeDups()
 		closeObserve()
 		closeQueries()
 		closeGraphs()
@@ -368,8 +389,16 @@ func (k *sourceKit) Defined(ctx context.Context) ([]ingest.Source, error) {
 }
 
 // Plans, Registry and Reader are what the service of the runs reads of one run (ingestsvc.Setup).
-func (r *sourceRun) Plans() []*ingest.Plan                             { return r.plans }
-func (r *sourceRun) Registry() *model.Registry                         { return r.registry }
+func (r *sourceRun) Plans() []*ingest.Plan     { return r.plans }
+func (r *sourceRun) Registry() *model.Registry { return r.registry }
+
+// Exceptions are the decisions of people about pairs of objects of the definitions the run read (ingestsvc.ExceptionSetup).
+func (r *sourceRun) Exceptions() []ingest.IdentityException {
+	if r.bundle == nil {
+		return nil
+	}
+	return r.bundle.exceptions
+}
 func (r *sourceRun) Reader(sourceID string) (ingest.PageReader, error) { return r.reader(sourceID) }
 
 // holdKit is holdService for the assembly of the sources: it chains the hook that is given the kit, so that the server which makes the kit

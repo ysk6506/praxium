@@ -286,7 +286,7 @@
                       "value": 120,
                       "numerator": 0,
                       "denominator": 0,
-                      "run_id": 7,
+                      "run_id": "R-000007",
                       "definition_set": 3,
                       "kg_version": null,
                       "change_seq": 0
@@ -295,6 +295,7 @@
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
                     "kg": "main",
+                    "kg_alias": "main",
                     "truncated": false,
                     "result_complete": {
                       "total": null,
@@ -309,6 +310,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }
@@ -523,7 +527,8 @@
                       "truncated": false,
                       "has_more": false
                     },
-                    "kg": "main"
+                    "kg": "main",
+                    "kg_alias": "main"
                   }
                 }
               }
@@ -547,7 +552,7 @@
       "get": {
         "operationId": "listHealth",
         "summary": "List the health of the data",
-        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden.",
+        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden. This is the one route for the health of a KG; filter with filter[health_state][in]=failing,degraded.",
         "tags": ["observability"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -739,6 +744,7 @@
                       "has_more": false
                     },
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "summary": {
                       "total": 10,
                       "by_state": {
@@ -748,6 +754,12 @@
                         "paused": 0,
                         "unknown": 1,
                         "affected_upstream": 2
+                      },
+                      "matching": 10,
+                      "by_kind": {
+                        "source": 2,
+                        "dataset": 4,
+                        "feed": 4
                       }
                     },
                     "some_hidden": false,
@@ -892,144 +904,8 @@
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
-                    "kg": "kg-63033b0ca389c35a"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/kgs/{kg}/queries:health": {
-      "post": {
-        "operationId": "askHealth",
-        "summary": "Ask for the health",
-        "description": "The predefined query health: the state of one resource (with what is downstream of it when include says so), or the summary by state and kind and the resources of some kinds and states, up to the limit. The caller sees what its grants let it read.",
-        "tags": ["observability"],
-        "x-required-role": ["read"],
-        "x-safe": true,
-        "x-long-running": false,
-        "parameters": [
-          {
-            "name": "kg",
-            "in": "path",
-            "required": true,
-            "description": "A KG id, a KG name, or main for the production KG.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "description": "The input of the query.",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HealthQueryRequest"
-              },
-              "example": {
-                "states": ["failing", "affected_upstream"],
-                "limit": 50
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "406": {
-            "$ref": "#/components/responses/NotAcceptable"
-          },
-          "413": {
-            "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/Unprocessable"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/Unavailable"
-          },
-          "200": {
-            "description": "The health.",
-            "headers": {
-              "X-Trace-Id": {
-                "$ref": "#/components/headers/TraceId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HealthQueryAnswer"
-                },
-                "example": {
-                  "data": {
-                    "summary": {
-                      "total": 10,
-                      "by_state": {
-                        "healthy": 6,
-                        "degraded": 0,
-                        "failing": 1,
-                        "paused": 0,
-                        "unknown": 1,
-                        "affected_upstream": 2
-                      },
-                      "matching": 3,
-                      "by_kind": {
-                        "feed": 2,
-                        "source": 1
-                      }
-                    },
-                    "items": [
-                      {
-                        "resource_kind": "feed",
-                        "resource_id": "feed.inventory.servers",
-                        "health_state": "affected_upstream",
-                        "own_state": "healthy",
-                        "checks": [
-                          {
-                            "check": "freshness",
-                            "state": "healthy",
-                            "observed": 0.4,
-                            "threshold": 1
-                          }
-                        ],
-                        "cause_refs": [
-                          {
-                            "resource_kind": "source",
-                            "resource_id": "src_inventory",
-                            "check": "auth_failed",
-                            "state": "failing"
-                          }
-                        ],
-                        "since": "2030-01-02T03:04:05Z",
-                        "evaluated_at": "2030-01-02T03:10:00Z",
-                        "definition_set": 3
-                      }
-                    ]
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef",
-                    "truncated": false,
-                    "some_hidden": false,
-                    "hidden_count": 0
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main"
                   }
                 }
               }
@@ -1172,6 +1048,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         }
       }

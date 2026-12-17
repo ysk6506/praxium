@@ -11,6 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 )
 
@@ -25,14 +26,18 @@ func writeLine(out io.Writer, format string, args ...any) {
 
 // cliShown is what is shown of a run.
 type cliShown struct {
-	no       int64
-	source   string
-	kg       string
+	no     int64
+	source string
+	kg     string
+	// kgRef is the KG as an answer names it, the id and the alias, whatever the flag called it (the lines of text keep the name of the flag).
+	kgRef    kgread.KGRef
 	res      ingest.FlowResult
 	problems []pgingest.RecordProblem
 	total    int
 	// falkor is how the copy of the KG into FalkorDB went after the run, when the command copies (ADR-0172).
 	falkor *graph.ExportState
+	// warnings are what the record of the run keeps of what went wrong after it ended (a copy into FalkorDB that failed, with its cause), the same as the REST answer reads.
+	warnings []ingest.RunWarning
 }
 
 // endText is how a run came out: its end, or why it was left.
@@ -62,10 +67,12 @@ func printWaiting(out io.Writer, r ingest.RunReport) {
 // printRun prints a run for a person.
 func printRun(out io.Writer, s cliShown) {
 	r := s.res.Report
-	writeLine(out, "ingest run=%d source=%s kg=%s end=%s at=%s", s.no, s.source, s.kg, s.endText(), r.At)
+	writeLine(out, "ingest run=%s source=%s kg=%s end=%s at=%s", kernel.RunRef(s.no), s.source, s.kg, s.endText(), r.At)
 	if s.res.End.Stage == "" {
 		return
 	}
+	outcome := s.outcomeOf()
+	printCause(out, outcome)
 	for _, d := range r.Datasets {
 		post := ""
 		if d.PostRead {
@@ -74,6 +81,7 @@ func printRun(out io.Writer, s cliShown) {
 		writeLine(out, "  dataset %s coverage=%s pages=%d records=%d unreadable=%d skipped=%d added=%d modified=%d unchanged=%d deleted=%d unseen=%d returned=%d duplicates=%d released=%d%s",
 			d.Dataset, d.Coverage, d.Pages, d.Records, d.Unreadable, d.Skipped, d.Added, d.Modified, d.Unchanged, d.Deleted, d.Unseen, d.Returned, d.Duplicates, d.Released, post)
 	}
+	printUnreadable(out, outcome)
 	i := r.Identify
 	writeLine(out, "  identify bound=%d new_objects=%d new_keys=%d dropped=%d unresolved=%d lost_claims=%d left=%d unsettled=%d",
 		i.Bound, i.NewObjects, i.NewKeys, i.Dropped, i.Unresolved, i.LostClaims, i.Left, i.Unsettled)
@@ -214,23 +222,35 @@ func printRunJSON(out io.Writer, s cliShown) {
 	if times == nil {
 		times = []ingest.ReportTime{}
 	}
+	outcome := s.outcomeOf()
 	text, _ := json.Marshal(struct {
-		Run           int64                `json:"run"`
-		Source        string               `json:"source"`
-		KG            string               `json:"kg"`
-		Stage         string               `json:"stage,omitempty"`
-		Code          string               `json:"code,omitempty"`
-		Reason        string               `json:"reason,omitempty"`
-		Left          string               `json:"left,omitempty"`
-		Report        ingest.RunReport     `json:"report"`
-		Times         []ingest.ReportTime  `json:"times"`
-		Guard         []ingest.GuardReason `json:"guard"`
-		Problems      []cliJSONProblem     `json:"problems"`
-		ProblemsTotal int                  `json:"problems_total"`
-		FalkorDB      *cliJSONFalkor       `json:"falkordb,omitempty"`
-	}{Run: s.no, Source: s.source, KG: s.kg, Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, Left: s.res.Left,
+		Run           string                  `json:"run"`
+		Source        string                  `json:"source"`
+		KG            string                  `json:"kg"`
+		KGAlias       any                     `json:"kg_alias"`
+		Stage         string                  `json:"stage,omitempty"`
+		Code          string                  `json:"code,omitempty"`
+		Reason        string                  `json:"reason,omitempty"`
+		End           *ingest.OutcomeEnd      `json:"end"`
+		Warnings      []ingest.OutcomeWarning `json:"warnings"`
+		Left          string                  `json:"left,omitempty"`
+		Report        ingest.RunReport        `json:"report"`
+		Times         []ingest.ReportTime     `json:"times"`
+		Guard         []ingest.GuardReason    `json:"guard"`
+		Problems      []cliJSONProblem        `json:"problems"`
+		ProblemsTotal int                     `json:"problems_total"`
+		FalkorDB      *cliJSONFalkor          `json:"falkordb,omitempty"`
+	}{Run: kernel.RunRef(s.no), Source: s.source, KG: s.jsonKG(), KGAlias: s.kgRef.AliasValue(), Stage: string(s.res.End.Stage), Code: s.res.End.Code, Reason: s.res.End.Reason, End: outcome.End, Warnings: outcome.Warnings, Left: s.res.Left,
 		Report: s.res.Report, Times: times, Guard: guard, Problems: problems, ProblemsTotal: s.total, FalkorDB: jsonFalkor(s.falkor)})
 	writeLine(out, "%s", text)
+}
+
+// jsonKG is the KG of the JSON answer: its id, as the REST answers give it; the name the flag used when the KG cannot be found.
+func (s cliShown) jsonKG() string {
+	if s.kgRef.ID != "" {
+		return s.kgRef.ID
+	}
+	return s.kg
 }
 
 // cliJSONFalkor is the copy into FalkorDB as -json gives it.
@@ -271,6 +291,6 @@ func stageLimitStopped(verdict string) bool {
 
 // stageLimitError says what to do about a run that the stage limit stopped: more -accept does not help, the limit does.
 func stageLimitError(no int64) error {
-	return kernel.Errorf(ingest.CodeGuardStop, "the run %d was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
-		"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", no)
+	return kernel.Errorf(ingest.CodeGuardStop, "the run %s was stopped while it received the source, before it applied anything: it would have staged more bytes than "+
+		"limits.max_stage_bytes of the source definition allows (the guard line above has the numbers); raise that limit, or make the source give less, and run again", kernel.RunRef(no))
 }

@@ -24,6 +24,9 @@ updates_docs:
 amends: []
 amends_tests: []
 decision_hash: 5cd840994016385c
+amended_by:
+  - adr: "0253"
+    what: 오류 본문에 `detail`(무슨 일인지), `instance`, `fix`(무엇을 하면 되는지)와 필드 오류의 `message`를 더한다(RFC 9457 멤버는 맨 위 그대로), 412의 `changed_fields`(읽은 때의 내용을 알 때만)
 ---
 # ADR-0225 제안 거절, 감사 기록 조회, 오류 코드의 params, 동시 수정의 If-Match 한 가지 규칙
 

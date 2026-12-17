@@ -80,9 +80,9 @@ func (c *call) history(q map[string]string) (*consumers.History, bool) {
 	return h, true
 }
 
-func usageView(u consumers.Use) map[string]any {
+func (c *call) usageView(u consumers.Use) map[string]any {
 	return map[string]any{"actor": u.Actor, "actor_kind": textOrNil(u.ActorKind), "channel": u.Channel, "kind": u.Kind, "object_type": textOrNil(u.Type),
-		"attribute": textOrNil(u.Attribute), "saved_query": textOrNil(u.SavedQuery), "kgs": nonNilStrings(u.KGs), "reads": u.Reads,
+		"attribute": textOrNil(u.Attribute), "saved_query": textOrNil(u.SavedQuery), "kgs": c.kgRefList(u.KGs), "reads": u.Reads,
 		"first_read_at": timeText(u.FirstAt), "last_read_at": timeText(u.LastAt)}
 }
 
@@ -99,7 +99,7 @@ func (c *call) listUsageRecords() {
 	}
 	for _, u := range h.Uses() {
 		id := u.Actor + "|" + u.Channel + "|" + u.Kind + "|" + u.Type + "|" + u.Attribute + "|" + u.SavedQuery
-		d.rows = append(d.rows, row{id: id, out: usageView(u), vals: map[string]any{"actor": u.Actor, "channel": u.Channel, "kind": u.Kind, "object_type": u.Type,
+		d.rows = append(d.rows, row{id: id, out: c.usageView(u), vals: map[string]any{"actor": u.Actor, "channel": u.Channel, "kind": u.Kind, "object_type": u.Type,
 			"attribute": u.Attribute, "saved_query": u.SavedQuery, "reads": u.Reads, "last_read_at": u.LastAt.UTC().Format(time.RFC3339)}})
 	}
 	d = finishFields(d, "actor", "actor_kind", "channel", "kind", "object_type", "attribute", "saved_query", "kgs", "reads", "first_read_at", "last_read_at")
@@ -185,9 +185,29 @@ func (c *call) unreadItems() {
 	for _, f := range p.Feeds {
 		prod.Feeds = append(prod.Feeds, consumers.FeedRef{ID: f.ID, ObjectType: f.ObjectType, ItemID: f.ItemID, Attributes: f.Attributes})
 	}
-	meta := windowMeta(h)
-	meta["definition_set"] = setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})
-	c.ok(h.UnreadOf(prod, c.savedQueryReads(c.r.Context())), meta)
+	meta := map[string]any{"window": windowMeta(h), "definition_set": setView(DefinitionSetRef{No: g.SetNo, Hash: g.SetHash})}
+	c.serveRows(unreadRows(h.UnreadOf(prod, c.savedQueryReads(c.r.Context()))), "", meta, usageParams...)
+}
+
+// unreadRows makes the one list of the unread: a row for each type, attribute or feed, with `status` unread (no use of the window read it) or undetermined (the history
+// lost lines, so that nobody read it is not known). The members that do not fit a kind are null.
+func unreadRows(u consumers.Unread) []map[string]any {
+	out := []map[string]any{}
+	add := func(status string, types []string, attrs []consumers.AttributeRef, feeds []consumers.FeedRef) {
+		for _, t := range types {
+			out = append(out, map[string]any{"kind": "object_type", "status": status, "object_type": t, "attribute": nil, "feed_id": nil, "item_id": nil, "feed_attributes": nil})
+		}
+		for _, a := range attrs {
+			out = append(out, map[string]any{"kind": "attribute", "status": status, "object_type": a.Type, "attribute": a.Attribute, "feed_id": nil, "item_id": nil, "feed_attributes": nil})
+		}
+		for _, f := range feeds {
+			out = append(out, map[string]any{"kind": "feed", "status": status, "object_type": f.ObjectType, "attribute": nil, "feed_id": f.ID, "item_id": textOrNil(f.ItemID),
+				"feed_attributes": nonNilStrings(f.Attributes)})
+		}
+	}
+	add("unread", u.Types, u.Attributes, u.Feeds)
+	add("undetermined", u.Undetermined.Types, u.Undetermined.Attributes, u.Undetermined.Feeds)
+	return out
 }
 
 // impactWithReaders is the answer of what-depends with the callers it reaches: the impact, and when the reader may see the history and the server keeps
@@ -239,7 +259,7 @@ func (c *call) flappingStates() {
 	if !c.graphReady() {
 		return
 	}
-	q, ok := c.lineageParams("changes", "versions", "min_flips")
+	q, ok := c.lineageParams("changes", "versions", "min_flips", "limit", "cursor")
 	if !ok {
 		return
 	}
@@ -259,5 +279,11 @@ func (c *call) flappingStates() {
 		c.failProblem(p)
 		return
 	}
-	c.ok(ans.Data, ans.Meta)
+	data, meta := listOut(ans.Data, ans.Meta)
+	var reason any
+	if truncated, _ := meta["window_truncated"].(bool); truncated {
+		reason = "window_truncated"
+	}
+	cut, _ := reason.(string)
+	c.serveRows(rowsOfValues(data), cut, meta, "changes", "versions", "min_flips")
 }

@@ -3,6 +3,7 @@ title: 서버 운영하기 — 첫 관리자, 사용자와 토큰, 운영 모드
 kind: guide
 status: active
 follows:
+  - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
   - docs/design-docs/adr/0044-built-in-authentication-with-access-tokens.md
   - docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md
 covers:
@@ -109,7 +110,7 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 - `-store postgres`의 서버는 시작하면서 데이터베이스에 서버 잠금을 하나 잡아요(연결 하나를 서버가 사는 동안 쥐어요). **두 번째 서버는 이 잠금을 못 잡아서 시작하지 않고**, 로그에 이유(`another server is running on this database`)와 해결 방법(다른 서버를 멈추거나 `replicas: 1`)을 남기고 종료 코드 1로 끝나요. 서버가 죽으면 PostgreSQL이 잠금을 놓아서 지울 것이 없어요.
 - **롤링 재시작**처럼 새 서버가 옛 서버가 끝나기 전에 뜨면, 새 서버는 1초마다 다시 시도하며 최대 60초 기다려요(파드의 종료 유예는 45초예요). 그래도 못 잡으면 위처럼 거부해요.
 - 서버가 데이터베이스와 연결이 끊기면(장애 조치, 네트워크) 로그에 경고를 남기고 잠금을 다시 잡아요. 그 사이 다른 서버가 잡았으면 이 서버는 오류를 남기고 멈춰요. 데이터베이스에 닿지 않는 동안에는 계속 다시 시도하고 서버는 돌아요(어차피 쓸 수 없는 상태예요). 끊긴 사이에 두 번째 서버가 떴다면 첫 서버가 알아챌 때까지(최대 5초) 둘이 함께 쓸 수 있어요.
-- 파일 저장소는 폴더 잠금이 같은 일을 하고, 메모리 저장소는 나눌 것이 없어요. 명령줄(`ingest run`, `admin` 등)은 잠금을 잡지 않아서 서버가 돌 때도 쓸 수 있어요.
+- 파일 저장소는 폴더 잠금이 같은 일을 하고, 메모리 저장소는 나눌 것이 없어요. 명령줄은 이 데이터베이스 잠금을 잡지 않아서 서버가 도는 동안에도 쓸 수 있어요. 다만 정의를 폴더에 바로 쓰는 명령 넷(`ingest import`, `ingest run`의 `-source`와 `-mapping`, `model apply`, `definitions revert`)은 폴더의 `SERVING` 잠금을 걸어 보고, 서버가 폴더를 맡고 있으면 쓰지 않아요(아래 "서버가 맡은 폴더는 명령이 쓰지 않아요"). `secret` 명령과 `admin` 명령은 이 막이 없어요.
 
 ### PostgreSQL 연결의 풀과 규칙
 
@@ -285,7 +286,7 @@ async function follow(getToken: () => Promise<string>, onEvent: (id: string, kin
 
 ## 7. 시크릿: 소스의 비밀번호와 토큰
 
-소스(데이터베이스나 API)에 접속하는 비밀번호와 토큰은 `praxium secret`으로 데이터 폴더에 넣어요(ADR-0076). 서버를 띄우지 않고 하고, 값은 암호화해서 `secrets.json`에 두고, 어떤 명령도 값을 다시 보여 주지 않아요. 아래의 값과 주소는 모두 지어낸 것이에요.
+소스(데이터베이스나 API)에 접속하는 비밀번호와 토큰은 `praxium secret`으로 데이터 폴더에 넣어요(ADR-0076). 서버 없이 데이터 폴더에 바로 넣거나(서버가 PostgreSQL 저장소로 떠 있어도 폴더는 읽기만 하므로 그대로 할 수 있어요), 서버가 있으면 REST(`POST /v1/secrets`, `POST /v1/secrets/{id}/versions`, `PATCH`, `DELETE`. `operator`나 `admin` 역할)로 넣어요. 값은 암호화해서 `secrets.json`에 두고, 어떤 명령도 어떤 경로도 값을 다시 보여 주지 않아요. 아래의 값과 주소는 모두 지어낸 것이에요.
 
 ```
 praxium secret put db_main -kind password -data-dir /var/lib/praxium -scope src_db -host db.example.test:5432 < ./db-credentials.txt
@@ -298,7 +299,7 @@ praxium secret show db_main -data-dir /var/lib/praxium
 - **`put`은 새 시크릿만 만들어요.** 있는 id에는 `praxium secret rotate <id>`로 새 버전을 더해요. 가장 높은 번호의 버전이 쓰이고 옛 버전은 `praxium secret retire <id> -version N`으로 폐기할 때까지 남아요. 폐기한 버전의 값은 지워지고 되돌릴 수 없어요.
 - **누가 쓸 수 있는지를 정해요.** `-scope`(소스 id, 쉼표로 여럿)와 `-host`(`호스트:포트`)를 주지 않으면 아무도 쓸 수 없어요. 나중에 `set-scope`와 `set-hosts`로 바꿔요. 소스가 정말 있는지는 아직 확인하지 않아요.
 - **마스터 키 파일.** 처음 시크릿을 넣을 때 만들고 위치를 알려 줘요. `-secrets-key-file`이 없으면 사용자 설정 폴더 아래 `praxium/keys/`에 데이터 폴더의 식별자(폴더 안의 `FOLDER_ID`)로 이름을 붙여요. 폴더를 옮겨도 같은 키를 찾아요. 데이터 폴더 안에는 둘 수 없어요. 폴더의 백업이 키를 함께 가져가기 때문이에요. **키 파일은 따로 백업해 둬요.** 잃으면 시크릿을 열 수 없고, 지우고(`delete`) 다시 넣어야 해요. 키 파일과 `secrets.json`은 소유자만 읽을 수 있어야 하고(`chmod 600`), 아니면 명령이 거절하고 고치는 법을 말해요.
-- **서버와 함께는 못 써요.** 바꾸는 명령은 데이터 폴더의 잠금을 잡아서 서버(`local`, `api serve`)나 `ingest run`이 폴더를 사용 중이면 "서버를 멈추고 다시 하라"로 실패해요. `list`와 `show`는 잠금 없이 돼요.
+- **서버가 도는 동안에도 써요.** 시크릿은 정의가 아니라서 서버가 맡은 폴더에도 `put`, `rotate`, `retire`, `set-scope`, `set-hosts`, `delete`를 할 수 있고, 서버는 실행마다 시크릿을 새로 읽어요("서버가 맡은 폴더는 명령이 쓰지 않아요"는 정의를 쓰는 명령에만 해당해요). 같은 폴더를 `ingest run`이 쓰고 있는 짧은 순간에는 "쓰고 있으니 잠시 뒤에 다시 하라"로 실패할 수 있어요. `list`와 `show`는 잠금 없이 돼요.
 - 종료 코드는 0(됨), 1(실패), 2(명령줄이 틀림)이고 `--json`을 주면 표 대신 JSON을 내요. 오류에는 코드(`secret_master_key_missing` 같은 것)와 고치는 법이 있어요.
 - **알아 둘 한계(ADR-0076).**
   - 기본 키 위치는 명령을 실행한 사용자의 설정 폴더예요. 다른 계정으로 도는 서버나 홈이 일회용인 컨테이너는 `-secrets-key-file`을 줘야 해요.
@@ -316,17 +317,27 @@ praxium secret keygen -secrets-key-file /secure/praxium/master.key
 praxium secret put db_main -kind password -data-dir /var/lib/praxium -secrets-key-file /etc/praxium/keys/master.key < ./db-credentials.txt
 ```
 
-- `keygen`은 키 파일 하나만 만들어요. 이미 있는 파일이나 링크 위에는 만들지 않고 거절해요. 권한은 0600이고 없는 폴더는 0700으로 만들어요. `-data-dir`을 주면 그 폴더 안의 경로를 거절해요(다른 명령과 같은 규칙이에요). 출력에는 파일 경로와 키 id만 있고 키는 없어요. 시크릿을 넣는 명령은 있는 키를 쓰고 다른 키를 만들지 않아요.
+- `keygen`은 키 파일 하나만 만들어요. `-secrets-key-file`은 마스터 키를, `-hash-key-file`은 설치마다 하나인 해시 키(ADR-0244)를 만들어요. 둘 중 하나만 줘요. 이미 있는 파일이나 링크 위에는 만들지 않고 거절해요. 권한은 0600이고 없는 폴더는 0700으로 만들어요. `-data-dir`을 주면 그 폴더 안의 경로를 거절해요(다른 명령과 같은 규칙이에요). 출력에는 파일 경로와 키 id만 있고 키는 없어요. 시크릿을 넣는 명령은 있는 키를 쓰고 다른 키를 만들지 않아요.
 - **링크인 키 파일.** 오케스트레이터의 시크릿 볼륨은 파일을 링크로 줘요(`master.key` → `..data/master.key`, `..data` → 그때의 폴더). `-secrets-key-file`로 명시한 파일이 링크이면 **링크 하나만** 따라가요. 대상은 보통 파일이고, 소유자만 읽을 수 있어야 하고(`mode & 0077`이 0), 데이터 폴더 밖이어야 해요. 링크의 링크, 대상이 없는 링크(링크를 거쳐 키를 만들지 않아요), 대상이나 링크가 데이터 폴더 안인 경우는 거절해요. 대상까지 가는 길의 폴더 링크(`..data`)는 다른 경로처럼 풀어요. 볼륨의 파일 권한은 0400(`defaultMode`)으로 둬요. 배포 설정 때문에 그룹이 읽을 수 있게 되면 거절돼요. Kubernetes에서 데이터 폴더의 볼륨에 `fsGroup`을 주면 kubelet이 Secret 볼륨의 파일에도 그룹 읽기(0440)를 더하므로 키 Secret을 서버 컨테이너에 직접 마운트할 수 없어요. 설치 안내서는 init 컨테이너가 서버 사용자 소유의 0400 복사본을 메모리 볼륨에 만들어요([Kubernetes에 설치하기](install-on-kubernetes.md), ADR-0136).
 - 기본 위치(설정 폴더 아래 `praxium/keys/`)의 키 파일과 데이터 폴더 안의 파일(`secrets.json`, `FOLDER_ID`)은 지금처럼 링크를 거절해요. 웹훅 키 파일도 `-secrets-key-file`로 명시하면 같은 규칙이에요.
 
 ### 소스 정의 가져오기 (ADR-0132)
 
-소스 정의와 그 매핑 정의를 데이터 폴더의 정의 저장소(조직 속성을 두는 그 저장소)에 넣어요. 서버를 멈춘 뒤에 하고, 아래의 파일 이름은 지어낸 것이에요.
+소스 정의와 그 매핑 정의를 넣는 길은 둘이에요. 아래의 파일 이름과 주소는 지어낸 것이에요.
+
+**서버가 있을 때(ADR-0252).** 서버를 지정하고(`-endpoint`, `PRAXIUM_ENDPOINT`, `-config`) `-data-dir`을 주지 않으면 소스와 매핑이 **하나의 제안**으로 서버에 가요. 서버가 위험 등급을 매기고, 등급이 요구하는 사람이 승인한 뒤에 병합해요. 명령은 제안 번호, 등급, 아직 모자란 승인(`still needed`)을 말하고 끝나요. 같은 파일로 명령을 다시 실행하면 새 제안을 열지 않고 이미 열어 둔 제안을 `already proposed: <번호>`로 말해요. 같은 사람이 같은 변경으로 열어 둔 제안이 검토 중이거나 승인된 채 있으면 서버가 그 제안을 돌려주기 때문이에요. 타입의 오버레이를 보내는 `model apply`도 같고, 같은 파일을 몇 번 보내도 속성 번호가 새로 쓰이지 않아요. 저장은 승인과 병합 뒤예요(`POST /v1/proposals/{id}:approve`, `:merge`). 토큰은 `editor` 역할이면 돼요.
+
+```
+praxium ingest import -endpoint https://praxium.example.test -token $TOKEN -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
+```
+
+**서버가 없을 때나 처음 설치할 때.** `-data-dir`을 주면 데이터 폴더의 정의 저장소(조직 속성을 두는 그 저장소)에 바로 써요. 승인할 사람도 서버도 없는 처음 설치와 오프라인 기계를 위한 길이라서 위험 등급과 승인을 거치지 않아요. 그래서 명령이 그렇게 말하고, 감사 기록(`audit: true` 로그 줄)에 남아요. 서버가 그 폴더를 맡고 있으면 이 길은 막혀요(아래 "서버가 맡은 폴더는 명령이 쓰지 않아요").
 
 ```
 praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
 ```
+
+아래 설명은 두 길에 모두 맞아요(데이터 폴더에 쓰는 길의 세부는 그 길에만 해당해요).
 
 - 소스는 종류 `source`의 항목, 매핑은 종류 `mapping`의 항목 하나가 되고 이름은 문서의 id예요. id가 없는 옛 매핑 파일은 소스의 id를 받아요. 같은 파일을 다시 가져오면 아무것도 쓰지 않고 그렇게 말해요(정의 세트 번호가 늘지 않아요).
 - 저장하기 전에 저장소의 모든 소스와 매핑에 새 문서를 더해 함께 컴파일해요. 매핑은 id가 같은 소스나, 매핑이 읽는 데이터셋을 모두 정의하는 소스 하나와 짝지어요. 피드, 정제, 링크 정의의 id는 매핑 사이에서 겹치면 안 돼요. 틀린 것이 있으면 문서, id, 문서 안의 위치, 이유를 한 줄씩 모두 알려 주고 아무것도 저장하지 않아요.
@@ -335,21 +346,36 @@ praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -map
 
 ### PostgreSQL 서버가 정의와 시크릿을 읽기 (ADR-0133)
 
-PostgreSQL 저장소의 서버에 데이터 폴더를 주면 서버는 그 폴더를 **읽기만** 해요. 잠그지도 만들지도 않으므로 서버가 도는 동안 위의 `ingest import`, `secret put`, `secret rotate`, `model apply`를 그대로 할 수 있어요. 아래의 경로는 지어낸 것이에요.
+PostgreSQL 저장소의 서버에 데이터 폴더를 주면 서버는 그 폴더에서 정의와 시크릿을 **읽고**, 폴더를 서버가 맡았다는 표시(`SERVING` 파일의 잠금)를 걸어요. 폴더는 서버를 시작하기 전에 있어야 해요. 서버가 도는 동안 `secret put`, `secret rotate`는 그대로 할 수 있고, 정의(조직 속성, 소스, 매핑)는 서버를 통해 제안으로 바꿔요. 아래의 경로는 지어낸 것이에요.
 
 ```
 praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-dir /var/lib/praxium \
   -source-ingestion -secrets-key-file /etc/praxium/keys/master.key -source-plaintext-ranges 10.20.0.0/16
 ```
 
-- 정의(조직 속성, 소스, 매핑)는 서버가 시작할 때 반영해요. 도는 동안에도 `-definitions-poll`(기본 10초, 0이면 끔)마다 바뀌었는지 확인해서, 다시 시작하지 않고 최신 정의를 반영해요. `model apply`나 `ingest import`에 `-endpoint`와 `-token`을 주면 병합 뒤 바로 반영하라고 요청해요(`POST /v1/definitions:reload`, `operator` 역할).
+- 정의(조직 속성, 소스, 매핑)는 서버가 시작할 때 반영해요. 도는 동안에도 `-definitions-poll`(기본 10초, 0이면 끔)마다 바뀌었는지 확인해서, 다시 시작하지 않고 최신 정의를 반영해요. 이 기계의 폴더에 서버의 표시가 없을 때(서버가 같은 폴더를 다른 기계에서 읽는 경우처럼) `model apply`나 `ingest import`에 `-data-dir`과 함께 `-endpoint`와 `-token`을 주면 폴더에 쓴 뒤 바로 반영하라고 요청해요(`POST /v1/definitions:reload`, `operator` 역할). `-data-dir` 없이 `-endpoint`만 주면 정의를 폴더에 쓰지 않고 서버에 제안으로 보내요(위).
 - `praxium definitions status --endpoint …`(`GET /v1/definitions-status`)는 서버가 쓰고 있는 정의 세트, KG마다 쓰는 정의 세트와 상태, 적용하지 못한 이유를 보여 줘요. `/v1/health/ready`의 `definitions`가 그 요약이에요. 정의가 깨져 있으면 서버는 이전 정의 세트로 계속 돌아요. 멈추지는 않아요(ADR-0162). 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
+- `GET /v1/health/ready`는 서버가 일을 받을 수 있을 때만 200이에요. KG를 두는 데이터베이스가 답하지 않으면 503 `server.unavailable`이고 `params.reason`이 `store_unreachable`이에요(종료 중이면 `draining`, 시작 중이면 `/v1/health/started`가 `starting`). 호출이 몰려도 데이터베이스에는 1초에 한 번만 물어요(ADR-0252). 쿠버네티스의 readiness probe가 이 경로를 보면 데이터베이스가 내려가 있는 동안 서버가 트래픽에서 빠져요.
 - `-source-ingestion`은 기본이 꺼짐이에요. 켜면 `-store-data-dir`과 `-secrets-key-file`이 있어야 하고, 끄면 `-secrets-key-file`과 두 범위 플래그를 거절해요. 꺼져 있으면 시크릿 파일도 연결 문자열도 소스를 위해 읽지 않아요.
+- 서버가 맡은 폴더는 명령이 쓰지 않아요(ADR-0252). 아래 "서버가 맡은 폴더는 명령이 쓰지 않아요"를 보세요.
 - 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하고 보고 취소하는 REST 경로는 아래 절이에요.
 - 켜진 서버는 실행을 서버 전체에서 4개까지 동시에 돌려요. 넘친 실행은 앞의 실행이 끝날 때까지 기다려요. 서버를 멈추면(종료 신호) 돌던 실행은 끝나지 않고 그 상태로 남아요(ADR-0134).
 - 서버는 자기가 맡은 실행을 `-instance-name`의 이름으로 표시해요. 같은 이름으로 다시 뜬 서버는 남은 실행을 곧바로 이어받아요. 다른 이름의 서버는 그 실행의 임대(lease, 60초)가 끝난 뒤에 이어받아요. 실행을 이어받는 일은 서버가 요청 처리를 시작한 뒤 백그라운드에서 하므로 준비 상태(readiness)를 막지 않아요. 기본 이름은 이 기계의 호스트 이름과 리슨 포트예요. 쿠버네티스에서는 파드 이름을 넘겨요(예: `-instance-name=$(POD_NAME)`, 파드의 `metadata.name`을 환경 변수로). 한 기계에 서버 둘을 같은 포트로 띄우지는 않지만, 이름을 직접 줄 때는 서버마다 다르게 줘요. 같은 이름의 두 서버는 서로의 실행을 가져가요.
 - 어느 소스도 서버가 리슨하는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 접속하지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 항상 차단하는 주소는 어느 목록으로도 열리지 않아요.
-- 파일 소스(`adapter: file`)는 서버가 읽지 않아요. `praxium ingest run`으로 읽어요.
+- 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요.
+
+
+### 서버가 맡은 폴더는 명령이 쓰지 않아요 (ADR-0252)
+
+정의를 `-data-dir`로 폴더에 바로 쓰면 위험 등급도 승인도 거치지 않아요. 그래서 서버가 도는 폴더에는 그 길을 막았어요.
+
+- 서버(`api serve`, `local`)는 시작하면 데이터 폴더의 `SERVING` 파일에 운영체제의 공유 잠금을 걸고, 끝날 때까지 쥐고 있어요. 서로 다른 데이터베이스의 서버 둘이 한 폴더를 맡을 수 있어서 서버끼리는 잠금을 나눠 쥐어요. `SERVING`에는 아무것도 적지 않고, 서버마다 자기 항목 파일(`SERVING.<프로세스 번호>.<순번>`)에 프로세스 번호와 듣는 주소, 시작 시각을 적고 그 파일을 잠가요. 그래서 서버 둘 가운데 하나가 끝나도 다른 서버의 기록은 그대로예요.
+- 서버는 0.5초마다 `SERVING`과 자기 항목 파일이 그대로인지 봐요(파일 상태를 두 번 읽는 일이라 부담이 없어요). 누가 지웠거나 다른 파일로 바꿨으면 서버가 다시 만들고 다시 잠그고 로그에 경고를 남겨요. 서버가 도는 폴더에서 이 파일들을 지우지 마세요. **한계.** 파일을 지운 뒤 서버가 다시 만들기까지의 최대 0.5초 동안에 명령이 시작하면 그 명령은 폴더를 얻어요. 폴더에는 방금까지 서버가 돌았다는 것을 믿을 만하게 알려 주는 표시가 남지 않아서(표시도 같은 도구가 지울 수 있어요) 명령은 이 경우를 서버가 없는 폴더와 구별하지 못해요. 서버가 시작할 때는 이미 끝난 서버의 항목 파일(잠금을 쥔 프로세스가 없는 것)을 지우고 로그에 남겨요.
+- 정의를 폴더에 바로 쓰는 명령 넷(`ingest import`, `ingest run`의 `-source`와 `-mapping`, `model apply`, `definitions revert`)은 쓰기 전에 같은 잠금을 걸어 봐요. 서버가 쥐고 있으면 쓰지 않고, 누가 쥐고 있는지(살아 있는 서버마다 프로세스 번호와 주소)와 할 일을 말하고 끝나요. 할 일은 `-data-dir` 없이 서버를 지정해(`-endpoint` 주소 `-token` 토큰) 제안으로 보내는 거예요. `definitions revert`는 `POST /v1/definition-sets/{N}/restores`예요.
+- 서버가 없으면 쓰고, "폴더에 바로 썼다"고 말하고(바뀐 것이 없어 아무것도 쓰지 않았으면 말하지 않아요), 정의 감사 기록에 남겨요. 처음 설치와 서버 없는 기계를 위한 길이에요. 명령은 쓰는 동안 같은 파일에 배타 잠금을 쥐어서 그 사이에 서버가 시작하지 못해요(서버는 몇 초 기다려요).
+- 잠금은 운영체제가 쥐어 주는 거라서 서버가 죽거나 강제로 끝나도 곧 풀려요. 죽은 서버가 영영 폴더를 막지 않아요. 죽은 서버의 항목 파일은 잠금이 없어서 안내일 뿐이고, 명령은 그 파일을 지우고 "끝난 서버의 기록이 있지만 아무것도 쥐고 있지 않아 계속한다"고 말하고 써요. 잠금을 프로세스가 끝나도 풀지 못하는 시스템(리눅스와 macOS가 아닌 곳)에서는 기록이 주장으로 남아서, 서버가 없는 것을 확인한 사람이 `SERVING`과 `SERVING.*` 파일을 지워야 해요.
+- 서버가 하나라도 폴더를 맡고 있으면 명령은 쓰지 못해요. 명령이 쓰는 동안 시작하는 서버는 10초쯤 기다린 뒤 누가 쓰고 있는지 말하고 시작하지 않아요.
+- `secret put` 같은 시크릿 명령은 정의가 아니라서 이 막이 없고 서버가 도는 동안에도 해요. 서버가 다른 기계에서 폴더를 복사해 읽는 경우처럼 이 기계에 서버의 표시가 없으면 막을 수 없어요. 그런 경우의 변경은 서버의 REST로 해요.
 
 ### 수집 실행을 REST로 시작하고 보고 취소하기, 주기 실행 (ADR-0135)
 
@@ -369,23 +395,24 @@ curl -sS -X POST "$BASE/v1/sync-runs" \
   -d '{"kg":"main","source_id":"src_inventory","accept":["first_apply"]}'
 
 # 실행 읽기와 목록(최신순, 페이지마다 100개까지)
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs/7"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs/R-000007"
 curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/sync-runs?filter[source_id][equals]=src_inventory&limit=20"
 
 # 취소 요청
-curl -sS -X POST "$BASE/v1/sync-runs/7:cancel" \
+curl -sS -X POST "$BASE/v1/sync-runs/R-000007:cancel" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: cancel-run-7-0001"
 
 # 소스의 레코드가 지금 가진 문제(KG를 읽는 역할. 종류로 거르고 페이지마다 100개까지)
 curl -sSg -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/record-problems?filter[kind][equals]=source_conflict"
 ```
 
-- 시작은 202이고 `Location`이 `/v1/sync-runs/7` 같은 주소예요. 실행은 백그라운드에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
+- 시작은 202이고 `Location`이 `/v1/sync-runs/R-000007` 같은 주소예요. 실행의 번호는 제안(`P-000001`)처럼 접두사가 붙은 글자예요(`R-`은 실행, 트라이얼은 `T-`). 번호만(`7`) 보내면 404예요. 실행은 백그라운드에서 돌아요. `GET`으로 `stage`가 `succeeded`, `failed`, `canceled`, `discarded` 중 하나가 될 때까지 읽어요. 끝난 실행은 `end`에 분류(`class`), 코드, 이유가 있고 `report`에 건수와 코드가 있어요(값은 없어요).
 - 실행 목록은 `meta.result_complete.next_cursor`로 다음 페이지를 이어 읽고, `has_more`가 false이면 끝이에요. 페이지는 `limit`으로 1,000개까지 받아요. 뒤에 실행이 없으면 꽉 찬 페이지에도 `next_cursor`가 없어요. `total=true`를 붙이면 읽을 수 있는 가장 최근 5,000개 안에서 `total`을 세어 주고(그보다 많으면 null), 붙이지 않으면 `total`은 null이에요. `sort`와 `fields`도 써요. 기본은 최신순(`-id`)이고, 다른 정렬은 가장 최근 5,000개 안에서만 해요(잘렸으면 `reason`이 `sort_window`예요).
 - `Idempotency-Key`는 8자에서 128자예요. 같은 키와 같은 본문으로 다시 시작하면 같은 실행이 돌아오고(`Idempotent-Replayed: true`) 새 실행을 시작하지 않아요. 키는 서버 프로세스의 메모리에 10분 동안만 있어서 서버를 다시 띄우면 잊어요. 같은 키로 보낸 앞의 호출이 아직 끝나지 않았을 때 다시 보내면 409 `conflict.request_in_progress`예요. 조금 기다렸다가 같은 키와 같은 본문으로 다시 보내면 끝난 호출의 답이 돌아와요. 같은 키에 다른 본문을 보내면 409 `conflict.idempotency_key_reused`예요.
 - 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이고 `params.run_id`가 그 실행의 번호예요. 그 실행을 읽거나 취소한 뒤에 다시 시작해요.
-- `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 업그레이드한 뒤 소스 사이에서 값을 선택하는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의가 같으면 이 이유 하나이고, 정의도 바뀌었으면 `definitions_changed`도 함께 나와서 둘 다 `accept`에 줘야 해요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 실행 하나를 읽은 응답의 `guard`가 안전장치가 찾은 이유(코드, 멈췄는지 `stop`, 수)예요. 멈추지 않고 넘어간 실행에도 있어서 그 실행이 왜 KG 전체를 다시 계산했는지(`definitions_changed`, `computation_rules_changed`, `first_apply`) 알 수 있어요. 명령줄 `ingest run`은 이 셋으로 멈추지 않고 `guard <코드> stop=…` 줄과, 멈추지 않은 이유마다 `note:` 줄로 무엇을 했는지 말해요.
+- `accept`는 `first_apply`, `definitions_changed`, `computation_rules_changed`, `incomplete`, `mass_loss`만 받아요(안전장치의 이유 코드예요). `computation_rules_changed`는 프로그램을 새 버전으로 업그레이드한 뒤 소스 사이에서 값을 선택하는 계산 규칙이 바뀌어 KG 전체를 다시 계산하는 첫 실행이에요(정의가 같으면 이 이유 하나이고, 정의도 바뀌었으면 `definitions_changed`도 함께 나와서 둘 다 `accept`에 줘야 해요). 다른 값은 400 `invalid_input.accept_invalid`이고 받는 값의 목록이 `params.allowed`에 있어요. 주지 않은 이유로 안전장치가 멈춘 실행은 `canceled`로 끝나고 `end.code`가 `ingest_guard_stop`이에요. **새 소스의 첫 실행은 `first_apply`를 주지 않으면 이렇게 멈춰요.** 실행을 읽은 응답의 `apply_mode_reason`(`code`와 `message`, 없으면 `null`)은 `accept` 없이 자동 적용으로 시작했는데 사람의 확인을 기다리는 실행의 이유예요. `first_run_high_risk`는 위험 등급이 높은 정의가 닿는 소스의 첫 실행이고, `schedule_after_review`는 일정이 `apply: after_review`로 시작한 실행이에요(ADR-0252). 실행 하나를 읽은 응답의 `guard`가 안전장치가 찾은 이유(코드, 멈췄는지 `stop`, 수)예요. 멈추지 않고 넘어간 실행에도 있어서 그 실행이 왜 KG 전체를 다시 계산했는지(`definitions_changed`, `computation_rules_changed`, `first_apply`) 알 수 있어요. 명령줄 `ingest run`은 이 셋으로 멈추지 않고 `guard <코드> stop=…` 줄과, 멈추지 않은 이유마다 `note:` 줄로 무엇을 했는지 말해요.
 - **소스나 속성의 `rank`를 바꾼 뒤에 할 일.** 순위를 바꾼 정의도 새 정의 세트예요. 그 KG의 소스마다 다음 실행이 `definitions_changed`로 멈추므로, 소스마다 한 번씩 `"accept":["definitions_changed"]`로 시작해요. 첫 실행이 전체를 다시 계산해 값이 새 순위를 따르고(객체의 id는 그대로예요), 다른 소스의 실행은 차이가 0줄이에요. 실행하기 전까지 KG는 옛 순위의 값이에요. 정의를 넣을 때(`ingest import`) 같은 순위의 두 소스가 같은 속성을 주면 `warning:` 줄이 그 소스와 속성을 알려요.
+- **실행이 왜 실패했는지.** 실행을 읽은 응답의 `end`가 `class`, `code`, 고정 문구 `reason`, 그리고 `cause`(`code`, `text`, `shown`)를 줘요. `text`는 원래 오류의 글에서 비밀을 가리고 300글자까지 자른 것이고 `메시지 (세부 코드, 호스트:포트, status N, 이유)` 모양이에요(질의 문자열과 본문과 시크릿의 값은 없어요). 세부 코드의 뜻과 고칠 곳은 [수집 정의 형식](ingest-definitions.md)의 표에 있어요. 소스를 들여다볼 수 없는 역할에는 `shown`이 false이고 `text`는 null이에요. 소스가 이름 붙인 시크릿이 없으면 실행은 `source_secret_unavailable`(`class: config`)로 실패해요. 건너뛰지 않아요. 읽을 수 없는 줄의 이유는 아래 `record-problems`가 아니라 실행의 `report.datasets[].samples`(데이터셋마다 앞의 10개)에 있어요. 줄에는 레코드가 없어서 `record-problems`에는 붙지 못해요. 웹 실행 화면도 같은 값을 "끝 원인"과 "읽지 못한 줄"로 보여 줘요. 실행이 끝난 뒤에 잘못된 일(FalkorDB로 복사하지 못함)은 실행 하나, 실행 목록, 시험 실행의 `warnings`(`code`, `dataset`, `cause`)로 와요. 실행의 결과는 그대로 `succeeded`예요. `cause`는 끝 원인과 같은 규칙으로 가려져요. 경고는 실행의 기록에 곧바로 남아서 서버를 다시 띄워도, 오래된 실행이어도 읽혀요. 다만 복사의 결과가 나온 뒤에 쓰므로, 실행이 끝난 바로 뒤 아주 짧은 동안은 성공한 실행의 `warnings`가 비어 있을 수 있어요(곧 채워져요). 시험 실행은 복사하지 않으므로 `warnings`가 늘 빈 목록이에요. 마지막 복사가 어떻게 됐는지는 KG의 `graph_export`도 말해요. 그 `cause`(마지막 시도가 실패한 글, 비밀을 가림)도 복사의 상태를 적는 같은 표(`kg_export_cursor`)에 있어서 서버를 다시 띄워도 남아요. 임시 폴더에 쓸 수 없게 되면 파생 데이터셋이 있는 소스의 실행과 시험 실행은 `class: config`, `code: temp_dir_unwritable`로 실패하고 `reason`이 고칠 방법을 말해요.
 - 레코드 문제(`record-problems`)는 그 소스의 레코드가 지금 KG에 가진 문제예요(한 실행의 기록이 아니에요). 줄은 종류, 데이터셋, 키, 필드, 이유이고 이유에 소스의 값이 들어서 KG를 읽는 역할만 읽어요. 첫 페이지의 `result_complete.total`이 전체 수이고 `next_cursor`로 이어 읽어요. 그 사이에 실행이 문제를 바꿔도 커서는 오류 없이 이어 가지만 같은 순간의 목록은 아니에요. KG에 붙지 않은 소스는 빈 목록이에요.
 - 취소는 202이고 실행은 곧 끝나지 않을 수 있어요(취소를 받는 단계가 따로 있어요, ADR-0129). 이미 끝난 실행은 409 `conflict.state_not_allowed`예요. 없는 실행이나 소스는 404예요.
 - 서버를 내리는 중에는 새 시작이 503 `server.ingest_service_closed`이고, 실행이 설정(정의, 시크릿)이나 일시적인 이유로 시작하지 못하면 409 `conflict.ingest_config_error`(`params.code`만 있어요)나 503 `server.unavailable`이에요. 글은 응답에 싣지 않고 서버 로그에 응답의 `trace_id`와 함께 남아요.
@@ -440,7 +467,7 @@ spec:
 - 지연은 신호 `stream_lag_s`(받은 때부터 적용이 끝난 때까지 가장 오래 기다린 이벤트의 초, 파이프라인 단위)로 봐요. 같은 1분 점으로 `stream_events_received`와 `stream_events_applied`(데이터셋마다 건수)와 `stream_failures`(실패한 실행 수)가 있어요. 점은 서버 메모리에서 모아 분이 지나면 쓰므로 서버가 갑자기 죽으면 그 분의 점은 없을 수 있어요(이벤트와 열린 실행은 데이터베이스에 있어서 잃지 않아요).
 - 확인을 기다리는 실행, 안전장치가 이유를 댄 실행, 실패한 실행은 조각이 아니라 보통의 실행으로 목록에 남고, 그 소스의 열린 실행을 먼저 닫아요. 실패한 소스는 다음 시도까지 기다리는 시간이 실패마다 두 배가 돼요(최대 1분).
 - 입구의 감사는 요청마다가 아니라 호출자, 소스, 데이터셋마다 1분에 한 줄(`stream_events_received`: 요청 수, 받은 수, 중복 수)이에요. 그 분이 지난 뒤 같은 호출자의 다음 요청이나 서버의 주기적인 쓰기(10초)가 쓰고, 서버가 내려갈 때 남은 줄을 써요. 서버가 갑자기 죽으면 그 분의 줄은 없을 수 있어요.
-- 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`의 `run_id`는 0이고 `objects_changed`에는 `run_id`가 없어요.
+- 이벤트 `kg_changed`·`objects_changed`는 조각마다 나가요. 조각은 실행 기록에 남지 않으므로 `kg_changed`와 `objects_changed`에는 `run_id`가 없어요.
 
 ### Kafka 소스를 운영하기 (ADR-0231)
 
@@ -514,16 +541,63 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
 ```
 
+### 트라이얼 수집과 정의 쓰기의 짧은 길 (ADR-0245)
+
+**직접 적용이 없어졌어요.** 이전 버전의 `/v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `/v1/source-definitions`와 `/v1/mapping-definitions`(만들기는 `POST`, 항목마다 `PUT`과 `DELETE`)이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 그 두 승인 가운데 하나는 `admin` 역할이 있는 사람이 해야 하는데, `admin`만으로는 승인할 수 없어요(역할은 서로를 포함하지 않아요). 그래서 그 사람은 `approver`도 가져야 해요(`POST /v1/grants`로 줘요). 제안의 응답에 있는 `approval_requirements`가 요건(`required`)과 아직 모자란 것(`missing`)을 문장으로 말하고, 승인할 수 없는 사람이 승인을 보내면 403이 무엇이 모자란지 말해요(ADR-0252). 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요. **같은 변경을 다시 보내도 제안이 늘지 않아요.** 같은 사람이 같은 변경(같은 항목, 같은 기준 위의 같은 내용)을 이미 검토 중이거나 승인된 제안으로 열어 두었다면, 단일 호출(`POST /v1/proposals`, 항목별 `PUT`/`POST`, 저장된 질의, 조직 속성)과 브랜치의 `:request-review`는 새 제안을 열지 않고 그 제안을 돌려주며 응답에 `already_proposed: true`가 붙어요. 새 항목의 번호는 보낼 때마다 달라서 비교에 쓰지 않아요. 다른 사람이 보내거나 내용이 다르거나 그 제안이 이미 닫히고 병합된 뒤라면 새 제안이 열려요.
+
+**트라이얼 수집**(`POST /v1/trial-ingests`)은 `-source-ingestion`으로 띄운 PostgreSQL 서버에서 돼요. 저장하지 않은 정의 초안으로 실제 원본을 읽고, 실제 실행과 같은 흐름을 검토를 기다리는 자리까지 돌려서 그 실행이 만들 차이(더하고 바꾸고 닫는 것)와 안전장치의 판정을 보여 줘요. 결과의 `report`와 `guard`는 실행의 보고, 안전장치 이유와 같은 말이에요. KG, 원본 레코드, 소스의 상태에는 아무것도 쓰지 않아요. 시험마다 `trial_<번호>`라는 임시 스키마를 만들고, KG의 표는 쓰기를 거절하는 읽기 전용 보기로만 보여요. 시험은 끝나면 스키마를 지워요(성공, 실패, 중단 모두). 같은 서버나 다른 서버의 실제 실행은 시험의 기록을 보지 못하고 이어받지도 못해요. 데이터베이스 계정에 스키마를 만들 권한이 없으면 `server.unavailable`(`reason: trial_workspace`)로 거절해요. 서버가 멈추면 시작할 때 자기 이름으로 열려 있던 시험을 `failed`로 끝내고, 그 뒤에는 1분마다 주인 없는 스키마와 만료된 행(시작 24시간 뒤)을 지워요. 소스에 끝나지 않은 실제 실행이 있으면 시험은 거절되고, 시험 중에 실제 실행이 시작되면 시험이 `canceled`(`ingest_trial_preempted`)로 물러나요.
+
+| 플래그 | 기본 | 뜻 |
+|---|---|---|
+| `-trial-max-requests`, `-trial-max-requests-cap` | 300, 2000 | 요청(페이지) 수. 요청이 이름 붙이지 않았을 때와 넘을 수 없는 상한 |
+| `-trial-max-records`, `-trial-max-records-cap` | 1000, 20000 | 데이터셋마다 읽는 레코드 수와 시험 전체 상한 |
+| `-trial-max-seconds`, `-trial-max-seconds-cap` | 120, 600 | 읽는 시간(초) |
+| `-trial-max-concurrent` | 2 | 서버 전체에서 동시에 도는 시험. 한 소스는 하나씩만 |
+
+값은 `GET /v1/capabilities`의 `trial_ingests`에 한도로 올라와요.
+
+### 합친 객체를 되돌렸는데 분리가 거절될 때 (ADR-0255)
+
+합친 두 객체는 되돌리기(`POST /v1/kgs/{kg}/identity-events/{event_id}:revert`)를 제안하고 승인하면 서버가 다시 둘로 나눠요. 합쳐져 있는 동안 소스가 키 값(시리얼 번호, 시스템 UUID 같은 것)을 바꿨으면 서버가 그 키를 어느 객체에 돌려줄지 스스로 정하지 못할 때가 있어요. 같은 소스의 두 레코드가 합쳐졌고, 어느 쪽 값이 그 키를 만들었는지 가릴 수 없는 경우예요. 서버는 짐작으로 나누지 않고 분리를 하지 않아요. 두 객체는 합쳐진 채로 남고 아무것도 바뀌지 않아요.
+
+**무엇이 막혔는지 보기.** 후보 한 건을 읽으면(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`) `apply_state`가 `blocked`이고 `problems`에 `merge_refused`가 `key_origin_unclear`와 함께 있어요. 그 안의 `key_lines`가 정하지 못한 줄이에요. 줄마다 `line`(`kl-`로 시작하는 참조), `key`(키 이름, 예: `redfish_system_id`), `sides`(줄이 갈 수 있는 두 객체. 앞이 합쳐졌던 객체, 뒤가 남은 객체), `sources`(그 줄을 만든 소스)가 있어요. 키의 값은 나오지 않아요.
+
+**누가 가질지 정하기.** 같은 되돌리기를 `key_assignments`와 함께 다시 제안해요.
+
+```json
+{"reason": "서버 둘은 다른 장비다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+`keeps`는 `sides`의 둘 중 하나예요. 합쳐졌던 객체를 고르면 그 줄이 그 객체로 돌아가고, 남은 객체를 고르면 줄이 거기 남아요. 줄을 정하려면 그 키 값을 만든 소스의 레코드가 어느 객체의 것인지 보세요(객체의 값마다 `source_ref`가 있어요). 서버가 못 가른 줄(`owner`가 null)은 하나도 빠뜨리지 않고 정해야 하고, 가른 줄도 원하면 정할 수 있어요. 한 줄은 한 번만, 이 합치기의 줄만 넣을 수 있어요. 어긋나면 `422 invalid_input.field`(`field`가 `key_assignments`)로 거절하고 지금 정해야 하는 줄의 목록을 함께 줘요. 이 제안도 다른 되돌리기와 같은 위험 등급이고 같은 승인을 거쳐요. 병합되면 서버가 나누고, 이어서 두 소스를 다시 읽으면 객체가 섞이지 않아요.
+
+**후보 목록에서 보기.** 후보 목록(`GET /v1/kgs/{kg}/duplicate-candidates`)의 항목에도 `apply_state`와 `problems`(코드와 위치)가 있어서 막힌 분리를 목록에서 바로 찾아요. 줄의 목록(`key_lines`)은 후보 한 건을 읽을 때만 나와요. 줄을 정하지 않고 같은 되돌리기를 다시 요청하면 `200`(바뀐 것 없음)이 아니라 같은 `422`와 줄의 목록을 받아요.
+
+**합친 쌍의 모든 줄 보기.** 합쳐진 쌍의 후보 한 건(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`)이나 합치기 이벤트 한 건(`GET /v1/kgs/{kg}/identity-events/{event_id}`)을 읽으면 `key_lines`에 합치기에 걸린 모든 줄이 나와요. 줄마다 `line`(참조), `key`(키 이름), `sources`, 그리고 분리하면 그 줄을 갖게 될 객체 `owner`가 있어요. 서버가 가를 수 없는 줄은 `owner`가 null이에요. 키의 값은 나오지 않아요. `owner`가 null인 줄은 꼭 정해야 하고, 다른 줄은 정하지 않으면 `owner`를 따라요. 정하면 어느 줄이든 `owner`를 덮어써요.
+
+**잘못 정했을 때 바로잡기.** 줄을 틀린 객체에 줘도 자료가 사라지지 않아요. 소스를 다시 읽으면 레코드가 모두 객체에 이어지고, 실행 보고에 `identity_conflict`(레코드의 키가 두 객체에 걸림)와 `source_conflict`(값이 겹침)가 나올 뿐이에요. 소스를 바꿀 필요 없이 다음 순서로 바로잡아요.
+
+1. 두 객체를 다시 같다로 정해요(`POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose`로 `same` 제안, 승인, 병합). 레코드의 키가 한 객체로 모이고 충돌이 풀려요.
+2. 합친 쌍의 후보를 읽고 `key_lines`에서 틀리게 준 줄을 찾아요. 줄의 참조는 처음 정했을 때와 같아요.
+3. 그 합치기의 되돌리기를 `key_assignments`와 함께 제안해요. **이 단계에서 `key_assignments`를 꼭 줘야 해요.** 다시 합친 뒤에는 모든 줄에 주인(`owner`)이 있어서 `key_assignments` 없이 되돌려도 서버가 받아들이고, 그러면 틀리게 정했던 주인이 그대로 되풀이돼요. 요청은 이렇게 보내요(`reason`은 필수이고, `line`과 `keeps`는 위에서 읽은 줄의 참조와 맞는 객체의 ID예요).
+
+```json
+POST /v1/kgs/{kg}/identity-events/{event_id}:revert
+{"reason": "줄을 잘못 정해서 바로잡는다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+   승인해 병합하면 서버가 나누고 줄이 맞는 객체로 가요. 두 소스를 다시 읽으면 충돌 없이 각자 자기 레코드의 값을 가져요.
+
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 
 `-source-ingestion`으로 뜬 서버의 웹 화면에는 왼쪽 메뉴에 "수집 실행"이 있어요(주소는 `#/runs`). 위의 REST 경로를 화면으로 부르는 것이라서 규칙은 같아요. 이 화면은 기능을 확인하는 수준의 임시 화면이에요. 켜지 않은 서버에서는 화면이 "이 서버는 `-source-ingestion` 없이 시작되어 수집을 하지 않습니다"라고 말해요.
 
 - **소스 표.** 정의에 있는 소스의 ID, 이름, 어댑터, 데이터셋 수, 켜짐이나 꺼짐, 마지막 실행의 단계와 시각이 있어요. 마지막 실행의 번호를 누르면 그 실행으로 가요.
-- **시작.** `operator` 역할이 있으면 표 아래에 시작 폼이 있어요. KG(처음 값은 `main`)와 소스를 고르고, 승인할 안전장치 이유(처음 적용, 정의가 바뀜, 읽기가 불완전함, 객체가 많이 사라짐)를 체크 박스로 골라요. 체크 박스마다 쉬운 설명이 붙어 있어요. 아직 실행한 적 없는 소스를 고르면 "처음 적용"을 체크하라는 안내가 나와요. 체크하지 않으면 안전장치가 멈춰서 실행이 취소로 끝나요. 꺼진 소스와 파일 어댑터(`file`) 소스는 목록에서 고를 수 없어요. 서버는 파일을 읽지 않아서, 파일 소스는 명령줄의 `praxium ingest run`으로 수집해요(화면이 한 번 알려 줘요). 시작하면 그 실행의 화면으로 가요. 시작을 누를 때마다 새 `Idempotency-Key`를 쓰고, 실패한 같은 시작을 다시 누르면 같은 키를 다시 써요. `operator` 역할이 없으면 폼은 없고 그 이유만 나와요.
+- **시작.** `operator` 역할이 있으면 표 아래에 시작 폼이 있어요. KG(처음 값은 `main`)와 소스를 고르고, 승인할 안전장치 이유(처음 적용, 정의가 바뀜, 읽기가 불완전함, 객체가 많이 사라짐)를 체크 박스로 골라요. 체크 박스마다 쉬운 설명이 붙어 있어요. 아직 실행한 적 없는 소스를 고르면 "처음 적용"을 체크하라는 안내가 나와요. 체크하지 않으면 안전장치가 멈춰서 실행이 취소로 끝나요. 꺼진 소스는 목록에서 고를 수 없어요. 파일 어댑터(`file`) 소스는 서버에 입력 폴더(`-source-inbox`)가 있으면 고를 수 있고, 없으면 고를 수 없어요. 그때는 명령줄의 `praxium ingest run`으로 수집해요(화면이 한 번 알려 줘요). 시작하면 그 실행의 화면으로 가요. 시작을 누를 때마다 새 `Idempotency-Key`를 쓰고, 실패한 같은 시작을 다시 누르면 같은 키를 다시 써요. `operator` 역할이 없으면 폼은 없고 그 이유만 나와요.
 - **같은 소스의 열린 실행.** 409 `conflict.ingest_run_open`이면 그 실행으로 가는 링크가 나와요.
 - **실행 목록.** 최신순이고 소스, KG, 단계로 필터링해요. 필터링 조건은 주소에 담겨서 링크로 공유할 수 있어요. 페이지 크기는 25개, 50개, 100개예요.
 - **실행 하나(`#/runs/<번호>`).** 단계, 종류(전체 읽기 등), 시작 방식(직접 시작), 적용 방식(자동 적용 등), 시작과 종료 시각, 종료 상태의 의미와 다음에 할 일, 종료 분류(설정 문제, 일시적 문제, 프락시움 안의 문제), 종료 코드(지원 문의에 쓰도록 코드 그대로), 안전장치가 찾은 이유(멈췄는지, 숫자, 승인하는 법), 실행 보고서(건수와 코드), 그 소스의 레코드 문제가 있어요. 화면이 이름을 모르는 값은 서버가 준 값 그대로 보여요. 끝나지 않은 동안은 몇 초마다 새로 읽어요. 숨겨진 탭에서는 읽지 않고, 실행이 끝나면 멈춰요. 단계가 바뀌면 스크린 리더에도 알려요. `operator` 역할이면 "실행 취소"를 눌러요. 확인 창을 거친 뒤 취소 요청(202)을 보내고, 화면은 "취소를 요청했습니다"라고만 말해요. 실행이 안전한 지점에서 멈추면 단계가 취소됨으로 바뀌어요. 레코드 문제는 지금 KG에 남아 있는 그 소스의 문제이지 그 실행 때의 기록이 아니에요(그 실행이 다시 계산한 레코드의 문제만 바뀌어요). 앞의 50줄을 보여 주고 "더 보기"로 이어 읽어요. 종류 필터 조건은 주소(`problem_kind`)에 담겨요. KG를 읽는 역할(`read`)이 있어야 보여요. 문제에 소스의 값이 들어 있기 때문이에요.
-- **화면에 없는 것.** 확인(`:confirm`)과 버리기(`:discard`)는 REST 경로에 아직 없어서 화면에도 없어요. 정의와 시크릿의 편집도 화면에 없어요.
+- **확인과 버리기.** 사람의 확인을 기다리는 실행(`awaiting_confirmation`)은 REST의 `POST /v1/sync-runs/{run_id}:confirm`(계산을 다시 해서 적용)과 `POST /v1/sync-runs/{run_id}:discard`(아무것도 바꾸지 않고 끝냄)로 풀어요. `operator` 역할이 필요하고 화면에도 두 버튼이 있어요.
+- **화면에 없는 것.** 정의와 시크릿의 편집은 화면에 없어요.
 
 ### 받는 웹훅의 키 (ADR-0107)
 
@@ -774,8 +848,8 @@ praxium api serve ... -store postgres -store-dsn-file db.dsn -queries -queries-h
 - 질의는 서버의 다른 풀과 같은 규칙으로 연 풀을 따로 써요(`-store-query-conns`, `-store-read-conns`의 크기를 따라요).
 - 모든 호출은 로그에 `praxium query` 한 줄로 남아요(계정, 경로, 등급, 문장의 해시, 행 수, 걸린 시간, 결과). 문장의 글은 남기지 않아요. 같은 줄이 감사 기록(`query_audit`)에도 남아요(이 문서의 10절).
 - 임의 질의(`POST /v1/kgs/{kg}/queries:run`)는 사람인 편집자, 운영자, 관리자만 써요. 서비스 계정은 어떤 역할이어도 거절돼요.
-- 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
-- 저장한 질의를 REST로 저장하거나 지우면(`POST /v1/saved-queries`, `PUT`과 `DELETE /v1/saved-queries/{id}`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
+- 저장한 질의의 실행과 실행 계획은 KG의 경로 밑에만 있어요(`POST /v1/kgs/{kg}/saved-queries/{id}:run`, `:explain`). 저장한 질의는 서버를 올릴 때와 서버가 정의를 따라가 바꿀 때 모두 다시 준비해 봐요(백그라운드). 안 되는 질의는 `broken`으로 표시되고 부르면 고정된 오류로 답해요. 운영자는 `POST /v1/saved-queries:recheck`로 직접 시킬 수 있어요. 깨진 이유는 `GET /v1/saved-queries/{id}`의 `problems`에 있어요.
+- 저장한 질의를 REST로 저장하거나 지우면(`POST /v1/saved-queries`, `PUT`과 `DELETE /v1/saved-queries/{id}`) 제안이 만들어져요. 기본 설정에서는 다른 승인자가 승인할 때까지 검토에서 기다리고(202, 응답에 제안 ID), `-solo-approval`을 켠 배포에서 `approver` 역할을 가진 사람이 저장하면 그 자리에서 병합돼요. 이 규칙은 `-store-data-dir`이 있는 서버에 모두 같아요. 폴더가 새것이고 비어 있어도 첫 질의부터 제안이에요(ADR-0208). 데이터 폴더가 없는 서버(`-store-data-dir` 없음)만 정의 저장소가 없어서 질의를 표에 바로 저장하고 201로 답해요. 응답의 `state`가 `merged`, `in_review`, `unchanged` 중 무엇인지 알려요.
 
 ## 10. 범위가 있는 권한 부여와 감사 기록 (ADR-0194)
 

@@ -556,6 +556,88 @@
         "required": ["id", "natural_key", "columns"],
         "type": "object"
       },
+      "DefDuplicatesExceptionKey": {
+        "additionalProperties": false,
+        "description": "ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.",
+        "properties": {
+          "object": {
+            "description": "Object is the id of the object of the pair that has the key.",
+            "type": "string"
+          },
+          "scheme": {
+            "description": "Scheme is the name of the identifier scheme of the key (serial_number, hostname).",
+            "type": "string"
+          },
+          "value": {
+            "description": "Value is the value of the key, tidied by the scheme.",
+            "type": "string"
+          }
+        },
+        "required": ["object", "scheme", "value"],
+        "type": "object"
+      },
+      "DefDuplicatesExceptionRow": {
+        "additionalProperties": false,
+        "description": "ExceptionRow is the decision of one pair of objects.",
+        "properties": {
+          "evidence_ref": {
+            "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
+            "type": "string"
+          },
+          "key_assignments": {
+            "description": "KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesKeyAssignment"
+            },
+            "type": "array"
+          },
+          "keys": {
+            "description": "Keys are the strong keys of the two objects when the decision was made.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionKey"
+            },
+            "type": "array"
+          },
+          "pair": {
+            "description": "The ids of the two objects, the smaller first; the pair is the key of the row.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "Reason is why the person decided so; it is needed and is never put in an audit line.",
+            "type": "string"
+          },
+          "survivor": {
+            "description": "Survivor is the object that stays when the verdict is same; empty means the one that was made first (the smaller id when both were made at once).",
+            "type": "string"
+          },
+          "verdict": {
+            "description": "Verdict is same (the two are one thing) or different (they are two things).",
+            "enum": ["same", "different"],
+            "type": "string"
+          }
+        },
+        "required": ["pair", "verdict", "reason"],
+        "type": "object"
+      },
+      "DefDuplicatesKeyAssignment": {
+        "additionalProperties": false,
+        "description": "KeyAssignment gives one key line, by its reference (kl-...), to one of the two objects of the pair: the line goes back to the absorbed object or stays with the survivor.",
+        "properties": {
+          "keeps": {
+            "description": "Keeps is the id of the object of the pair that holds the line.",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line is the reference of the key line the refusal of the split named.",
+            "type": "string"
+          }
+        },
+        "required": ["line", "keeps"],
+        "type": "object"
+      },
       "DefExpectAbsent": {
         "additionalProperties": false,
         "description": "ExpectAbsent names one thing that must not come out: no object of the type, no matched link of the type or no problem of the kind.",
@@ -766,6 +848,31 @@
           "batch": {
             "$ref": "#/components/schemas/DefBatch",
             "description": "Puts several values in one request, as the batch of a parent does."
+          },
+          "transform": {
+            "additionalProperties": {
+              "items": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "trim",
+                      "lower",
+                      "upper",
+                      "last_segment",
+                      "epoch_seconds",
+                      "epoch_millis"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DefTransformStep"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "description": "For a name of values, the operations (at most three, as the transform of a column) the value is passed through before a request uses it: last_segment takes the id out of a link, for example. The result is a text.",
+            "type": "object"
           },
           "values": {
             "additionalProperties": {
@@ -1618,6 +1725,31 @@
             "description": "The longest, in seconds, the reading of the dataset may take.",
             "type": "integer"
           },
+          "transform": {
+            "additionalProperties": {
+              "items": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "trim",
+                      "lower",
+                      "upper",
+                      "last_segment",
+                      "epoch_seconds",
+                      "epoch_millis"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DefTransformStep"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "description": "For a name of values, the operations (at most three, as the transform of a column) the value is passed through before the request uses it: last_segment takes the id out of a link, for example. The result is a text.",
+            "type": "object"
+          },
           "values": {
             "additionalProperties": {
               "type": "string"
@@ -2130,6 +2262,25 @@
           }
         },
         "required": ["id", "title", "description", "sql"],
+        "type": "object"
+      },
+      "IdentityExceptionsBody": {
+        "additionalProperties": false,
+        "description": "ExceptionsDoc is the document of the item of the exceptions of one object type.",
+        "properties": {
+          "rows": {
+            "description": "Rows are the decisions, sorted by pair.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionRow"
+            },
+            "type": "array"
+          },
+          "type": {
+            "description": "Type is the name of the object type the decisions are about; it is the name of the item.",
+            "type": "string"
+          }
+        },
+        "required": ["type", "rows"],
         "type": "object"
       },
       "MappingBody": {

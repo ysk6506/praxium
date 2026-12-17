@@ -45,21 +45,22 @@ follows:
 | 타입 병합과 승격(`ext`를 `org`로) | `POST /v1/branches/{branch_id}/type-merges`, `POST /v1/branches/{branch_id}/type-promotions` |
 | `scope_keys`를 타입의 속성에 선언하기 | 타입 항목의 필드(브랜치의 항목) |
 | 표시 이름과 설명을 언어별로 | 각 자원의 `display_names` |
-| 객체 검색과 객체 하나, 링크, 이웃 조회 | `GET /v1/kgs/{kg}/objects`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, `GET /v1/kgs/{kg}/links`, `GET /v1/kgs/{kg}/links/{link_id}` |
+| 객체 검색과 객체 하나, 링크, 이웃 조회 | `POST /v1/kgs/{kg}/objects:search`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, `GET /v1/kgs/{kg}/links`, `GET /v1/kgs/{kg}/links/{link_id}` |
 | 여러 객체를 한 번에 읽기 | `POST /v1/kgs/{kg}/objects:batch-get` |
-| 사전 정의 질의 12종 | `POST /v1/kgs/{kg}/queries:find`, `POST /v1/kgs/{kg}/queries:get`, `POST /v1/kgs/{kg}/queries:neighbors`, `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`, `POST /v1/kgs/{kg}/queries:health`(나머지 9종 가운데 6종. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`) |
+| 사전 정의 질의 | `POST /v1/kgs/{kg}/queries:containment`, `POST /v1/kgs/{kg}/queries:paths`, `POST /v1/kgs/{kg}/queries:exposure`, `POST /v1/kgs/{kg}/queries:versions`, `POST /v1/kgs/{kg}/queries:quality`(객체 찾기와 객체 하나, 이웃은 위 행의 `POST /v1/kgs/{kg}/objects:search`, `GET /v1/kgs/{kg}/objects/{object_id}`, `GET /v1/kgs/{kg}/objects/{object_id}/links`, 건강은 `GET /v1/kgs/{kg}/health`가 한다. `changes`와 `competency`는 아래 해당 행에 있고, `scopes`는 `GET /v1/kgs/{kg}/scopes`. ADR-0253) |
 | 지정 재수집과 그 결과(요청은 구현, REQ-225: 응답이 실행이라 결과는 `GET /v1/sync-runs/{run_id}`로 읽어요. `refresh_id`로 읽는 경로는 따로 두지 않아요) | `POST /v1/kgs/{kg}/refreshes`, `GET /v1/sync-runs/{run_id}` |
 | 도달 집합과 스키마 설명, KG 아래의 저장한 질의의 실행과 실행 계획(ADR-0198) | `POST /v1/kgs/{kg}/queries:reach`, `GET /v1/kgs/{kg}/schema`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:run`, `POST /v1/kgs/{kg}/saved-queries/{query_id}:explain` |
 | 임의 질의(사람이 쓴 SQL)의 실행과 실행 계획(`editor`, `operator`, `admin`인 사람만. 서버를 `-queries`로 띄워야 해요. ADR-0186) | `POST /v1/kgs/{kg}/queries:run`, `POST /v1/kgs/{kg}/queries:explain` |
-| 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:check` |
-| 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획(부르는 사람의 등급으로 돌아요) | `POST /v1/saved-queries:recheck`, `POST /v1/saved-queries/{query_id}:run`, `POST /v1/saved-queries/{query_id}:explain` |
+| 저장한 질의의 목록, 읽기, 저장, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기(`editor`. ADR-0186) | `GET, POST /v1/saved-queries`, `GET, PUT, DELETE /v1/saved-queries/{query_id}`, `POST /v1/saved-queries:validate` |
+| 저장한 질의를 모두 다시 준비해 보기(`operator`, `admin`), 저장한 질의의 실행과 실행 계획은 KG 경로 밑에만 있어요(위 행. ADR-0253) | `POST /v1/saved-queries:recheck` |
 | 간선 정의의 목록과 읽기(정의 저장소의 항목이고 KG마다 뷰의 상태가 `ok`나 `unusable`과 이유로 나온다. ADR-0195) | `GET /v1/edge-definitions`, `GET /v1/edge-definitions/{edge_id}` |
 | 목표, 알림 규칙, 간선 정의, 타입 오버레이의 쓰기: 더하기, 바꾸기(`If-Match`), 지우기(`If-Match`)와 저장하지 않고 검사하기. 저장한 질의처럼 라우트가 브랜치와 제안을 만들고 위험 등급과 승인 경로는 그대로예요(`editor`. ADR-0222) | `POST /v1/objectives`, `POST /v1/objectives:validate`, `PUT, DELETE /v1/objectives/{objective_id}`, `POST /v1/alert-rules`, `POST /v1/alert-rules:validate`, `PUT, DELETE /v1/alert-rules/{rule_id}`, `POST /v1/edge-definitions`, `POST /v1/edge-definitions:validate`, `PUT, DELETE /v1/edge-definitions/{edge_id}`, `POST /v1/type-overlays`, `POST /v1/type-overlays:validate`, `PUT, DELETE /v1/type-overlays/{target_id}` |
 | 목표, 알림 규칙, 타입 오버레이의 목록과 읽기(`ETag`는 개정이고 `If-Match`에 그대로 보낸다. ADR-0222) | `GET /v1/objectives/{objective_id}`, `GET /v1/alert-rules/{rule_id}`, `GET /v1/type-overlays`, `GET /v1/type-overlays/{target_id}` |
 | 정의 항목 하나의 개정 목록, 개정 하나(본문 포함), 두 개정의 차이(JSON Pointer로 나온다. 모든 종류) | `GET /v1/definition-items/{item_id}/revisions`, `GET /v1/definition-items/{item_id}/revisions/{revision}`, `GET /v1/definition-items/{item_id}/diff` |
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
-| 이 병합을 리버트와 식별 이력 | `GET /v1/kgs/{kg}/identity-events`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
+| 중복 후보의 목록과 한 건, 훑기 상태, 한 타입 다시 훑기(`operator`, `admin`. ADR-0242) | `GET /v1/kgs/{kg}/duplicate-candidates`, `GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`, `GET /v1/kgs/{kg}/duplicate-scans`, `POST /v1/kgs/{kg}/duplicate-scans:rescan` |
+| 이 병합을 리버트와 식별 이력(ADR-0242) | `GET /v1/kgs/{kg}/identity-events`, `GET /v1/kgs/{kg}/identity-events/{event_id}`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert`(분리가 `key_origin_unclear`로 거절되면 `key_assignments`로 다시 제안한다. ADR-0255) |
 | 대량 읽기 | `POST /v1/kgs/{kg}/scopes/{scope_id}/bulk-reads`(결과를 읽는 경로는 이 기능과 함께 정해요. rest-api.md 3-7) |
 | 저장해 둔 범위 | `GET, POST /v1/kgs/{kg}/scopes`, `DELETE /v1/kgs/{kg}/scopes/{scope_id}` |
 
@@ -110,11 +111,12 @@ follows:
 | 리버트, 리비전으로 복원, 긴급 리버트 | `POST /v1/proposals/{proposal_id}/reverts`, `GET /v1/proposals/{proposal_id}/revert-preview`, `POST /v1/definition-sets/{set_no}/restores` |
 | 에이전트 실행 하나가 만든 병합을 일괄 리버트 | `POST /v1/agent-runs/{agent_run_id}/reverts` |
 | 프로그램을 이전 버전으로 다운그레이드한 뒤 KG가 쓰는 정의를 서버의 정의로 바꾸기(`dry_run`으로 미리 보기, `operator`, ADR-0164) | `POST /v1/kgs/{kg}/definitions:accept` |
-| 트라이얼 수집(새 소스) | `POST /v1/trial-ingests` |
+| 트라이얼 수집(저장하지 않고 해 보기, ADR-0245) | `GET, POST /v1/trial-ingests`, `GET /v1/trial-ingests/{trial_id}`, `POST /v1/trial-ingests/{trial_id}:cancel` |
 | 계보와 참조 관계(ADR-0177. 값의 규칙 추적 포함) | `GET /v1/definitions-lineage`, `POST /v1/definitions-lineage/what-depends`, `GET /v1/definitions-lineage/trace` |
 | 정의 내보내기와 가져오기 | `POST /v1/definition-sets/{set_no}/exports`, `POST /v1/definition-imports` |
-| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/definition-items:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
-| 정의의 직접 적용(ADR-0058, ADR-0174. 소스와 매핑) | `POST /v1/definition-items:apply` |
+| 저장하지 않는 검증, 미리 보기, 제안 | `POST /v1/proposals:validate`, `POST /v1/definition-items:preview`, `GET /v1/sources/{source_id}/datasets/{dataset_id}/suggestions` |
+| 정의 일곱 종류의 쓰기(ADR-0245. 종류마다 같은 경로 모양, 여러 항목은 한 제안으로) | `GET, POST /v1/source-definitions`, `GET, PUT, DELETE /v1/source-definitions/{source_id}`, `POST /v1/source-definitions:validate`, `GET, POST /v1/mapping-definitions`, `GET, PUT, DELETE /v1/mapping-definitions/{mapping_id}`, `POST /v1/mapping-definitions:validate`, `POST /v1/proposals` |
+| 사람의 같다/다르다 결정(ADR-0242. 정의의 여덟 번째 종류 `identity_exceptions`는 같은 경로 모양이지만 사람이 항목을 직접 쓰지 않고 후보에서 제안한다) | `GET, POST /v1/identity-exceptions`, `GET, PUT, DELETE /v1/identity-exceptions/{type_name}`, `POST /v1/identity-exceptions:validate`, `POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose` |
 | 수집 실행의 시작, 상태, 취소(구현, ADR-0135), 확인, 버리기(예정, ADR-0058) | `POST /v1/sync-runs`, `GET /v1/sync-runs/{run_id}`, `POST /v1/sync-runs/{run_id}:cancel`, `POST /v1/sync-runs/{run_id}:confirm`, `POST /v1/sync-runs/{run_id}:discard` |
 | 단독 사용 테스트 배포의 `solo_approval` | `PATCH /v1/settings` |
 | 서킷 브레이커(자동 병합 중지) | 해당 없음(서버의 동작). 알림과 `merge-policies`에 표시돼요 |
@@ -149,7 +151,7 @@ follows:
 ## 6. 프락시움 자신의 운영, 시크릿 (ADR-0017, 0018, 8-23, 8-24, 8-28)
 | 기능 | 경로 |
 |---|---|
-| 기동 여부, 요청 수신 가능 여부, 기동 완료 여부 | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
+| 기동 여부, 요청 수신 가능 여부, 기동 완료 여부(`ready`는 KG를 두는 데이터베이스가 답하지 않으면 503 `server.unavailable`, `params.reason`이 `store_unreachable`이에요. ADR-0252) | `GET /v1/health/live`, `GET /v1/health/ready`, `GET /v1/health/started` |
 | 서버가 쓰는 번호(마이그레이션, 저장 형식, 계산 규칙, 생성기)와 이력 보존(`history_retention`: 기간과 KG마다 하한과 마지막 정리. `operator`, `admin`. ADR-0214, ADR-0240) | `GET /v1/server-info` |
 | 진단 | `POST /v1/ops/diagnose` |
 | 운영 액션의 목록과 미리 실행 | `GET /v1/ops/actions`, `POST /v1/ops/actions/{action}:dry-run` |

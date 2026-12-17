@@ -34,7 +34,7 @@ follows:
 ### 1-2. 저장하지 않는 검증과 미리보기
 | 경로 | 방식 | 설명 | 역할 |
 |---|---|---|---|
-| `/v1/definition-items:validate` | POST | 항목(`kind`와 `body`, 새 항목이면 `item_id`는 비워요)을 저장하지 않고 검사해요. 필드별 오류와 수정 방법의 힌트를 줘요. `branch_id`를 받아요 | 그 항목을 읽는 권한 |
+| `/v1/proposals:validate` | POST | 항목(`kind`와 `body`, 새 항목이면 `item_id`는 비워요)을 저장하지 않고 검사해요. 필드별 오류와 수정 방법의 힌트를 줘요. `branch_id`를 받아요 | 그 항목을 읽는 권한 |
 | `/v1/definition-items:preview` | POST | 저장하지 않고 미리 봐요. `kind: feed`이면 샘플 행 몇 개가 어떤 객체와 링크가 되는지(식별이 기존 객체에 붙는지 새로 만드는지, 타입이 맞지 않아 탈락하는 값) | 같음. 다른 소스를 읽는 정의이면 읽는 소스의 범위도 있어야 해요 |
 | `/v1/definition-items:suggest` | POST | 정해진 규칙으로 초안을 만들어요(같은 입력이면 같은 응답). `kind: feed`이면 컬럼과 속성의 쌍과 식별 후보를 이유와 함께. 자동으로 적용하지 않아요 | `editor` |
 | 모든 자원의 `meta.allowed_actions` | 응답의 필드 | 지금 이 주체가 할 수 있는 것과 차단 이유 코드(rest-api.md 4절) | |

@@ -66,7 +66,7 @@ func TestTheLineOfAReadSaysWhatWasRead(t *testing.T) {
 	audit := access.NewMemoryAuditLog(0, nil)
 	rg := readRig(t, w, func(c *Config) { c.Audit = audit })
 	sc, _, _ := callTool(t, rg, "kg_find", map[string]any{"object_type": "PhysicalServer", "attributes": []any{map[string]any{"name": "model", "op": "equals", "values": []any{"M1"}}}, "limit": 1})
-	items := sc["data"].(map[string]any)["items"].([]any)
+	items, _ := sc["data"].([]any)
 	if len(items) == 0 {
 		t.Fatalf("no server: %v", sc)
 	}

@@ -35,7 +35,7 @@ type rclState struct {
 func rclFirst() ingest.LinkCursor { return ingest.LinkCursor{Def: -1, Hash: []byte{}} }
 
 type rclRun struct {
-	kgNo  int64
+	sp    pgschema.Space
 	runNo int64
 	st    *rclState
 	seen  identObserver
@@ -57,11 +57,11 @@ func (s *Store) BeginRecomputeLinks(ctx context.Context, lease ingest.RunLease, 
 		if err != nil {
 			return err
 		}
-		kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+		sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 		if err != nil {
 			return err
 		}
-		if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
 		var in struct {
@@ -104,11 +104,11 @@ func (s *Store) loadLinks(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err != nil {
 		return nil, false, err
 	}
-	kgNo, err := kgNoOfRun(ctx, tx, run.kgID)
+	sp, err := s.spaceOfRun(ctx, tx, run.kgID)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := ownsCalc(ctx, tx, kgNo, lease.No); err != nil {
+	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, false, err
 	}
 	var in struct {
@@ -120,7 +120,7 @@ func (s *Store) loadLinks(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if in.Links == nil {
 		return nil, false, nil
 	}
-	return &rclRun{kgNo: kgNo, runNo: lease.No, st: in.Links, seen: s.rclSeen}, true, nil
+	return &rclRun{sp: sp, runNo: lease.No, st: in.Links, seen: s.rclSeen}, true, nil
 }
 
 // must is loadLinks for a call that needs the computation to have begun.
@@ -294,13 +294,13 @@ func (r *rclRun) sourceArgs() []any {
 // rclInts is a list of numbers as an SQL array.
 func rclInts(items []string) string { return "'{" + strings.Join(items, ",") + "}'::int[]" }
 
-func (r *rclRun) t(table string) string { return pgschema.TableRef(r.kgNo, table) }
+func (r *rclRun) t(table string) string { return r.sp.Ref(table) }
 
 // q writes the names of the tables and the numbers into a statement.
 func (r *rclRun) q(query string) string {
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{end}", r.t(pgschema.TableCalcEnd), "{bind}", r.t(pgschema.TableCalcBind), "{cref}", r.t(pgschema.TableCalcRef),
-		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
+		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
 		"{tokey}", r.t(pgschema.TableCalcToKey), "{win}", r.t(pgschema.TableCalcLinkWin), "{lost}", r.t(pgschema.TableCalcLinkLost), "{stlink}", r.t(pgschema.TableStageLink),
 		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState, "{defs}", r.defs(),
 		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(),

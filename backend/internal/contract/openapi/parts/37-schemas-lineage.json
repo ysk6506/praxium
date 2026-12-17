@@ -613,9 +613,13 @@
             "type": "object",
             "description": "Present when kg was asked: whether the KG was built with the definitions the rules are read from. When it was not, the rules may differ from the ones that made the value.",
             "properties": {
-              "kg_id": {
+              "id": {
                 "type": "string",
                 "description": "The id of the KG."
+              },
+              "alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null."
               },
               "definition_set": {
                 "type": "string",
@@ -626,7 +630,7 @@
                 "description": "Whether it is the set of the rules."
               }
             },
-            "required": ["kg_id", "definition_set", "built_with_these_definitions"]
+            "required": ["id", "alias", "definition_set", "built_with_these_definitions"]
           }
         },
         "required": ["record", "source", "rules", "definition_set"]

@@ -46,6 +46,9 @@ type wiring struct {
 	signals func() (context.Context, context.CancelFunc)
 	// client is the HTTP client of the client commands; nil means a default one.
 	client *http.Client
+	// tmpDir is the directory the spools of the derived datasets are made in and that is checked before a run (checkSpoolDir); empty means the temporary directory
+	// of the system. The tests give one.
+	tmpDir string
 	// open opens a truth file for the development loader; nil means the whole file read through env.
 	open func(path string) (io.ReadCloser, error)
 	// random gives n random bytes as hex for the secrets of access tokens; nil means the kernel's entropy.
@@ -74,6 +77,9 @@ type wiring struct {
 	// serverLock is the times of the lock of the server on a PostgreSQL store (ADR-0212); zero is the defaults. The tests that make
 	// two servers on one database give the second its own key, or a short wait.
 	serverLock pgconn.ServerLockOptions
+	// pid gives the number of this process, which the mark of a data folder records (servingmark.go); nil is the system's. The tests that run a server and a
+	// command in one process give the command another number, to make the server look like another process's.
+	pid func() int
 	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
 	pools *poolCount
 }
@@ -338,10 +344,15 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 		return err
 	}
 	defer closeLogged(closeStore, log)
+	// The folder of the definitions is marked as served, so that no command writes it behind the server (ADR-0252).
+	mark, err := holdFolderForServer(p.opts, d, log)
+	if err != nil {
+		return err
+	}
+	defer mark.release()
 	// The definitions are read once the store is open, so the folder of a file store is ours (its lock is held) and no change of
-	// the definitions can come between the read and the start. A PostgreSQL server reads its folder without a lock and follows its
-	// head when it starts: the KGs are brought to the set it holds before it answers (ADR-0133, ADR-0152). A change written later is
-	// seen at the next start.
+	// the definitions can come between the read and the start. A PostgreSQL server follows the head of its folder when it starts: the KGs
+	// are brought to the set it holds before it answers (ADR-0133, ADR-0152), and no command writes the folder while it runs.
 	follow, err := followAtStart(stopCtx, p, d, h, store, log)
 	if err != nil {
 		return err
@@ -355,10 +366,8 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	defer closeLogged(kit.close, log)
 	var lease addrLease
 	defer lease.release()
-	if p.listenFirst {
-		if err = lease.take(d, p.opts.addr); err != nil {
-			return err
-		}
+	if err = lease.takeEarly(p.listenFirst, d, p.opts.addr); err != nil {
+		return err
 	}
 	rep, err := loadFor(stopCtx, p, store, reg, log)
 	if err != nil {
@@ -370,7 +379,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	// the service of the runs is closed before the record of runs, the authentication and the store, which it uses (ADR-0134)
 	d, runs := holdService(d)
 	d, theKit := holdKit(d)
-	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}}
+	served := servedStore{store: store, reg: reg, log: log, held: h, follow: follow, records: &recordsHolder{}, trials: &trialHolder{}}
 	served.keepControl(kit, p.opts.audit, d, log)
 	closeRuns, err := serveRuns(stopCtx, p, d, lease.ln.Addr(), &served)
 	if err != nil {
@@ -391,6 +400,7 @@ func runServer(p serverPlan, stderr io.Writer, d wiring) error {
 	log.Info("praxium api listening", slog.String("addr", ln.Addr().String()), slog.String("mode", p.opts.mode),
 		slog.Bool("dev_auth", p.authn != nil), slog.String("auth", kit.name), slog.Bool("tls", tlsCfg != nil),
 		slog.String("store", p.opts.store), slog.Int("db_pool_sets", d.pools.sets()), slog.Int("db_connections_max", d.pools.maxConnections()), slog.Int("db_connections_budget", d.pools.budget()), slog.String("db_connections_by_part", d.pools.shares()), slog.Bool("mcp", p.opts.mcp.enabledFor(p.opts.mode)), slog.String("web_ui", uiState(p.opts)), slog.String("version", version))
+	mark.listening(ln.Addr().String())
 	p.announce(ln.Addr(), rep)
 	lease.serving = true
 	return lockLost(srv.Serve(stopCtx, ln))
@@ -434,7 +444,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	if on.held != nil {
 		held = on.held.registry
 	}
-	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service()})
+	src := mcpSourceOf(queries, store, reg, held, on.queries, mcpGate{log: log, grants: kit.grants, now: d.clock.Now, cap: p.opts.mcp.grantCap(), observe: on.observe.service(), duplicates: on.dups.service()})
 	src.info, src.cypher, src.limits = info, on.graphs.reader(), kgread.NewAccountLimits(p.opts.mcp.limits, d.clock) // one count of the objects read, for /mcp and REST (ADR-0213)
 	mounts, err := mcpMounts(p, kit, d, log, reg, src)
 	if err != nil {
@@ -443,7 +453,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg := httpapi.Config{
 		TotalCap: p.opts.totalCap,
 		Mounts:   mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
-		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(), Alerts: on.observe.alertDesk().service(),
+		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(), Alerts: on.observe.alertDesk().service(), Duplicates: on.dups.service(),
 	}
 	if on.held != nil {
 		cfg.Model = on.held.registry
@@ -455,14 +465,16 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
-	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants), p.opts.autoMerge
-	cfg.DefinitionKinds = kindsFor(p.opts, d)
+	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants, on.dups), p.opts.autoMerge
+	kinds := kindsFor(p.opts, d)
 	if runs != nil { // never a typed nil in the interface: a server without the service must say so
 		cfg.Ingest = runs
 		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources)
+			wireItems(&cfg, dir, d, on.follow, sources, on)
+			kinds.items = cfg.DefinitionItems
 		}
 	}
+	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)

@@ -135,17 +135,16 @@ describe("[REQ-278] a read is loading, then ready or failed", () => {
 });
 
 describe("[REQ-278] the screens read the catalog, the page of a type, an object and its neighbors", () => {
-  const found = {
-    items: [
-      { object_id: "obj_1", object_type: "Rack", display_name: "R1", matched_on: [] },
-      { object_id: "obj_2", object_type: "Rack", display_name: "R2", matched_on: [] },
-    ],
-    counts_by_type: [{ object_type: "Rack", count: 2 }],
-  };
-  const withMeta = (data: unknown) => ({
+  const foundRows = [
+    { object_id: "obj_1", object_type: "Rack", display_name: "R1", matched_on: [] },
+    { object_id: "obj_2", object_type: "Rack", display_name: "R2", matched_on: [] },
+  ];
+  const found = { items: foundRows, counts_by_type: [{ object_type: "Rack", count: 2 }] };
+  const withMeta = (data: unknown, extra: Record<string, unknown> = {}) => ({
     body: {
       data,
       meta: {
+        ...extra,
         trace_id: "t",
         result_complete: {
           total: 2,
@@ -163,7 +162,7 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
       "GET /v1/object-types": list([
         { name: "Rack", layer: "facility", tier: "core", description: "", parent: null },
       ]),
-      "POST /v1/kgs/main/queries:find": withMeta(found),
+      "POST /v1/kgs/main/objects:search": withMeta([], { counts_by_type: found.counts_by_type }),
       "GET /v1/object-types/Rack": { body: { data: { name: "Rack", effective_properties: [] } } },
     });
     const catalog = await renderHook(() => useTypeCatalog("main"));
@@ -182,17 +181,14 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
 
   it("reads a page and then the attributes of each of its rows", async () => {
     const api = fakeApi({
-      "POST /v1/kgs/main/queries:find": withMeta(found),
+      "POST /v1/kgs/main/objects:search": withMeta(foundRows),
       "POST /v1/kgs/main/objects:batch-get": () => ({
         body: {
-          data: {
-            items: [
-              { object: { object_id: "obj_1" }, valid: {}, attributes: [] },
-              { object: { object_id: "obj_2" }, valid: {}, attributes: [] },
-            ],
-            not_found: [],
-          },
-          meta: { trace_id: "t" },
+          data: [
+            { object: { object_id: "obj_1" }, valid: {}, attributes: [] },
+            { object: { object_id: "obj_2" }, valid: {}, attributes: [] },
+          ],
+          meta: { trace_id: "t", not_found: [] },
         },
       }),
     });
@@ -206,8 +202,10 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     expect([...hook.result.current.details.keys()].sort()).toEqual(["obj_1", "obj_2"]);
     // one call reads the rows of the page: no get for each row
     expect(api.asked.filter((a) => a.path.endsWith("objects:batch-get"))).toHaveLength(1);
-    expect(api.asked.filter((a) => a.path.endsWith("queries:get"))).toHaveLength(0);
-    const asked = api.asked.find((a) => a.path.endsWith("queries:find"));
+    expect(
+      api.asked.filter((a) => a.method === "GET" && a.path.includes("/objects/")),
+    ).toHaveLength(0);
+    const asked = api.asked.find((a) => a.path.endsWith("objects:search"));
     expect(asked?.body).toMatchObject({
       object_type: "Rack",
       limit: 25,
@@ -222,12 +220,12 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     const api = fakeApi({
       "POST /v1/kgs/main/objects:batch-get": {
         body: {
-          data: { items: [{ object: { object_id: "obj_2" }, valid: {} }], not_found: ["obj_1"] },
-          meta: { trace_id: "t" },
+          data: [{ object: { object_id: "obj_2" }, valid: {} }],
+          meta: { trace_id: "t", not_found: ["obj_1"] },
         },
       },
     });
-    const hook = await renderHook(() => useRowDetails("main", found.items as never));
+    const hook = await renderHook(() => useRowDetails("main", foundRows as never));
     await settle(8);
     expect(hook.result.current.get("obj_1")?.status).toBe("error");
     expect(hook.result.current.get("obj_2")?.status).toBe("ready");
@@ -239,7 +237,7 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     const api = fakeApi({
       "POST /v1/kgs/main/objects:batch-get": () => problem(403, "forbidden.role"),
     });
-    const hook = await renderHook(() => useRowDetails("main", found.items as never));
+    const hook = await renderHook(() => useRowDetails("main", foundRows as never));
     await settle(8);
     expect([...hook.result.current.values()].map((d) => d.status)).toEqual(["error", "error"]);
     await hook.unmount();
@@ -248,10 +246,10 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
 
   it("reads one object and its neighbors", async () => {
     const api = fakeApi({
-      "POST /v1/kgs/main/queries:get": {
+      "GET /v1/kgs/main/objects/o": {
         body: { data: { object: { object_id: "o" }, valid: {} }, meta: { trace_id: "t" } },
       },
-      "POST /v1/kgs/main/queries:neighbors": withMeta({ object: {}, groups: [], items: [] }),
+      "GET /v1/kgs/main/objects/o/links": withMeta([], { object: {}, groups: [] }),
     });
     const hook = await renderHook(() => ({
       o: useObject("main", "o"),
@@ -260,11 +258,7 @@ describe("[REQ-278] the screens read the catalog, the page of a type, an object 
     await settle();
     expect(hook.result.current.o.state.status).toBe("ready");
     expect(hook.result.current.n.state.status).toBe("ready");
-    expect(api.asked.find((a) => a.path.endsWith("neighbors"))?.body).toMatchObject({
-      object_id: "o",
-      direction: "both",
-      limit: 100,
-    });
+    expect(api.asked.find((a) => a.path.endsWith("/links"))?.search).toContain("limit=100");
     await hook.unmount();
     api.restore();
   });

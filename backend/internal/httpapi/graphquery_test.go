@@ -82,11 +82,13 @@ func TestGqAViewerGetsTheRowsAndTheGraphTheyWereReadFrom(t *testing.T) {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	body := r.json(t)
-	data, _ := body["data"].(map[string]any)
-	if !reflect.DeepEqual(data["columns"], []any{"s.praxium_name", "s.model"}) || data["truncated"] != false || data["elapsed_ms"] != 3.0 || len(data["rows"].([]any)) != 2 {
-		t.Errorf("the data is %v", data)
+	rows, _ := body["data"].([]any)
+	meta, _ := body["meta"].(map[string]any)
+	complete, _ := meta["result_complete"].(map[string]any)
+	if !reflect.DeepEqual(meta["columns"], []any{"s.praxium_name", "s.model"}) || complete["truncated"] != false || meta["elapsed_ms"] != 3.0 || len(rows) != 2 {
+		t.Errorf("the data is %v", body)
 	}
-	g, _ := body["meta"].(map[string]any)["graph"].(map[string]any)
+	g, _ := meta["graph"].(map[string]any)
 	if g["kg_version_id"] != "v-0123456789abcdef" || g["applied_seq"] != 41.0 || g["loaded_at"] != "2030-01-02T03:04:05Z" || g["name"] != "praxium_main-kg" || g["max_sensitivity"] != "open" {
 		t.Errorf("the graph is %v", g)
 	}

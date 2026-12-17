@@ -99,8 +99,9 @@
                         }
                       ],
                       "last_run": {
-                        "id": 7,
+                        "id": "R-000007",
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "stage": "succeeded",
                         "started_at": "2030-01-02T03:04:05Z",
                         "ended_at": "2030-01-02T03:06:10Z"
@@ -176,6 +177,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -184,6 +188,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -246,6 +253,9 @@
           },
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -408,6 +418,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -416,6 +435,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -424,28 +446,38 @@
                   "$ref": "#/components/schemas/DatasetCandidatesAnswer"
                 },
                 "example": {
-                  "data": {
+                  "data": [
+                    {
+                      "dataset": "ds_servers",
+                      "column": "serial",
+                      "score": 100,
+                      "reasons": [
+                        "the column has the name of the attribute (serial_number and serial_number)"
+                      ],
+                      "has_identity": true
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
                     "source": "src_inventory",
                     "object_type": "PhysicalServer",
                     "attribute": "serial_number",
-                    "datasets": [
-                      {
-                        "dataset": "ds_servers",
-                        "column": "serial",
-                        "score": 100,
-                        "reasons": [
-                          "the column has the name of the attribute (serial_number and serial_number)"
-                        ],
-                        "has_identity": true
-                      }
-                    ]
-                  },
-                  "meta": {
-                    "trace_id": "tr-0123456789abcdef"
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
                   }
                 }
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -471,6 +503,11 @@
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
           }
+        },
+        "x-list-exempt": {
+          "fields": "Each candidate is a few small fields; there is nothing to leave out.",
+          "filter": "object_type and attribute already narrow the candidates to the ones asked for.",
+          "sort": "The candidates are in one fixed order: the surest first."
         }
       }
     },
@@ -553,7 +590,7 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
+            "description": "Comma-separated fields to keep in each item. Selectable: accept, apply_mode, apply_mode_reason, cancel_asked_at, end, ended_at, guard, id, kg, kind, report, review, source_id, stage, started_at, times, trigger, updated_at.",
             "schema": {
               "type": "string"
             }
@@ -587,12 +624,14 @@
                 "example": {
                   "data": [
                     {
-                      "id": 7,
+                      "id": "R-000007",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "source_id": "src_inventory",
                       "kind": "full",
                       "trigger": "manual",
                       "apply_mode": "auto",
+                      "apply_mode_reason": null,
                       "stage": "receiving",
                       "started_at": "2030-01-02T03:04:05Z",
                       "updated_at": "2030-01-02T03:04:05Z",
@@ -659,6 +698,7 @@
                         "warnings": []
                       },
                       "guard": [],
+                      "warnings": [],
                       "review": {
                         "round": 0,
                         "changed": false
@@ -760,6 +800,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -769,12 +812,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:05Z",
@@ -841,6 +886,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -913,11 +959,14 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -926,6 +975,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             },
             "content": {
@@ -935,12 +987,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "stage": "succeeded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:06:10Z",
@@ -1046,6 +1100,7 @@
                         "seen_only": null
                       }
                     ],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -1088,6 +1143,9 @@
           },
           "503": {
             "$ref": "#/components/responses/IngestUnavailable"
+          },
+          "304": {
+            "description": "The answer is the one the If-None-Match tag names; nothing is sent again."
           }
         }
       }
@@ -1106,10 +1164,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1122,6 +1180,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1131,12 +1199,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:07Z",
@@ -1203,6 +1273,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -1444,10 +1515,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1460,6 +1531,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1469,12 +1550,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "after_review",
+                    "apply_mode_reason": null,
                     "stage": "computing",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:07Z",
@@ -1541,6 +1624,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 1,
                       "changed": false
@@ -1610,10 +1694,10 @@
             "name": "run_id",
             "in": "path",
             "required": true,
-            "description": "The number of the run.",
+            "description": "The id of the run, R-000007.",
             "schema": {
-              "type": "integer",
-              "minimum": 1
+              "type": "string",
+              "pattern": "^R-[0-9]+$"
             }
           },
           {
@@ -1626,6 +1710,16 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the run, which is read there until it is over.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1635,12 +1729,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "after_review",
+                    "apply_mode_reason": null,
                     "stage": "discarded",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:07Z",
@@ -1711,6 +1807,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 1,
                       "changed": false
@@ -1831,9 +1928,9 @@
                       "severity": "info",
                       "ref": {
                         "kind": "sync-run",
-                        "id": "7"
+                        "id": "R-000007"
                       },
-                      "summary": "run 7 succeeded: 12 objects added, 3 changed, 0 closed",
+                      "summary": "run R-000007 succeeded: 12 objects added, 3 changed, 0 closed",
                       "definition_set": "D-2"
                     }
                   ],
@@ -1972,7 +2069,7 @@
                     "accepted": 2,
                     "rejected": 0,
                     "redacted_again": 0,
-                    "run_id": 7,
+                    "run_id": "R-000007",
                     "duplicate": false
                   },
                   "meta": {
@@ -2078,6 +2175,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {
@@ -2087,12 +2187,14 @@
                 },
                 "example": {
                   "data": {
-                    "id": 7,
+                    "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",
                     "apply_mode": "auto",
+                    "apply_mode_reason": null,
                     "stage": "receiving",
                     "started_at": "2030-01-02T03:04:05Z",
                     "updated_at": "2030-01-02T03:04:05Z",
@@ -2159,6 +2261,7 @@
                       "warnings": []
                     },
                     "guard": [],
+                    "warnings": [],
                     "review": {
                       "round": 0,
                       "changed": false
@@ -2263,6 +2366,9 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
               }
             },
             "content": {

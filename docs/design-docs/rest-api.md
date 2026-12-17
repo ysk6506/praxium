@@ -48,7 +48,7 @@ follows:
 각 규칙에 규칙, 이유, 짧은 예시를 적어요. 예시는 가상의 값이에요.
 
 ### 3-1. 이름과 값
-**규칙.** 경로는 복수형 자원 이름이고 여러 단어는 하이픈으로 이어요(`/v1/object-types`). 필드 이름과 열거형 값은 `snake_case`예요. ID는 내부 구조를 해석하지 않는 불투명한 문자열이에요. 시각은 UTC 표준 표기(RFC 3339, `Z`로 끝남)예요. 경로의 하이픈 표기는 계약 품질 검사(5-3)가 확인해요. KG에 속한 것(객체, 링크, 질의, 변경, 버전, 충족률, 헬스 상태, 재수집)의 경로는 `/v1/kgs/{kg}/...`이고(3-15), 액션은 자원 뒤에 콜론으로 적어요(3-8).
+**규칙.** 경로는 복수형 자원 이름이고 여러 단어는 하이픈으로 이어요(`/v1/object-types`). 필드 이름과 열거형 값은 `snake_case`예요. ID는 내부 구조를 해석하지 않는 불투명한 문자열이에요. 사람이 만들고 번호가 붙는 것은 접두사가 붙은 글자예요: 제안 `P-000001`, 브랜치 `B-000001`, 수집 실행 `R-000007`, 트라이얼 `T-000003`(저장은 정수 그대로이고 표면만 글자예요. 번호만 쓰면 404 `not_found.resource`. ADR-0253). 요청의 `kg`는 별칭, 이름, 번호를 모두 받고, 응답은 KG 자원에 `id`와 `alias`를, KG를 가리키는 다른 응답에 `kg`(번호)와 `kg_alias`를 줘요. 시각은 UTC 표준 표기(RFC 3339, `Z`로 끝남)예요. 경로의 하이픈 표기는 계약 품질 검사(5-3)가 확인해요. KG에 속한 것(객체, 링크, 질의, 변경, 버전, 충족률, 헬스 상태, 재수집)의 경로는 `/v1/kgs/{kg}/...`이고(3-15), 액션은 자원 뒤에 콜론으로 적어요(3-8).
 **이유.** 이름이 경로마다 다르면 화면이 경로마다 예외 처리를 해야 해요. ID를 해석해서 쓰면 ID의 구조가 계약이 돼 버려요. 예: `{"object_id": "obj_7f3a", "created_at": "2031-04-02T09:30:00Z", "result": "degraded"}`
 
 ### 3-2. 응답 엔벨로프
@@ -57,7 +57,7 @@ follows:
 
 | `meta`의 필드 | 의미 |
 |---|---|
-| `as_of` | `kg`(KG의 ID), `generation`(세대. 3-15), `change_seq`, `sealed_version`(있으면), 고정돼 있으면 `pinned`(고정한 버전과 이유), `volatile_as_of`(`current` 또는 `omitted`) |
+| `as_of` | `kg`(KG의 ID), `kg_alias`(KG의 별칭이거나 null), `generation`(세대. 3-15), `change_seq`, `sealed_version`(있으면), 고정돼 있으면 `pinned`(고정한 버전과 이유), `volatile_as_of`(`current` 또는 `omitted`) |
 | `served_by` | 응답한 역할(`api_sql`, `engine`) |
 | `freshness` | 응답에 사용된 소스 중 가장 나쁜 값: `worst_source_id`, `oldest_age_seconds`, `state` |
 | `evidence` | `min_grade`, `counts`(`fact`, `assumed`, `unknown`), `kinds`, `observation_age_seconds` |
@@ -68,8 +68,8 @@ follows:
 | `trace_id` | 트레이스 ID(3-14). 헤더에도 실려요 |
 
 ```json
-{"data": {"items": [{"object_id": "obj_7f3a", "object_type": "Server", "display_name": "srv-0417"}]},
- "meta": {"as_of": {"kg": "kg_main_01", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
+{"data": [{"object_id": "obj_7f3a", "object_type": "Server", "display_name": "srv-0417"}],
+ "meta": {"as_of": {"kg": "kg_main_01", "kg_alias": "main", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
           "served_by": {"role": "api_sql"}, "freshness": {"worst_source_id": "src_inventory", "oldest_age_seconds": 5400, "state": "fresh"},
           "evidence": {"min_grade": "assumed", "counts": {"fact": 11, "assumed": 1, "unknown": 0}},
           "result_complete": {"total": 12, "returned": 12, "truncated": false, "next_cursor": null, "has_more": false},
@@ -80,6 +80,8 @@ KG와 무관한 자원(예: 작업)의 `meta`에는 `as_of`와 `freshness` 같�
 
 ### 3-3. 페이지네이션
 **규칙.** 목록은 키 기반이에요. 요청에 `limit`(기본 100, 상한 1,000은 기본값(설정))과 `cursor`, 응답의 `meta.result_complete.next_cursor`가 다음 페이지의 키예요. 페이지 번호와 건너뛰기(offset)는 없어요. `cursor`는 불투명한 문자열이고 `kg`, `generation`, `change_seq`, 정렬 키(객체는 객체 ID이고 엔진의 내부 번호가 아니에요)를 포함해서, 페이지를 넘기는 도중에 변경이 들어와도 같은 위치에서 이어져요. 세대가 달라진 `cursor`는 `conflict.generation_changed`(409)로 거절해요(3-15). 큰 응답은 건수와 그룹별 요약을 먼저 주고(`shape=summary`가 기본) 개별 항목은 `shape=items`로 받아요.
+
+**목록은 `data` 배열 하나이고 목록 말고 있던 것은 `meta`로 가요(ADR-0253).** 객체 찾기의 `counts_by_type`, 이웃의 `object`와 `groups`, 일괄 읽기의 `not_found`, 질의 실행의 `columns`와 `elapsed_ms`처럼 행이 아닌 것은 `data`에 섞지 않고 `meta`에 둬요. 모든 목록은 `ETag`를 주고 `If-None-Match`가 맞으면 `304`예요. 병합 대기열, 흔들림 목록, 데이터셋 후보도 같은 쪽 넘기기를 해요.
 
 **모든 목록이 같은 메타를 줘요(ADR-0223).** `meta`는 `trace_id`, `result_complete`, 그리고 범위 때문에 가려진 것이 있을 때의 `hidden`이에요. `has_more`는 다음 페이지가 있을 때만 true이고 `next_cursor`가 있을 때와 같아요. 개수를 세는 데 비용이 드는 목록(동기화 실행, 레코드 문제, 이벤트, 지표 점, 타임라인)은 `total`이 null일 수 있고, `total=true`로 요청한 목록에서만 세어 줘요(계약의 `PageComplete`). 그 밖의 목록은 `total`이 항상 숫자예요(`ResultComplete`). **`total`은 `total_cap`(서버 설정, 기본 10,000)까지만 정확해요(ADR-0241).** `total_relation`이 `eq`이면 정확한 개수이고, `gte`이면 그 이상이에요(상한까지만 세고 멈춘 값이라서 `total`은 상한과 같아요). 검색 엔진의 "10,000+"와 같은 약속이에요. 상한은 `GET /v1/capabilities`의 `limits.total_cap`으로 알아요. `find`의 `counts_by_type`은 요청할 때만 와요(`shape=summary`이거나 `counts_by_type=true`). 타입별 개수도 각각 상한까지만 세고 `count_relation`이 붙어요. 객체 목록의 `limit`는 목록마다 같은 상한을 쓰고, 한 번에 여러 객체를 읽을 때는 `objects:batch-get`(최대 100개)을 써요.
 **이유.** 변경이 계속 들어오는 KG에서 offset은 항목을 빠뜨리거나 겹쳐요.
@@ -92,7 +94,7 @@ GET /v1/kgs/main/issues?limit=2&cursor=c_9aF2&filter[status][in]=open,in_progres
 ### 3-4. 필터링, 정렬, 필드 선택 (고정 문법)
 **규칙.** 필터링은 `filter[<필드>][<연산>]=<값>`이고, 연산은 `equals`, `in`, `prefix`, `range` 4가지뿐이에요(`find`의 연산과 같아요). `in`의 값은 쉼표로 구분하고, `range`는 `from..to`(한쪽을 비워도 돼요)예요. 정렬은 `sort=<필드>,-<필드>`(마이너스가 내림차순)이고 마지막에 ID가 붙어 순서가 확정돼요. 응답에 포함할 필드는 `fields=<필드>,<필드>`로 골라요. **자원마다 필터링할 수 있는 필드와 정렬할 수 있는 필드의 목록이 계약에 고정돼 있어요.** 목록 밖의 필드, 모르는 연산, 식(`and`/`or`)은 거절해요(`invalid_input.filter_field_unknown`, `invalid_input.filter_op_unknown`). 같은 필드에 필터를 둘 지정하면 AND로 적용해요. 숨겨진 속성으로 필터링하면 거절해요(ADR-0012).
 
-**모든 목록은 필터, 정렬, 필드 선택, 총 개수를 계약에 선언해요(ADR-0223).** 하나를 지원하지 못하는 목록(작게 닫힌 카탈로그, 시간 순서로만 나오는 이벤트 같은 것)은 그 경로의 `x-list-exempt`에 이유를 적어요. 하네스 린트(`API019`)가 선언도 이유도 없는 목록을 거절하고, 선언한 것을 이유로 다시 면제하는 것도 거절해요. 객체 목록(`GET /v1/kgs/{kg}/objects`)과 `queries:find`는 `sort`로 객체 ID, 표시 이름, 객체 유형, 또는 후보 유형이 모두 갖는 속성으로 정렬하고(`invalid_input.sort_field_unknown`, 가려진 속성이면 `permission.hidden_attribute`), `fields`로 고른 속성을 항목에 `attributes`로 붙여 줘요. 값은 `get`과 똑같이 등급 한도 위에서는 가려져요. 객체 하나씩 `queries:get`을 부르던 N+1 호출은 `POST /v1/kgs/{kg}/objects:batch-get`으로 바꿔요.
+**모든 목록은 필터, 정렬, 필드 선택, 총 개수를 계약에 선언해요(ADR-0223).** 하나를 지원하지 못하는 목록(작게 닫힌 카탈로그, 시간 순서로만 나오는 이벤트 같은 것)은 그 경로의 `x-list-exempt`에 이유를 적어요. 하네스 린트(`API019`)가 선언도 이유도 없는 목록을 거절하고, 선언한 것을 이유로 다시 면제하는 것도 거절해요. 찾기(`POST /v1/kgs/{kg}/objects:search`)는 `sort`로 객체 ID, 표시 이름, 객체 유형, 또는 후보 유형이 모두 갖는 속성으로 정렬하고(`invalid_input.sort_field_unknown`, 가려진 속성이면 `permission.hidden_attribute`), `fields`로 고른 속성을 항목에 `attributes`로 붙여 줘요. 값은 객체 하나 읽기와 똑같이 등급 한도 위에서는 가려져요. 객체 하나씩 읽는 N+1 호출은 `POST /v1/kgs/{kg}/objects:batch-get`으로 바꿔요.
 **이유.** 열린 질의 언어로는 비용과 권한을 통제할 수 없어요. 고정 문법이면 계약이 모든 경우를 적을 수 있어요.
 
 ```
@@ -100,23 +102,32 @@ GET /v1/kgs/main/issues?filter[kind][equals]=duplicate_key&filter[status][in]=op
 ```
 
 ### 3-5. 사전 정의 질의는 POST의 "질의" 자원
-**규칙.** 사전 정의 질의 12종은 입력이 커서(객체 목록, 필터링, 범위) URL에 담을 수 없어요. 그래서 `POST /v1/kgs/{kg}/queries:<질의 이름>`으로 받아요. 이 POST는 상태를 바꾸지 않아요. 계약에 "안전함(`x-safe: true`)"이라고 표시하고(OpenAPI에는 이 표시가 없어 확장 필드로 둬요), `Idempotency-Key`를 받지 않아요. 부작용이 없어 다시 보내도 돼요. 간단한 `get`과 `find`는 GET도 제공해요. 응답은 3-2의 엔벨로프예요.
+**규칙.** 입력이 커서(객체 목록, 필터링, 범위) URL에 담을 수 없는 읽기는 POST로 받아요: 객체 찾기는 `POST /v1/kgs/{kg}/objects:search`, 나머지 사전 정의 질의는 `POST /v1/kgs/{kg}/queries:<질의 이름>`이에요. 객체 하나는 `GET .../objects/{id}`, 이웃은 `GET .../objects/{id}/links`, 건강은 `GET /v1/kgs/{kg}/health`가 해요. 같은 일을 하는 경로는 하나뿐이에요(ADR-0253). 이 POST는 상태를 바꾸지 않아요. 계약에 "안전함(`x-safe: true`)"이라고 표시하고(OpenAPI에는 이 표시가 없어 확장 필드로 둬요), `Idempotency-Key`를 받지 않아요. 부작용이 없어 다시 보내도 돼요. 간단한 `get`과 `find`는 GET도 제공해요. 응답은 3-2의 엔벨로프예요.
 **이유.** URL은 길이 제한이 있고 로그에 남아요. 상태를 바꾸지 않는다는 것을 표시해야 클라이언트와 중간 장치가 재전송해도 안전한지 알 수 있어요.
 
 ```
-POST /v1/kgs/main/queries:neighbors
-{"object_id": "obj_7f3a", "max_steps": 1, "shape": "summary"}
-→ 200 {"data": {"groups": [...]}, "meta": {...}}
+POST /v1/kgs/main/objects:search
+{"object_type": "Server", "text": "srv-04", "limit": 50}
+→ 200 {"data": [{"object_id": "obj_7f3a", ...}], "meta": {"counts_by_type": [...], "result_complete": {...}}}
 
-GET /v1/kgs/main/objects/obj_7f3a?include=attributes,link_counts       (`get`)
-GET /v1/kgs/main/objects?filter[object_type][equals]=Server&filter[display_name][prefix]=srv-04   (`find`)
+GET /v1/kgs/main/objects/obj_7f3a?include=attributes,link_counts       (한 객체)
+GET /v1/kgs/main/objects/obj_7f3a/links?max_steps=1&filter[direction][equals]=out   (이웃: `data[]`와 `meta.groups`)
 ```
 
 ### 3-6. 쓰기: 브랜치 안에서만, 멱등성 보장, 낙관적 동시성 제어
 **규칙.**
-- 정의를 수정하는 모든 작업은 브랜치 안에서 해요. 메인 브랜치를 직접 수정하는 경로는 없어요(예외 하나. ADR-0058, ADR-0174: 소스와 매핑은 `POST /v1/definition-items:apply`로 직접 적용해요. 직접 적용이 허용된 배포에서만 되고, 같은 본문이 브랜치의 `items:batch`가 돼요. [정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 1절). 생성은 POST, 부분 수정은 PATCH(`application/merge-patch+json`, 보낸 필드만 바꿔요), 삭제는 DELETE예요. 여러 항목을 한 번에 쓰는 경로는 `POST /v1/branches/{branch_id}/items:batch`예요(한 `Idempotency-Key`, 항목마다 `If-Match`. 전부 성공하거나 전부 실패해요. 가정).
+- 정의를 수정하는 모든 작업은 브랜치 안에서 해요. 메인 브랜치를 직접 수정하는 경로는 없어요(ADR-0245: 소스와 매핑도 다른 정의와 같은 흐름으로 써요. 종류마다 `POST|PUT|DELETE /v1/<모음>`이고 여러 개는 `POST /v1/proposals`예요. 검토를 줄이는 길은 서버 정책 `solo_approval`뿐이에요. [정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 1절). 생성은 POST, 부분 수정은 PATCH(`application/merge-patch+json`, 보낸 필드만 바꿔요), 삭제는 DELETE예요. 여러 항목을 한 번에 쓰는 경로는 `POST /v1/branches/{branch_id}/items:batch`예요(한 `Idempotency-Key`, 항목마다 `If-Match`. 전부 성공하거나 전부 실패해요. 가정).
 - **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. **키는 안전하지 않은 모든 POST에서 필수예요**(계약에서 `required: true`). 서버는 한 곳에서 인증과 능력 확인 뒤, 본문을 읽기 전에 확인하고 키 없는 호출을 거절해요(`invalid_input.idempotency_key_required`, ADR-0241). 안전한 POST는 계약의 허용 목록(`safe_posts`)에 있는 것뿐이에요. 본문의 id로 중복을 거르는 수집 입구 둘(봉투 받기는 `capture_id`, 변경 이벤트 받기는 변경마다 `event_id`가 필수)은 키를 받지 않아요(`own_id_posts`). `x-safe`는 연산이 스스로 선언하지 않고 이 목록에서 정해져요. 알려진 한계: 키 저장소는 프로세스마다 따로라 서버가 여러 대이면 재생이 공유되지 않아요.
 - **낙관적 동시성 제어.** 항목을 읽으면 `ETag`(그 버전의 식별자, 항목의 버전 해시에서 만들어요)가 와요. PATCH, DELETE, 항목을 바꾸는 액션은 `If-Match`를 보내야 해요. 없으면 428(`invalid_input.precondition_required`), 일치하지 않으면 412(`conflict.version_mismatch`)예요. 412의 본문에 `current_etag`와 바뀐 필드가 있어 화면이 다시 읽고 병합한 결과를 보여 줄 수 있어요.
+동시 수정을 막는 값은 네 가지이고 각각 맡은 자리가 달라요(ADR-0245).
+
+| 값 | 어디에 | 무엇을 지키나 |
+|---|---|---|
+| `If-Match` 머리글 | 항목 하나를 바꾸는 `PUT`, `PATCH`, `DELETE`와 항목의 액션 | 읽은 항목의 `ETag`와 같을 때만 바꿔요. 다르면 412 |
+| 본문의 `if_match` | `POST /v1/proposals`와 `items:batch`의 항목마다 | 한 요청의 여러 항목을 각각 읽은 리비전에 묶어요. 다르면 412 |
+| `expect_version` | `POST /v1/branches/{id}/items:batch`의 본문 | 브랜치 전체가 읽은 버전 그대로일 때만 고쳐요 |
+| `content_hash` | 제안의 승인과 병합 | 승인한 내용과 병합하는 내용이 같음을 지켜요. 내용이 바뀌면 승인이 무효예요 |
+
 **이유.** 네트워크 때문에 같은 요청이 두 번 갈 수 있고, 두 사람이 같은 항목을 동시에 수정할 수 있어요. 조용히 덮어쓰면 "한 일은 모두 기록되고 되돌릴 수 있다"(ADR-0014)가 깨져요.
 
 ```
@@ -135,13 +146,13 @@ Content-Type: application/merge-patch+json
 | 일 | 자원 |
 |---|---|
 | 소스의 수집, 지정 재수집 | 실행 `/v1/sync-runs/{run_id}` (진행, 확인 `:confirm`, 폐기 `:discard`, 취소 `:cancel`) |
-| 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{id}` (ADR-0241) |
+| 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{trial_id}` (ADR-0245) |
 | 제안의 드라이 런 | `POST /v1/proposals/{proposal_id}:dry-run`의 응답 |
 | 대량 읽기, 내보내기 | 그 기능을 설계할 때 자기 자원과 결과를 받는 경로를 함께 정해요 |
 
 점검, 소스 탐색, 미리 보기는 시간 한도가 있는 동기 요청이라 자원을 열지 않아요. `sync-runs/{id}:cancel|confirm|discard`의 `202`에도 `Location`이 있어요.
 
-예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/ti_4d2`를 주고, `GET /v1/trial-ingests/ti_4d2`가 `stage: receiving`과 `used`를 줘요.
+예: `POST /v1/trial-ingests`가 `202`와 `Location: /v1/trial-ingests/T-000003`을 주고, `GET /v1/trial-ingests/T-000003`이 `stage: receiving`과 `used`를 줘요.
 
 ### 3-8. 상태를 바꾸는 액션
 **규칙.** 상태를 바꾸는 액션은 자원 뒤에 콜론과 액션 이름을 붙여 POST해요(`POST /v1/proposals/{proposal_id}:approve`). **표기는 이것 하나예요.** 슬래시 뒤의 동사(`/approve`)는 쓰지 않아요. 새로 만들어지는 것이 자원이면 슬래시와 복수형 이름이에요(`/reverts`, `/candidate-runs`, `/exports`). 액션은 상태 전이가 허용하는 경우에만 할 수 있어요. 허용하지 않으면 `blocked.*`나 `conflict.state_not_allowed`로 거절하고 차단 사유 목록을 줘요.
@@ -149,7 +160,7 @@ Content-Type: application/merge-patch+json
 
 | 액션 | 경로 | 동작 |
 |---|---|---|
-| 검토 요청 | `POST /v1/proposals/{id}:request-review` | `draft` → `in_review` |
+| 검토 요청 | `POST /v1/proposals/{id}:request-review` | `draft` → `in_review`. 같은 사람이 같은 변경(같은 항목, 같은 기준 위의 같은 내용)으로 이미 열어 둔 제안(검토 중이거나 승인됨)이 있으면 새로 열지 않고 그 초안을 닫은 뒤 그 제안을 `already_proposed: true`로 답해요(ADR-0252) |
 | 승인 / 거부 | `:approve`, `:reject` | 승인 규칙의 범위 안에서. 자기가 수정한 것은 승인할 수 없어요. 사람만 해요 |
 | 병합 큐에 넣기 / 닫기 | `:enqueue`, `:close` | `approved` → `queued` / `close_reason`을 받아요 |
 | 메인 브랜치 최신화 | `POST /v1/branches/{id}:align` | 충돌이 없으면 자동으로 돼요 |
@@ -161,7 +172,8 @@ Content-Type: application/merge-patch+json
 저장하지 않고 미리 실행해 보는 액션(`:validate`, `:preview`, `:suggest`)은 안전해서 `Idempotency-Key`가 없어요. 목록은 [추가 기능의 경로](rest-api-resources-additions.md)에 있어요.
 
 ### 3-9. 오류
-**규칙.** 오류는 표준 형식(RFC 9457 문제 상세 본문, `application/problem+json`)이에요. 필드: `type`(오류 `code`를 설명하는 경로), `title`(참고용 영어 한 줄), `status`, `code`(안정된 이름), `params`(화면이 메시지를 만들 때 쓰는 값), `trace_id`, `errors`(어느 필드가 잘못됐는지). **메시지 문구는 화면이 `code`와 `params`로 만들어요.** `title`은 사람이 로그를 읽을 때만 써요. 권한이 없어 안 보이는 것과 없는 것을 구분하지 않아요. 둘 다 404 `not_found.resource`예요.
+**규칙.** 모든 오류는 `application/problem+json`으로 오고 본문은 문제 상세 본문(RFC 9457) 하나예요(ADR-0253). 멤버는 모두 본문의 맨 위에 있어요: `type`(코드를 설명하는 주소 `/v1/problems/<code>`), `title`(짧은 영어 제목), `status`, `detail`(무슨 일이 일어났는지 영어 한 문장), `instance`(요청한 경로, 요청이 없는 MCP 도구 오류에는 없어요)와 확장 멤버 `code`(안정된 이름), `fix`(무엇을 하면 되는지 한 문장), `params`(값이 필요한 코드의 값), `errors`(어느 필드가 잘못됐는지: `pointer`, `code`, `message`), `trace_id`. 말은 `detail` 하나이고 `message`라는 멤버는 따로 없어요. 서버가 `detail`과 `fix`를 모두 주므로 명령줄과 에이전트는 코드를 따로 풀지 않아도 돼요. 화면은 아는 코드의 한국어 문구를 쓰고 모르는 코드는 `detail`과 `fix`를 그대로 보여요. 권한이 없어 안 보이는 것과 없는 것을 구분하지 않아요. 둘 다 404 `not_found.resource`예요.
+412는 `current_etag`(지금 태그)를 더 주고, 서버가 호출자가 읽은 때의 내용을 알 때만 `changed_fields`(읽은 뒤 바뀐 값의 JSON 포인터 배열)도 줘요. 정의 항목(원본, 매핑, 개체 유형 덧입힘, 목표 등 정의 저장소의 모든 종류)은 개정을 모두 보관하므로 `If-Match`의 태그(`"r3"`)가 가리키는 개정과 지금 개정을 견줘 실제 차이를 줘요. 빈 배열은 "바뀐 값이 없다"는 뜻이에요(되돌려서 내용이 같아진 경우). 이전 모양을 보관하지 않는 자원(시크릿, 권한 부여, 저장한 질의, 그래프 저장소, 알림)과 태그가 항목의 어느 개정도 가리키지 않을 때는 `changed_fields`가 아예 없어요. 없다는 말은 "서버가 모른다"예요. 다시 읽고 견주세요. 403은 가진 역할과 필요한 것, 모자란 것을 `params`(`held_roles`, `required`, `missing`)와 `detail`로 말해요.
 `code`는 `<그룹>.<세부>`예요. 한번 발행한 `code`의 의미는 바꾸지 않고, 새 `code`를 추가하는 것은 같은 메이저 버전 안에서 할 수 있어요. 목록은 계약에 고정돼 있어요.
 
 | 그룹 | 상태 | 의미 | 예 |
@@ -182,20 +194,24 @@ Content-Type: application/merge-patch+json
 
 예 1. 잘못된 입력.
 ```json
-{"type": "/v1/problems/invalid_input.field", "title": "Invalid input", "status": 422, "code": "invalid_input.field", "trace_id": "tr_a1",
- "errors": [{"pointer": "/body/expected_interval", "code": "invalid_input.field_format", "params": {"expected": "iso8601_duration"}},
-            {"pointer": "/name", "code": "invalid_input.field_required", "params": {}}]}
+{"type": "/v1/problems/invalid_input.field", "title": "Invalid input", "status": 422, "detail": "One or more fields of the input are wrong.",
+ "instance": "/v1/branches/br_12/items:batch", "code": "invalid_input.field", "trace_id": "tr_a1",
+ "fix": "Read errors for the fields, correct each one and send the request again.",
+ "errors": [{"pointer": "/body/expected_interval", "code": "invalid_input.field_format", "message": "Use an ISO 8601 duration such as PT6H."},
+            {"pointer": "/name", "code": "invalid_input.field_required", "message": "This field is required."}]}
 ```
 예 2. 보이지 않는 대상(없는 대상과 같아요). `params.resource`는 무엇의 종류인지, `params.id`는 요청이 가리킨 값(KG 이름, 객체 ID, 타입 이름, 경로)이에요. 명령줄과 화면이 "무엇을 못 찾았는지" 말하는 데 써요(ADR-0041).
 ```json
-{"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "code": "not_found.resource", "params": {"resource": "object", "id": "obj_x"}, "trace_id": "tr_a2"}
+{"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "detail": "The object obj_x does not exist, or you may not read it.", "instance": "/v1/kgs/main/objects/obj_x",
+ "code": "not_found.resource", "trace_id": "tr_a2", "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.", "params": {"resource": "object", "id": "obj_x"}}
 ```
 예 2-1. 질문의 값이 거절되면(`invalid_input.field`) `params.message`(사람이 읽는 영어 한 문장, 항상 있어요)와 `params.field`(거절된 요청 필드 이름, 알 때만)가 와요. `params.detail`은 같은 말에 내부 코드를 붙인 이전 값이에요.
 예 3. 차단 사유.
 ```json
-{"type": "/v1/problems/blocked.proposal", "title": "Proposal is blocked", "status": 409, "code": "blocked.proposal", "trace_id": "tr_a3",
- "blockers": [{"blocker": "approvals_missing", "params": {"item_id": "itm_88", "scope": "source:src_inventory"}},
-              {"blocker": "check_failed", "params": {"check_kind": "merged_valid", "item_id": "itm_91"}}]}
+{"type": "/v1/problems/blocked.proposal", "title": "Blocked", "status": 409, "detail": "The proposal is blocked.", "code": "blocked.proposal", "trace_id": "tr_a3",
+ "fix": "Read blockers in the problem and clear each one (an approval that is missing, a check that failed), then try again.",
+ "params": {"blockers": [{"blocker": "approvals_missing", "params": {"item_id": "itm_88", "scope": "source:src_inventory"}},
+                         {"blocker": "check_failed", "params": {"check_kind": "merged_valid", "item_id": "itm_91"}}]}}
 ```
 
 ### 3-10. 이벤트 구독: 이벤트 스트림과 `since`
@@ -232,7 +248,7 @@ data: {"proposal_id": "prop_31", "from": "in_review", "to": "approved", "blocker
 
 ### 3-11. 한도와 헤더
 **규칙.** 호출자(계정)별 한도(초당 요청 수, 동시 요청 수, 계산 예산. ADR-0010)와 남은 양을 모든 응답에 포함해요. `RateLimit-Policy`와 `RateLimit` 헤더(IETF 초안의 형식)를 써요. 초과하면 429와 `Retry-After`(초)로 응답하고 본문에 `rate_limited.*`와 `retry_after_seconds`, 요청 범위를 줄이는 방법을 줘요. 한도 수치는 측정해서 정해요. MCP 호출은 HTTP 429가 아니라 툴 결과(`isError`)로 같은 `rate_limited.*`를 줘요(ADR-0062).
-**이유.** 사전 정의 질의에는 비용 등급이 있어요. 한도를 숨기면 화면이 무엇을 줄여야 하는지 알 수 없어요. 이 헤더는 아직 초안이라 이름이 바뀔 수 있어요(6절).
+**이유.** 사전 정의 질의에는 비용 등급이 있어요. 한도를 숨기면 화면이 무엇을 줄여야 하는지 알 수 없어요. 이 헤더는 아직 초안이라 이름이 바뀔 수 있어요(6절). `Idempotent-Replayed`(같은 `Idempotency-Key`로 다시 보낸 요청의 응답에 `true`), `Retry-After`, `RateLimit`은 계약의 429/503 응답과 2xx 응답에 선언돼 있어요(ADR-0245).
 
 ### 3-12. REST와 MCP는 같은 유스케이스 위의 두 어댑터
 권한 판단과 오류 `code`가 같고, 응답 엔벨로프는 MCP가 줄인 엔벨로프(`{meta, next, data}`)를 써요(ADR-0062). 대응표는 5-6이에요.
@@ -354,11 +370,13 @@ MCP 서버는 같은 유스케이스 위의 얇은 계층이에요. **KG의 MCP 
 
 | 사전 정의 질의 | REST | MCP 툴 | 차이점 |
 |---|---|---|---|
-| `find` | `GET /v1/kgs/{kg}/objects`, `POST /v1/kgs/{kg}/queries:find` | `kg_find` | |
+| `find` | `POST /v1/kgs/{kg}/objects:search` | `kg_find` | |
 | `get` | `GET /v1/kgs/{kg}/objects/{object_id}` | `kg_get` | |
-| `neighbors`, `containment`, `paths`, `exposure` | `POST /v1/kgs/{kg}/queries:<이름>` | `kg_neighbors`. 나머지는 구현되는 대로 `kg_<이름>` | |
+| `neighbors` | `GET /v1/kgs/{kg}/objects/{object_id}/links` | `kg_neighbors` | |
+| `containment`, `paths`, `exposure` | `POST /v1/kgs/{kg}/queries:<이름>` | 구현되는 대로 `kg_<이름>` | |
 | `changes`, `versions` | `POST /v1/kgs/{kg}/queries:<이름>` | `kg_<이름>` | REST는 `GET /v1/kgs/{kg}/changes`도 줘요 |
-| `quality`, `health` | `POST /v1/kgs/{kg}/queries:<이름>` | `kg_<이름>` | |
+| `quality` | `POST /v1/kgs/{kg}/queries:quality` | `kg_quality` | |
+| `health` | `GET /v1/kgs/{kg}/health` | `kg_health` | |
 | `scopes` | `GET /v1/kgs/{kg}/scopes` | `kg_scopes` | 범위를 만드는 경로는 REST만 |
 | `competency` | `POST /v1/kgs/{kg}/queries:competency` | `kg_competency` | |
 | 재수집 | `POST /v1/kgs/{kg}/refreshes` | 없음 | 작업을 만들고 소스를 다시 읽어서 `/mcp`에 두지 않아요. 요청 경로는 따로 정해요 |

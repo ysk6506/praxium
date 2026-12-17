@@ -88,8 +88,8 @@ func newEvRig(t *testing.T, mutate func(*httpapi.Config), roles ...access.Role) 
 
 func (r *evRig) run(kind string, no int64, source string) events.Event {
 	r.t.Helper()
-	ev, err := r.log.Append(kind, events.Resource{Type: "sync-runs", ID: itoa(no)}, "kg_main", map[string]any{
-		"run_id": no, "source_id": source, "state": strings.TrimPrefix(kind, "sync_run_"), "kg": "kg_main"})
+	ev, err := r.log.Append(kind, events.Resource{Type: "sync-runs", ID: kernel.RunRef(no)}, "kg_main", map[string]any{
+		"run_id": kernel.RunRef(no), "source_id": source, "state": strings.TrimPrefix(kind, "sync_run_"), "kg": "kg_main"})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -253,8 +253,8 @@ func TestSinceTooOldAndSinceMalformed(t *testing.T) {
 	r := newEvRig(t, nil)
 	r.run(events.KindRunSucceeded, 1, "src_a")
 	other, _ := events.NewLog(events.Config{Clock: kernel.NewManualClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)), Bytes: kernel.NewSeededBytes(77)})
-	foreign, _ := other.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: "1"}, "kg_main", map[string]any{
-		"run_id": int64(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
+	foreign, _ := other.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: kernel.RunRef(1)}, "kg_main", map[string]any{
+		"run_id": kernel.RunRef(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
 	status, body := r.page("/v1/events?since=" + foreign.ID)
 	if status != 410 || body["code"] != "stale.since_too_old" {
 		t.Fatalf("an id of a server that has gone: %d %v", status, body)
@@ -273,7 +273,7 @@ func TestSinceTooOldAndSinceMalformed(t *testing.T) {
 func TestEventsAboutWhatTheCallerMayNotReadAreLeftOut(t *testing.T) {
 	r := newEvRig(t, func(c *httpapi.Config) { c.Authorizer = hideRuns{typ: "kgs"} })
 	a := r.run(events.KindRunSucceeded, 1, "src_a")
-	hidden, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{"generation": 1, "run_id": int64(1)})
+	hidden, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{"generation": 1, "run_id": kernel.RunRef(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +409,7 @@ func TestTheDataOfEveryEventIsInTheCatalogueOfEventCodes(t *testing.T) {
 	}
 	r.run(events.KindRunFailed, 1, "src_a")
 	if _, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{
-		"generation": 1, "run_id": int64(1), "from_seq": int64(1), "to_seq": int64(4), "volatile_written": 2,
+		"generation": 1, "run_id": kernel.RunRef(1), "from_seq": int64(1), "to_seq": int64(4), "volatile_written": 2,
 		"counts": []events.Count{{Kind: "object", Type: "Rack", Change: "added", Rows: 3}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +428,7 @@ func TestTheDataOfEveryEventIsInTheCatalogueOfEventCodes(t *testing.T) {
 func TestTheCountsOfAKGChangeLeaveOutTheTypesTheReaderMayNotRead(t *testing.T) {
 	r := newEvRig(t, nil)
 	if _, err := r.log.Append(events.KindKGChanged, events.Resource{Type: "kgs", ID: "kg_main"}, "kg_main", map[string]any{
-		"generation": 1, "run_id": int64(1),
+		"generation": 1, "run_id": kernel.RunRef(1),
 		"counts": []events.Count{{Kind: "object", Type: "Rack", Change: "added", Rows: 3}, {Kind: "link", Type: "located_in", Change: "added", Rows: 3}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -517,8 +517,8 @@ func TestSinceOfAnEarlierStartOfTheServerSaysTheServerWasRestarted(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := before.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: "1"}, "kg_main", map[string]any{
-		"run_id": int64(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
+	old, err := before.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: kernel.RunRef(1)}, "kg_main", map[string]any{
+		"run_id": kernel.RunRef(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,8 +534,8 @@ func TestSinceOfAnEarlierStartOfTheServerSaysTheServerWasRestarted(t *testing.T)
 		t.Fatalf("an id of the start before: %d %v", status, body)
 	}
 	other, _ := events.NewLog(events.Config{Clock: clock, Bytes: kernel.NewSeededBytes(77)})
-	foreign, _ := other.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: "1"}, "kg_main", map[string]any{
-		"run_id": int64(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
+	foreign, _ := other.Append(events.KindRunSucceeded, events.Resource{Type: "sync-runs", ID: kernel.RunRef(1)}, "kg_main", map[string]any{
+		"run_id": kernel.RunRef(1), "source_id": "src_a", "state": "succeeded", "kg": "kg_main"})
 	status, body = r.page("/v1/events?since=" + foreign.ID)
 	if status != 410 || !strings.Contains(string(mustJSON(body)), "not_kept") {
 		t.Fatalf("an id of another log: %d %v", status, body)

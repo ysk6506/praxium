@@ -21,6 +21,8 @@ type Target struct {
 	// No is the number of the KG, which names its schemas; ID is its id, which the answers say.
 	No int64
 	ID string
+	// Production says the KG is the production KG, which answers to the alias main (ADR-0253: an answer tells a KG by its id and by its alias).
+	Production bool
 }
 
 // Config is what a reader is made of.
@@ -275,6 +277,10 @@ func refusal(err error, f *frame) error {
 // whether the question pinned the point; it has no count of hidden objects (REQ-590).
 func (r *Reader) envelope(f *frame, res *queryexec.Result, rc query.ResultComplete, use *query.Usage) query.Envelope {
 	as := query.AsOf{KGID: f.target.ID, Generation: int(res.Generation), ChangeSeq: res.ChangeSeq, Pinned: res.Pinned}
+	if f.target.Production {
+		alias := graph.MainAlias
+		as.KGAlias = &alias
+	}
 	if f.version != "" {
 		v := f.version
 		as.SealedVersion = &v

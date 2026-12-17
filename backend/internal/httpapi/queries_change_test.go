@@ -99,7 +99,7 @@ func qcNew(t *testing.T, solo bool) (*dfcEnv, *qcFake) {
 	f := &qcFake{qrFake: qrNew(), svc: svc, proposing: true}
 	logs := &bytes.Buffer{}
 	srv, err := httpapi.New(httpapi.Config{Registry: reg, Authenticator: authn, Clock: clock, IDs: kernel.NewSequentialIDs(), SavedQueries: f,
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Changes: httpapi.StaticChanges(ch), SoloApproval: solo})
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Changes: httpapi.StaticChanges(ch), SoloApproval: solo, KGs: mainKGSource(t, reg)})
 	if err != nil {
 		t.Fatal(err)
 	}

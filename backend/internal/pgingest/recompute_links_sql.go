@@ -17,6 +17,15 @@ func rclObjOf(rec, feed string) string {
 		".key AND y.role = {IDENT} AND y.def_no = " + feed + "))"
 }
 
+// rclLiveSQL is the live object that stands for the object $1 now: itself, or, when it was merged into another object (and that one into a third), the last of them,
+// with its reference. A record that the run does not read again keeps the object it was bound to; when that object was merged, a link to it ends at the object that holds it
+// (ADR-0255 decision 3). An object that a source retired has no merge to follow and stays what it is. It is asked for the keys whose object is retired only.
+const rclLiveSQL = "WITH RECURSIVE f(obj, n) AS (SELECT $1::bigint, 0 UNION ALL SELECT m.into_obj_no, f.n + 1 FROM f " +
+	"JOIN {obj} x ON x.obj_no = f.obj AND x.retired_seq IS NOT NULL " +
+	"CROSS JOIN LATERAL (SELECT e.event_kind, e.into_obj_no FROM {idev} e WHERE e.retired_obj_no = f.obj ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) m " +
+	"WHERE m.event_kind = 'merge' AND f.n < 64) " +
+	"SELECT o.obj_no, o.ref FROM {obj} o WHERE o.obj_no = (SELECT obj FROM f ORDER BY n DESC LIMIT 1) AND o.retired_seq IS NULL"
+
 // rclRecordsExtentSQL is the next $2 records after $1 that the run only reads again: their ends are the references that are kept.
 const rclRecordsExtentSQL = "SELECT c.rid FROM {rec} c WHERE c.why = {WHY} AND c.rid > $1 ORDER BY c.rid LIMIT $2"
 
@@ -67,7 +76,7 @@ var rclCountSQL = "WITH {defs}, pg AS (SELECT e.rid, e.def_no, e.lookup_hash FRO
 	"UNION ALL SELECT b2.obj_no FROM {end} e2 JOIN {rec} c3 ON c3.rid = e2.rid AND c3.src_no = k.src_no JOIN defs d2 ON d2.src_no = c3.src_no AND d2.def_no = e2.def_no " +
 	"CROSS JOIN LATERAL (SELECT " + rclObjOf("c3", "d2.to_feed") + " AS obj_no) b2 WHERE b2.obj_no IS NOT NULL AND e2.side = {TO} AND e2.def_no = k.def_no AND e2.lookup_hash = k.lookup_hash" +
 	") x ON true GROUP BY k.src_no, k.def_no, k.lookup_hash) " +
-	"SELECT a.src_no, a.def_no, a.lookup_hash, a.targets, a.obj, COALESCE(o.ref, n.ref) FROM a LEFT JOIN {obj} o ON o.obj_no = a.obj LEFT JOIN {newobj} n ON n.obj_no = a.obj"
+	"SELECT a.src_no, a.def_no, a.lookup_hash, a.targets, a.obj, COALESCE(o.ref, n.ref), COALESCE(o.retired_seq IS NOT NULL, false) FROM a LEFT JOIN {obj} o ON o.obj_no = a.obj LEFT JOIN {newobj} n ON n.obj_no = a.obj"
 
 // rclConflictRefsSQL is the next $2 links after $1 that a record lost, and rclCellRefsSQL the ones whose record that is used has cells that
 // gave no value.

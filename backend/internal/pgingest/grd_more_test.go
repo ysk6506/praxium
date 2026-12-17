@@ -9,6 +9,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // The discard, the marks a restore leaves while a run cleans, and the identification of everything taken over (ADR-0130).
@@ -109,7 +110,7 @@ func TestGrdTheMarksAreKeptOnceForARunAndARunNotHeldOrMarksDamagedAreRefused(t *
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	first, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, l)
+	first, err := fixMarks(s.e.ctx, tx, pgschema.SpaceOf(s.ref.KGNo), l)
 	if err != nil || !first.First || !first.FullCompute || len(first.Marked) != 1 || first.Generation != 1 {
 		t.Fatalf("the marks of a new source: %+v %v", first, err)
 	}
@@ -117,12 +118,12 @@ func TestGrdTheMarksAreKeptOnceForARunAndARunNotHeldOrMarksDamagedAreRefused(t *
 	if _, err := tx.Exec(`UPDATE source_state SET full_receive = false, full_compute = false WHERE src_no = $1`, s.ref.SrcNo); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, l); err != nil || !again.FullCompute || !again.FullReceive {
+	if again, err := fixMarks(s.e.ctx, tx, pgschema.SpaceOf(s.ref.KGNo), l); err != nil || !again.FullCompute || !again.FullReceive {
 		t.Errorf("the marks were read again: %+v %v", again, err)
 	}
 	stale := l
 	stale.Attempt++
-	if _, err := fixMarks(s.e.ctx, tx, s.ref.KGNo, stale); !pgiCodeIs(err, ingest.CodeRunLeaseLost) {
+	if _, err := fixMarks(s.e.ctx, tx, pgschema.SpaceOf(s.ref.KGNo), stale); !pgiCodeIs(err, ingest.CodeRunLeaseLost) {
 		t.Errorf("the marks of a run another attempt holds: %v", err)
 	}
 	if err := tx.Rollback(); err != nil {

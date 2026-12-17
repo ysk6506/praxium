@@ -81,29 +81,29 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 	if r.status != http.StatusUnprocessableEntity {
 		t.Errorf("a start that names a way to apply that is not one: %d %s", r.status, r.body)
 	}
-	r = e.irPost("/v1/sync-runs/8:confirm", "", "key-rvw-0003")
+	r = e.irPost("/v1/sync-runs/R-000008:confirm", "", "key-rvw-0003")
 	e.irFits("POST", "/v1/sync-runs/{run_id}:confirm", r)
 	if r.status != http.StatusAccepted || irData(t, r)["stage"] != "computing" || len(fake.confirms) != 1 {
 		t.Fatalf("a confirm: %d %s", r.status, r.body)
 	}
-	r = e.irPost("/v1/sync-runs/8:confirm", "", "key-rvw-0004")
+	r = e.irPost("/v1/sync-runs/R-000008:confirm", "", "key-rvw-0004")
 	if r.status != http.StatusConflict || len(fake.confirms) != 1 {
 		t.Errorf("a confirm of a run that does not wait: %d %s", r.status, r.body)
 	}
-	r = e.irPost("/v1/sync-runs/7:discard", "", "key-rvw-0005")
+	r = e.irPost("/v1/sync-runs/R-000007:discard", "", "key-rvw-0005")
 	if r.status != http.StatusConflict || len(fake.discards) != 0 {
 		t.Errorf("a discard of a run that is over: %d %s", r.status, r.body)
 	}
 	second := e.irPost("/v1/sync-runs", `{"kg":"main","source_id":"src_inventory","apply":"after_review"}`, "key-rvw-0006")
-	no := int64(irData(t, second)["id"].(float64))
+	no := irData(t, second)["id"].(string)
 	fake.busy = true
-	r = e.irPost("/v1/sync-runs/9:confirm", "", "key-rvw-0007")
+	r = e.irPost("/v1/sync-runs/R-000009:confirm", "", "key-rvw-0007")
 	if r.status != http.StatusConflict || irParams(t, r)["reason"] != "kg_busy" {
 		t.Errorf("a confirm while the KG is busy: %d %s", r.status, r.body)
 	}
-	r = e.irPost("/v1/sync-runs/9:discard", "", "key-rvw-0008")
+	r = e.irPost("/v1/sync-runs/R-000009:discard", "", "key-rvw-0008")
 	e.irFits("POST", "/v1/sync-runs/{run_id}:discard", r)
-	if r.status != http.StatusAccepted || irData(t, r)["stage"] != "discarded" || no != 9 || len(fake.discards) != 1 {
+	if r.status != http.StatusAccepted || irData(t, r)["stage"] != "discarded" || no != "R-000009" || len(fake.discards) != 1 {
 		t.Errorf("a discard: %d %s", r.status, r.body)
 	}
 	var events []any
@@ -114,19 +114,19 @@ func TestRvwRoutesConfirmAndDiscardARunThatWaits(t *testing.T) {
 		t.Errorf("the audit lines: %v", events)
 	}
 	viewer := irServer(t, fake, access.RoleViewer)
-	if r = viewer.irPost("/v1/sync-runs/9:confirm", "", "key-rvw-0009"); r.status != http.StatusForbidden {
+	if r = viewer.irPost("/v1/sync-runs/R-000009:confirm", "", "key-rvw-0009"); r.status != http.StatusForbidden {
 		t.Errorf("a confirm by a viewer: %d %s", r.status, r.body)
 	}
 	for _, verb := range []string{"confirm", "discard"} {
 		none := irServer(t, nil, access.RoleOperator)
-		if r = none.irPost("/v1/sync-runs/7:"+verb, "", "key-rvw-0020"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
+		if r = none.irPost("/v1/sync-runs/R-000007:"+verb, "", "key-rvw-0020"); r.status != http.StatusServiceUnavailable || r.code(t) != "server.feature_disabled" {
 			t.Errorf("a %s on a server without the service: %d %s", verb, r.status, r.body)
 		}
 	}
 	plain := irNewFake()
 	plain.irPut(irRun(7, "src_inventory", "awaiting_confirmation"))
 	p := irServer(t, plain, access.RoleOperator)
-	if r = p.irPost("/v1/sync-runs/7:confirm", "", "key-rvw-0010"); r.status != http.StatusServiceUnavailable {
+	if r = p.irPost("/v1/sync-runs/R-000007:confirm", "", "key-rvw-0010"); r.status != http.StatusServiceUnavailable {
 		t.Errorf("a confirm on a service that cannot review: %d %s", r.status, r.body)
 	}
 	if r = p.irPost("/v1/sync-runs", irStartBody, "key-rvw-0011"); r.status != http.StatusAccepted {
@@ -182,7 +182,7 @@ func TestRvwTheTimelineOfASourceHasAnEventForEachRun(t *testing.T) {
 	if !slices.Equal(kinds, []string{"sync_waiting_confirmation", "guard_blocked", "sync_succeeded"}) {
 		t.Errorf("the kinds of the events: %v", kinds)
 	}
-	if first := events[0].(map[string]any); first["ref"].(map[string]any)["id"] != "9" || first["severity"] != "warning" || first["resource_id"] != "src_inventory" {
+	if first := events[0].(map[string]any); first["ref"].(map[string]any)["id"] != "R-000009" || first["severity"] != "warning" || first["resource_id"] != "src_inventory" {
 		t.Errorf("the newest event: %v", first)
 	}
 	r = e.get("/v1/resources/source/src_inventory/timeline?limit=2")

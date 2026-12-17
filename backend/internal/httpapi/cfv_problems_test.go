@@ -301,11 +301,11 @@ func TestCfvARunGivesTheReasonsOfTheSafeguardsWhetherTheyStoppedItOrLetItGoOn(t 
 	f.irPut(irRun(10, "src_inventory", "receiving"))
 	e := cfvServer(t, f, nil, access.RoleViewer)
 	want := map[string]string{
-		"/v1/sync-runs/8": `[{"closed":null,"code":"definitions_changed","datasets":null,"left_out":null,"live":null,"seen_only":null,"stop":false,"type":null},` +
+		"/v1/sync-runs/R-000008": `[{"closed":null,"code":"definitions_changed","datasets":null,"left_out":null,"live":null,"seen_only":null,"stop":false,"type":null},` +
 			`{"closed":null,"code":"incomplete","datasets":3,"left_out":1,"live":null,"seen_only":1,"stop":false,"type":null}]`,
-		"/v1/sync-runs/9": `[{"closed":8,"code":"mass_loss","datasets":null,"left_out":null,"live":10,"seen_only":null,"stop":true,"type":"PhysicalServer"},` +
+		"/v1/sync-runs/R-000009": `[{"closed":8,"code":"mass_loss","datasets":null,"left_out":null,"live":10,"seen_only":null,"stop":true,"type":"PhysicalServer"},` +
 			`{"closed":600,"code":"mass_loss","datasets":null,"left_out":null,"live":null,"seen_only":null,"stop":true,"type":"Rack"}]`,
-		"/v1/sync-runs/10": `[]`,
+		"/v1/sync-runs/R-000010": `[]`,
 	}
 	for target, guard := range want {
 		r := e.send(sample{method: http.MethodGet, target: target}, true)

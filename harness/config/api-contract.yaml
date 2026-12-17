@@ -47,24 +47,22 @@ safe_posts:
     - POST /v1/definitions-lineage/what-depends
     - POST /v1/kgs/{kg}/graph-store:query
     - POST /v1/kgs/{kg}/objects:batch-get
+    - POST /v1/kgs/{kg}/objects:search
     - POST /v1/kgs/{kg}/queries:explain
-    - POST /v1/kgs/{kg}/queries:find
-    - POST /v1/kgs/{kg}/queries:get
-    - POST /v1/kgs/{kg}/queries:health
-    - POST /v1/kgs/{kg}/queries:neighbors
     - POST /v1/kgs/{kg}/queries:quality
     - POST /v1/kgs/{kg}/queries:reach
     - POST /v1/kgs/{kg}/queries:run
     - POST /v1/kgs/{kg}/saved-queries/{query_id}:explain
     - POST /v1/kgs/{kg}/saved-queries/{query_id}:run
     - POST /v1/metrics:query
-    - POST /v1/saved-queries/{query_id}:explain
-    - POST /v1/saved-queries/{query_id}:run
   validation:
-    - POST /v1/saved-queries:check
-    - POST /v1/definition-items:validate
+    - POST /v1/saved-queries:validate
+    - POST /v1/mapping-definitions:validate
+    - POST /v1/proposals:validate
+    - POST /v1/source-definitions:validate
     - POST /v1/alert-rules:validate
     - POST /v1/edge-definitions:validate
+    - POST /v1/identity-exceptions:validate
     - POST /v1/kgs/{kg}/value-checks
     - POST /v1/objectives:validate
     - POST /v1/type-overlays:validate

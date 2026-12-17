@@ -146,9 +146,10 @@ func TestVersionsListAndDifferenceOverREST(t *testing.T) {
 	check("/v1/kgs/main/graph-versions?limit=1", list, 200)
 	check("/v1/kgs/nothing/graph-versions", list, 404)
 
-	data := check(w.diffPath(w.v1, w.v2, ""), diff, 200)["data"].(map[string]any)
-	counts := data["counts"].(map[string]any)["objects"].(map[string]any)
-	items := data["items"].([]any)
+	full := check(w.diffPath(w.v1, w.v2, ""), diff, 200)
+	data := full["data"]
+	counts := full["meta"].(map[string]any)["counts"].(map[string]any)["objects"].(map[string]any)
+	items := full["data"].([]any)
 	if counts["added"] != 1.0 || counts["changed"] != 1.0 || counts["retired"] != 1.0 || len(items) != 4 {
 		t.Fatalf("the difference: %v", data)
 	}
@@ -165,18 +166,18 @@ func TestVersionsListAndDifferenceOverREST(t *testing.T) {
 	}
 	page := check(w.diffPath(w.v1, w.v2, "?limit=3"), diff, 200)
 	cursor, _ := page["meta"].(map[string]any)["result_complete"].(map[string]any)["next_cursor"].(string)
-	if len(page["data"].(map[string]any)["items"].([]any)) != 3 || cursor == "" {
+	if len(page["data"].([]any)) != 3 || cursor == "" {
 		t.Fatalf("the first page: %v", page)
 	}
 	rest := check(w.diffPath(w.v1, w.v2, "?limit=3&cursor="+url.QueryEscape(cursor)), diff, 200)
-	if len(rest["data"].(map[string]any)["items"].([]any)) != 1 {
+	if len(rest["data"].([]any)) != 1 {
 		t.Errorf("the last page: %v", rest["data"])
 	}
 	only := check(w.diffPath(w.v1, w.v2, "?filter[change_kind][in]=added,retired&filter[entity][equals]=object"), diff, 200)
-	if len(only["data"].(map[string]any)["items"].([]any)) != 2 {
+	if len(only["data"].([]any)) != 2 {
 		t.Errorf("the filter: %v", only["data"])
 	}
-	if sum := check(w.diffPath(w.v1, w.v2, "?shape=summary"), diff, 200)["data"].(map[string]any); sum["items"] != nil || sum["counts"] == nil {
+	if sum := check(w.diffPath(w.v1, w.v2, "?shape=summary"), diff, 200); len(sum["data"].([]any)) != 0 || sum["meta"].(map[string]any)["counts"] == nil {
 		t.Errorf("the summary: %v", sum)
 	}
 	check(w.diffPath(w.v2, w.v1, ""), diff, 200)

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, serializeQuery } from "../api";
 import { describeError, withNames } from "./errors";
-import { parseRoute, resolveRoute, routeHash, runNumber } from "./router";
+import { parseRoute, resolveRoute, routeHash, runRef } from "./router";
 import {
   ACCEPT_REASONS,
   acceptedReasons,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   canStartRuns,
   DEFAULT_KG,
   describeEnd,
@@ -43,35 +44,48 @@ const problem = (code: string, params: Record<string, unknown> = {}, status = 40
   describeError(new ApiError({ status, code, title: "T", traceId: "tr-abc", params }));
 
 describe("[REQ-736] the address of the run screen", () => {
-  it("reads and writes #/runs and #/runs/<number>", () => {
+  it("reads and writes #/runs and #/runs/<id>", () => {
     expect(routeHash({ page: "runs" })).toBe("#/runs");
-    expect(routeHash({ page: "run", id: 7 })).toBe("#/runs/7");
+    expect(routeHash({ page: "run", id: "R-000007" })).toBe("#/runs/R-000007");
     expect(parseRoute("#/runs", true)).toEqual({ page: "runs" });
-    expect(parseRoute("#/runs/7", true)).toEqual({ page: "run", id: 7 });
-    expect(parseRoute("#/runs/7?x=1", true)).toEqual({ page: "run", id: 7 });
+    expect(parseRoute("#/runs/R-000007", true)).toEqual({ page: "run", id: "R-000007" });
+    expect(parseRoute("#/runs/R-000007?x=1", true)).toEqual({ page: "run", id: "R-000007" });
     expect(parseRoute("#/runs", false)).toEqual({ page: "settings" });
   });
 
-  it("takes a whole number from 1 as a run and nothing else", () => {
-    expect(runNumber("12")).toBe(12);
-    for (const bad of ["0", "-1", "07", "1.5", "abc", "", "1234567890123456"]) {
-      expect(runNumber(bad)).toBeUndefined();
+  it("takes R- and a number from 1 as a run id and nothing else", () => {
+    expect(runRef("R-000012")).toBe("R-000012");
+    expect(runRef("R-12")).toBe("R-12");
+    for (const bad of [
+      "12",
+      "R-0",
+      "R-000000",
+      "R--1",
+      "R-1.5",
+      "abc",
+      "",
+      "r-1",
+      "R-1234567890123456",
+    ]) {
+      expect(runRef(bad)).toBeUndefined();
     }
-    expect(runNumber(undefined)).toBeUndefined();
+    expect(runRef(undefined)).toBeUndefined();
   });
 
   it("tells an address that names no run from the screens", () => {
     expect(resolveRoute("#/runs", true)).toEqual({ page: "runs" });
-    expect(resolveRoute("#/runs/7", true)).toEqual({ page: "run", id: 7 });
+    expect(resolveRoute("#/runs/R-000007", true)).toEqual({ page: "run", id: "R-000007" });
     expect(resolveRoute("#/runs/abc", true)).toEqual({ page: "notFound", path: "/runs/abc" });
-    expect(resolveRoute("#/runs/7/more", true)).toMatchObject({ page: "notFound" });
+    expect(resolveRoute("#/runs/R-000007/more", true)).toMatchObject({ page: "notFound" });
     // The lenient reading falls back to the list of runs for a number that is none.
     expect(parseRoute("#/runs/abc", true)).toEqual({ page: "runs" });
   });
 
   it("names the screens in the title of the page", () => {
     expect(fallbackTitle({ page: "runs" })).toBe("수집 실행 · 프락시움");
-    expect(fallbackTitle({ page: "run", id: 7 })).toBe("실행 7 · 수집 실행 · 프락시움");
+    expect(fallbackTitle({ page: "run", id: "R-000007" })).toBe(
+      "실행 R-000007 · 수집 실행 · 프락시움",
+    );
   });
 });
 
@@ -105,8 +119,8 @@ describe("[REQ-736] the stages of a run", () => {
   });
 
   it("says what changed when the stage does", () => {
-    expect(stageChangeMessage(7, "computing", "applying")).toBe(
-      "실행 7의 단계가 바뀌었습니다. 이전: 계산하는 중, 지금: KG에 적용하는 중.",
+    expect(stageChangeMessage("R-000007", "computing", "applying")).toBe(
+      "실행 R-000007의 단계가 바뀌었습니다. 이전: 계산하는 중, 지금: KG에 적용하는 중.",
     );
   });
 });
@@ -273,6 +287,16 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
     }
   });
 
+  it("[REQ-1859] says why a run waits for review in Korean for the codes it knows and as the server said it for the others", () => {
+    const message = "The first run of this source waits for review.";
+    expect(applyModeReasonText({ code: "first_run_high_risk", message })).toBe(
+      "위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서 사람의 확인을 기다립니다.",
+    );
+    expect(applyModeReasonText({ code: "schedule_after_review", message })).toContain("일정");
+    expect(applyModeReasonText({ code: "somewhere_new", message })).toBe(message);
+    expect(applyModeReasonText({ code: "constructor", message })).toBe(message);
+  });
+
   it("knows a source that has not run yet", () => {
     expect(neverRan({ last_run: null })).toBe(true);
     expect(neverRan({ last_run: { id: 1 } })).toBe(false);
@@ -351,14 +375,16 @@ describe("[REQ-736] the filter of the list of runs and the address", () => {
 });
 
 describe("[REQ-736] the errors of the routes of the runs, in words that say what to do", () => {
-  it("tells a run that is open by its number so the screen can link to it", () => {
-    const view = problem("conflict.ingest_run_open", { run_id: 12 });
+  it("tells a run that is open by its id so the screen can link to it", () => {
+    const view = problem("conflict.ingest_run_open", { run_id: "R-000012" });
     expect(view.title).toContain("이미 실행 중");
-    expect(openRunOf(view)).toBe(12);
+    expect(openRunOf(view)).toBe("R-000012");
     expect(openRunOf(problem("conflict.ingest_run_open"))).toBeUndefined();
-    expect(openRunOf(problem("conflict.ingest_run_open", { run_id: "12" }))).toBeUndefined();
-    expect(openRunOf(problem("conflict.ingest_run_open", { run_id: 0 }))).toBeUndefined();
-    expect(openRunOf(problem("conflict.state_not_allowed", { run_id: 12 }))).toBeUndefined();
+    expect(openRunOf(problem("conflict.ingest_run_open", { run_id: 12 }))).toBeUndefined();
+    expect(openRunOf(problem("conflict.ingest_run_open", { run_id: "R-000000" }))).toBeUndefined();
+    expect(
+      openRunOf(problem("conflict.state_not_allowed", { run_id: "R-000012" })),
+    ).toBeUndefined();
   });
 
   it("says a definition or a setting kept the start, and where the reason is", () => {
@@ -422,7 +448,7 @@ describe("[REQ-736] the errors of the routes of the runs, in words that say what
     );
     expect(describeRunError(refused, "cancel").message).toContain("취소하려면");
     expect(describeRunError(refused, "read")).toBe(refused);
-    const other = problem("conflict.ingest_run_open", { run_id: 3 });
+    const other = problem("conflict.ingest_run_open", { run_id: "R-000003" });
     expect(describeRunError(other, "start")).toBe(other);
   });
 

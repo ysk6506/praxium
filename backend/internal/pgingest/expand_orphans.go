@@ -57,7 +57,7 @@ func (e *expRun) orphanObjects(ctx context.Context, tx *sql.Tx) error {
 
 // ofType is a statement of the rows of a type, which reads the table of the type.
 func (e *expRun) ofType(query string, typeNo int) string {
-	return strings.ReplaceAll(query, "{T}", pgschema.TableRef(e.kgNo, pgschema.TypeTable(typeNo)))
+	return strings.ReplaceAll(query, "{T}", e.sp.Ref(pgschema.TypeTable(typeNo)))
 }
 
 func (e *expRun) types(ctx context.Context, tx *sql.Tx) ([]int, error) {

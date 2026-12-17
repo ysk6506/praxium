@@ -1,0 +1,7 @@
+doc: "docs/guides/operate-the-server.md"
+target: "backend/cmd/praxium/eventsink.go"
+hash: "531cbcf370e1a19a"
+date: "2026-12-16"
+note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
+text_changed: true
+doc_hash: "3d169b6953edaa6d"

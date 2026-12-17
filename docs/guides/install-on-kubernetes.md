@@ -18,7 +18,7 @@ covers:
 
 인터넷에 닿지 않는 Kubernetes 클러스터에 프락시움 서버 한 대를 설치하는 순서예요. 왜 이렇게 정했는지는 ADR-0136에 있어요. 아래의 이름, 주소, 비밀번호는 모두 지어낸 것이에요(`example.test`).
 
-이 매니페스트는 아직 실제 클러스터에서 테스트하지 않았어요. 설치하면서 ADR-0136의 "클러스터에서 확인할 것"을 함께 봐 주세요. 업그레이드하는 사람은 그 버전의 릴리스 노트에서 "업그레이드하는 사람이 할 일" 절을 먼저 읽어요(7절).
+이 매니페스트는 아직 실제 클러스터에서 테스트하지 않았어요. 설치하면서 ADR-0136의 "클러스터에서 확인할 것"을 함께 봐 주세요. 해시 키는 서버 컨테이너에서 `ls -ln /run/praxium/key`가 `master.key`와 `hash.key`를 `65532 65532`, `-r--------`로 보이는지 함께 봐요(ADR-0248). 업그레이드하는 사람은 그 버전의 릴리스 노트에서 "업그레이드하는 사람이 할 일" 절을 먼저 읽어요(7절).
 
 ## 0. 무엇이 설치되나
 
@@ -36,10 +36,10 @@ covers:
 
 | 준비물 | 어디서 |
 |---|---|
-| 릴리스 파일: 이미지 파일 `praxium-image_<버전>_linux_<arch>.tar`, 압축 파일 `praxium_<버전>_linux_<arch>.tar.gz`(마스터 키를 만들 때 프로그램을 써요), `SHA256SUMS` | GitHub 릴리스, 또는 `scripts/release-build.sh`와 `scripts/release-images.sh`(릴리스 안내서) |
+| 릴리스 파일: 이미지 파일 `praxium-image_<버전>_linux_<arch>.tar`, 압축 파일 `praxium_<버전>_linux_<arch>.tar.gz`(마스터 키와 해시 키를 만들 때 프로그램을 써요), `SHA256SUMS` | GitHub 릴리스, 또는 `scripts/release-build.sh`와 `scripts/release-images.sh`(릴리스 안내서) |
 | `skopeo`(권해요)나 podman | 레지스트리가 있는 망에 |
 | podman이나 docker | 이미지를 직접 지을 때만. 인터넷이 되는 쪽에 |
-| 도구 이미지 | `sh`, `cp`, `chmod`가 있는 작은 이미지(BusyBox 같은 것). 마스터 키를 옮기는 init 컨테이너가 써요 |
+| 도구 이미지 | `sh`, `cp`, `chmod`가 있는 작은 이미지(BusyBox 같은 것). 마스터 키와 해시 키를 옮기는 init 컨테이너가 써요 |
 | PostgreSQL 18 이미지 | `with-postgres`만. 공식 이미지를 받아 옮겨 둬요 |
 | `kubectl`(`-k`를 지원하는 버전), `openssl`, 클러스터의 레지스트리 | |
 
@@ -87,6 +87,16 @@ praxium secret keygen -secrets-key-file deploy/kubernetes/base/secrets/master.ke
 ```
 
 **잃으면 시크릿을 열 수 없어요.** 클러스터 밖에 따로 백업해 두세요.
+
+**해시 키.** KG의 기밀 값을 해시할 때 쓰는 설치마다 하나인 키예요(ADR-0244). 서버가 새 KG의 첫 수집을 하려면 이 파일이 있어야 해요. 이미지에는 사용자 설정 폴더가 없고 파드가 다시 뜨면 지워지는 곳에 키를 만들면 다음 실행이 해시를 확인할 수 없어서, 서버는 키를 스스로 만들지 않고 아래 Secret에서 읽어요. 이 파일도 프로그램으로 만들어요. 출력에는 파일 경로와 키 id만 나오고 키는 나오지 않아요.
+
+```
+praxium secret keygen -hash-key-file deploy/kubernetes/base/secrets/hash.key
+```
+
+- **한 번만 만들고 바꾸지 않아요.** 다른 키로 바꾸면 기밀 값이 든 모든 행의 해시가 달라져서 이미 이 키로 옮긴(2판) KG는 읽어 들일 수 없어요(ADR-0244). 파일이 이미 있으면 `keygen`이 거절해요.
+- **마스터 키와 같은 곳에 따로 백업해요.** 잃으면 2판 KG를 읽어 들일 수 없어요. 마스터 키와 다른 파일이고 서로 대신 쓸 수 없어요.
+- 서버(`api serve`)와 `praxium ingest rekey`가 같은 파일을 읽어요(6절, 7절). 서버 컨테이너에는 마스터 키처럼 0400 복사본만 마운트해요(`/run/praxium/key/hash.key`, 인자 `-hash-key-file`).
 
 **CA와 인증서.** 서버는 다른 기계의 데이터베이스에 인증서를 확인하는 접속(`sslmode=verify-full`이나 `verify-ca`)만 해요. 아니면 시작하지 않아요(ADR-0064). 이미 CA가 있으면 그것으로 아래 두 인증서를 받아도 돼요. 없으면 만들어요(bash에서). 아래의 이름은 `with-postgres`의 서비스 이름이에요.
 
@@ -174,29 +184,35 @@ praxium admin token create --owner ops --role operator --expires-in-days 30 --de
 
 서버의 데이터 폴더(`/var/lib/praxium`)에는 소스와 매핑의 정의, 조직 속성의 정의, 암호화한 시크릿이 있어요. 이 버전에서 서버가 읽는 소스는 HTTP API와 PostgreSQL이에요([소스와 어댑터](../design-docs/sources-and-adapters.md)). 파일 소스(`adapter: file`)는 서버가 읽지 않으니 `praxium ingest run`으로 읽어요.
 
-`kubectl cp`는 안 돼요(이미지에 `tar`가 없어요). 정의 파일은 ConfigMap으로 올리면 서버 파드의 `/etc/praxium/import`에 보여요(1 MiB까지).
+정의(소스, 매핑, 조직 속성)는 서버가 도는 동안 내 컴퓨터에서 서버에 **제안으로** 보내요. 5절의 포트 포워드와 `PRAXIUM_ENDPOINT`, `PRAXIUM_TOKEN`을 그대로 써요(토큰은 `editor` 역할이면 돼요). 파일은 내 컴퓨터에 있으면 되고, 서버가 위험 등급을 매겨 등급이 요구하는 사람이 승인한 뒤에 병합해요(운영 안내서 7절, ADR-0252). 서버 파드 안에서 `-data-dir`로 폴더에 바로 쓰는 길은 서버가 그 폴더를 맡고 있어서 거절돼요. 서버를 막 설치하는 중이고 아직 서버가 없을 때만 폴더에 바로 쓸 수 있어요.
 
 ```
-kubectl -n praxium create configmap praxium-import --from-file=cmdb-source.json --from-file=cmdb-mapping.json
+praxium ingest import -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
 ```
 
-파일이 파드에 나타나는 데 1분쯤 걸려요. 정의는 서버가 도는 동안 넣어도 돼요(운영 안내서 7절).
+시크릿은 정의가 아니라서 서버 파드 안에서 넣어요. 서버가 도는 동안에도 돼요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium ingest import -data-dir /var/lib/praxium \
-  -source /etc/praxium/import/cmdb-source.json -mapping /etc/praxium/import/cmdb-mapping.json -message "CMDB 소스 추가"
 kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind password -data-dir /var/lib/praxium \
   -secrets-key-file /run/praxium/key/master.key -scope src_db -host db.example.test:5432 < ./db-credentials.txt
 ```
 
 `/run/praxium/key/master.key`는 서버가 읽는 키의 복사본이고(ADR-0136), 클러스터의 Secret에 넣은 키와 같은 키예요. `secret list`와 `delete`는 키 플래그를 받지 않아요. 새로 넣거나 바꾼 정의와 시크릿은 서버를 다시 시작하지 않아도 다음 실행에 쓰여요.
 
-**조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 데이터 폴더에 두고 수집에 써요. 속성 파일(`org-model.json`)도 `--from-file=org-model.json`을 더해 ConfigMap `praxium-import`로 올려요. 정의를 바꾸면 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 반영해요. 이미 돌고 있는 실행은 시작할 때의 정의 세트로 끝까지 돌아요.
+**해시 키로 옮기기(`rekey`).** 해시 키를 도입하기 전의 버전(베타 3 이하)에서 올린 KG는 값이 바뀌지 않도록 옛 고정 키(1판)를 계속 써요. 서버가 시작할 때 이런 KG를 로그에 알리고 `GET /v1/server-info`의 `ingest_hash_key.legacy_kgs`에 보여 줘요. 옮기는 명령은 서버 파드에서 서버와 같은 키 파일로 해요. 먼저 그 KG에 붙은 소스의 실행과 예약 실행을 멈춰요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium model apply -data-dir /var/lib/praxium \
-  -file /etc/praxium/import/org-model.json -m "유지보수 계약 번호 추가"
-praxium definitions status   # 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/praxium/db/dsn -kg main \
+  -hash-key-file /run/praxium/key/hash.key
+```
+
+순서와 뜻은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4.2의 6번이에요. 새로 만든 KG는 처음부터 이 키를 써서 옮길 일이 없어요.
+
+**조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 서버에 제안으로 보내고, 병합된 정의는 데이터 폴더에 두고 수집에 써요. 병합한 정의는 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 반영해요. 이미 돌고 있는 실행은 시작할 때의 정의 세트로 끝까지 돌아요.
+
+```
+praxium model apply -file ./org-model.json -m "유지보수 계약 번호 추가"   # 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+praxium definitions status
 ```
 
 `definitions status`는 서버가 쓰고 있는 정의 세트와 KG가 쓰는 정의 세트를 보여 줘요. 이전 정의 세트로 되돌리는 방법은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md)에 있어요.
@@ -210,7 +226,7 @@ curl -sS --cacert deploy/kubernetes/with-postgres/secrets/ca.crt -X POST https:/
   -d '{"kg":"main","source_id":"src_db","accept":["first_apply"]}'
 ```
 
-시작은 202이고 `Location`의 주소(`/v1/sync-runs/<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 업그레이드한 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
+시작은 202이고 `Location`의 주소(`/v1/sync-runs/R-<번호>`)를 `GET`으로 읽어 `stage`가 `succeeded`, `failed`, `canceled` 중 하나가 될 때까지 봐요. 같은 소스에 끝나지 않은 실행이 있으면 409 `conflict.ingest_run_open`이에요. 안전장치가 멈춘 이유는 실행 응답의 `guard`에 있고, 업그레이드한 뒤의 첫 실행은 `computation_rules_changed`로 멈출 수 있어요(7절). 웹 화면의 "수집 실행"에서도 같은 일을 할 수 있어요. 화면은 기능을 확인하는 수준의 임시 화면이에요. 모든 경로와 응답은 운영 안내서 7절에 있어요.
 
 **주기 실행.** 서버가 직접 돌리게 하려면 소스의 정의에 `schedule`을 적어요(운영 안내서 7절). 바깥의 CronJob이 같은 REST를 부르는 길도 있어요(둘을 한 소스에 함께 쓰지 않아요). 예는 운영 안내서 7절에 있고, 이 설치에서는 세 가지를 바꿔요. 주소는 `https://praxium.praxium.svc`(2절의 인증서가 이 이름을 가져요)이고, `praxium-ca` ConfigMap의 `ca.crt`를 마운트해 `--cacert`로 주고, 파드는 네임스페이스의 `restricted` 표준을 지켜요(9절과 같은 보안 설정). 토큰은 Secret에 두고, `accept`는 주지 않아요.
 
@@ -226,13 +242,14 @@ kubectl -n praxium exec praxium-0 -- praxium api harden -print -grantee praxium 
 ## 7. 업그레이드와 설정 변경
 
 - 새 버전은 1절처럼 새 이미지를 레지스트리에 올리고, `images`의 `newTag`를 바꾸고 `kubectl apply -k`를 다시 해요. StatefulSet은 옛 파드를 멈춘 뒤에 새 파드를 띄워요(둘이 겹치지 않아요). 그동안 서버는 응답하지 않아요.
+- **베타 3 이하에서 올리는 사람은 `kubectl apply -k`를 하기 전에 해시 키 Secret의 파일을 만들어요.** 이 버전의 매니페스트는 서버에 `-hash-key-file`을 주고 Secret `praxium-hash-key`를 읽어서, `secrets/hash.key`가 없으면 `kubectl apply -k`가 실패해요. 2절의 `praxium secret keygen -hash-key-file deploy/kubernetes/base/secrets/hash.key` 한 줄이면 돼요(출력에 키는 나오지 않아요). 이미 데이터가 든 KG는 올려도 해시가 바뀌지 않으니 다른 일은 없고, KG를 새 키로 옮기는 일은 올린 뒤에 6절의 `rekey`로 해요. `with-postgres`를 쓰면 `base`의 `secrets/` 폴더가 같은 파일을 읽어요.
 - 새 버전은 시작할 때 저장소를 새 버전에 맞게 업그레이드해요. 그러니 업그레이드하기 전에 PostgreSQL을 백업해 둬요. 업그레이드한 뒤에는 이전 버전이 데이터베이스를 열지 못할 수 있어요.
 - 업그레이드의 순서, 확인(`GET /v1/server-info`), 되돌리기는 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4절 한 곳에 모았어요. 이전 버전으로 다운그레이드할 수 있는지는 새 버전의 `praxium version --compat`이 판정하고, 릴리스 노트에도 이전 버전에 대한 줄이 있어요.
 - **이 버전부터 서버 컨테이너에 쓸 수 있는 임시 폴더가 필요해요.** 루트 파일 시스템은 읽기 전용(`readOnlyRootFilesystem`)으로 두고, 매니페스트는 `/tmp`에 `emptyDir`(크기 상한 1Gi)을 마운트해요. 소스 수집을 켠 서버는 시작할 때 이 폴더에 쓸 수 있는지 보고, 못 쓰면 이유를 알리고 시작하지 않아요. 파생(join refinement)이 있는 실행은 이 폴더에 정렬용 파일을 만들어요. 자기 매니페스트를 쓰는 사람은 서버 컨테이너에 `volumeMounts: [{name: tmp, mountPath: /tmp}]`와 `volumes: [{name: tmp, emptyDir: {sizeLimit: 1Gi}}]`를 더해요(ADR-0238).
 - 소스 사이에서 값을 선택하는 계산 규칙의 번호가 바뀐 버전으로 업그레이드하면, 소스마다 첫 실행이 KG 전체를 다시 계산해요. 서버에서는 이 실행이 안전장치 `computation_rules_changed`로 멈춰요. 확인하고 `accept`에 그 이유를 주어 다시 시작해요. 버전마다 해야 하는 일은 릴리스 노트의 "업그레이드하는 사람이 할 일" 절에 있어요.
-- 인증서, DSN, 마스터 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
+- 인증서, DSN, 마스터 키와 해시 키 Secret이나 CA ConfigMap `praxium-ca`를 바꿨으면 `kubectl apply -k`(또는 ConfigMap을 다시 만든 것) 뒤에 `kubectl -n praxium rollout restart statefulset/praxium`이에요. 서버는 시작할 때 읽어요.
 - 지울 때 `kubectl delete -k`는 데이터 폴더의 PVC를 지우지 않아요(StatefulSet의 규칙). 정의와 시크릿이 거기에 있어요.
-- 백업은 셋이에요: PostgreSQL, 데이터 폴더(PVC), 마스터 키. 마스터 키는 데이터 폴더의 백업과 따로 둬요.
+- 백업은 넷이에요: PostgreSQL, 데이터 폴더(PVC), 마스터 키, 해시 키. 두 키는 데이터 폴더와 PostgreSQL의 백업과 따로 둬요. 해시는 PostgreSQL에 있으니, 키가 같은 곳에 있으면 키가 해시를 지키지 못해요.
 - 서버는 자기가 맡은 소스 실행을 파드 이름(`-instance-name=$(POD_NAME)`, `praxium-0`)으로 표시해요. 다시 뜬 파드는 같은 이름이라 멈출 때 하던 실행을 곧바로 이어받아요(ADR-0134). 멈출 때는 요청에 15초, 실행에 15초까지 기다려서 `terminationGracePeriodSeconds`를 45초로 뒀어요.
 
 ## 8. 문제 해결
@@ -241,6 +258,7 @@ kubectl -n praxium exec praxium-0 -- praxium api harden -print -grantee praxium 
 |---|---|
 | 서버가 "there is no administrator in this store"로 시작을 거절한다 | 4절의 첫 관리자 파드를 아직 안 돌렸어요 |
 | 키 파일이 "is readable by other users (mode 0440)"로 거절된다 | `kubectl -n praxium logs praxium-0 -c stage-master-key`를 봐요. 도구 이미지에 `sh`, `cp`, `chmod`가 있어야 해요. 키 Secret을 서버 컨테이너에 직접 마운트하지 마세요. `fsGroup`이 파일에 그룹 읽기 권한을 더해서(0440) 거절돼요. 검사를 풀지 말고 init 컨테이너를 쓰세요 |
+| 새 KG의 첫 수집이 `secret_hash_key_missing`으로 멈춘다. 또는 서버 로그에 해시 키 파일이 "is not there"라고 나온다 | 서버에 해시 키 파일이 없어요. 매니페스트가 `-hash-key-file=/run/praxium/key/hash.key`를 주는지, Secret `praxium-hash-key`가 있는지, 파드의 init 컨테이너 `stage-hash-key`가 끝났는지(`kubectl -n praxium logs praxium-0 -c stage-hash-key`) 봐요. 2판 KG가 있는데 파일이 없을 때 새 키를 만들면 모든 기밀 값의 해시가 달라지므로 서버는 새로 만들지 않아요. 처음 만든 파일을 Secret에 다시 넣어요 |
 | `/var/lib/praxium`에 쓸 수 없다(`permission denied`) | 스토리지가 `fsGroup`을 지원하는지 `kubectl -n praxium exec praxium-0 -- ls -ln /var/lib/praxium`로 봐요(그룹이 65532여야 해요). 지원하지 않는 스토리지 클래스(일부 NFS 등)는 바꿔요. 루트로 `chown`하는 init 컨테이너는 `restricted` 표준에 어긋나서 쓰지 않아요 |
 | PostgreSQL 접속이 `x509: certificate signed by unknown authority`나 이름 불일치로 실패한다 | `praxium-ca`에 그 CA가 있는지, 인증서의 `subjectAltName`이 DSN의 `host`와 같은지 봐요. DSN에 `sslmode=verify-full`이 없으면 서버가 시작하지 않아요 |
 | KG를 만들 때 PostgreSQL이 `permission denied to create role`로 거절한다 | 서버의 역할에 `CREATEROLE`이 없어요. KG마다 민감도 등급의 역할을 만들기 때문에 필요해요(ADR-0113). `select rolcreaterole, rolsuper from pg_roles where rolname = 'praxium'`로 보고, 없으면 PostgreSQL의 관리자가 `ALTER ROLE praxium CREATEROLE`을 해요. 슈퍼유저는 주지 않아요. `with-postgres`는 처음 뜰 때 한 번만 역할을 만들어요(데이터가 있는 PVC에서는 안 돌아요). 그때는 `kubectl -n praxium exec praxium-postgres-0 -- psql -U postgres -c 'ALTER ROLE praxium CREATEROLE'`이에요 |

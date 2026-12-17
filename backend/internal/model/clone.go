@@ -103,5 +103,11 @@ func (k IdentityKey) clone() IdentityKey {
 func (e IdentityEquivalence) clone() IdentityEquivalence {
 	e.Same = cloneEach(e.Same, func(g []string) []string { return slices.Clone(g) })
 	e.Never = slices.Clone(e.Never)
+	e.Evidence = cloneEach(e.Evidence, IdentityEvidence.clone)
+	return e
+}
+
+func (e IdentityEvidence) clone() IdentityEvidence {
+	e.Keys = slices.Clone(e.Keys)
 	return e
 }

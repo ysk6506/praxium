@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -94,6 +95,7 @@ func (s *Server) dryRunOf(ctx context.Context, ch *DefinitionChanges, p definiti
 		cand = &got
 		risk = proposalcheck.WithCandidate(risk, cand)
 	}
+	risk.Need.OrgStandard = orgStandardIn(ch, b.Entries)
 	d := proposalcheck.DryRunOf(b.Entries, risk)
 	d.Candidate = cand
 	if ch.Broken != nil {
@@ -139,7 +141,8 @@ func riskView(r proposalcheck.Risk, p definitions.Proposal) map[string]any {
 	}
 	return map[string]any{"grade": string(r.Grade), "floor": textOrNil(string(r.Floor)), "kg_effect": r.KGEffect, "types": nonNilStrings(r.Types), "reasons": reasons,
 		"approvals_needed": map[string]any{"count": max(r.Need.Count, 1), "roles": roles}, "approvals_given": given,
-		"human_confirmation": r.Grade.Rank() >= proposalcheck.R2.Rank()}
+		"approval_requirements": approvalRequirementsView(r.Need, p),
+		"human_confirmation":    r.Grade.Rank() >= proposalcheck.R2.Rank()}
 }
 
 func rationaleView(r *definitions.Rationale) any {
@@ -305,6 +308,9 @@ func (c *call) recordRationale() {
 	if !ok {
 		return
 	}
+	if _, seen := c.visibleProposal(ch, id); !seen {
+		return
+	}
 	if !c.isAdmin() {
 		mine, err := c.authorOf(ch, id, actor)
 		if err != nil {
@@ -312,7 +318,7 @@ func (c *call) recordRationale() {
 			return
 		}
 		if !mine {
-			c.fail("permission.role_missing", map[string]any{"reason": "this proposal is not yours to write the reason of"})
+			c.fail("permission.role_missing", c.deniedParams("", []string{string(access.RoleEditor)}, "this proposal is not yours to write the reason of: its author does", "write the reason of a proposal"))
 			return
 		}
 	}
@@ -341,9 +347,8 @@ func (c *call) proposalDryRun() {
 	if !ok {
 		return
 	}
-	p, err := ch.Svc.Proposal(c.r.Context(), id)
-	if err != nil {
-		c.changesFailed(err)
+	p, seen := c.visibleProposal(ch, id)
+	if !seen {
 		return
 	}
 	if p.State == definitions.ProposalMerged || p.State == definitions.ProposalClosed {
@@ -385,12 +390,15 @@ func (c *call) mergeQueue() {
 		return
 	}
 	out := make([]map[string]any, len(q))
-	for i, e := range q {
-		out[i] = map[string]any{"position": e.Position, "proposal_id": e.Proposal.ID, "title": e.Proposal.Title, "approved_at": stamp(e.ApprovedAt),
-			"items": nonNilStrings(e.Items), "stale": e.Stale, "waits_for": nonNilStrings(e.WaitsFor), "ready": !e.Stale && len(e.WaitsFor) == 0}
+	out = out[:0]
+	for _, e := range q {
+		if c.proposalHidden(ch, e.Proposal) {
+			continue
+		}
+		out = append(out, map[string]any{"position": e.Position, "proposal_id": e.Proposal.ID, "title": e.Proposal.Title, "approved_at": stamp(e.ApprovedAt),
+			"items": nonNilStrings(e.Items), "stale": e.Stale, "waits_for": nonNilStrings(e.WaitsFor), "ready": !e.Stale && len(e.WaitsFor) == 0})
 	}
-	c.w.Header().Set("Cache-Control", "no-store")
-	c.ok(map[string]any{"queue": out}, nil)
+	c.serveRows(out, "", map[string]any{})
 }
 
 // mergePolicies serves GET /v1/merge-policies: the table of the grades, what each asks of the approvals, the floors of the kinds, the limits
@@ -440,4 +448,13 @@ func autoMergeGrades(on bool) []string {
 func differenceView(family string, d proposalcheck.Difference) map[string]any {
 	return map[string]any{"field": d.Field, "code": family + d.Field, "declared": d.Declared, "observed": d.Observed,
 		"params": map[string]any{"declared": d.Declared, "observed": d.Observed}, "message": d.Message}
+}
+
+// orgStandardIn says whether an entry of a branch is an item of the organization standard: the same Belonging that the approval is judged by (Policy.Belongs) says it, so that
+// the need that is shown and the approval that is refused cannot disagree.
+func orgStandardIn(ch *DefinitionChanges, entries []definitions.BranchEntry) bool {
+	if ch.Belongs == nil {
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e definitions.BranchEntry) bool { return ch.Belongs(e).OrgStandard })
 }

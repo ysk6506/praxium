@@ -338,8 +338,8 @@ describe("[REQ-779] the list is read when it opens and once more when the run is
 });
 
 describe("[REQ-779] a run newer than the one on the screen is looked for", () => {
-  const run = { id: 7, kg: "main", source_id: "src_a" };
-  const runs = (...ids: number[]): Reply => ({
+  const run = { id: "R-000007", kg: "main", source_id: "src_a" };
+  const runs = (...ids: string[]): Reply => ({
     body: {
       data: ids.map((id) => ({ id })),
       meta: {
@@ -355,19 +355,24 @@ describe("[REQ-779] a run newer than the one on the screen is looked for", () =>
   });
 
   it("asks for the newest run of this KG and source, and gives the number of one that is newer", async () => {
-    const api = fakeApi({ "GET /v1/sync-runs": runs(9) });
+    const api = fakeApi({ "GET /v1/sync-runs": runs("R-000009") });
     const hook = await renderHook(() => useNewerRun(run, true));
     await wait(0);
     expect(api.asked[0]?.search).toBe(
       "?limit=1&filter[kg][equals]=main&filter[source_id][equals]=src_a",
     );
-    expect(hook.result.current).toBe(9);
+    expect(hook.result.current).toBe("R-000009");
     await hook.unmount();
     api.restore();
   });
 
   it("gives nothing when this run is the newest, when there is none, and when the read fails", async () => {
-    for (const reply of [runs(7), runs(3), runs(), problem(500, "server.internal")]) {
+    for (const reply of [
+      runs("R-000007"),
+      runs("R-000003"),
+      runs(),
+      problem(500, "server.internal"),
+    ]) {
       const api = fakeApi({ "GET /v1/sync-runs": reply });
       const hook = await renderHook(() => useNewerRun(run, true));
       await wait(0);
@@ -379,7 +384,7 @@ describe("[REQ-779] a run newer than the one on the screen is looked for", () =>
 
   it("reads again once when the run turns over, and not at all for a run with no KG or no source", async () => {
     let n = 0;
-    const api = fakeApi({ "GET /v1/sync-runs": () => runs(++n === 1 ? 7 : 11) });
+    const api = fakeApi({ "GET /v1/sync-runs": () => runs(++n === 1 ? "R-000007" : "R-000011") });
     let settled = false;
     const hook = await renderHook(() => useNewerRun(run, settled));
     await wait(RUN_POLL_MS * 3);
@@ -388,10 +393,12 @@ describe("[REQ-779] a run newer than the one on the screen is looked for", () =>
     settled = true;
     await hook.rerender();
     await wait(0);
-    expect(hook.result.current).toBe(11);
+    expect(hook.result.current).toBe("R-000011");
     await hook.unmount();
 
-    const idle = await renderHook(() => useNewerRun({ id: 7, kg: "", source_id: "src_a" }, true));
+    const idle = await renderHook(() =>
+      useNewerRun({ id: "R-000007", kg: "", source_id: "src_a" }, true),
+    );
     await wait(0);
     expect(api.asked).toHaveLength(2);
     expect(idle.result.current).toBeUndefined();

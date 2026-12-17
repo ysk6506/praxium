@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/alert"
+	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
@@ -15,13 +16,14 @@ import (
 // roots are the types that have a name of their own in the contract.
 func roots() map[reflect.Type]string {
 	return map[reflect.Type]string{
-		reflect.TypeOf(ingest.Source{}):         "SourceBody",
-		reflect.TypeOf(ingest.Mapping{}):        "MappingBody",
-		reflect.TypeOf(model.Overlay{}):         "TypeOverlayBody",
-		reflect.TypeOf(model.OrgModelOverlay{}): "TypeOverlayInput",
-		reflect.TypeOf(savedquery.EdgeDoc{}):    "EdgeDefinitionBody",
-		reflect.TypeOf(observe.ObjectiveDoc{}):  "ObjectiveBody",
-		reflect.TypeOf(alert.RuleDoc{}):         "AlertRuleBody",
+		reflect.TypeOf(ingest.Source{}):            "SourceBody",
+		reflect.TypeOf(ingest.Mapping{}):           "MappingBody",
+		reflect.TypeOf(model.Overlay{}):            "TypeOverlayBody",
+		reflect.TypeOf(model.OrgModelOverlay{}):    "TypeOverlayInput",
+		reflect.TypeOf(savedquery.EdgeDoc{}):       "EdgeDefinitionBody",
+		reflect.TypeOf(observe.ObjectiveDoc{}):     "ObjectiveBody",
+		reflect.TypeOf(alert.RuleDoc{}):            "AlertRuleBody",
+		reflect.TypeOf(duplicates.ExceptionsDoc{}): "IdentityExceptionsBody",
 	}
 }
 
@@ -42,7 +44,7 @@ type SchemaResult struct {
 func Schemas() SchemaResult {
 	g := newGenerator(allRules(), skipped, roots())
 	for _, t := range []reflect.Type{reflect.TypeOf(ingest.Source{}), reflect.TypeOf(ingest.Mapping{}), reflect.TypeOf(model.OrgModelOverlay{}), reflect.TypeOf(model.Overlay{}),
-		reflect.TypeOf(savedquery.EdgeDoc{}), reflect.TypeOf(observe.ObjectiveDoc{}), reflect.TypeOf(alert.RuleDoc{})} {
+		reflect.TypeOf(savedquery.EdgeDoc{}), reflect.TypeOf(observe.ObjectiveDoc{}), reflect.TypeOf(alert.RuleDoc{}), reflect.TypeOf(duplicates.ExceptionsDoc{})} {
 		g.component(t)
 	}
 	return SchemaResult{Schemas: g.out, Missing: g.missing, Stale: g.staleRules()}
@@ -50,7 +52,7 @@ func Schemas() SchemaResult {
 
 func allRules() map[string]rule {
 	out := map[string]rule{}
-	for _, set := range []map[string]rule{ingestRules(), modelRules(), observeRules()} {
+	for _, set := range []map[string]rule{ingestRules(), modelRules(), observeRules(), duplicateRules()} {
 		for k, v := range set {
 			if _, dup := out[k]; dup {
 				panic("defkinds: two rules for " + k)

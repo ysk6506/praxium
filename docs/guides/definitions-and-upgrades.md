@@ -111,7 +111,7 @@ dry run: nothing was stored; the revert would make D-5
 
 ### 2.3 서버에 반영하기
 
-리버트는 정의 폴더에 새 세트를 쓰기만 해요. `-store postgres` 서버는 `-definitions-poll`(기본 10초) 안에 최신 정의 세트를 반영해요(3절). `definitions revert`에는 `-endpoint`가 없어요. 바로 반영하려면 `model apply`나 `ingest import`에 붙이는 `-endpoint`(3.2)를 써요. `praxium local`과 `api serve -store file`은 시작할 때 한 번만 읽으므로 재시작해야 해요.
+리버트는 정의 폴더에 새 세트를 쓰기만 해요. 서버가 그 폴더를 맡고 있으면 `definitions revert -data-dir`는 쓰지 않고 거절해요(ADR-0252). 서버에는 REST로 `POST /v1/definition-sets/{N}/restores`를 `editor` 역할의 토큰으로 보내요. 그러면 되돌리는 변경도 제안이 되어 등급을 매기고 승인을 거쳐요. 서버를 멈춘 폴더나 서버가 없는 기계에서는 명령이 폴더에 바로 쓰고, 그렇게 썼다고 말하고 감사 기록에 남겨요. `-store postgres` 서버는 `-definitions-poll`(기본 10초) 안에 최신 정의 세트를 반영해요(3절). `praxium local`과 `api serve -store file`은 시작할 때 한 번만 읽으므로 재시작해야 해요.
 
 ## 3. 서버가 재시작 없이 반영하는 것
 
@@ -125,15 +125,15 @@ dry run: nothing was stored; the revert would make D-5
 
 ### 3.2 반영을 요청하고 상태를 본다
 
-`model apply`와 `ingest import`에 `-endpoint`(와 `-token`)를 주면, 병합한 뒤 서버에 즉시 반영을 요청하고(`operator` 역할) 서버가 쓰고 있는 정의 세트를 출력해요. 요청하지 않아도 주기 안에 반영해요.
+서버가 도는 폴더는 `-data-dir`로 바로 쓸 수 없어요(ADR-0252). `-data-dir` 없이 `-endpoint`(와 `-token`)를 주면 `model apply`와 `ingest import`는 변경을 제안으로 서버에 보내고, 병합되면 서버가 `-definitions-poll` 안에 반영해요. `-data-dir`과 `-endpoint`를 함께 주는 것은 서버가 그 폴더를 맡고 있지 않을 때(서버가 같은 폴더를 다른 기계에서 읽을 때)뿐이에요. 그때는 폴더에 쓴 뒤 서버에 즉시 반영을 요청하고(`operator` 역할) 서버가 쓰고 있는 정의 세트를 출력해요.
 
 ```
 $ praxium definitions status
 the server holds D-5 (1d8eb341), the head of the definitions
 KG main writes with D-5 from change 5: followed
-$ praxium model apply -file org-model-4.json -data-dir data -m "유지보수 계약 번호 추가" -endpoint http://127.0.0.1:36407
-stored D-6 (dffee24a) by proposal P-7cf01ec5d2830249: 1 properties added, 0 changed
-api serve -store postgres follows the definitions while it runs (within its -definitions-poll, or now with -endpoint); praxium local and api serve -store file read them when they start: start them again for the change to show.
+$ praxium model apply -file org-model-4.json -m "유지보수 계약 번호 추가" -endpoint http://127.0.0.1:36407 -token $TOKEN
+PhysicalServer: proposal P-000007 is merged, risk grade R1
+$ praxium definitions status
 the server holds D-6 (dffee24a), the head of the definitions
 KG main writes with D-6 from change 5: followed
 ```
@@ -154,7 +154,7 @@ KG main writes with D-6 from change 5: followed
 **한눈에 보는 순서.** 업그레이드는 아래 순서로 해요. 자세한 것은 이 절의 4.1에서 4.3이에요.
 
 1. 릴리스 노트의 "업그레이드하는 사람이 할 일"을 읽어요.
-2. PostgreSQL(필요하면 데이터 폴더와 마스터 키)을 백업해요.
+2. PostgreSQL(필요하면 데이터 폴더와 마스터 키)을 백업해요. Kubernetes에서 베타 3 이하를 올리면 해시 키 파일도 먼저 만들어요(4.1의 5번).
 3. 새 버전의 실행 파일로 `praxium version --compat`을 실행해 다운그레이드할 수 있는지 확인해요.
 4. 같은 데이터베이스를 쓰는 서버를 모두 멈춘 뒤에 새 버전으로 띄워요. 옛 버전과 새 버전을 한 데이터베이스에 함께 두지 않아요(새 버전이 올린 형식은 옛 버전이 열지 못할 수 있어요). 쿠버네티스는 [설치 안내서](install-on-kubernetes.md) 7절의 순서대로 해요.
 5. `GET /v1/server-info`로 서버가 쓰는 번호를 확인하고(4.2), 계산 규칙 번호가 바뀌었으면 소스마다 첫 실행을 `accept`로 다시 시작해요.
@@ -187,6 +187,7 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
 판정은 프로그램이 자동으로 해요. 이 버전의 형식 번호 중 하나라도 이전 버전보다 크거나, 표준 모델이 이전 버전의 것에 추가만 한 변경이 아니면 백업이 필요해요. 기록이 없는 버전(알파)은 판정할 수 없으니 릴리스 노트에 직접 적은 줄을 따라요. 위의 `0`은 기록의 시작점(이 버전의 표준 모델)이에요. 이 버전부터 릴리스마다 `backend/internal/pgschema/testdata/released`에 그 버전의 기록이 추가돼요. 그래서 다음 버전의 `--compat`이 이 버전에 대한 줄을 보여 줘요.
 
 4. **서버가 쓸 수 있는 임시 폴더가 있는지 봐요.** 이 버전부터 소스 수집을 켠 서버는 시작할 때 임시 폴더(`/tmp`, 또는 `TMPDIR`)에 쓸 수 있어야 해요. 쓸 수 없으면 폴더 이름과 이유와 매니페스트에 넣을 `emptyDir` 몇 줄을 알리고 시작하지 않아요(ADR-0238). 이 저장소의 Kubernetes 매니페스트는 이미 `/tmp`에 `emptyDir`을 마운트해요. 자기 매니페스트를 쓰는 사람은 [Kubernetes에 설치하기](install-on-kubernetes.md) 7절의 줄을 더해요.
+5. **Kubernetes에서 베타 3 이하를 올리면 먼저 해시 키 파일을 만들어요.** 새 매니페스트는 서버에 해시 키 파일(`-hash-key-file`)을 주고 Secret `praxium-hash-key`에서 읽어요. `praxium secret keygen -hash-key-file deploy/kubernetes/base/secrets/hash.key`로 한 번 만들고(출력에 키는 나오지 않아요) 마스터 키와 같은 곳에 백업한 뒤에 `kubectl apply -k`를 해요. 파일이 없으면 `kubectl apply -k`가 먼저 실패해요. 키 없이 서버가 떠서 새 KG의 첫 수집이 `secret_hash_key_missing`으로 멈추는 일을 막으려는 거예요([Kubernetes에 설치하기](install-on-kubernetes.md) 2절, 7절, ADR-0248). 자기 매니페스트를 쓰는 사람은 서버가 읽는 곳이 파드가 다시 떠도 남고 서버 사용자만 읽을 수 있는 파일을 `-hash-key-file`로 줘요. 이미 데이터가 든 KG는 올려도 해시가 바뀌지 않아서 이 일 말고 미리 할 일은 없어요.
 
 ### 4.2 업그레이드한 뒤
 
@@ -199,7 +200,7 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
 5. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
 6. **KG의 해시 키를 옮겨요(ADR-0244).** 업그레이드해도 이미 데이터가 든 KG는 기밀 값의 해시에 공개된 고정 키(1판)를 계속 써요. 그래서 아무 값도 바뀌지 않고 실행도 변경을 보지 않지만, 프로그램을 가진 사람이면 해시만 보고 값을 짐작해 맞춰 볼 수 있는 상태가 옮기기 전까지 남아요. 서버는 시작할 때 이런 KG가 있으면 경고를 한 줄 남기고(KG 이름과 할 일이 들어 있어요), `GET /v1/server-info`의 `ingest_hash_key.legacy_kgs`에 목록을 보여 줘요. 옮기는 순서는 이래요.
    1. 그 KG에 붙은 소스의 실행을 멈춰요(예약 실행, 웹훅, 스트림 포함). 열린 실행이 있으면 명령이 거절해요.
-   2. `praxium ingest rekey -store-dsn-file <파일> -kg <이름>`을 해요. 설치의 키 파일(`<설치 토큰>.hash.key`, 기본은 사용자 설정 폴더의 `praxium/keys/`, `-hash-key-file`로 바꿔요)이 없으면 이때 만들어요. 기밀 값이 든 행만 새 해시로 다시 쓰고, 값이 바뀐 것으로 보이지 않으며 변경을 따르는 프로그램에도 알리지 않아요. 두 번 해도 같고, 끊기면 다시 하면 이어서 해요.
+   2. `praxium ingest rekey -store-dsn-file <파일> -kg <이름>`을 해요. 설치의 키 파일(`<설치 토큰>.hash.key`, 기본은 사용자 설정 폴더의 `praxium/keys/`, `-hash-key-file`로 바꿔요)이 없으면 이때 만들어요. Kubernetes에는 사용자 설정 폴더가 없어서 서버와 같은 파일을 `-hash-key-file`로 줘요(5절). 기밀 값이 든 행만 새 해시로 다시 쓰고, 값이 바뀐 것으로 보이지 않으며 변경을 따르는 프로그램에도 알리지 않아요. 두 번 해도 같고, 끊기면 다시 하면 이어서 해요.
    3. **키 파일을 백업해요.** 잃으면 옮긴 KG를 읽어 들일 수 없어요. 서버와 명령줄이 같은 파일을 보도록 `-hash-key-file`을 같게 줘요.
    4. 소스의 실행을 다시 켜요. `server-info`의 목록에서 그 KG가 빠졌는지 봐요.
    옮기기 전 백업을 옮긴 뒤의 KG에 복원하는 일은 안 돼요(해시가 맞지 않아 멈춰요). 그 경우는 옛 키로 복원한 뒤 다시 옮겨요.
@@ -248,19 +249,25 @@ KG main writes with D-2 from change 5: followed
 
 ## 5. Kubernetes에서
 
-설치 안내서의 서버 파드(`praxium-0`)에서 쓰는 방법이에요. 정의 파일은 설치 안내서 6절처럼 ConfigMap `praxium-import`로 파드의 `/etc/praxium/import`에 올려요.
+설치 안내서의 서버 파드(`praxium-0`)에서 쓰는 방법이에요. 정의를 바꾸는 명령은 서버가 폴더를 맡고 있어서 파드 안에서 `-data-dir`로는 거절되므로, 내 컴퓨터에서 서버에 제안으로 보내요(설치 안내서 6절). 읽기만 하는 `definitions history`는 파드 안에서 돼요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium model apply -data-dir /var/lib/praxium \
-  -file /etc/praxium/import/org-model.json -m "유지보수 계약 번호 추가"
+praxium model apply -file ./org-model.json -m "유지보수 계약 번호 추가"   # 설치 안내서 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
 kubectl -n praxium exec praxium-0 -- praxium definitions history -data-dir /var/lib/praxium
-praxium definitions status   # 설치 안내서 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+praxium definitions status
 ```
 
 서버를 재시작하지 않아도 `-definitions-poll`(10초) 안에 반영돼요. 업그레이드 순서는 설치 안내서 7절과 이 문서의 4절에 있어요.
 
+KG의 해시 키를 옮기는 4.2의 6번은 서버 파드에서 서버와 같은 키 파일(init 컨테이너가 Secret `praxium-hash-key`를 옮겨 놓은 `/run/praxium/key/hash.key`)로 해요. 그 KG의 실행을 멈춘 뒤에 해요.
+
+```
+kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/praxium/db/dsn -kg main \
+  -hash-key-file /run/praxium/key/hash.key
+```
+
 ## 6. 지금의 한계
 
-- 정의를 바꾸는 방법은 `praxium` 명령(`model apply`, `ingest import`, `definitions revert`)뿐이에요. REST로 쓰거나 다른 사람이 승인하는 흐름, 제안 하나만 되돌리는 기능은 오픈 베타에서 제공할 예정이에요. 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
+- 정의는 서버의 REST(제안, 승인, 병합)나 `praxium` 명령(`model apply`, `ingest import`, `definitions revert`)으로 바꿔요. 서버가 도는 폴더에는 명령이 직접 쓰지 않고 서버에 제안으로 보내요(ADR-0252). 서버 없이 폴더에 바로 쓰는 명령은 제안을 한 번에 끝내고 기록에 `solo`가 남아요.
 - 다운그레이드는 PostgreSQL의 KG에서만 돼요. 서버를 여러 대 두었을 때 더 새 버전의 서버가 남아 있는지는 검사하지 않아요.
 - 값이 현재 행에서 빠지는 객체 수는, 행이 200만 개를 넘는 테이블에서는 추정치예요.

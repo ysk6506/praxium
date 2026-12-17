@@ -9,7 +9,24 @@
         "is.bmc_mac"
       ]
     ],
-    "never": ["pr.physical_server.hostname"]
+    "never": ["pr.physical_server.hostname"],
+    "evidence": [
+      {
+        "id": "management_address",
+        "weight": 0.5,
+        "keys": ["pr.addressable.primary_address"]
+      },
+      {
+        "id": "host_name",
+        "weight": 0.3,
+        "keys": ["pr.addressable.hostnames"]
+      },
+      {
+        "id": "name",
+        "weight": 0.2,
+        "keys": ["name"]
+      }
+    ]
   },
   {
     "type": "ot.chassis",
@@ -18,7 +35,24 @@
   {
     "type": "ot.network_device",
     "same": [["pr.serialized.manufacturer+pr.serialized.serial_number", "is.lldp_chassis_id"]],
-    "never": ["pr.network_device.hostname"]
+    "never": ["pr.network_device.hostname"],
+    "evidence": [
+      {
+        "id": "management_address",
+        "weight": 0.5,
+        "keys": ["pr.addressable.primary_address"]
+      },
+      {
+        "id": "host_name",
+        "weight": 0.3,
+        "keys": ["pr.addressable.hostnames"]
+      },
+      {
+        "id": "name",
+        "weight": 0.2,
+        "keys": ["name"]
+      }
+    ]
   },
   {
     "type": "ot.bmc",

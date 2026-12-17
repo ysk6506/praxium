@@ -57,7 +57,16 @@ function stubApi(routes: Record<string, Handler>): void {
 const problem = (status: number, code: string, params: Record<string, unknown> = {}): Reply => ({
   status,
   problem: true,
-  body: { type: `/v1/problems/${code}`, title: "Problem", status, code, trace_id: "tr-1", params },
+  body: {
+    type: `/v1/problems/${code}`,
+    title: "Problem",
+    detail: "Problem",
+    code,
+    fix: "Fix it.",
+    status,
+    trace_id: "tr-1",
+    params,
+  },
 });
 
 const meta = { trace_id: "tr-1" };
@@ -81,7 +90,7 @@ const source = (patch: Record<string, unknown> = {}) => ({
   disabled: false,
   datasets: [{ id: "ds_1", kind: "table", name: "서버", receive_mode: "full" }],
   last_run: {
-    id: 3,
+    id: "R-000003",
     kg: "main",
     stage: "succeeded",
     started_at: "2030-01-02T03:04:05Z",
@@ -129,8 +138,8 @@ const report = (patch: Record<string, unknown> = {}) => ({
   ...patch,
 });
 
-const run = (id: number, stage: string, patch: Record<string, unknown> = {}) => ({
-  id,
+const run = (no: number, stage: string, patch: Record<string, unknown> = {}) => ({
+  id: `R-${String(no).padStart(6, "0")}`,
   kg: "main",
   source_id: "src_a",
   kind: "full",
@@ -288,12 +297,12 @@ describe("[REQ-736] the sources and the form to start a run", () => {
     expect(rows[0]).toContain("서버 목록");
     expect(rows[0]).toContain("http");
     expect(rows[0]).toContain("켜짐");
-    expect(rows[0]).toContain("실행 3");
+    expect(rows[0]).toContain("실행 R-000003");
     expect(rows[0]).toContain("성공");
     expect(rows[0]).toContain("2030-01-02 03:04:05 UTC");
     expect(rows[1]).toContain("꺼짐");
     expect(rows[1]).toContain("실행한 적 없음");
-    expect(table.querySelector('a[href="#/runs/3"]')).not.toBeNull();
+    expect(table.querySelector('a[href="#/runs/R-000003"]')).not.toBeNull();
   });
 
   it("shows no way to start for a caller without the operator role, and says which role is needed", async () => {
@@ -307,7 +316,7 @@ describe("[REQ-736] the sources and the form to start a run", () => {
   });
 
   it("starts a run with the KG, the source and the reasons chosen, a key, and opens the run", async () => {
-    const opened: number[] = [];
+    const opened: string[] = [];
     api(["operator"], {
       "POST /v1/sync-runs": { status: 202, body: { data: run(9, "receiving"), meta } },
     });
@@ -324,7 +333,7 @@ describe("[REQ-736] the sources and the form to start a run", () => {
       accept: ["first_apply", "definitions_changed"],
     });
     expect(post?.headers["idempotency-key"]).toBe("start-key-0001");
-    expect(opened).toEqual([9]);
+    expect(opened).toEqual(["R-000009"]);
   });
 
   it("tells a form that is not filled in, in words, and sends nothing", async () => {
@@ -439,13 +448,13 @@ describe("[REQ-736] the sources and the form to start a run", () => {
 
   it("links to the run that is open when the server says the source already has one", async () => {
     api(["operator"], {
-      "POST /v1/sync-runs": problem(409, "conflict.ingest_run_open", { run_id: 12 }),
+      "POST /v1/sync-runs": problem(409, "conflict.ingest_run_open", { run_id: "R-000012" }),
     });
     await show(<RunsScreen onOpenRun={() => {}} />);
     await choose("소스", "src_a");
     await submit();
     expect(alerts()).toContain("이미 실행 중");
-    expect(host.querySelector('[role="alert"] a')?.getAttribute("href")).toBe("#/runs/12");
+    expect(host.querySelector('[role="alert"] a')?.getAttribute("href")).toBe("#/runs/R-000012");
   });
 
   it("says in words that the server does not ingest, when the start is refused with 503", async () => {
@@ -549,9 +558,9 @@ describe("[REQ-736] the list of runs", () => {
     const rows = [...host.querySelectorAll('table[aria-label="실행 목록"] tbody tr')].map(
       (tr) => tr.textContent ?? "",
     );
-    expect(rows[0]).toContain("실행 4");
+    expect(rows[0]).toContain("실행 R-000004");
     expect(rows[0]).toContain("계산하는 중");
-    expect(rows[1]).toContain("실행 3");
+    expect(rows[1]).toContain("실행 R-000003");
     expect(rows[1]).toContain("실패");
     expect(rows[1]).toContain("2분 4초");
     expect(calls.find((c) => c.path === "/v1/sync-runs")?.search).toBe("?limit=25");
@@ -596,14 +605,14 @@ describe("[REQ-736] the list of runs", () => {
           : runs([run(2, "succeeded")], "c2"),
     });
     await show(<RunsScreen onOpenRun={() => {}} />);
-    expect(text()).toContain("실행 2");
+    expect(text()).toContain("실행 R-000002");
     await click(button("다음"));
     await settle();
     expect(calls.filter((c) => c.path === "/v1/sync-runs").at(-1)?.search).toBe(
       "?limit=25&cursor=c2",
     );
-    expect(text()).toContain("실행 1");
-    expect(text()).not.toContain("실행 2 ");
+    expect(text()).toContain("실행 R-000001");
+    expect(text()).not.toContain("실행 R-000002 ");
   });
 });
 
@@ -612,7 +621,7 @@ describe("[REQ-736] the list of runs", () => {
 describe("[REQ-736] one run", () => {
   it("shows the stage, the times, how it ended and what to do next", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(
+      "GET /v1/sync-runs/R-000007": one(
         run(7, "failed", {
           ended_at: "2030-01-02T03:06:09Z",
           end: { class: "transient", code: "source_unreachable", reason: "connect refused" },
@@ -621,8 +630,8 @@ describe("[REQ-736] one run", () => {
         false,
       ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
-    expect(text()).toContain("실행 7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
+    expect(text()).toContain("실행 R-000007");
     expect(text()).toContain("실패");
     expect(text()).toContain("2030-01-02 03:04:05 UTC");
     expect(text()).toContain("2030-01-02 03:06:09 UTC");
@@ -636,7 +645,7 @@ describe("[REQ-736] one run", () => {
 
   it("shows the kind, the start, the apply mode and the end class in easy words and keeps the end code as it is", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(
+      "GET /v1/sync-runs/R-000007": one(
         run(7, "failed", {
           ended_at: "2030-01-02T03:06:09Z",
           end: { class: "transient", code: "source_unreachable", reason: null },
@@ -644,7 +653,7 @@ describe("[REQ-736] one run", () => {
         false,
       ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     const facts = new Map(
       [...host.querySelectorAll("dt")].map((dt) => [
         dt.textContent,
@@ -664,7 +673,7 @@ describe("[REQ-736] one run", () => {
 
   it("shows a value it has no name for as the server gave it", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(
+      "GET /v1/sync-runs/R-000007": one(
         run(7, "failed", {
           kind: "mirror",
           trigger: "schedule",
@@ -675,7 +684,7 @@ describe("[REQ-736] one run", () => {
         false,
       ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     const facts = new Map(
       [...host.querySelectorAll("dt")].map((dt) => [
         dt.textContent,
@@ -690,7 +699,7 @@ describe("[REQ-736] one run", () => {
 
   it("says a run that a safeguard stopped is not a failure, and what to do", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(
+      "GET /v1/sync-runs/R-000007": one(
         run(7, "canceled", {
           ended_at: "2030-01-02T03:06:09Z",
           end: { class: "product", code: "ingest_guard_stop", reason: null },
@@ -698,16 +707,19 @@ describe("[REQ-736] one run", () => {
         false,
       ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(text()).toContain("안전장치가 멈췄습니다");
     expect(text()).toContain("처음 적용");
   });
 
   it("shows what the run reported: groups, datasets, the difference and the warnings in words", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(run(7, "succeeded", { ended_at: "2030-01-02T03:06:09Z" }), false),
+      "GET /v1/sync-runs/R-000007": one(
+        run(7, "succeeded", { ended_at: "2030-01-02T03:06:09Z" }),
+        false,
+      ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     const datasets = host.querySelector('table[aria-label="데이터셋별 보고"]');
     expect(datasets?.textContent).toContain("ds_servers");
     expect(datasets?.textContent).toContain("끝까지 읽음");
@@ -718,29 +730,29 @@ describe("[REQ-736] one run", () => {
 
   it("says a run that has not reported yet has no report", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/7": one(
+      "GET /v1/sync-runs/R-000007": one(
         run(7, "receiving", { report: report({ at: "", datasets: [] }) }),
         false,
       ),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(text()).toContain("아직 보고가 없습니다");
   });
 
   it("says the run waits for a confirmation this screen cannot give", async () => {
-    api(["operator"], { "GET /v1/sync-runs/7": one(run(7, "awaiting_confirmation"), true) });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    api(["operator"], { "GET /v1/sync-runs/R-000007": one(run(7, "awaiting_confirmation"), true) });
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(text()).toContain("확인을 기다립니다");
   });
 
   it("says the run does not exist, with a way back to the list", async () => {
     api(["viewer"], {
-      "GET /v1/sync-runs/99": problem(404, "not_found.resource", {
+      "GET /v1/sync-runs/R-000099": problem(404, "not_found.resource", {
         resource: "sync-run",
         id: "99",
       }),
     });
-    await show(<RunScreen id={99} />, "#/runs/99");
+    await show(<RunScreen id={"R-000099"} />, "#/runs/R-000099");
     expect(alerts()).toContain("실행을 찾을 수 없습니다");
     expect(host.querySelector('[role="alert"] a')?.getAttribute("href")).toBe("#/runs");
   });
@@ -748,26 +760,26 @@ describe("[REQ-736] one run", () => {
 
 describe("[REQ-736] cancelling a run", () => {
   const open = (cancel: boolean, patch: Record<string, unknown> = {}): Record<string, Handler> => ({
-    "GET /v1/sync-runs/7": one(run(7, "receiving", patch), cancel),
+    "GET /v1/sync-runs/R-000007": one(run(7, "receiving", patch), cancel),
   });
 
   it("shows the cancel button only when the server says the caller may cancel", async () => {
     api(["operator"], open(true));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(button("실행 취소")).toBeDefined();
     await act(async () => root?.unmount());
     host.remove();
     api(["viewer"], open(false));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(button("실행 취소")).toBeUndefined();
     expect(text()).toContain("operator 역할이 있어야 합니다");
   });
 
   it("asks before it cancels, and sends nothing when the question is closed", async () => {
     api(["operator"], open(true));
-    await show(<RunScreen id={7} newKey={counter("cancel-key")} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} newKey={counter("cancel-key")} />, "#/runs/R-000007");
     await click(button("실행 취소"));
-    expect(dialog()?.textContent).toContain("실행 7을 취소할까요?");
+    expect(dialog()?.textContent).toContain("실행 R-000007을 취소할까요?");
     expect(dialog()?.textContent).toContain("되돌릴 수 없습니다");
     await click(button("닫기", dialog() ?? host));
     await settle();
@@ -778,17 +790,17 @@ describe("[REQ-736] cancelling a run", () => {
   it("sends the cancel with a key and says the cancel was asked for, not that the run is cancelled", async () => {
     api(["operator"], {
       ...open(true),
-      "POST /v1/sync-runs/7:cancel": {
+      "POST /v1/sync-runs/R-000007:cancel": {
         status: 202,
         body: { data: run(7, "receiving", { cancel_asked_at: "2030-01-02T03:04:09Z" }), meta },
       },
     });
-    await show(<RunScreen id={7} newKey={counter("cancel-key")} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} newKey={counter("cancel-key")} />, "#/runs/R-000007");
     await click(button("실행 취소"));
     await click(button("취소 요청 보내기", dialog() ?? host));
     await settle();
     const post = calls.find((c) => c.method === "POST");
-    expect(post?.path).toBe("/v1/sync-runs/7:cancel");
+    expect(post?.path).toBe("/v1/sync-runs/R-000007:cancel");
     expect(post?.headers["idempotency-key"]).toBe("cancel-key-0001");
     expect(dialog()).toBeNull();
     expect(host.querySelector("output")?.textContent ?? "").toBeDefined();
@@ -803,13 +815,13 @@ describe("[REQ-736] cancelling a run", () => {
   it("tells a cancel that came too late: the run is already over", async () => {
     api(["operator"], {
       ...open(true),
-      "POST /v1/sync-runs/7:cancel": problem(409, "conflict.state_not_allowed", {
+      "POST /v1/sync-runs/R-000007:cancel": problem(409, "conflict.state_not_allowed", {
         resource: "sync-run",
         id: "7",
         stage: "succeeded",
       }),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     await click(button("실행 취소"));
     await click(button("취소 요청 보내기", dialog() ?? host));
     await settle();
@@ -820,9 +832,9 @@ describe("[REQ-736] cancelling a run", () => {
   it("says the operator role is needed when the server refuses the cancel with 403", async () => {
     api(["operator"], {
       ...open(true),
-      "POST /v1/sync-runs/7:cancel": problem(403, "permission.role_missing"),
+      "POST /v1/sync-runs/R-000007:cancel": problem(403, "permission.role_missing"),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     await click(button("실행 취소"));
     await click(button("취소 요청 보내기", dialog() ?? host));
     await settle();
@@ -831,7 +843,7 @@ describe("[REQ-736] cancelling a run", () => {
 
   it("shows when the cancel was asked for, and offers no second cancel", async () => {
     api(["operator"], open(true, { cancel_asked_at: "2030-01-02T03:04:09Z" }));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(text()).toContain("2030-01-02 03:04:09 UTC에 요청했습니다");
     expect(button("실행 취소")).toBeUndefined();
   });
@@ -842,7 +854,7 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
     allowed: boolean,
     patch: Record<string, unknown> = {},
   ): Record<string, Handler> => ({
-    "GET /v1/sync-runs/7": one(
+    "GET /v1/sync-runs/R-000007": one(
       run(7, "awaiting_confirmation", { apply_mode: "after_review", ...patch }),
       true,
       allowed,
@@ -851,34 +863,65 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
 
   it("shows the buttons only when the server says the caller may answer", async () => {
     api(["operator"], waiting(true));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(button("적용")).toBeDefined();
     expect(button("버리기")).toBeDefined();
     await act(async () => root?.unmount());
     host.remove();
     api(["viewer"], waiting(false));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(button("적용")).toBeUndefined();
     expect(button("버리기")).toBeUndefined();
     expect(text()).toContain("operator 역할이 있어야 합니다");
   });
 
+  it("[REQ-1844] [REQ-1859] says why the run waits for review, in Korean, when the server gives a reason", async () => {
+    api(
+      ["operator"],
+      waiting(true, {
+        apply_mode_reason: {
+          code: "first_run_high_risk",
+          message: "The first run of this source waits for review: a high risk grade reaches it.",
+        },
+      }),
+    );
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
+    expect(text()).toContain("확인을 거치는 이유");
+    expect(text()).toContain("위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서");
+    expect(text()).not.toContain("The first run of this source waits for review");
+    await act(async () => root?.unmount());
+    host.remove();
+    api(
+      ["operator"],
+      waiting(true, {
+        apply_mode_reason: { code: "somewhere_new", message: "A reason of a newer server." },
+      }),
+    );
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
+    expect(text()).toContain("A reason of a newer server.");
+    await act(async () => root?.unmount());
+    host.remove();
+    api(["operator"], waiting(true, { apply_mode_reason: null }));
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
+    expect(text()).not.toContain("확인을 거치는 이유");
+  });
+
   it("asks before it applies, then sends the confirm with a key", async () => {
     api(["operator"], {
       ...waiting(true),
-      "POST /v1/sync-runs/7:confirm": {
+      "POST /v1/sync-runs/R-000007:confirm": {
         status: 202,
         body: { data: run(7, "computing"), meta },
       },
     });
-    await show(<RunScreen id={7} newKey={counter("review-key")} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} newKey={counter("review-key")} />, "#/runs/R-000007");
     await click(button("적용"));
-    expect(dialog()?.textContent).toContain("실행 7을 적용할까요?");
+    expect(dialog()?.textContent).toContain("실행 R-000007을 적용할까요?");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
     await click(button("적용", dialog() ?? host));
     await settle();
     const post = calls.find((c) => c.method === "POST");
-    expect(post?.path).toBe("/v1/sync-runs/7:confirm");
+    expect(post?.path).toBe("/v1/sync-runs/R-000007:confirm");
     expect(post?.headers["idempotency-key"]).toBe("review-key-0001");
     expect(dialog()).toBeNull();
   });
@@ -886,19 +929,19 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
   it("sends the discard after the question", async () => {
     api(["operator"], {
       ...waiting(true),
-      "POST /v1/sync-runs/7:discard": { body: { data: run(7, "discarded"), meta } },
+      "POST /v1/sync-runs/R-000007:discard": { body: { data: run(7, "discarded"), meta } },
     });
-    await show(<RunScreen id={7} newKey={counter("review-key")} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} newKey={counter("review-key")} />, "#/runs/R-000007");
     await click(button("버리기"));
-    expect(dialog()?.textContent).toContain("실행 7을 버릴까요?");
+    expect(dialog()?.textContent).toContain("실행 R-000007을 버릴까요?");
     await click(button("버리기", dialog() ?? host));
     await settle();
-    expect(calls.find((c) => c.method === "POST")?.path).toBe("/v1/sync-runs/7:discard");
+    expect(calls.find((c) => c.method === "POST")?.path).toBe("/v1/sync-runs/R-000007:discard");
   });
 
   it("says when the difference changed after the confirm, and offers the answer again", async () => {
     api(["operator"], waiting(true, { review: { round: 2, changed: true } }));
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     expect(text()).toContain("차이가 달라져 적용하지 않았습니다");
     expect(button("적용")).toBeDefined();
   });
@@ -906,13 +949,13 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
   it("tells a confirm that the KG is busy with another run", async () => {
     api(["operator"], {
       ...waiting(true),
-      "POST /v1/sync-runs/7:confirm": problem(409, "conflict.state_not_allowed", {
+      "POST /v1/sync-runs/R-000007:confirm": problem(409, "conflict.state_not_allowed", {
         resource: "sync-run",
         id: "7",
         reason: "kg_busy",
       }),
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     await click(button("적용"));
     await click(button("적용", dialog() ?? host));
     await settle();
@@ -929,7 +972,7 @@ describe("[REQ-736] a run that is going on is read again until it is over", () =
     const stages = ["receiving", "computing", "succeeded", "succeeded"];
     let n = 0;
     api(["viewer"], {
-      "GET /v1/sync-runs/7": () => {
+      "GET /v1/sync-runs/R-000007": () => {
         const stage = stages[Math.min(n++, stages.length - 1)] as string;
         return one(
           run(7, stage, stage === "succeeded" ? { ended_at: "2030-01-02T03:06:09Z" } : {}),
@@ -937,9 +980,9 @@ describe("[REQ-736] a run that is going on is read again until it is over", () =
         );
       },
     });
-    await show(<RunScreen id={7} />, "#/runs/7");
+    await show(<RunScreen id={"R-000007"} />, "#/runs/R-000007");
     await wait(0);
-    const reads = () => calls.filter((c) => c.path === "/v1/sync-runs/7").length;
+    const reads = () => calls.filter((c) => c.path === "/v1/sync-runs/R-000007").length;
     expect(reads()).toBe(1);
     const live = host.querySelector("output.sr-only") as HTMLElement;
     expect(live.textContent).toBe("");
@@ -961,7 +1004,7 @@ describe("[REQ-736] a run that is going on is read again until it is over", () =
         sources(
           source({
             last_run: {
-              id: 5,
+              id: "R-000005",
               kg: "main",
               stage: ++n < 2 ? "applying" : "succeeded",
               started_at: "2030-01-02T03:04:05Z",

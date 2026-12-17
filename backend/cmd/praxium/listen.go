@@ -45,6 +45,14 @@ func (l *addrLease) take(d wiring, addr string) error {
 	return nil
 }
 
+// takeEarly opens the address now when the plan wants a taken port to fail before the load, and does nothing otherwise.
+func (l *addrLease) takeEarly(early bool, d wiring, addr string) error {
+	if !early {
+		return nil
+	}
+	return l.take(d, addr)
+}
+
 func (l *addrLease) release() {
 	if l.ln != nil && !l.serving {
 		_ = l.ln.Close()

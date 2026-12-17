@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/observe"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
 // The description of the schema an agent reads before it asks (REQ-589, REQ-596; query-execution.md 4, query-schema.md 7). The model is the
@@ -268,7 +269,7 @@ func (s *Service) DescribeModel(ctx context.Context, req Request, in SchemaInput
 	if p != nil {
 		return Result[SchemaData]{}, p
 	}
-	meta := map[string]any{"as_of": map[string]any{"kg": kg.ID.String(), "generation": kg.Generation}}
+	meta := map[string]any{"as_of": map[string]any{"kg": kg.ID.String(), "kg_alias": query.AliasOf(kg), "generation": kg.Generation}}
 	if s.Registry != nil {
 		meta["model_version"] = s.Registry.ModelVersion()
 		meta["model_hash"] = s.Registry.Hash().String()

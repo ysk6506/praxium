@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The timeline of a resource (REQ-185, data-observability.md 9.4). A source has one: an event for each of its runs, newest first, made of
@@ -102,5 +103,5 @@ func timelineView(e ingestsvc.TimelineEvent) map[string]any {
 		set = "D-" + strconv.FormatInt(e.DefinitionSet, 10)
 	}
 	return map[string]any{"at": timeText(e.At), "resource_kind": e.ResourceKind, "resource_id": e.ResourceID, "event_kind": e.Kind, "severity": e.Severity,
-		"ref": map[string]any{"kind": ingestsvc.TimelineRefKindSyncRun, "id": strconv.FormatInt(e.RunID, 10)}, "summary": e.Summary, "definition_set": set}
+		"ref": map[string]any{"kind": ingestsvc.TimelineRefKindSyncRun, "id": kernel.RunRef(e.RunID)}, "summary": e.Summary, "definition_set": set}
 }

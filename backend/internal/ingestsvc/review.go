@@ -35,7 +35,7 @@ func (s *Service) Confirm(ctx context.Context, no RunID) error {
 		return err
 	}
 	if rec.Stage != ingest.RunAwaitingConfirmation {
-		return kernel.Errorf(ingest.CodeRunStage, "the run %d is %s, not waiting for its review", no, rec.Stage)
+		return kernel.Errorf(ingest.CodeRunStage, "the run %s is %s, not waiting for its review", kernel.RunRef(no), rec.Stage)
 	}
 	j, err := s.resumeJob(ctx, rec)
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Service) endReview(ctx context.Context, no RunID, end ingest.RunEnd) er
 		return err
 	}
 	if rec.Stage != ingest.RunAwaitingConfirmation {
-		return kernel.Errorf(ingest.CodeRunStage, "the run %d is %s, not waiting for its review", no, rec.Stage)
+		return kernel.Errorf(ingest.CodeRunStage, "the run %s is %s, not waiting for its review", kernel.RunRef(no), rec.Stage)
 	}
 	lease, err := s.cfg.Store.AcquireRun(ctx, no, s.cfg.Owner, RunTerm)
 	if err != nil {

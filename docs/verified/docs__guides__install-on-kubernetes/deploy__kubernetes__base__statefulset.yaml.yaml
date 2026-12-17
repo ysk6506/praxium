@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "deploy/kubernetes/base/statefulset.yaml"
-hash: "6dab40be433dad65"
-date: "2026-12-15"
-note: "서버 컨테이너의 /tmp emptyDir 마운트를 안내서 7절과 문제 해결 표에 맞춰 적었다"
+hash: "fc1410d83a3b85bd"
+date: "2026-12-16"
+note: "the examples that ran praxium ingest import and model apply with -data-dir inside the server pod now send the definitions to the server as proposals; the comment of the import volume says it is for a first install (ADR-0252)"
 text_changed: true
-doc_hash: "39f1b443fceb7cfd"
+doc_hash: "3d3f09d7416c5be2"

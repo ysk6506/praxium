@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -19,8 +20,8 @@ import (
 )
 
 // The assembly of what a server reads its sources with (ADR-0133). The server holds no file of the data folder open and
-// no lock of it: each run reads the definition store and the secret store as they are when it starts, so `praxium ingest
-// import`, `praxium secret put` and `praxium model apply` go on while the server runs, and the next run sees them.
+// no lock of it but the mark SERVING (ADR-0252): each run reads the definition store and the secret store as they are when it starts, so `praxium secret
+// put` goes on while the server runs and the next run sees it; the definitions change through the server, as proposals.
 
 // sourceKit is what a server started with -source-ingestion keeps for its runs: where the definitions, the secrets and the
 // key are, and the parts of the egress policy that do not change while it runs.
@@ -52,6 +53,8 @@ type sourceKit struct {
 	bring func(ctx context.Context, b *held, kg graph.KGID) error
 	// keep keeps the bundle of a run until the run lets it go (holder.take, ADR-0162); nil keeps nothing.
 	keep func(b *held) func()
+	// trial are the limits of the trial ingests (ADR-0245), checked when the kit is made.
+	trial httpapi.TrialLimits
 }
 
 // newSourceKit puts the kit together once the server listens on addr.
@@ -68,7 +71,11 @@ func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
 	if err != nil {
 		return nil, err
 	}
-	kit := &sourceKit{w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
+	trial, err := o.sources.trial.limits()
+	if err != nil {
+		return nil, err
+	}
+	kit := &sourceKit{trial: trial, w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
 		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
 	if o.sources.inbox != "" {
 		if kit.inbox, err = openInboxFolder(o.sources.inbox); err != nil {

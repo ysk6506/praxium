@@ -192,7 +192,7 @@ func acceptsMedia(header string, stream bool) bool {
 	for _, part := range strings.Split(header, ",") {
 		media, params, _ := strings.Cut(strings.TrimSpace(part), ";")
 		media = strings.ToLower(strings.TrimSpace(media))
-		if (media == "*/*" || media == "application/*" || media == "application/json" || media == problemMediaType ||
+		if (media == "*/*" || media == "application/*" || media == "application/json" || media == "application/problem+json" ||
 			(stream && (media == "text/event-stream" || media == "text/*"))) && qualityOf(params) > 0 {
 			return true
 		}

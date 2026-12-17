@@ -61,8 +61,8 @@ func TestIngestRestAServerWithoutTheServiceSaysSo(t *testing.T) {
 		"/v1/sources":                   {method: "GET", target: "/v1/sources"},
 		"/v1/sources/{source_id}":       {method: "GET", target: "/v1/sources/src_inventory"},
 		"/v1/sync-runs":                 {method: "POST", target: "/v1/sync-runs", body: irStartBody},
-		"/v1/sync-runs/{run_id}":        {method: "GET", target: "/v1/sync-runs/7"},
-		"/v1/sync-runs/{run_id}:cancel": {method: "POST", target: "/v1/sync-runs/7:cancel"},
+		"/v1/sync-runs/{run_id}":        {method: "GET", target: "/v1/sync-runs/R-000007"},
+		"/v1/sync-runs/{run_id}:cancel": {method: "POST", target: "/v1/sync-runs/R-000007:cancel"},
 		"/v1/sync-runs?list":            {method: "GET", target: "/v1/sync-runs"},
 	} {
 		r := operator.send(smp, true, "Idempotency-Key", "key-00000001")
@@ -162,7 +162,7 @@ func TestIngestRestWhatTheServiceRefusesIsAnsweredWithItsOwnCode(t *testing.T) {
 		{"a bug", errors.New("the product met a state at " + text), 500, "server.internal", nil, true},
 		{"a server that is closing", kernel.Errorf(ingestsvc.CodeServiceClosed, "going down"), 503, "server.ingest_service_closed", nil, false},
 		{"a run that ended in the meantime", kernel.Errorf(ingestsvc.CodeRunOpen, "the run ended in the meantime"), 409, "conflict.ingest_run_open", nil, false},
-		{"an open run", &ingestsvc.OpenRunError{Existing: 7}, 409, "conflict.ingest_run_open", map[string]any{"run_id": 7.0}, false},
+		{"an open run", &ingestsvc.OpenRunError{Existing: 7}, 409, "conflict.ingest_run_open", map[string]any{"run_id": "R-000007"}, false},
 		{"a KG that is not there", kernel.Errorf(graph.CodeKGNotFound, "no KG"), 404, "not_found.resource", map[string]any{"resource": "kg", "id": "main"}, false},
 		{"a source that is not there", kernel.Errorf(kernel.CodeNotFound, "no source at "+text), 404, "not_found.resource",
 			map[string]any{"resource": "source", "id": "src_inventory"}, false},
@@ -206,7 +206,7 @@ func TestIngestRestAStartThatMetARunWaitingForItsReviewSaysWhenToComeBack(t *tes
 	r := e.irPost("/v1/sync-runs", irStartBody, "key-00000001")
 	e.irFits("POST", "/v1/sync-runs", r)
 	params := irParams(t, r)
-	if r.status != 409 || r.code(t) != "conflict.ingest_run_open" || params["run_id"] != 7.0 || params["reason"] != "awaiting_review" || params["retry_after_seconds"] != 5400.0 {
+	if r.status != 409 || r.code(t) != "conflict.ingest_run_open" || params["run_id"] != "R-000007" || params["reason"] != "awaiting_review" || params["retry_after_seconds"] != 5400.0 {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	if got := r.header.Get("Retry-After"); got != "5400" {
@@ -226,11 +226,11 @@ func TestIngestRestWhatIsNotThereIsNotFound(t *testing.T) {
 		method, target, template string
 		resource, id             string
 	}{
-		{"GET", "/v1/sync-runs/99", "/v1/sync-runs/{run_id}", "sync-run", "99"},
+		{"GET", "/v1/sync-runs/R-000099", "/v1/sync-runs/{run_id}", "sync-run", "R-000099"},
 		{"GET", "/v1/sync-runs/abc", "/v1/sync-runs/{run_id}", "sync-run", "abc"},
-		{"GET", "/v1/sync-runs/0", "/v1/sync-runs/{run_id}", "sync-run", "0"},
+		{"GET", "/v1/sync-runs/R-000000", "/v1/sync-runs/{run_id}", "sync-run", "R-000000"},
 		{"GET", "/v1/sync-runs/-3", "/v1/sync-runs/{run_id}", "sync-run", "-3"},
-		{"POST", "/v1/sync-runs/99:cancel", "/v1/sync-runs/{run_id}:cancel", "sync-run", "99"},
+		{"POST", "/v1/sync-runs/R-000099:cancel", "/v1/sync-runs/{run_id}:cancel", "sync-run", "R-000099"},
 		{"POST", "/v1/sync-runs/abc:cancel", "/v1/sync-runs/{run_id}:cancel", "sync-run", "abc"},
 		{"GET", "/v1/sources/src_none", "/v1/sources/{source_id}", "source", "src_none"},
 		{"GET", "/v1/sync-runs?filter[kg][equals]=other", "/v1/sync-runs", "kg", "other"},
@@ -242,13 +242,13 @@ func TestIngestRestWhatIsNotThereIsNotFound(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.target, r.status, r.body)
 		}
 	}
-	for _, target := range []string{"/v1/sync-runs/7:other", "/v1/sync-runs/:cancel"} {
+	for _, target := range []string{"/v1/sync-runs/R-000007:other", "/v1/sync-runs/:cancel"} {
 		r := e.send(sample{method: "POST", target: target}, true, "Idempotency-Key", "key-00000001")
 		if r.status != http.StatusNotFound || irParams(t, r)["resource"] != "route" {
 			t.Errorf("POST %s: %d %s", target, r.status, r.body)
 		}
 	}
-	if r := e.get("/v1/sync-runs/7?colour=red"); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.param_unknown" {
+	if r := e.get("/v1/sync-runs/R-000007?colour=red"); r.status != http.StatusBadRequest || r.code(t) != "invalid_input.param_unknown" {
 		t.Errorf("a read of a run with a parameter: %d %s", r.status, r.body)
 	}
 	if len(fake.cancels) != 0 || len(e.irAudits()) != 0 {
@@ -267,13 +267,13 @@ func TestIngestRestAFailureOfTheServiceIsTheServersAndNotTheCallers(t *testing.T
 		skip                 int
 		audits               int
 	}{
-		{"Get", "GET", "/v1/sync-runs/7", 0, 0},
+		{"Get", "GET", "/v1/sync-runs/R-000007", 0, 0},
 		{"List", "GET", "/v1/sync-runs", 0, 0},
 		{"Sources", "GET", "/v1/sources", 0, 0},
 		{"Source", "GET", "/v1/sources/src_inventory", 0, 0},
 		{"Get", "POST", "/v1/sync-runs", 0, 1},
-		{"Cancel", "POST", "/v1/sync-runs/7:cancel", 0, 0},
-		{"Get", "POST", "/v1/sync-runs/7:cancel", 1, 1},
+		{"Cancel", "POST", "/v1/sync-runs/R-000007:cancel", 0, 0},
+		{"Get", "POST", "/v1/sync-runs/R-000007:cancel", 1, 1},
 	} {
 		fake := irNewFake()
 		fake.sources = irSources()

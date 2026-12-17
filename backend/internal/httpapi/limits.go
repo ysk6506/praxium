@@ -68,6 +68,18 @@ type admission struct {
 	Wait      int
 }
 
+// pruneAbove is how many accounts the limiter holds before it lets go of those that have been quiet long enough to have a full bucket again.
+const pruneAbove = 10000
+
+// prune forgets the accounts that have nothing in flight and whose bucket is full again; they would start as full as they are. The caller holds the lock.
+func (c *callLimits) prune(now time.Time) {
+	for k, b := range c.accounts {
+		if b.inflight == 0 && (c.limits.PerSecond <= 0 || b.tokens+now.Sub(b.at).Seconds()*c.limits.PerSecond >= float64(c.limits.Burst)) {
+			delete(c.accounts, k)
+		}
+	}
+}
+
 // admit takes a request of the account at now. A request that goes on holds a place until the release it gives is called (concurrent:
 // whether the request counts in the number at the same time; the streams of events do not).
 func (c *callLimits) admit(account string, now time.Time, concurrent bool) (admission, func()) {
@@ -75,6 +87,9 @@ func (c *callLimits) admit(account string, now time.Time, concurrent bool) (admi
 	defer c.mu.Unlock()
 	b := c.accounts[account]
 	if b == nil {
+		if len(c.accounts) >= pruneAbove {
+			c.prune(now)
+		}
 		b = &bucket{tokens: float64(c.limits.Burst), at: now}
 		c.accounts[account] = b
 	}
@@ -117,14 +132,14 @@ func (a admission) headers(set func(name, value string), l Limits) {
 	set("RateLimit", "limit="+strconv.Itoa(a.Limit)+", remaining="+strconv.Itoa(a.Remaining)+", reset="+strconv.Itoa(a.Reset))
 }
 
-// limitCalls takes the request of a signed-in caller against the limits of its account and says the answer in the RateLimit headers. A
-// request that is over a limit is answered 429 here (ok is false); the routes that need no login are not limited here (the failures of
-// tokens have their own limiter, ADR-0044).
+// limitCalls takes the request against the limits of its account and says the answer in the RateLimit headers. The account of a signed-in caller is the
+// caller; a route that needs no login is limited by the address the call comes from (the same limits), so that every route can answer 429 as its contract
+// says (ADR-0253). A request that is over a limit is answered 429 here (ok is false); the failures of tokens have their own limiter too (ADR-0044).
 func (c *call) limitCalls(spec routeSpec) (func(), bool) {
-	if !c.authed {
-		return func() {}, true
+	account := "anonymous:" + c.clientKey()
+	if c.authed {
+		account = string(c.subject.Kind) + ":" + c.subject.ID
 	}
-	account := string(c.subject.Kind) + ":" + c.subject.ID
 	a, release := c.s.calls.admit(account, c.s.clock.Now(), !spec.stream)
 	a.headers(func(name, value string) { c.w.Header().Set(name, value) }, c.s.calls.limits)
 	if a.Code == "" {

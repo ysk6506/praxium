@@ -69,7 +69,7 @@ func (s *Server) features() []featureView {
 	out := []featureView{
 		s.featureAccess(), s.featureAlerts(), s.featureBuiltInReads(), s.featureChangesView(), s.featureCORS(), s.featureEvents(), s.featureGraphQuery(), s.featureGraphStoresView(),
 		s.featureIdentity(), s.featureIngestion(), s.featureKGs(), s.featureObservability(), s.featureOIDC(), s.featureQueries(), s.featureSecrets(), s.featureStream(),
-		s.featureWebUI(),
+		s.featureTrialIngests(), s.featureWebUI(),
 	}
 	slices.SortFunc(out, func(a, b featureView) int {
 		switch {
@@ -137,6 +137,17 @@ func (s *Server) featureIngestion() featureView {
 	f := featureView{id: featureIngest.name, enabled: s.ingest != nil, needs: &featureIngest}
 	if s.ingest != nil {
 		f.limits = map[string]any{"max_running_runs": ingestsvc.MaxRunning, "max_envelope_bytes": ingestsvc.MaxEnvelopeBytes}
+	}
+	return f
+}
+
+// featureTrialIngests is the trial ingests with the limits of the server (ADR-0245).
+func (s *Server) featureTrialIngests() featureView {
+	f := featureView{id: "trial_ingests", enabled: s.trials != nil, needs: &featureIngest}
+	if s.trials != nil {
+		l := s.trials.Limits()
+		f.limits = map[string]any{"max_requests": l.MaxRequests, "max_requests_cap": l.MaxRequestsCap, "max_records": l.MaxRecords, "max_records_cap": l.MaxRecordsCap,
+			"max_seconds": l.MaxSeconds, "max_seconds_cap": l.MaxSecondsCap, "max_concurrent": l.MaxConcurrent}
 	}
 	return f
 }

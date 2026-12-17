@@ -45,9 +45,6 @@ func (c *call) datasetCandidates() {
 			objectType = values[len(values)-1]
 		case "attribute":
 			attribute = values[len(values)-1]
-		default:
-			c.fail("invalid_input.param_unknown", map[string]any{"param": key})
-			return
 		}
 	}
 	for name, v := range map[string]string{"object_type": objectType, "attribute": attribute} {
@@ -64,7 +61,8 @@ func (c *call) datasetCandidates() {
 	got, err := finder.SuggestDatasets(c.r.Context(), source, objectType, attribute)
 	switch {
 	case err == nil:
-		c.ok(got, map[string]any{})
+		c.serveRows(rowsOfValues(got.Datasets), "", map[string]any{"source": got.Source, "object_type": got.ObjectType, "attribute": got.Attribute},
+			"object_type", "attribute")
 	case kernel.CodeOf(err) == kernel.CodeInvalidValue:
 		c.fail("invalid_input.param_invalid", map[string]any{"param": "object_type or attribute"})
 	default:

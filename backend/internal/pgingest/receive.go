@@ -105,7 +105,7 @@ func (s *Store) begin(ctx context.Context, sink *Sink, plan *ingest.Plan) error 
 // A declaration that changed (raised, ADR-0237) is received whole as a mark would have it, whatever the marks say: the records it was kept under are
 // the ones of another declaration.
 func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
-	m, err := fixMarks(ctx, tx, sink.kgNo, sink.lease)
+	m, err := fixMarks(ctx, tx, sink.sp, sink.lease)
 	if err != nil {
 		return err
 	}
@@ -133,9 +133,11 @@ func loadMarks(ctx context.Context, tx *sql.Tx, sink *Sink, raised bool) error {
 // loadSource reads the number of the KG and the numbers of the datasets of the source, and checks that every dataset of the plan
 // is one the source was put to the KG with.
 func (s *Store) loadSource(ctx context.Context, tx *sql.Tx, sink *Sink, kgID string, plan *ingest.Plan) error {
-	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&sink.kgNo); err != nil {
+	var kgNo int64
+	if err := tx.QueryRowContext(ctx, "SELECT "+catalogKGNo+" FROM "+catalogTable+" WHERE "+catalogKGID+" = $1 FOR SHARE", kgID).Scan(&kgNo); err != nil {
 		return dbErr(err, "read the number of the KG")
 	}
+	sink.sp = s.space(kgNo)
 	if err := refuseClosed(ctx, tx, kgID); err != nil {
 		return err
 	}
@@ -144,7 +146,9 @@ func (s *Store) loadSource(ctx context.Context, tx *sql.Tx, sink *Sink, kgID str
 		return err
 	}
 	sink.datasets = ref.Datasets
+	sink.unread = map[string]bool{}
 	for _, d := range plan.Source.Datasets {
+		sink.unread[d.ID] = !plan.Consumes(d.ID)
 		if _, ok := sink.datasets[d.ID]; !ok {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the dataset %q is not one the source was put to the KG with: put the source again", d.ID)
 		}
@@ -164,7 +168,7 @@ func restart(ctx context.Context, tx *sql.Tx, sink *Sink) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return miss(ctx, tx, sink.lease)
 	}
-	truncate, err := pgschema.TruncateReceiveSQL(sink.kgNo, sink.srcNo)
+	truncate, err := sink.sp.TruncateReceiveSQL(sink.srcNo)
 	if err != nil {
 		return err
 	}
@@ -182,7 +186,9 @@ type datasetCount struct {
 	Skipped    map[string]int `json:"skipped,omitempty"`
 	Complete   bool           `json:"complete"`
 	Reason     string         `json:"reason,omitempty"`
-	NotRead    string         `json:"not_read,omitempty"`
+	// NotSent is how many values of the steps before were not sent in a request, for each reason (ingest.NotSent), never the values.
+	NotSent []ingest.NotSent `json:"not_sent,omitempty"`
+	NotRead string           `json:"not_read,omitempty"`
 	// Coverage is how much of the dataset the next step may count (ingest.Coverage): complete, seen_only or incomplete. A dataset
 	// that gave no rows because its header changed is incomplete however its last page ended.
 	Coverage ingest.Coverage `json:"coverage"`
@@ -208,7 +214,7 @@ func (s *Store) saveCounts(ctx context.Context, sink *Sink, rep ingest.IntakeRep
 	complete := true
 	for _, d := range rep.Datasets {
 		lines = append(lines, datasetCount{Dataset: d.Dataset, DatasetNo: sink.datasets[d.Dataset], Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable,
-			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
+			Skipped: sink.skipped[d.Dataset], Complete: d.Complete, Reason: d.Reason, NotSent: d.NotSent, NotRead: d.NotRead, Coverage: d.Coverage(), Problems: d.Problems,
 			Read: d.Read, PostRead: d.PostRead, CursorIn: d.CursorIn, CursorOut: d.CursorOut, Derive: d.Derive, Samples: d.Samples, DeclHash: sink.declHash[d.Dataset]})
 		complete = complete && d.Complete
 	}

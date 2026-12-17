@@ -101,3 +101,35 @@ func TestTheStandardPlanIsTheSameTwiceAndItsManifestFollowsItself(t *testing.T) 
 		t.Fatalf("a manifest against itself: %v %v", delta.Steps, err)
 	}
 }
+
+// [REQ-1710]
+// The search set of the standard model holds the management address of every type the identity judge asks it of (and of its subtypes), and no host name or name: a
+// sign that cannot make a candidate alone is not asked, so it gets no index (ADR-0242 decision 2).
+func TestTheSearchSetHoldsTheSignsTheScanForDuplicatesAsks(t *testing.T) {
+	reg, err := model.LoadStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := pgschema.DefaultSearchSet(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const address, hostname = 29, 202 // pr.addressable.primary_address, the host name
+	in := map[int]bool{}
+	for _, e := range set {
+		if e.AttrNo == address {
+			in[e.TypeNo] = true
+		}
+	}
+	server, _ := reg.ObjectTypeByName("PhysicalServer")
+	firewall, _ := reg.ObjectTypeByName("Firewall")
+	site, _ := reg.ObjectTypeByName("Site")
+	if !in[server.TypeNo] || !in[firewall.TypeNo] || in[site.TypeNo] {
+		t.Fatalf("the address is searched in server %v, firewall %v, site %v", in[server.TypeNo], in[firewall.TypeNo], in[site.TypeNo])
+	}
+	for _, e := range set {
+		if e.AttrNo == hostname {
+			t.Fatalf("the host name is in the search set of type %d", e.TypeNo)
+		}
+	}
+}

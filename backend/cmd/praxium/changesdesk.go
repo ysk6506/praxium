@@ -28,6 +28,8 @@ type changesDesk struct {
 	records *recordsHolder
 	// grants is where the grade of a change of a scope key counts the grants that name it (ADR-0232); nil counts none.
 	grants access.GrantStore
+	// decisionsMerged is told when a merged proposal changed the exceptions of identity (ADR-0242), so that the job that applies them looks at the KGs soon; nil is none.
+	decisionsMerged func()
 }
 
 var _ httpapi.DefinitionChangesSource = changesDesk{}
@@ -58,7 +60,7 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 	}
 	ch := &httpapi.DefinitionChanges{Svc: st.svc, Check: setCheck{st: st}.mergeCheck(), Belongs: belongingWith(ctx, st),
 		Baseline: func() string { return st.std.Hash().String() }, Assess: assessOf(st, k.grants, k.d.clock), Candidate: candidateOf(st, k.records.records), Broken: brokenOf(st),
-		Merged: firstApplyOf(st, k.records.firstApply(), k.d.clock)}
+		Merged: k.mergedHook(firstApplyOf(st, k.records.firstApply(), k.d.clock))}
 	if write {
 		hist, err := readDefHistory(ctx, st)
 		if err != nil {
@@ -69,6 +71,26 @@ func (k changesDesk) Open(ctx context.Context, write bool) (*httpapi.DefinitionC
 		ch.Adjust = revertAdjust(st, hist, revertScopeAll, nil)
 	}
 	return ch, release, nil
+}
+
+// mergedHook adds to the hook of a merged proposal the wake of the job that applies the decisions about duplicates, for a proposal that changed an item of them.
+func (k changesDesk) mergedHook(inner func(context.Context, httpapi.MergedProposal) error) func(context.Context, httpapi.MergedProposal) error {
+	if k.decisionsMerged == nil {
+		return inner
+	}
+	return func(ctx context.Context, m httpapi.MergedProposal) error {
+		var err error
+		if inner != nil {
+			err = inner(ctx, m)
+		}
+		for _, e := range m.Entries {
+			if e.Kind == definitions.KindIdentityExceptions {
+				k.decisionsMerged()
+				break
+			}
+		}
+		return err
+	}
 }
 
 // belongingOf is what an item belongs to for the scope of its approval (ADR-0012 decision 7): an organization property to the
@@ -91,6 +113,9 @@ func belongingOf(e definitions.BranchEntry) definitions.Belonging {
 		return definitions.Belonging{WholeScopeOnly: true}
 	case definitions.KindAlertRule:
 		return alertRuleBelonging(e.Body)
+	case definitions.KindIdentityExceptions:
+		// the decisions about the objects of a type are of the scope of the type (ADR-0242 decision 3)
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "type", ID: e.Name}}}
 	case definitions.KindObjective:
 		// an objective is about a feed, a type or an attribute and tells nothing of the types it reaches from the entry alone: only the whole scope covers it
 		return definitions.Belonging{WholeScopeOnly: true}
@@ -227,9 +252,9 @@ func serverSoloFlag(fs *flag.FlagSet, on *bool) {
 }
 
 // changesFor is the source of the routes that change the definitions: they need the data folder of the definitions; nil without one.
-func changesFor(o serveOptions, d wiring, records *recordsHolder, grants access.GrantStore) httpapi.DefinitionChangesSource {
+func changesFor(o serveOptions, d wiring, records *recordsHolder, grants access.GrantStore, dups *dupDesk) httpapi.DefinitionChangesSource {
 	if dir := modelFolder(o); dir != "" {
-		return changesDesk{dir: dir, d: d.deps, records: records, grants: grants}
+		return changesDesk{dir: dir, d: d.deps, records: records, grants: grants, decisionsMerged: dups.definitionsMerged}
 	}
 	return nil
 }

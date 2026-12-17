@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -236,13 +237,14 @@ func TestSecretMoreTheDiskAndTheAssemblyAnswerSmallThings(t *testing.T) {
 	if kernel.CodeOf(secretLocked("d", kernel.Errorf(filejournal.CodeLocked, "held"))) != filejournal.CodeLocked {
 		t.Errorf("a lock that is held keeps its code")
 	}
-	e := newSecEnv(t) // hides HOME and the like in its own temporary folder
+	newSecEnv(t) // the variables that name the configuration folder are set for the whole run, by TestMain
 	got, err := (wiring{}).userConfigDir()()
 	want, wantErr := os.UserConfigDir()
 	if got != want || (err == nil) != (wantErr == nil) {
 		t.Errorf("without a wiring the configuration folder is the system's: %q %v, want %q %v", got, err, want, wantErr)
 	}
-	if want != "" && !strings.HasPrefix(want, filepath.Dir(e.dataDir)) {
+	// macOS derives the folder from HOME, which TestMain leaves alone (the tests of the secrets give their commands a folder of their own)
+	if want != "" && runtime.GOOS != "darwin" && !strings.HasPrefix(want, testHome) {
 		t.Errorf("the tests do not hide the real configuration folder: %s", want)
 	}
 }

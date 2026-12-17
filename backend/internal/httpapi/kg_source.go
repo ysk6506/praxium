@@ -83,3 +83,50 @@ func commonOf(c *call, lq *listQuery) (query.Common, bool) {
 	}
 	return in, true
 }
+
+// kgRef is the KG a record or a request names, as every answer gives it: the id and the alias (kgread.ResolveKG). It is looked up once for a call.
+func (c *call) kgRef(ref string) kgread.KGRef {
+	if got, ok := c.kgRefs[ref]; ok {
+		return got
+	}
+	var src kgread.KGSource
+	if c.s.kgs != nil {
+		src = c.s.kgs
+	}
+	got := kgread.ResolveKG(c.r.Context(), src, ref)
+	if c.kgRefs == nil {
+		c.kgRefs = map[string]kgread.KGRef{}
+	}
+	c.kgRefs[ref] = got
+	return got
+}
+
+// putKG gives the KG a record names in the answer: m[key] becomes the id and the alias is put beside it. A record that names no KG (an empty text) keeps it empty and
+// has no alias, so that the member is always there beside the id.
+func (c *call) putKG(m map[string]any, key string) {
+	ref, ok := m[key].(string)
+	if !ok {
+		return
+	}
+	if ref == "" {
+		kgread.KGRef{}.Put(m, key)
+		return
+	}
+	c.kgRef(ref).Put(m, key)
+}
+
+// kgRefList names the KGs of a list in the same two members as every other answer, one object each (`kg` and `kg_alias`). A list that holds one KG twice (once
+// by its alias, once by its id) names it once; the order of the first sight stays.
+func (c *call) kgRefList(refs []string) []map[string]any {
+	out := make([]map[string]any, 0, len(refs))
+	seen := map[string]bool{}
+	for _, ref := range refs {
+		r := c.kgRef(ref)
+		if seen[r.ID] {
+			continue
+		}
+		seen[r.ID] = true
+		out = append(out, r.Fields())
+	}
+	return out
+}

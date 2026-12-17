@@ -118,6 +118,7 @@ func (c countingDialer) DialContext(ctx context.Context, network, address string
 // [REQ-556] [REQ-1683]
 // The pools of the product open every connection through the dialer they are given, the server lock included.
 func TestDbsThePoolsOpenTheirConnectionsThroughTheDialer(t *testing.T) {
+	pgconn.TestInParallel(t)
 	var n atomic.Int64
 	pool, err := pgconn.Open(context.Background(), pgconn.Config{DSN: pgconn.NewTestDatabase(t), Dialer: countingDialer{Dialer: tcpSettings{}.dialer(), n: &n}})
 	if err != nil {

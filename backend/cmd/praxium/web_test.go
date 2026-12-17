@@ -31,13 +31,13 @@ func serveAndGet(t *testing.T, extra ...string) (int, string) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatalf("the server did not listen: %s", stderrText())
 	}
 	stop()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatal("serve did not stop")
 	}
 	if status == 0 {

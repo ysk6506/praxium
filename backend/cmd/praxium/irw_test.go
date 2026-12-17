@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -26,9 +28,13 @@ import (
 // irwServer is a development server whose one subject reads and operates, and the address its routes answer at.
 type irwServer struct {
 	base string
-	errs func() string
+	// token is the access token of the calls; the token of the one development subject when it is empty.
+	token string
+	errs  func() string
 	// seen is the text of every answer the server gave to a call of the test.
 	seen strings.Builder
+	// stop stops the server and waits for it; it may be called again (a test that starts the server again over the same store calls it first).
+	stop func()
 }
 
 // irwAnswer is what a call got: the status, the headers, the text and the text read as JSON.
@@ -39,13 +45,21 @@ type irwAnswer struct {
 	doc    map[string]any
 }
 
-// irwClient is the client of the calls; a call that does not answer fails the test and does not hang it.
-var irwClient = &http.Client{Timeout: 20 * time.Second}
+// irwClient is the client of the calls. A call that does not answer fails the test and does not hang it: the limit is the patience of
+// the call (irwCall), not a fixed time of the client, which a loaded runner passed while the server was only slow (ADR-0258).
+var irwClient = &http.Client{}
 
 // irwServe starts a server with the arguments given after those of the development subject; it is stopped when the test ends.
-func irwServe(t *testing.T, args ...string) *irwServer {
+func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, nil, args...) }
+
+// irwServeWith is irwServe with a change of the wiring the server is given (nil changes none).
+func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
+	if tune != nil {
+		tune(&d)
+	}
 	files := d.env.ReadFile
 	d.env.ReadFile = func(path string) ([]byte, error) {
 		if data, err := files(path); err == nil {
@@ -65,17 +79,21 @@ func irwServe(t *testing.T, args ...string) *irwServer {
 		s.base = "http://" + ln.Addr().String()
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(20 * time.Second):
-			t.Error("the server did not stop")
-		}
-	})
+	var once sync.Once
+	s.stop = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-patience(t, 20*time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+	t.Cleanup(s.stop)
 	return s
 }
 
@@ -86,11 +104,17 @@ func (s *irwServer) irwCall(t *testing.T, method, path, key, body string) irwAns
 	if body != "" {
 		in = strings.NewReader(body)
 	}
-	req, err := http.NewRequest(method, s.base+path, in)
+	ctx, cancel := context.WithTimeout(context.Background(), patienceTime(t, 20*time.Second))
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, s.base+path, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+fakeToken)
+	token := fakeToken
+	if s.token != "" {
+		token = s.token
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -124,14 +148,14 @@ func irwAt(v any, keys ...string) any {
 	return v
 }
 
-// irwRunID is the number of the run an answer is about, as the path of its address has it.
+// irwRunID is the id of the run or the trial an answer is about (R-000007, T-000003), as the path of its address has it.
 func irwRunID(t *testing.T, a irwAnswer) string {
 	t.Helper()
-	n, ok := irwAt(a.doc, "data", "id").(float64)
-	if !ok {
+	id, ok := irwAt(a.doc, "data", "id").(string)
+	if !ok || !(strings.HasPrefix(id, "R-") || strings.HasPrefix(id, "T-")) {
 		t.Fatalf("no run in the answer: %d %s", a.status, a.text)
 	}
-	return strconv.FormatInt(int64(n), 10)
+	return id
 }
 
 // irwAwait waits until the run is over and gives its answer.
@@ -228,7 +252,7 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	select {
 	case <-src.entered:
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatal("the run did not read the source")
 	}
 	again := s.irwCall(t, http.MethodPost, "/v1/sync-runs", "irw-key-0002", start)
@@ -237,12 +261,12 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	other := s.irwCall(t, http.MethodPost, "/v1/sync-runs", "irw-key-0003", start)
 	irwWant(t, "a start of a source with a run open", other, http.StatusConflict, "conflict.ingest_run_open")
-	if got, _ := irwAt(other.doc, "params", "run_id").(float64); strconv.FormatInt(int64(got), 10) != id {
+	if got, _ := irwAt(other.doc, "params", "run_id").(string); got != id {
 		t.Errorf("the run that is open is %v, not %s", irwAt(other.doc, "params", "run_id"), id)
 	}
 
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?filter[source_id][equals]=src_api&filter[stage][in]=receiving,computing", "", "")
-	if items, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(items) != 1 || strconv.FormatFloat(irwAt(items[0], "id").(float64), 'f', 0, 64) != id {
+	if items, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(items) != 1 || irwAt(items[0], "id") != id {
 		t.Errorf("the runs of the source that are going: %d %s", a.status, a.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs/"+id, "", "")
@@ -259,8 +283,8 @@ func TestIrwARunIsStartedReadAndCanceledOverTheRoutesOfARealServer(t *testing.T)
 	}
 	irwWant(t, "a cancel of a run that is over", s.irwCall(t, http.MethodPost, "/v1/sync-runs/"+id+":cancel", "irw-key-0005", ""), http.StatusConflict,
 		"conflict.state_not_allowed")
-	irwWant(t, "a run that is not there", s.irwCall(t, http.MethodGet, "/v1/sync-runs/99999", "", ""), http.StatusNotFound, "not_found.resource")
-	irwWant(t, "a cancel of a run that is not there", s.irwCall(t, http.MethodPost, "/v1/sync-runs/99999:cancel", "irw-key-0006", ""), http.StatusNotFound,
+	irwWant(t, "a run that is not there", s.irwCall(t, http.MethodGet, "/v1/sync-runs/R-099999", "", ""), http.StatusNotFound, "not_found.resource")
+	irwWant(t, "a cancel of a run that is not there", s.irwCall(t, http.MethodPost, "/v1/sync-runs/R-099999:cancel", "irw-key-0006", ""), http.StatusNotFound,
 		"not_found.resource")
 	s.irwNone(t, secret...)
 }
@@ -284,7 +308,7 @@ func TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged(t *
 		t.Fatalf("the run that accepted its first apply: %s", done.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sources/src_api", "", "")
-	if irwAt(a.doc, "data", "last_run", "stage") != "succeeded" || strconv.FormatFloat(irwAt(a.doc, "data", "last_run", "id").(float64), 'f', 0, 64) != accepted {
+	if irwAt(a.doc, "data", "last_run", "stage") != "succeeded" || irwAt(a.doc, "data", "last_run", "id") != accepted {
 		t.Errorf("the last run of the source: %s", a.text)
 	}
 	a = s.irwCall(t, http.MethodGet, "/v1/sync-runs?limit=1", "", "")
@@ -313,9 +337,9 @@ func TestIrwTheFirstRunOfASourceNeedsItsFirstApplyAcceptedAndTheRunsArePaged(t *
 func TestIrwAServerWithoutTheFlagAnswersTheRoutesOfTheRunsThatItHasNoService(t *testing.T) {
 	s := irwServe(t)
 	for _, c := range []struct{ method, path, body string }{
-		{http.MethodGet, "/v1/sync-runs", ""}, {http.MethodGet, "/v1/sync-runs/1", ""}, {http.MethodGet, "/v1/sources", ""},
+		{http.MethodGet, "/v1/sync-runs", ""}, {http.MethodGet, "/v1/sync-runs/R-000001", ""}, {http.MethodGet, "/v1/sources", ""},
 		{http.MethodGet, "/v1/sources/src_api", ""}, {http.MethodPost, "/v1/sync-runs", `{"kg":"main","source_id":"src_api"}`},
-		{http.MethodPost, "/v1/sync-runs/1:cancel", ""},
+		{http.MethodPost, "/v1/sync-runs/R-000001:cancel", ""},
 	} {
 		irwWant(t, c.method+" "+c.path, s.irwCall(t, c.method, c.path, "irw-key-0021", c.body), http.StatusServiceUnavailable, "server.feature_disabled")
 	}

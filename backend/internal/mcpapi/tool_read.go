@@ -74,26 +74,26 @@ const neighborsInput = `{"type":"object","properties":{` + kgProps + `,` + pinPr
 
 const objectRefSchema = `{"type":"object","properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"}},"required":["object_id","object_type","display_name"]}`
 
-const findDataSchema = `{"type":"object","properties":{` +
-	`"counts_by_type":{"type":"array","items":{"type":"object"}},` +
-	`"items":{"type":"array","items":{"type":"object","properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"},"matched_on":{"type":"array","items":{"type":"string"}}},"required":["object_id","object_type","display_name"]}}` +
-	`}}`
+// The data of a list is its rows (ADR-0253): what REST gives in data. What rode beside them (the counts per type, the object a walk starts from, its
+// groups) is in meta.
+const findDataSchema = `{"type":"array","items":{"type":"object","properties":{"object_id":{"type":"string"},"object_type":{"type":"string"},"display_name":{"type":"string"},"matched_on":{"type":"array","items":{"type":"string"}}},"required":["object_id","object_type","display_name"]}}`
 
 const getDataSchema = `{"type":"object","properties":{"object":` + objectRefSchema + `,` +
 	`"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"value":{},"grade":{"type":"string"},"basis":{"type":"string"},"stale":{"type":"boolean"},"masked":{"type":"boolean"}},"required":["name","value","grade","basis","stale"]}},` +
 	`"identifiers":{"type":"array","items":{"type":"object"}},"link_counts":{"type":"object"},"valid":{"type":"object"},"provenance_refs":{"type":"array","items":{"type":"string"}}` +
 	`},"required":["object","valid"]}`
 
-const neighborsDataSchema = `{"type":"object","properties":{"object":` + objectRefSchema + `,` +
-	`"groups":{"type":"array","items":{"type":"object"}},"items":{"type":"array","items":{"type":"object"}}},"required":["object","groups"]}`
+const neighborsDataSchema = `{"type":"array","items":{"type":"object"}}`
 
 // readMetaSchema is the schema of meta of the tools that read.
-const readMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
+const readMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
 	`"evidence":{"type":"object","properties":{"fact":{"type":"integer"},"assumed":{"type":"integer"},"unknown":{"type":"integer"}},"required":["fact","assumed","unknown"],"additionalProperties":false},` +
 	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"next_cursor":{"type":["string","null"]},` +
 	`"values_truncated":{"type":"boolean"},"pinned":{"type":"boolean"},"kg_version_id":{"type":"string"},` +
+	`"counts_by_type":{"type":"array","items":{"type":"object"}},"object":` + objectRefSchema + `,"object_id":{"type":"string"},"groups":{"type":"array","items":{"type":"object"}},` +
+	`"resolved_from":{"type":"string"},"not_found":{"type":"array","items":{"type":"string"}},"from":{"type":"object"},"to":{"type":"object"},"counts":{"type":"object"},` +
 	`"health_hint":{"type":"object","properties":{"has_unhealthy_inputs":{"type":"boolean"},"worst_state":{"type":"string"},"total":{"type":"integer"},"items":{"type":"array","items":{"type":"object"}}},"required":["has_unhealthy_inputs","worst_state","total","items"],"additionalProperties":false}},` +
-	`"required":["kg","generation","change_seq","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
+	`"required":["kg","kg_alias","generation","change_seq","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
 
 // outputOf is the schema of the answer of a tool that reads, around the schema of its data.
 func outputOf(data string) json.RawMessage {

@@ -20,7 +20,7 @@ func (s *Service) launch(j *job) error {
 	if s.closed {
 		s.mu.Unlock()
 		_ = j.setup.Close()
-		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run %d is left for the next server", j.lease.No)
+		return kernel.Errorf(CodeServiceClosed, "the server is going down: the run %s is left for the next server", kernel.RunRef(j.lease.No))
 	}
 	d := &driven{cancel: make(chan struct{})}
 	s.driven[j.lease.No] = d
@@ -184,6 +184,9 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 	var err error
 	if j.plans, err = s.bundle(ctx, kg, source, setup.Plans()); err != nil {
 		return nil, err
+	}
+	if x, ok := setup.(ExceptionSetup); ok {
+		j.plans.WithExceptions(x.Exceptions())
 	}
 	var kgs graph.Store = s.cfg.KGs
 	opts := graph.Options{Semantic: Semantic, Sealed: s.cfg.Sealed}

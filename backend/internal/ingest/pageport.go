@@ -63,6 +63,15 @@ type Completeness struct {
 	Complete bool
 	Reason   string
 	SeenOnly bool
+	// NotSent is how many values of the steps before a request could not take, for each reason (a fixed text, never the value): the dataset is
+	// not what the source has, and the run tells it as a warning of the dataset (NotSentWarning).
+	NotSent []NotSent
+}
+
+// NotSent is a number of values that a request did not take, with the fixed words of why. The words never hold a value.
+type NotSent struct {
+	Count  int    `json:"count"`
+	Reason string `json:"reason"`
 }
 
 // Coverage is how much of a dataset a read gave, and so what the comparison with the raw records may count (ADR-0102).

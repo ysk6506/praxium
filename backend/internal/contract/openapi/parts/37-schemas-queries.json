@@ -249,6 +249,10 @@
             "type": "string",
             "description": "The KG the last check prepared the query against."
           },
+          "checked_kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "checked_at": {
             "type": "string",
             "description": "When the last check was made.",
@@ -418,12 +422,8 @@
       },
       "SavedQueryCall": {
         "type": "object",
-        "description": "A call of a saved query. The query runs in the role of the sensitivity grade of the caller, never in the role of the one who saved it.",
+        "description": "A call of a saved query on the KG of the path. The query runs in the role of the sensitivity grade of the caller, never in the role of the one who saved it. The rows come in pages of limit rows.",
         "properties": {
-          "kg": {
-            "type": "string",
-            "description": "The KG to run on; the default is main. On a route under /v1/kgs/{kg} the path names it and this is left out."
-          },
           "params": {
             "type": "object",
             "description": "The values by the name of the param."
@@ -446,12 +446,22 @@
             "type": "integer",
             "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
             "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many rows one page holds; 100 when it is left out.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The next_cursor of the page before. The rows go on from where it ended, read at the change number of the first page, with the same query and the same values."
           }
         }
       },
       "AdHocQuery": {
         "type": "object",
-        "description": "A free-form query. Only a person whose role may write queries (editor, operator, admin) runs one; a service account is refused whatever role it has.",
+        "description": "A free-form query. Only a person whose role may write queries (editor, operator, admin) runs one; a service account is refused whatever role it has. The rows come in pages of limit rows.",
         "properties": {
           "sql": {
             "type": "string",
@@ -485,113 +495,64 @@
             "type": "integer",
             "description": "The generation of the KG the caller expects: another one is refused with conflict.generation_changed (a point-in-time restore happened in between).",
             "minimum": 1
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many rows one page holds; 100 when it is left out.",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "type": "string",
+            "description": "The next_cursor of the page before. The rows go on from where it ended, read at the change number of the first page, with the same query and the same values."
           }
         },
         "required": ["sql"]
       },
-      "QueryResult": {
-        "type": "object",
-        "description": "The rows of a query.",
-        "properties": {
-          "columns": {
-            "type": "array",
-            "description": "The columns.",
-            "items": {
-              "$ref": "#/components/schemas/QueryColumn"
-            }
-          },
-          "rows": {
-            "type": "array",
-            "description": "The rows, each a list of values in the order of the columns.",
-            "items": {
-              "type": "array",
-              "items": {}
-            }
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "Whether the answer was cut at a limit of rows or of bytes."
-          },
-          "hint": {
-            "type": ["string", "null"],
-            "description": "When it was cut, how to narrow the query."
-          },
-          "elapsed_ms": {
-            "type": "integer",
-            "description": "How long the query took.",
-            "minimum": 0
-          }
-        },
-        "required": ["columns", "rows", "truncated", "hint", "elapsed_ms"]
-      },
       "QueryResultMeta": {
         "type": "object",
-        "description": "The meta of the rows of a query: the KG they were read from, at which generation and change number, and how much was returned.",
+        "description": "The meta of the rows of a query, the same for a saved query and a free-form one: the KG they were read from, at which generation and change number, how much of the rows this page is, and the columns.",
         "properties": {
           "trace_id": {
             "type": "string",
             "description": "The trace id, the same as the X-Trace-Id header."
           },
           "as_of": {
-            "type": "object",
-            "description": "Which state of which KG the query read.",
-            "properties": {
-              "kg": {
-                "type": "string",
-                "description": "The KG of the call."
-              },
-              "generation": {
-                "type": "integer",
-                "description": "The generation."
-              },
-              "change_seq": {
-                "type": "integer",
-                "description": "The last change number the answer includes."
-              },
-              "watermark": {
-                "type": "boolean",
-                "description": "True while a large apply is under way: the KG is shown as of the change number that can be read."
-              },
-              "pinned": {
-                "type": "boolean",
-                "description": "Whether the rows were read as of a point the caller named (a sealed KG version or a change number)."
-              }
-            },
-            "required": ["kg", "generation", "change_seq", "watermark"]
+            "$ref": "#/components/schemas/AsOf"
           },
           "result_complete": {
-            "type": "object",
-            "description": "How much was returned.",
-            "properties": {
-              "returned": {
-                "type": "integer",
-                "description": "How many rows.",
-                "minimum": 0
-              },
-              "truncated": {
-                "type": "boolean",
-                "description": "Whether the answer was cut."
-              },
-              "reason": {
-                "type": ["string", "null"],
-                "description": "Why it was cut, with how to narrow the query."
-              },
-              "next_cursor": {
-                "type": "null",
-                "description": "Always null: a query has no pages."
-              }
-            },
-            "required": ["returned", "truncated", "reason", "next_cursor"]
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "columns": {
+            "type": "array",
+            "description": "The columns, in the order of the values of a row.",
+            "items": {
+              "$ref": "#/components/schemas/QueryColumn"
+            }
+          },
+          "elapsed_ms": {
+            "type": "integer",
+            "description": "How long the query took.",
+            "minimum": 0
+          },
+          "hint": {
+            "type": ["string", "null"],
+            "description": "When it was cut, how to narrow the query."
           }
         },
-        "required": ["trace_id", "as_of", "result_complete"]
+        "required": ["trace_id", "as_of", "result_complete", "columns", "elapsed_ms", "hint"]
       },
       "QueryResultAnswer": {
         "type": "object",
-        "description": "The rows of a query.",
+        "description": "The rows of a query: this page in data, each row a list of values in the order of meta.columns.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/QueryResult"
+            "type": "array",
+            "description": "The rows of this page, each a list of values in the order of the columns.",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
           },
           "meta": {
             "$ref": "#/components/schemas/QueryResultMeta"
@@ -634,6 +595,10 @@
             "type": "string",
             "description": "The name of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "state": {
             "type": "string",
             "enum": ["ok", "unusable"],
@@ -653,7 +618,7 @@
             "description": "When the KG was last tried."
           }
         },
-        "required": ["kg", "state", "min_grade", "reason", "checked_at"]
+        "required": ["kg", "kg_alias", "state", "min_grade", "reason", "checked_at"]
       },
       "EdgeDefinition": {
         "type": "object",
@@ -793,6 +758,10 @@
             },
             "required": ["count", "roles"]
           },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change."
+          },
           "approvals_given": {
             "type": "integer",
             "description": "How many approvals the proposal holds for its content."
@@ -805,6 +774,9 @@
             "type": ["object", "null"],
             "description": "The saved query after a merge of a save, or when unchanged, with the fields of SavedQuery; null in any other state and after a removal.",
             "additionalProperties": true
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           }
         },
         "required": [
@@ -814,7 +786,8 @@
           "approvals_needed",
           "approvals_given",
           "set_no",
-          "saved_query"
+          "saved_query",
+          "approval_requirements"
         ]
       },
       "SavedQueryChangeAnswer": {

@@ -74,8 +74,7 @@ func (c *call) cypherGrade(kg string) (g model.Sensitivity, ok bool) {
 	return grade, true
 }
 
-// answerGraphQuery writes the rows: the columns, the rows, whether the answer was cut and the time, and in meta the graph it was read from, as its meta node
-// says (which sealed version, up to which change, when it was loaded).
+// answerGraphQuery writes the rows as data, and in meta the columns, the time and the graph it was read from, as its meta node says (which sealed version, up to which change, when it was loaded).
 func (c *call) answerGraphQuery(a kgread.CypherAnswer) {
 	rows := a.Rows
 	if rows == nil {
@@ -89,7 +88,12 @@ func (c *call) answerGraphQuery(a kgread.CypherAnswer) {
 	meta := map[string]any{
 		"graph": map[string]any{"name": g.Name, "kg_version_id": textOrNil(g.KGVersionID), "applied_seq": g.AppliedSeq, "generation": g.Generation,
 			"loaded_at": textOrNil(g.LoadedAt), "schema_version": g.SchemaVersion, "max_sensitivity": levelOf(g.MaxSensitivity)},
-		"result_complete": map[string]any{"returned": len(rows), "truncated": a.Truncated, "reason": nil, "next_cursor": nil},
+		"columns": cols, "elapsed_ms": a.ElapsedMS,
 	}
-	c.ok(map[string]any{"columns": cols, "rows": rows, "truncated": a.Truncated, "elapsed_ms": a.ElapsedMS}, meta)
+	var reason any
+	if a.Truncated {
+		reason = "row_limit"
+	}
+	meta["result_complete"] = c.pagedComplete(len(rows), len(rows), nil, a.Truncated, reason)
+	c.ok(rows, meta)
 }

@@ -88,8 +88,20 @@ func (r reply) json(t *testing.T) map[string]any {
 
 func (r reply) code(t *testing.T) string {
 	t.Helper()
-	code, _ := r.json(t)["code"].(string)
-	return code
+	return r.problem(t)["code"].(string)
+}
+
+// problem is the problem document of an error answer (ADR-0253: RFC 9457 members at the top level); a body that is not one fails the test.
+func (r reply) problem(t *testing.T) map[string]any {
+	t.Helper()
+	var whole map[string]any
+	if err := json.Unmarshal(r.body, &whole); err != nil {
+		t.Fatalf("not JSON: %v: %s", err, r.body)
+	}
+	if _, ok := whole["code"].(string); !ok {
+		t.Fatalf("not an error body: %s", r.body)
+	}
+	return whole
 }
 
 // do sends a request. headers may carry Authorization; withToken adds the fake token.

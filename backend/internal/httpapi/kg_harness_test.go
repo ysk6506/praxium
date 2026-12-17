@@ -70,6 +70,18 @@ type kgOptions struct {
 	// sealed seals a version of the KG after the world is loaded; graphs is the service of the graph stores the KGs are copied by (nil: none).
 	sealed bool
 	graphs httpapi.GraphStoreService
+	// duplicates makes the candidates for duplicates (ADR-0242) the server keeps for the KG of the world; nil gives the server none.
+	duplicates func(kg graph.KG) kgread.DuplicateBook
+	// trials is the service of the trial ingests the server has (ADR-0245); nil gives the server none.
+	trials httpapi.TrialIngests
+	// changes and kinds are the definitions the routes that write them use (a decision about a candidate is a proposal of the kind identity_exceptions); nil gives the server none.
+	changes httpapi.DefinitionChangesSource
+	kinds   httpapi.DefinitionKinds
+	solo    bool
+	// clock is the clock of the world, when the test moves it; nil gives a clock that stays where it is.
+	clock *kernel.ManualClock
+	// authn replaces the one person of the world with the accounts it knows (nil: one token with the roles of the call).
+	authn access.Authenticator
 }
 
 func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
@@ -115,7 +127,10 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		}
 	}
 	ctx := context.Background()
-	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	clock := opts.clock
+	if clock == nil {
+		clock = kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	}
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
 	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})
@@ -179,9 +194,17 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 	if opts.alerts != nil {
 		alerts = opts.alerts(obs, clock)
 	}
+	var dups kgread.DuplicateBook
+	if opts.duplicates != nil {
+		dups = opts.duplicates(kg)
+	}
+	var authn access.Authenticator = fixedAuthenticator{token: testToken, roles: roles}
+	if opts.authn != nil {
+		authn = opts.authn
+	}
 	srv, err := httpapi.New(httpapi.Config{
-		Registry: fx.Reg, Authenticator: fixedAuthenticator{token: testToken, roles: roles}, Clock: clock, IDs: kernel.NewSequentialIDs(),
-		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs,
+		Registry: fx.Reg, Authenticator: authn, Clock: clock, IDs: kernel.NewSequentialIDs(),
+		Logger: slog.New(slog.NewJSONHandler(logs, nil)), Version: "test", Queries: engine, KGs: kgs, Reads: opts.reads, Audit: opts.audit, Observe: obs, Alerts: alerts, Events: opts.events, EventsFed: opts.events != nil, Grants: opts.grants, ReadLimits: opts.limits, Limits: opts.calls, GraphStores: opts.graphs, Duplicates: dups, TrialIngests: opts.trials, Changes: opts.changes, DefinitionKinds: opts.kinds, SoloApproval: opts.solo,
 	})
 	if err != nil {
 		t.Fatal(err)

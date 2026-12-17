@@ -71,6 +71,10 @@ const (
 	CodeWideReach      = "wide_reach"
 	// CodeMonitorBreaks is a change that takes away what an objective or a rule of the alerts is about: it judges nothing from then on, and no one is told.
 	CodeMonitorBreaks = "monitor_target_gone"
+	// The reasons of the decisions about duplicates (ADR-0242): a decision that two objects are one is R2, as the merge it makes is hard to take back; a decision that they are two, and the rest, R1.
+	CodeIdentityMerge     = "identity_merge"
+	CodeIdentityDifferent = "identity_different"
+	CodeIdentityRemoved   = "identity_exception_removed"
 )
 
 // Reason says why one item gives the grade it gives: a floor of its kind, or the change itself.
@@ -257,6 +261,8 @@ func classify(e definitions.BranchEntry, old *definitions.ResolvedItem) verdict 
 		return classifyObjective(e)
 	case definitions.KindAlertRule:
 		return classifyAlertRule(e)
+	case definitions.KindIdentityExceptions:
+		return classifyIdentityExceptions(e, old)
 	}
 	return verdict{R3, CodeKindUnknown, fmt.Sprintf("the items of the kind %q have no grade of their own yet, so a person looks at them", e.Kind), true, true}
 }

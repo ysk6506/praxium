@@ -1,6 +1,4 @@
 /** The HTTP client under the generated functions: one `request` that knows the token, the paths and the problem format. */
-import type { Problem } from "./generated/types-names-02";
-
 export type QueryValue =
   | string
   | number
@@ -47,28 +45,52 @@ export interface ClientOptions {
   readonly signal?: AbortSignal;
 }
 
-/** A problem answer of the API (RFC 9457), or a failure to get an answer at all (status 0). */
+/** One field of a refused input, as the one error body of the API gives it. */
+export interface FieldProblem {
+  readonly pointer: string;
+  readonly code: string;
+  readonly message?: string;
+}
+
+/** An error answer of the API (a problem document of RFC 9457 with extension members), or a failure to get an answer at all (status 0). */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** The short line for the group of the code (the `title` of the problem document). */
   readonly title: string;
+  /** What the server says went wrong, as a sentence (the `detail` of the problem document); absent for a failure that never reached the API. */
+  readonly detail: string | undefined;
+  /** What to do about it (the `fix` of the error body); absent for a failure that never reached the API. */
+  readonly fix: string | undefined;
   readonly traceId: string | undefined;
   readonly params: Readonly<Record<string, unknown>>;
-  readonly errors: readonly { readonly pointer: string; readonly code: string }[];
+  readonly errors: readonly FieldProblem[];
+  /** For a 412: the version the resource has now. */
+  readonly currentEtag: string | undefined;
+  /** For a 412: the fields that changed since the caller read it; undefined where the server cannot say (it is never an empty list). */
+  readonly changedFields: readonly string[] | undefined;
 
   constructor(init: {
     status: number;
     code: string;
     title: string;
+    detail?: string;
+    fix?: string;
     traceId?: string;
     params?: Readonly<Record<string, unknown>>;
-    errors?: readonly { readonly pointer: string; readonly code: string }[];
+    errors?: readonly FieldProblem[];
+    currentEtag?: string;
+    changedFields?: readonly string[];
   }) {
     super(`${init.code}: ${init.title}`);
     this.name = "ApiError";
     this.status = init.status;
     this.code = init.code;
     this.title = init.title;
+    this.detail = init.detail;
+    this.fix = init.fix;
+    this.currentEtag = init.currentEtag;
+    this.changedFields = init.changedFields;
     this.traceId = init.traceId;
     this.params = init.params ?? {};
     this.errors = init.errors ?? [];
@@ -115,10 +137,26 @@ export function buildUrl(baseUrl: string, spec: RequestSpec): string {
   return `${baseUrl.replace(/\/$/, "")}${path}${query === "" ? "" : `?${query}`}`;
 }
 
-function isProblem(value: unknown): value is Problem {
-  if (typeof value !== "object" || value === null) return false;
+/** The members of the one error body (a problem document of RFC 9457): a code, a status, a title, a detail and what to do. */
+interface ProblemBody {
+  readonly code: string;
+  readonly status: number;
+  readonly title: string;
+  readonly detail?: string;
+  readonly fix?: string;
+  readonly trace_id?: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly errors?: readonly FieldProblem[];
+  readonly current_etag?: string;
+  readonly changed_fields?: readonly string[];
+}
+
+function problemOf(value: unknown): ProblemBody | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  return typeof v.code === "string" && typeof v.title === "string" && typeof v.status === "number";
+  const ok =
+    typeof v.code === "string" && typeof v.title === "string" && typeof v.status === "number";
+  return ok ? (value as ProblemBody) : undefined;
 }
 
 async function errorOf(response: Response): Promise<ApiError> {
@@ -128,14 +166,19 @@ async function errorOf(response: Response): Promise<ApiError> {
   } catch {
     body = undefined;
   }
-  if (isProblem(body)) {
+  const problem = problemOf(body);
+  if (problem !== undefined) {
     return new ApiError({
-      status: body.status,
-      code: body.code,
-      title: body.title,
-      traceId: body.trace_id,
-      params: body.params,
-      errors: body.errors,
+      status: problem.status,
+      code: problem.code,
+      title: problem.title,
+      detail: problem.detail,
+      fix: problem.fix,
+      traceId: problem.trace_id,
+      params: problem.params,
+      errors: problem.errors,
+      currentEtag: problem.current_etag,
+      changedFields: problem.changed_fields,
     });
   }
   return new ApiError({

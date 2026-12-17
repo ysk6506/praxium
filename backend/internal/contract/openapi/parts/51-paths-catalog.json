@@ -100,6 +100,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -214,6 +217,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -320,6 +326,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -510,6 +519,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -615,6 +627,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -723,6 +738,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {
@@ -789,9 +807,9 @@
                       "fields": [
                         {
                           "name": "run_id",
-                          "type": "integer",
+                          "type": "id",
                           "optional": false,
-                          "meaning": "The id of the run, as GET /v1/sync-runs/{run_id} reads it."
+                          "meaning": "The id of the run (R-000007), as GET /v1/sync-runs/{run_id} reads it."
                         }
                       ]
                     }
@@ -838,6 +856,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
           }
         },
         "x-list-exempt": {

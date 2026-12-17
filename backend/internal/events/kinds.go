@@ -108,6 +108,8 @@ const (
 	KindRunStarted  = "sync_run_started"
 	KindRunStage    = "sync_run_stage_changed"
 	KindRunProgress = "sync_run_progress"
+	// KindTrialEnded is told when a trial ingest is over (ADR-0245): it is told to the person who started it only.
+	KindTrialEnded = "trial_ingest_ended"
 	// KindVersionSealed is told when a KG seals a version (ADR-0224).
 	KindVersionSealed = "kg_version_sealed"
 	// The kinds of the definitions (ADR-0224): a proposal came to a state, and the set of the definitions changed.
@@ -137,6 +139,7 @@ func issueFields() []Field {
 		{Name: "issue_id", Type: FieldID, Meaning: "The issue: the same for the same root cause, whenever it comes back."},
 		{Name: "recurrence", Type: FieldInt, Meaning: "The number of the time the issue came up: 1 the first time, one more each time it comes back after it was resolved. An alert is named by the pair of issue_id and recurrence."},
 		{Name: "kg", Type: FieldID, Meaning: "The KG the root cause is in."},
+		kgAliasField,
 		{Name: "severity", Type: FieldEnum, Values: issueSeverities, Meaning: "The severity of the rule that matched."},
 		{Name: "rule_id", Type: FieldID, Meaning: "The rule that matched."},
 		{Name: "route", Type: FieldID, Meaning: "The routing key of the owner the rule names."},
@@ -156,7 +159,7 @@ const (
 
 var runFields = func(state string, extra ...Field) []Field {
 	f := []Field{
-		{Name: "run_id", Type: FieldInt, Meaning: "The id of the run, as GET /v1/sync-runs/{run_id} reads it."},
+		{Name: "run_id", Type: FieldID, Meaning: "The id of the run (R-000007), as GET /v1/sync-runs/{run_id} reads it."},
 		{Name: "source_id", Type: FieldID, Meaning: "The source the run reads."},
 		{Name: "state", Type: FieldEnum, Values: []string{state}, Meaning: "The state the run came to."},
 	}
@@ -167,20 +170,20 @@ var coreKinds = []Kind{
 	{Code: KindRunAwaiting, Group: "sync_run", Severity: "info", Resource: "sync-runs", Ability: "read",
 		Meaning: "A run of a source waits for a person to confirm what its safeguards held.",
 		Check:   "Read the run: its guard says what stopped it.", Action: "Confirm the run or cancel it (an operator).",
-		Fields: runFields(StateAwaiting, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."})},
+		Fields: runFields(StateAwaiting, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}, kgAliasField)},
 	{Code: KindRunSucceeded, Group: "sync_run", Severity: "info", Resource: "sync-runs", Ability: "read",
 		Meaning: "A run of a source ended and its changes are in the KG.",
-		Check:   "Read the run for its report.", Fields: runFields(StateSucceeded, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."})},
+		Check:   "Read the run for its report.", Fields: runFields(StateSucceeded, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}, kgAliasField)},
 	{Code: KindRunFailed, Group: "sync_run", Severity: "error", Resource: "sync-runs", Ability: "read",
 		Meaning: "A run of a source ended as failed.",
 		Check:   "Read the run: its end says the class (config, transient, product) and the code.", Action: "Mend the setting and start the run again, or wait and start it again (an operator).",
-		Fields: runFields(StateFailed, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."},
+		Fields: runFields(StateFailed, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}, kgAliasField,
 			Field{Name: "end_class", Type: FieldEnum, Values: []string{"config", "transient", "product"}, Optional: true, Meaning: "Why the run failed, in three classes."},
 			Field{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code the run ended with."})},
 	{Code: KindRunCanceled, Group: "sync_run", Severity: "warning", Resource: "sync-runs", Ability: "read",
 		Meaning: "A run of a source was canceled by a person or stopped by its safeguards.",
 		Check:   "Read the run: its end code says who or what stopped it.", Action: "Start the run again after the cause is dealt with (an operator).",
-		Fields: runFields(StateCanceled, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."},
+		Fields: runFields(StateCanceled, Field{Name: "kg", Type: FieldID, Meaning: "The KG of the run."}, kgAliasField,
 			Field{Name: "end_code", Type: FieldCode, Optional: true, Meaning: "The code the run ended with."})},
 	{Code: KindIssueOpened, Group: "alert", Severity: "warning", Resource: "alerts", Ability: "read",
 		Meaning: "A root cause turned bad and an issue was opened for it. Everything that depends on it is part of the same issue.",
@@ -200,7 +203,7 @@ var coreKinds = []Kind{
 			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
 			{Name: "from_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply began after."},
 			{Name: "to_seq", Type: FieldInt, Optional: true, Meaning: "The change number the apply ended at."},
-			{Name: "run_id", Type: FieldInt, Meaning: "The run that changed the KG."},
+			{Name: "run_id", Type: FieldID, Optional: true, Meaning: "The id of the run that changed the KG; a chunk of an open run of a stream names none."},
 			{Name: "volatile_written", Type: FieldInt, Optional: true, Meaning: "How many volatile values the run wrote; they take no change number."},
 			{Name: "counts", Type: FieldCounts, Optional: true, Meaning: "The rows of the change by kind, type and change, without the types the reader may not read."},
 		}},
@@ -212,7 +215,7 @@ var coreKinds = []Kind{
 			{Name: "change", Type: FieldEnum, Values: []string{ChangeVolatile, ChangeVersioned}, Meaning: "volatile: only values that have no history changed; versioned: a value that has history changed or the objects were added."},
 			{Name: "object_ids", Type: FieldIDs, Meaning: "The ids of the changed objects of the type that the reader may read, at most 200."},
 			{Name: "truncated", Type: FieldBool, Meaning: "True when more objects of the type changed than the ids tell."},
-			{Name: "run_id", Type: FieldInt, Optional: true, Meaning: "The run that changed them."},
+			{Name: "run_id", Type: FieldID, Optional: true, Meaning: "The id of the run that changed them."},
 			{Name: "generation", Type: FieldInt, Meaning: "The generation of the KG (it goes up at a restore)."},
 		}},
 }
