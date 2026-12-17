@@ -101,14 +101,21 @@ const (
 // links, the source src_b also reads racks and controllers, links its servers to the racks and gives its servers an identifier of the scheme redfish_system_id.
 func splUp(t *testing.T, links bool) *splServer {
 	t.Helper()
+	return splStart(t, func(b *splAPI) (string, string) {
+		if links {
+			feed := fmt.Sprintf(splFeedB, `,"identifiers":[{"scheme":"redfish_system_id","column":"rf"}]`)
+			return fmt.Sprintf(splSourceB, "http://"+b.hostPort()+"/v1", splDatasetsB), strings.TrimSuffix(impMapping("src_b", feed, splFeedsB), "}") + splLinksB + "}"
+		}
+		return fmt.Sprintf(splSourceB, "http://"+b.hostPort()+"/v1", ""), impMapping("src_b", fmt.Sprintf(splFeedB, ""))
+	})
+}
+
+// splStart starts the server with the source src_b the function gives (its definition and its mapping).
+func splStart(t *testing.T, definitionB func(b *splAPI) (source, mapping string)) *splServer {
+	t.Helper()
 	a, b := splNewAPI(t, srkTok1), splNewAPI(t, srkTok2)
 	r := srkNewRig(t)
-	sourceB, mappingB := fmt.Sprintf(splSourceB, "http://"+b.hostPort()+"/v1", ""), impMapping("src_b", fmt.Sprintf(splFeedB, ""))
-	if links {
-		sourceB = fmt.Sprintf(splSourceB, "http://"+b.hostPort()+"/v1", splDatasetsB)
-		feed := fmt.Sprintf(splFeedB, `,"identifiers":[{"scheme":"redfish_system_id","column":"rf"}]`)
-		mappingB = strings.TrimSuffix(impMapping("src_b", feed, splFeedsB), "}") + splLinksB + "}"
-	}
+	sourceB, mappingB := definitionB(b)
 	for _, d := range []struct{ source, mapping string }{
 		{fmt.Sprintf(splSourceA, "http://"+a.hostPort()+"/v1"), impMapping("src_a", splFeedA)},
 		{sourceB, mappingB},
@@ -417,8 +424,14 @@ func splKinds(list []splEvent) string {
 // splApplied asks the worker for the decisions to be put in line with the KG and waits until the history of identity has n events of a kind.
 func (s *splServer) splApplied(t *testing.T, kind string, n int) {
 	t.Helper()
+	s.splAppliedOf(t, "PhysicalServer", kind, n)
+}
+
+// splAppliedOf is splApplied for the decisions about the objects of a type.
+func (s *splServer) splAppliedOf(t *testing.T, objectType, kind string, n int) {
+	t.Helper()
 	ask := func() {
-		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"`+objectType+`"}`)
 	}
 	ask()
 	defer func() {

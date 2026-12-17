@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -209,7 +211,7 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash,
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}
@@ -282,4 +284,10 @@ func (o *dupDesk) StrongKeys(ctx context.Context, kg graph.KGID, typeID model.Ob
 		return nil, err
 	}
 	return duplicates.StrongKeysOf(ctx, o.reg(), snap, typeID, ids...)
+}
+
+// dupKeyHash is the signature the identification makes of a key, in hexadecimal: what a split tells the key lines of its two sides apart by (ADR-0255 decision 4).
+func dupKeyHash(name, value string) (string, bool) {
+	h, ok := ingest.ExceptionKeyHash(name, value)
+	return hex.EncodeToString(h[:]), ok
 }

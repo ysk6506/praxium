@@ -84,6 +84,10 @@ type Ledger interface {
 	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
+	// Attribute finds the lines of the index that were made while the two objects were one thing and belong to the absorbed side (by the source that made them and, where the
+	// source has records on both sides, by the key the values of each side make) and adds them to the lines of the record, so that Split gives them back. It gives
+	// ErrOriginUnclear when it cannot tell a line, and changes nothing then. It does the same again without harm.
+	Attribute(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string, origin SplitOrigin) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.
@@ -111,6 +115,8 @@ type Reconciler struct {
 	Audit     Auditor
 	Clock     kernel.Clock
 	MaxLinks  int
+	// KeyHash is how the identification signs a key; with it a split tells the key lines of the two sides apart (ADR-0255). Without it a split gives back the lines the merge moved.
+	KeyHash KeyHasher
 }
 
 // Summary says what a pass did.

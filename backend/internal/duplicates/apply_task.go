@@ -2,6 +2,7 @@ package duplicates
 
 import (
 	"context"
+	"errors"
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -189,7 +190,17 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 		return err
 	}
 	defer func() { _ = r.Writer.Release(ctx, lease) }()
-	batch, err := r.splitBatch(ctx, kg, rec, w.chainOf(rec))
+	job, err := r.splitJob(ctx, kg, rec)
+	if err != nil {
+		return err
+	}
+	chain := w.chainOf(rec)
+	if err := r.attribute(ctx, kg, job, rec, chain); errors.Is(err, ErrOriginUnclear) {
+		return r.refuse(ctx, kg, d, ProblemMergeRefused, "key_origin_unclear", sum)
+	} else if err != nil {
+		return err
+	}
+	batch, err := r.splitBatch(job, rec, chain)
 	if err != nil {
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	}
@@ -228,26 +239,55 @@ func (r *Reconciler) finishSplit(ctx context.Context, kg graph.KGID, d Decision,
 	return r.splitDone(ctx, kg, d, rec, seq, sum)
 }
 
-// splitBatch is the batch of a split: the absorbed object comes back as it was before the merge, and what the merge moved out of it (values, references of records, links and
-// identifiers) is taken off the survivor (SplitJob). chain are the survivor and the objects it went into after that.
-func (r *Reconciler) splitBatch(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) (graph.Batch, error) {
+// splitJob reads the two states a split is planned from: the KG before the merge and now.
+func (r *Reconciler) splitJob(ctx context.Context, kg graph.KGID, rec MergeRecord) (SplitJob, error) {
 	before, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
 	if err != nil {
-		return graph.Batch{}, err
+		return SplitJob{}, err
 	}
 	now, err := r.snapshot(ctx, kg)
 	if err != nil {
+		return SplitJob{}, err
+	}
+	return SplitJob{Reg: r.Reg(), Before: before, Now: now}, nil
+}
+
+// splitBatch is the batch of a split: the absorbed object comes back as it was before the merge, and what the merge moved out of it (values, references of records, links and
+// identifiers) is taken off the survivor (SplitJob). chain are the survivor and the objects it went into after that.
+func (r *Reconciler) splitBatch(job SplitJob, rec MergeRecord, chain []string) (graph.Batch, error) {
+	ids, err := objectIDs(chain)
+	if err != nil {
 		return graph.Batch{}, err
 	}
+	return job.Plan(context.Background(), rec, ids)
+}
+
+// attribute puts the key lines that were made while the objects were one thing, and belong to the absorbed side, in the record of the merge.
+func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string) error {
+	if r.KeyHash == nil {
+		return nil
+	}
+	ids, err := objectIDs(chain)
+	if err != nil {
+		return err
+	}
+	origin, err := job.Origin(ctx, rec, ids, r.KeyHash)
+	if err != nil {
+		return err
+	}
+	return r.Ledger.Attribute(ctx, kg, rec, chain, origin)
+}
+
+func objectIDs(chain []string) ([]graph.ObjectID, error) {
 	ids := make([]graph.ObjectID, 0, len(chain))
 	for _, c := range chain {
 		id, err := kernel.ParseID[graph.ObjectKind](c)
 		if err != nil {
-			return graph.Batch{}, err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	return SplitJob{Reg: r.Reg(), Before: before, Now: now}.Plan(ctx, rec, ids)
+	return ids, nil
 }
 
 // chainOf is the survivor of a merge and the objects it went into after that, in the order of the merges.

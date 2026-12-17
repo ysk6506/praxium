@@ -10,6 +10,14 @@ import (
 // splitOf merges b into a, then plans and applies the split of that merge, and gives the objects as they are after it.
 func splitOf(t *testing.T, w *world, a, b graph.ObjectID) duplicates.MergeRecord {
 	t.Helper()
+	rec := mergeOf(t, w, a, b)
+	splitBack(t, w, rec, []graph.ObjectID{a})
+	return rec
+}
+
+// mergeOf merges b into a and gives the record of the merge.
+func mergeOf(t *testing.T, w *world, a, b graph.ObjectID) duplicates.MergeRecord {
+	t.Helper()
 	plan, err := w.planner().Plan(w.ctx, a, b)
 	if err != nil || plan.Done || plan.TooLarge {
 		t.Fatalf("plan: %+v %v", plan, err)
@@ -18,20 +26,24 @@ func splitOf(t *testing.T, w *world, a, b graph.ObjectID) duplicates.MergeRecord
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := duplicates.MergeRecord{Survivor: a.String(), Absorbed: b.String(), MergeSeq: res.ToSeq, State: duplicates.MergeMerged}
+	return duplicates.MergeRecord{Survivor: a.String(), Absorbed: b.String(), MergeSeq: res.ToSeq, State: duplicates.MergeMerged}
+}
+
+// splitBack plans and applies the split of a merge.
+func splitBack(t *testing.T, w *world, rec duplicates.MergeRecord, chain []graph.ObjectID) {
+	t.Helper()
 	before, err := w.store.Snapshot(w.ctx, graph.ReadPoint{KG: w.kg.ID, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	job := duplicates.SplitJob{Reg: w.fx.Reg, Before: before, Now: w.planner().Snap}
-	batch, err := job.Plan(w.ctx, rec, []graph.ObjectID{a})
+	batch, err := job.Plan(w.ctx, rec, chain)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.a.Apply(w.ctx, w.kg.ID, w.lease, batch); err != nil {
 		t.Fatal(err)
 	}
-	return rec
 }
 
 // [REQ-1932] [REQ-1933]
@@ -82,5 +94,27 @@ func TestASplitOfALinkBothHadLeavesEachItsOwnReference(t *testing.T) {
 	in, _ := snap.LinksOf(w.ctx, rack1, graph.In)
 	if len(in) != 2 {
 		t.Fatalf("the rack has %d links in, wanted one of each server: %+v", len(in), in)
+	}
+}
+
+// [REQ-1933]
+// A link whose other end was merged into another object while the two servers were one thing is given back to the object that stands for that end now, and the link the
+// survivor holds to it is taken off.
+func TestASplitGivesBackALinkToTheObjectThatStandsForAnEndMergedMeanwhile(t *testing.T) {
+	w, a, b, rack1, rack2 := mergeWorld(t, false)
+	rec := mergeOf(t, w, a, b)
+	mergeOf(t, w, rack2, rack1) // the rack goes into the other one while the servers are one
+	snap := w.planner().Snap
+	if out, _ := snap.LinksOf(w.ctx, a, graph.Out); len(out) != 1 || out[0].Dst != rack2 {
+		t.Fatalf("the survivor's link after both merges: %+v", out)
+	}
+	splitBack(t, w, rec, []graph.ObjectID{a})
+	snap = w.planner().Snap
+	if out, _ := snap.LinksOf(w.ctx, a, graph.Out); len(out) != 0 {
+		t.Fatalf("the survivor keeps the link: %+v", out)
+	}
+	out, _ := snap.LinksOf(w.ctx, b, graph.Out)
+	if len(out) != 1 || out[0].Dst != rack2 || len(out[0].SourceRefs) != 1 || out[0].SourceRefs[0] != "src-b/cmdb/9" {
+		t.Fatalf("the absorbed object's link: %+v", out)
 	}
 }

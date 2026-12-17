@@ -58,6 +58,11 @@ func (m *MemLedger) Split(_ context.Context, _ graph.KGID, absorbed string, seq 
 	return nil
 }
 
+// Attribute implements Ledger: a memory KG has no index.
+func (m *MemLedger) Attribute(context.Context, graph.KGID, MergeRecord, []string, SplitOrigin) error {
+	return nil
+}
+
 // SetApply implements Ledger.
 func (m *MemLedger) SetApply(_ context.Context, _ graph.KGID, k ApplyKey, state string, problems []ApplyProblem) error {
 	m.mu.Lock()

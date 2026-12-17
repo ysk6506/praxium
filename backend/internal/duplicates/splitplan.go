@@ -2,7 +2,9 @@ package duplicates
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -55,7 +57,11 @@ func (j SplitJob) Plan(ctx context.Context, rec MergeRecord, chain []graph.Objec
 	if err := j.links(ctx, &b, rr, top, mine); err != nil {
 		return b, err
 	}
-	ids, err := identifierWrites(rec, rr, chain)
+	live, err := j.liveOf(ctx, chain)
+	if err != nil {
+		return b, err
+	}
+	ids, err := identifierWrites(rec, rr, live)
 	if err != nil {
 		return b, err
 	}
@@ -75,6 +81,21 @@ func identifierWrites(rec MergeRecord, rr graph.ObjectID, chain []graph.ObjectID
 			out = append(out, graph.IdentifierWrite{Object: holder, Scheme: scheme, Value: id.Value, Scope: id.Scope, Close: true})
 		}
 		out = append(out, graph.IdentifierWrite{Object: rr, Scheme: scheme, Value: id.Value, Scope: id.Scope})
+	}
+	return out, nil
+}
+
+// liveOf are the objects of the chain that are live now (a survivor that was merged into another object has nothing left to close).
+func (j SplitJob) liveOf(ctx context.Context, chain []graph.ObjectID) ([]graph.ObjectID, error) {
+	var out []graph.ObjectID
+	for _, id := range chain {
+		row, ok, err := j.Now.Object(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok && row.SeqTo == 0 {
+			out = append(out, id)
+		}
 	}
 	return out, nil
 }
@@ -156,19 +177,34 @@ func (j SplitJob) links(ctx context.Context, b *graph.Batch, rr, top graph.Objec
 	if err != nil {
 		return err
 	}
+	merged, err := j.mergedInto(ctx)
+	if err != nil {
+		return err
+	}
 	images := &imageSet{rows: map[graph.LinkID]graph.LinkRow{}}
+	restored := map[graph.LinkID]int{} // the place in b.Links of a link that is given back, by its id
 	for _, l := range had {
 		lt, ok := j.Reg.LinkTypeByNo(l.TypeNo)
 		if !ok {
 			return kernel.Errorf(graph.CodeBatchInvalid, "a link has an unknown type number %d", l.TypeNo)
 		}
-		if live, err := j.otherEndLive(ctx, l, rr); err != nil || !live {
+		l, live, err := j.farEndNow(ctx, l, rr, merged)
+		if err != nil || !live {
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		b.Links = append(b.Links, graph.LinkUpsert{Type: lt.ID, Src: l.Src, Dst: l.Dst, Discriminator: l.Discriminator, Grade: l.Grade, Basis: l.Basis, Attrs: l.Attrs, SourceRefs: l.SourceRefs, RefsChange: true})
+		id, err := graph.NewLinkID(lt.ID, l.Src, l.Dst, l.Discriminator)
+		if err != nil {
+			return err
+		}
+		if at, again := restored[id]; again { // two links of the absorbed object end at one object now: one link with the references of both
+			b.Links[at].SourceRefs = union(b.Links[at].SourceRefs, l.SourceRefs)
+		} else {
+			restored[id] = len(b.Links)
+			b.Links = append(b.Links, graph.LinkUpsert{Type: lt.ID, Src: l.Src, Dst: l.Dst, Discriminator: l.Discriminator, Grade: l.Grade, Basis: l.Basis, Attrs: l.Attrs, SourceRefs: l.SourceRefs, RefsChange: true})
+		}
 		if src, dst := swap(l.Src, rr, top), swap(l.Dst, rr, top); src != dst { // the link between the two has no image at the survivor
 			if err := j.takeOff(ctx, images, lt.ID, src, dst, l); err != nil {
 				return err
@@ -181,6 +217,62 @@ func (j SplitJob) links(ctx context.Context, b *graph.Batch, rr, top graph.Objec
 		}
 	}
 	return nil
+}
+
+// union is the references of two lists, each once, in order.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, r := range b {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// mergedInto is where the objects that were merged since went: the object each one went into, by the history of identity now (a split puts it out again).
+func (j SplitJob) mergedInto(ctx context.Context) (map[graph.ObjectID]graph.ObjectID, error) {
+	events, err := j.Now.IdentityEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	into := map[graph.ObjectID]graph.ObjectID{}
+	for _, e := range events {
+		switch e.Kind {
+		case graph.EventMerge:
+			into[e.Retired] = e.Into
+		case graph.EventSplit:
+			delete(into, e.Retired)
+		}
+	}
+	return into, nil
+}
+
+// farEndNow is the link as it can be given back now: its other end is the object that is live in the place of the one it ended at (the one that was merged into another since
+// is that other), and live says there is one. The link between the absorbed object and itself has no other end.
+func (j SplitJob) farEndNow(ctx context.Context, l graph.LinkRow, rr graph.ObjectID, into map[graph.ObjectID]graph.ObjectID) (graph.LinkRow, bool, error) {
+	end := &l.Src
+	if l.Src == rr {
+		end = &l.Dst
+	}
+	if *end == rr {
+		return l, true, nil
+	}
+	for hops := 0; hops < MaxMergeHops*8; hops++ {
+		o, found, err := j.Now.Object(ctx, *end)
+		if err != nil {
+			return l, false, err
+		}
+		if found && o.SeqTo == 0 {
+			return l, true, nil
+		}
+		next, merged := into[*end]
+		if !merged {
+			return l, false, nil
+		}
+		*end = next
+	}
+	return l, false, nil
 }
 
 // imageSet are the links of the survivor the links of the absorbed object were made into, as the split leaves them.
@@ -242,15 +334,88 @@ func (j SplitJob) linksOf(ctx context.Context, rr graph.ObjectID) ([]graph.LinkR
 	return had, nil
 }
 
-// otherEndLive says that the object at the other end of a link of the absorbed object is live now (the link to the absorbed object itself, a loop, has none).
-func (j SplitJob) otherEndLive(ctx context.Context, l graph.LinkRow, rr graph.ObjectID) (bool, error) {
-	other := l.Src
-	if other == rr {
-		other = l.Dst
+// ErrOriginUnclear says a key line that was made while the two objects were one thing cannot be told to belong to the absorbed side or to the survivor's: the split is refused
+// (ADR-0255 decision 4).
+var ErrOriginUnclear = errors.New("a key line made while the objects were merged cannot be attributed to one side")
+
+// SplitSide is what says whose a record or a key line is on one side of a split: the sources the records of the side come from and the keys (by the signature of the name and the
+// value, in hexadecimal) the values of those records make.
+type SplitSide struct {
+	Sources map[string]bool
+	Keys    map[string]bool
+}
+
+// SplitOrigin tells the two sides of a split apart: the absorbed object's records and everything else the survivor holds.
+type SplitOrigin struct {
+	Absorbed, Survivor SplitSide
+}
+
+// KeyHasher gives the signature (in hexadecimal) of a key by its name and value, as the identification makes it; false when the identification does not find it by its name.
+type KeyHasher func(name, value string) (string, bool)
+
+// Origin says whose the records are on both sides of the split of rec, by the sources they come from and by the keys their values make. The absorbed side is the records the
+// absorbed object had before the merge; the survivor's is every other record the object that holds them has now (a source reads the same record over again, so the record of a
+// value is known by its reference, not by the value).
+func (j SplitJob) Origin(ctx context.Context, rec MergeRecord, chain []graph.ObjectID, hash KeyHasher) (SplitOrigin, error) {
+	var out SplitOrigin
+	rr, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
+	if err != nil || len(chain) == 0 {
+		return out, err
 	}
-	if other == rr {
-		return true, nil
+	before, ok, err := j.Before.Object(ctx, rr)
+	if err != nil || !ok {
+		return out, err
 	}
-	o, found, err := j.Now.Object(ctx, other)
-	return found && o.SeqTo == 0, err
+	now, ok, err := j.Now.Object(ctx, chain[len(chain)-1])
+	if err != nil || !ok || now.SeqTo != 0 {
+		return out, err
+	}
+	mine := refsOf(before)
+	theirs := map[string]bool{}
+	for ref := range refsOf(now) {
+		if !mine[ref] {
+			theirs[ref] = true
+		}
+	}
+	out.Absorbed.Sources, out.Survivor.Sources = sourcesOf(mine), sourcesOf(theirs)
+	ot, ok := j.Reg.ObjectTypeByNo(now.TypeNo)
+	if !ok {
+		return out, nil
+	}
+	judge, ok := j.Reg.IdentityJudgeOf(ot.ID)
+	if !ok {
+		return out, nil
+	}
+	facts := NewFacts(j.Reg, j.Now)
+	for side, refs := range map[*SplitSide]map[string]bool{&out.Absorbed: mine, &out.Survivor: theirs} {
+		row := now
+		row.Attrs = map[int]graph.Attr{}
+		for no, a := range now.Attrs {
+			if refs[a.SourceRef] {
+				row.Attrs[no] = a
+			}
+		}
+		f, err := facts.Of(ctx, judge, row)
+		if err != nil {
+			return out, err
+		}
+		side.Keys = map[string]bool{}
+		for name, values := range f.Keys {
+			for _, v := range values {
+				if h, ok := hash(name, v); ok {
+					side.Keys[h] = true
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// sourcesOf are the sources (the first part of a reference) of the records.
+func sourcesOf(refs map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for ref := range refs {
+		out[strings.SplitN(ref, "/", 2)[0]] = true
+	}
+	return out
 }
