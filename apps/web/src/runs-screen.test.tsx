@@ -863,7 +863,7 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
     expect(text()).toContain("operator 역할이 있어야 합니다");
   });
 
-  it("[REQ-1844] says why the run waits for review when the server gives a reason", async () => {
+  it("[REQ-1844] [REQ-1859] says why the run waits for review, in Korean, when the server gives a reason", async () => {
     api(
       ["operator"],
       waiting(true, {
@@ -875,7 +875,18 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
     );
     await show(<RunScreen id={7} />, "#/runs/7");
     expect(text()).toContain("확인을 거치는 이유");
-    expect(text()).toContain("The first run of this source waits for review");
+    expect(text()).toContain("위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서");
+    expect(text()).not.toContain("The first run of this source waits for review");
+    await act(async () => root?.unmount());
+    host.remove();
+    api(
+      ["operator"],
+      waiting(true, {
+        apply_mode_reason: { code: "somewhere_new", message: "A reason of a newer server." },
+      }),
+    );
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(text()).toContain("A reason of a newer server.");
     await act(async () => root?.unmount());
     host.remove();
     api(["operator"], waiting(true, { apply_mode_reason: null }));

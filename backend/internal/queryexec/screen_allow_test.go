@@ -101,7 +101,7 @@ func TestScreenAKeywordOfTheServerIsRefusedWithoutAParenthesis(t *testing.T) {
 // and a call written as the type; and in every writing of the name of the type.
 func TestScreenATypeThatMakesANameIsRefusedInEveryCastSyntax(t *testing.T) {
 	types := []string{"regclass", "regrole", "regtype", "regproc", "regprocedure", "regoper", "regoperator", "regnamespace", "regconfig", "regdictionary", "regcollation",
-		"oid", "xid", "cid", "tid", "name", "record", "anyelement", "pg_class", "pg_lsn", "oidvector", "int4range", "tsvector", "xml", "point"}
+		"oid", "xid", "cid", "tid", "name", "record", "anyelement", "pg_class", "pg_lsn", "oidvector", "int4range", "tsrange", "xml", "point"}
 	for _, ty := range types {
 		for _, w := range writings(ty) {
 			for _, q := range []string{"SELECT 10::oid::" + w, "SELECT 'pg_database'::" + w, "SELECT x::" + w + " FROM machine", "SELECT CAST('pg_database' AS " + w + ")", "SELECT cast(1 as " + w + ")",
@@ -246,5 +246,60 @@ func TestScreenTheListsHoldNothingThatTellsAboutTheServer(t *testing.T) {
 		if allowedTypes[k] || valueKeywords[k] {
 			t.Errorf("the word %s is a type or a value of the server and is also on the list of words of the language", k)
 		}
+	}
+}
+
+// [REQ-1853]
+// A type of the list that is written as a call (date(x), text(x), numeric(x), "int4"(x), pg_catalog.date(x)) is the cast to it and is let through, and the types that
+// turn numbers into names stay refused written so.
+func TestScreenATypeWrittenAsACallIsTheCastToIt(t *testing.T) {
+	for _, ty := range []string{"date", "text", "varchar", "timestamp", "timestamptz", "int4", "int8", "float8", "numeric", "bool", "int", "bigint", "uuid", "jsonb", "time", "interval", "bytea", "inet"} {
+		for _, q := range []string{"SELECT " + ty + "(x) FROM machine", "SELECT \"" + ty + "\"(x) FROM machine", "SELECT pg_catalog." + ty + "(x) FROM machine", "SELECT " + strings.ToUpper(ty) + "(x) FROM machine",
+			"SELECT * FROM machine WHERE " + ty + "(x) = " + ty + "(y)"} {
+			screenAccepts(t, q)
+		}
+	}
+	for _, ty := range []string{"regclass", "regrole", "regtype", "regproc", "regnamespace", "oid", "name", "regconfig", "xid"} {
+		for _, w := range writings(ty) {
+			screenRefuses(t, "SELECT "+w+"(x) FROM machine")
+			screenRefuses(t, "SELECT pg_catalog."+w+"(x)")
+			screenRefuses(t, "SELECT "+w+"(10::int8)")
+		}
+	}
+	// a table or a CTE that is named like a type or a function is no call, and the types of its columns are judged
+	for _, name := range []string{"date", "text", "lower", "count", "numeric", "abs"} {
+		screenRefuses(t, "SELECT * FROM jsonb_to_record('{}') AS "+name+"(a regclass)")
+		screenRefuses(t, "SELECT * FROM jsonb_to_record('{}') "+name+"(a int, b oid)")
+		screenRefuses(t, "SELECT * FROM machine, jsonb_to_recordset('[]') AS "+name+"(a oid)")
+		screenAccepts(t, "SELECT * FROM jsonb_to_record('{}') AS "+name+"(a int, b text)")
+	}
+}
+
+// [REQ-1853]
+// TABLESAMPLE of the tables of the query, full text search, the few more functions, and COLLATE with the plain name of a collation are let through; a table of another schema
+// is refused with TABLESAMPLE as without it, and the name of a configuration of text search is the name of one that the database brings.
+func TestScreenSamplingSearchAndTheFewMoreFunctionsAreLetThrough(t *testing.T) {
+	for _, q := range []string{
+		"SELECT * FROM machine TABLESAMPLE SYSTEM (10)", "SELECT * FROM machine m TABLESAMPLE BERNOULLI (5) REPEATABLE (42) WHERE m.x > 1", "SELECT * FROM q_1_open.machine TABLESAMPLE system (1.5)",
+		"SELECT * FROM machine AS m TABLESAMPLE bernoulli (10), object o WHERE o.id = m.id", "SELECT * FROM machine JOIN object TABLESAMPLE SYSTEM (50) ON true",
+		"SELECT to_tsvector('english', name) @@ to_tsquery('english', 'a & b') FROM machine", "SELECT to_tsvector(name) @@ plainto_tsquery('web') FROM machine",
+		"SELECT ts_rank(to_tsvector('simple', name), websearch_to_tsquery('simple', 'a or b')) FROM machine", "SELECT ts_headline('english', name, to_tsquery('english', 'a')) FROM machine",
+		"SELECT ts_headline(name, to_tsquery('a'), 'StartSel=<b>') FROM machine", "SELECT phraseto_tsquery('pg_catalog.german', 'a b'), x::tsvector, y::tsquery, ts_rank_cd(x, y), setweight(x, 'A'), strip(x) FROM machine",
+		"SELECT * FROM machine WHERE to_tsvector('english', name) @@ to_tsquery('english', $1)",
+		"SELECT jsonb_exists(j, 'a'), jsonb_exists_any(j, ARRAY['a']), convert_from(b, 'UTF8'), to_ascii(name), to_ascii(name, 'LATIN1') FROM machine",
+		"SELECT name COLLATE \"C\", name COLLATE \"en-US-x-icu\" FROM machine ORDER BY name COLLATE \"C\"",
+	} {
+		screenAccepts(t, q)
+	}
+	for _, q := range []string{
+		"SELECT * FROM public.machine TABLESAMPLE SYSTEM (10)", "SELECT * FROM pg_class TABLESAMPLE SYSTEM (10)", `SELECT * FROM "pg_catalog"."pg_class" TABLESAMPLE system (1)`,
+		"SELECT * FROM s_1.object TABLESAMPLE SYSTEM (10)", "SELECT * FROM machine TABLESAMPLE regclass (10)", "SELECT * FROM machine TABLESAMPLE system_rows (10)",
+		// a configuration is looked up by its name: only the ones the database brings, only as a constant
+		"SELECT to_tsvector('s_5.cfg', name) FROM machine", "SELECT to_tsvector('public.simple', name) FROM machine", "SELECT to_tsvector($1, name) FROM machine",
+		"SELECT to_tsvector(('simple'), name) FROM machine", "SELECT to_tsquery('nosuch', 'a')", "SELECT to_tsvector('simple'::regconfig, name) FROM machine",
+		"SELECT to_tsvector(10::oid::regconfig, name) FROM machine", "SELECT ts_headline($1, name, to_tsquery('a')) FROM machine", "SELECT ts_debug('english', 'a')", "SELECT ts_lexize('english_stem', 'a')",
+		"SELECT x::regconfig", "SELECT x COLLATE pg_class.x FROM machine", "SELECT x COLLATE public.\"C\" FROM machine", "SELECT x COLLATE s_1.\"C\" FROM machine",
+	} {
+		screenRefuses(t, q)
 	}
 }

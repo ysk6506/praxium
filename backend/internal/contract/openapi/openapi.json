@@ -5987,6 +5987,10 @@
       "DefinitionChange": {
         "description": "How a save or a removal of a definition ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and item is the document as the head holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the document is the one the head holds and no proposal was made (item is then the one of the head). Follow a proposal with GET /v1/proposals/{proposal_id}.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+            "type": "boolean"
+          },
           "approval_requirements": {
             "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           },
@@ -8036,6 +8040,10 @@
       "DefinitionProposal": {
         "description": "The request to merge a branch. An edit of the branch takes it back to draft and voids its approvals.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true in the answer to a request for review when the caller had a proposal with the very same changes in review or approved already: the draft was closed, and this is the proposal that holds the changes (POST /v1/proposals/{proposal_id}:request-review).",
+            "type": "boolean"
+          },
           "approvals": {
             "description": "The approvals of the content.",
             "items": {
@@ -10717,6 +10725,10 @@
           "data": {
             "description": "Where the proposal stands and what it would do.",
             "properties": {
+              "already_proposed": {
+                "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+                "type": "boolean"
+              },
               "approval_requirements": {
                 "$ref": "#/components/schemas/DefinitionApprovalRequirements"
               },
@@ -22303,6 +22315,10 @@
       "SavedQueryChange": {
         "description": "How a save or a removal of a saved query ended. It goes as a proposal of the definitions: state merged says it is in the main line now (and saved_query is the query as the table holds it, null after a removal); in_review says it waits for the approval of another person, approved that it is approved and waits behind another proposal that changes the same item; unchanged says the definition is the one the main line holds and no proposal was made. Nothing of a change that waits is stored or served until it is merged: follow it with GET /v1/proposals/{proposal_id}.",
         "properties": {
+          "already_proposed": {
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change.",
+            "type": "boolean"
+          },
           "approval_requirements": {
             "$ref": "#/components/schemas/DefinitionApprovalRequirements"
           },
@@ -49819,7 +49835,7 @@
     },
     "/v1/proposals/{proposal_id}:request-review": {
       "post": {
-        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. When the caller has a proposal in review or approved that holds the very same changes (the same items on the same base, the same author), the draft is closed and the answer is that proposal, with already_proposed true: a push that is sent again opens no second proposal. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
         "operationId": "requestDefinitionReview",
         "parameters": [
           {

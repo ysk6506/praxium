@@ -204,3 +204,63 @@ func TestSvwNothingChangedIsNotSaidToBeWritten(t *testing.T) {
 		t.Fatalf("an apply that changes nothing: %d\n%s%s", code, out, errOut)
 	}
 }
+
+// [REQ-1857]
+// A server that starts removes the entries that no server holds (servers that crashed) and says so in the log, and leaves the entry of a server that lives; the entries do not
+// gather in the folder.
+func TestSvwAServerThatStartsRemovesTheEntriesOfServersThatEnded(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	live := svwServer(t, dir, 4001, "192.0.2.10:8080", discardLog())
+	stale := []string{filepath.Join(dir, servingFile+".4242.1"), filepath.Join(dir, servingFile+".4243.7")}
+	for _, path := range stale {
+		if err := os.WriteFile(path, []byte(`{"kind":"server","pid":4242,"addr":"192.0.2.12:8080"}`), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := &svwLog{}
+	svwServer(t, dir, 4002, "192.0.2.11:8080", slog.New(slog.NewTextHandler(log, nil)))
+	for _, path := range stale {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("the entry of a server that ended is left: %s %v", path, err)
+		}
+	}
+	if !sameFileAt(live.entry, live.entryPath) || len(entryPaths(dir)) != 2 {
+		t.Errorf("the entries of the servers that live are not both there: %v", entryPaths(dir))
+	}
+	if text := log.text(); !strings.Contains(text, "removed what a praxium server that ended without letting go left") || !strings.Contains(text, "192.0.2.12:8080") {
+		t.Errorf("the server says what it removed:\n%s", text)
+	}
+	if refused := svwRefused(t, dir); !strings.Contains(refused, "192.0.2.10:8080") || !strings.Contains(refused, "192.0.2.11:8080") {
+		t.Errorf("a command is told of both servers: %s", refused)
+	}
+}
+
+// [REQ-1857]
+// Servers that start at the same moment sweep each other's entries while they make them: no server loses its entry to the sweep of another (an entry that is made and not locked
+// yet is made again under another name).
+func TestSvwServersThatStartTogetherKeepTheirEntries(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	const servers, rounds = 4, 40
+	var wg sync.WaitGroup
+	for s := range servers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for r := range rounds {
+				m, _, err := takeMark(dir, servingRecord{Kind: holderServer, PID: 5000 + s*1000 + r}, true)
+				if err != nil {
+					t.Errorf("server %d round %d: %v", s, r, err)
+					return
+				}
+				if !sameFileAt(m.entry, m.entryPath) {
+					t.Errorf("server %d round %d lost its entry to a sweep", s, r)
+				}
+				m.release()
+			}
+		}()
+	}
+	wg.Wait()
+	if left := entryPaths(dir); len(left) != 0 {
+		t.Errorf("entries are left: %v", left)
+	}
+}

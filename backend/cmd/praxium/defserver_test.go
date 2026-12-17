@@ -23,6 +23,8 @@ type dsvServer struct {
 	held map[string]string
 	// refuses makes the check of an overlay (:validate) answer that its document is not right.
 	refuses bool
+	// repeated makes every proposal the answer of a change that was open already: the proposal p-0, marked already_proposed.
+	repeated bool
 }
 
 func (s *dsvServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +38,15 @@ func (s *dsvServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"data":`+data+`,"meta":{}}`)
 	}
 	review := `{"proposal_id":"p-1","state":"in_review","risk":{"grade":"R3"},"approval_requirements":{"complete":false,"missing":[{"requirement":"role","count":1,"message":"one of the approvals has to be given by a person who holds the role admin as well as the role that approves"}]}}`
+	// the answer of the branch routes carries what is still needed inside the risk, and the routes of the type overlays at the top
+	nested := `{"proposal_id":"p-1","state":"in_review","risk":{"grade":"R3","approval_requirements":{"complete":false,"missing":[{"requirement":"role","count":1,"message":"one of the approvals has to be given by a person who holds the role admin as well as the role that approves"}]}}}`
+	if s.repeated {
+		review = strings.Replace(review, `"proposal_id":"p-1"`, `"proposal_id":"p-0","already_proposed":true`, 1)
+		nested = strings.Replace(nested, `"proposal_id":"p-1"`, `"proposal_id":"p-0","already_proposed":true`, 1)
+	}
 	switch {
+	case strings.HasSuffix(r.URL.Path, ":request-review"):
+		answer(200, nested)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/type-overlays":
 		var rows []string
 		for path, etag := range s.held {
@@ -101,6 +111,24 @@ func TestDsvAnImportOverAServerIsOneProposal(t *testing.T) {
 		if !strings.Contains(out, text) {
 			t.Errorf("the answer lacks %q:\n%s", text, out)
 		}
+	}
+}
+
+// [REQ-1856] A command that is run again with the same files finds its proposal open already: "ingest import" and "model apply" say "already proposed: <id>" with what the
+// proposal still needs, in the same words as for a proposal they opened, and they open nothing more (the server answers with the proposal that holds the changes).
+func TestDsvACommandRunAgainSaysTheProposalIsOpenAlready(t *testing.T) {
+	d := modelWiring(t)
+	srv := &dsvServer{repeated: true, held: map[string]string{}}
+	hs := httptest.NewServer(srv)
+	defer hs.Close()
+	s, m := impFiles(t, impSource("src_dsv", "servers"), impMapping("", impFeed("f1", "servers")))
+	code, out, errOut := impRun(t, d, "-endpoint", hs.URL, "-token", fakeToken, "-source", s, "-mapping", m)
+	if code != exitOK || !strings.Contains(out, "already proposed: p-0 is in review, risk grade R3") || !strings.Contains(out, "still needed: one of the approvals") || strings.Contains(out, "proposal p-1") {
+		t.Fatalf("ingest import run again: %d\n%s%s", code, out, errOut)
+	}
+	code, out, errOut = modelCmd(t, d, "apply", "-file", writeModelFile(t, orgModel), "-endpoint", hs.URL, "-token", fakeToken)
+	if code != exitOK || !strings.Contains(out, "PhysicalServer: already proposed: p-0 is in review, risk grade R3") || !strings.Contains(out, "still needed: one of the approvals") {
+		t.Fatalf("model apply run again: %d\n%s%s", code, out, errOut)
 	}
 }
 

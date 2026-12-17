@@ -253,6 +253,10 @@
             "type": ["string", "null"],
             "description": "Why the proposal is an emergency revert; null for any other proposal."
           },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true in the answer to a request for review when the caller had a proposal with the very same changes in review or approved already: the draft was closed, and this is the proposal that holds the changes (POST /v1/proposals/{proposal_id}:request-review)."
+          },
           "version": {
             "type": "integer",
             "description": "The version of the proposal.",

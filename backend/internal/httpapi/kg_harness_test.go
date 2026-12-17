@@ -78,6 +78,8 @@ type kgOptions struct {
 	changes httpapi.DefinitionChangesSource
 	kinds   httpapi.DefinitionKinds
 	solo    bool
+	// clock is the clock of the world, when the test moves it; nil gives a clock that stays where it is.
+	clock *kernel.ManualClock
 	// authn replaces the one person of the world with the accounts it knows (nil: one token with the roles of the call).
 	authn access.Authenticator
 }
@@ -125,7 +127,10 @@ func buildKGWorld(t *testing.T, opts kgOptions, roles ...access.Role) *kgWorld {
 		}
 	}
 	ctx := context.Background()
-	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	clock := opts.clock
+	if clock == nil {
+		clock = kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
+	}
 	ids := kernel.NewRandomIDs(kernel.NewSeededRng(5))
 	store := graph.NewScratchStore()
 	kg, err := graph.NewTestKG(ctx, store, fx.Reg, ids, clock, graph.KGSpec{Name: "main-kg", Role: graph.RoleProduction})

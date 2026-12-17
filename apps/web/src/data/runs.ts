@@ -100,6 +100,21 @@ export const triggerName = (trigger: string): string => nameOf(TRIGGER_NAMES, tr
 /** How a run goes on to the apply (`apply_mode`). */
 export const applyModeName = (mode: string): string => nameOf(APPLY_MODE_NAMES, mode);
 
+const APPLY_MODE_REASON_TEXTS: Readonly<Record<string, string>> = {
+  first_run_high_risk:
+    "위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서 사람의 확인을 기다립니다.",
+  schedule_after_review: "일정이 '확인 뒤 적용'으로 시작한 실행이라서 사람의 확인을 기다립니다.",
+};
+
+/**
+ * Why a run that was started to apply by itself waits for a person (`apply_mode_reason`): a sentence in the words of the screen for a code it knows, and the message of the
+ * server, as it came, for one it does not, so that a new reason is not hidden.
+ */
+export const applyModeReasonText = (reason: { code: string; message: string }): string =>
+  Object.hasOwn(APPLY_MODE_REASON_TEXTS, reason.code)
+    ? (APPLY_MODE_REASON_TEXTS[reason.code] ?? reason.message)
+    : reason.message;
+
 /** Why a run failed (`end.class`): a setting a person mends, trouble that passes, or a fault of the product. */
 export const endClassName = (endClass: string): string => nameOf(END_CLASS_NAMES, endClass);
 

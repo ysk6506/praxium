@@ -1,6 +1,10 @@
 package queryexec
 
-import "github.com/ysk6506/praxium/backend/internal/pgschema"
+import (
+	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
+)
 
 // frame is one pair of parentheses that is open.
 type frame struct {
@@ -111,6 +115,8 @@ func (w *walker) name(i int) (int, *Error) {
 		return end, w.call(parts, end)
 	case nx.kind == tString:
 		return end, w.typedConstant(parts)
+	case isBare(w.at(i-1), "collate") && len(parts) > 1:
+		return end, refused("the collation " + dotted(parts) + " is named with a schema; a query writes the plain name of a collation")
 	}
 	return end, w.reference(parts, rel)
 }
@@ -183,23 +189,34 @@ func (w *walker) unknownFunction(t token) *Error {
 }
 
 func (w *walker) plainCall(t token, end int) *Error {
+	if t.kind == tWord && keywords[t.text] {
+		return nil
+	}
+	listed := allowedFunctions[t.text] || allowedTypes[t.text] || pgschema.IsGraphFunction(t.text)
+	if why := systemName(t); why != "" && !listed {
+		return refused(why)
+	}
+	// a name that gives a name to a CTE or to a table with its columns is no call, whatever else the name is: the types of its columns are judged
+	if ok, err := w.definition(end-1, end); err != nil || ok {
+		return err
+	}
+	return w.listedCall(t, end)
+}
+
+// listedCall lets a call through that the lists name: the functions, the types written as a call, the method of a sample, the graph functions.
+func (w *walker) listedCall(t token, end int) *Error {
 	name := t.text
 	switch {
 	case name == "current_setting":
 		return w.settingCall(end)
 	case allowedFunctions[name]:
 		w.open = frame{fn: true, cast: name == "cast" && t.kind == tWord}
+		return w.configArgument(name, end)
+	case allowedTypes[name]:
+		w.open = frame{fn: true} // date(x), text(x): the call of a type is the cast to it, and the types are the list
 		return nil
-	case pgschema.IsGraphFunction(name):
+	case w.samplingMethod(t, end-1), pgschema.IsGraphFunction(name):
 		return nil
-	case t.kind == tWord && keywords[name]:
-		return nil
-	}
-	if why := systemName(t); why != "" {
-		return refused(why)
-	}
-	if ok, err := w.definition(end-1, end); err != nil || ok {
-		return err
 	}
 	return w.unknownFunction(t)
 }
@@ -219,6 +236,9 @@ func (w *walker) qualifiedCall(q, f token, end int) *Error {
 	case q.text == "pg_catalog" && f.text == "current_setting":
 		return w.settingCall(end)
 	case q.text == "pg_catalog" && allowedFunctions[f.text]:
+		w.open = frame{fn: true}
+		return w.configArgument(f.text, end)
+	case q.text == "pg_catalog" && allowedTypes[f.text]:
 		w.open = frame{fn: true}
 		return nil
 	case setSchemaForm.MatchString(q.text) && pgschema.IsGraphFunction(f.text):
@@ -343,4 +363,60 @@ func (w *walker) schemaBefore(name string, rel bool) *Error {
 		return refused("the table is named with the schema " + name + ", and a query reads the tables of its own schema: write the name of the table alone")
 	}
 	return nil
+}
+
+// samplingMethod says whether the name is the method of a TABLESAMPLE (TABLESAMPLE system (10)) or its REPEATABLE (1) that follows.
+func (w *walker) samplingMethod(t token, i int) bool {
+	if t.kind != tWord || i < 1 {
+		return false
+	}
+	return (tableSamples[t.text] && isBare(w.at(i-1), "tablesample")) || (t.text == "repeatable" && isP(w.at(i-1), ")"))
+}
+
+// configArgument judges the first argument of a function that may take a text search configuration, when it has more than one argument: a text constant is one of the
+// configurations of the system, and a parameter or a parenthesis (whose value would be taken for a name) is not allowed there.
+func (w *walker) configArgument(name string, end int) *Error {
+	if !configFunctions[name] {
+		return nil
+	}
+	c := closeOf(w.toks, end)
+	if c < 0 || !hasComma(w.toks, end, c) {
+		return nil
+	}
+	first := w.at(end + 1)
+	switch {
+	case first.kind == tString && isP(w.at(end+2), ",") && (searchConfigs[unquoteConfig(first.text)]):
+		return nil
+	case first.kind == tString || first.kind == tParam || isP(first, "("):
+		return refused("the first argument of " + name + " is a text search configuration or a text, and a constant there must be the name of one of the configurations of the database ('simple', 'english', ...); a parameter or a value in parentheses is not allowed there")
+	}
+	return nil
+}
+
+// hasComma says whether the call between the parentheses at open and c has more than one argument.
+func hasComma(toks []token, open, c int) bool {
+	depth := 0
+	for j := open + 1; j < c; j++ {
+		switch {
+		case isP(toks[j], "("), isP(toks[j], "["):
+			depth++
+		case isP(toks[j], ")"), isP(toks[j], "]"):
+			depth--
+		case depth == 0 && isP(toks[j], ","):
+			return true
+		}
+	}
+	return false
+}
+
+// unquoteConfig is the name inside a text constant 'english' or 'pg_catalog.english', or an empty text for any other constant.
+func unquoteConfig(lit string) string {
+	if len(lit) < 3 || lit[0] != '\'' || lit[len(lit)-1] != '\'' {
+		return ""
+	}
+	name := strings.TrimPrefix(lit[1:len(lit)-1], "pg_catalog.")
+	if strings.ContainsAny(name, "'\\\"") {
+		return ""
+	}
+	return name
 }

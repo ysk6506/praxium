@@ -793,6 +793,10 @@
             },
             "required": ["count", "roles"]
           },
+          "already_proposed": {
+            "type": "boolean",
+            "description": "Present and true when the caller had the very same change open already (the same changes, the same author, in review or approved): no new proposal was opened, and proposal_id is the one that holds the change."
+          },
           "approvals_given": {
             "type": "integer",
             "description": "How many approvals the proposal holds for its content."

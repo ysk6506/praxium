@@ -165,7 +165,8 @@ func (c *call) changesFailed(err error) {
 	case errors.As(err, &stale):
 		c.fail("stale.branch_behind_trunk", map[string]any{"base_set_no": stale.BaseSetNo, "head_set_no": stale.HeadSetNo, "items": stale.Items})
 	case errors.As(err, &conflict):
-		c.fail("blocked.proposal", map[string]any{"blockers": []string{"conflicts"}, "conflicts": conflictViews(conflict.Conflicts)})
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"conflicts"}, "conflicts": conflictViews(conflict.Conflicts),
+			"message": "the proposal conflicts with what the main line holds now (see conflicts): write the change again on the newest set"})
 	case errors.As(err, &checked):
 		problems := make([]map[string]any, len(checked.Problems))
 		for i, p := range checked.Problems {
@@ -175,9 +176,11 @@ func (c *call) changesFailed(err error) {
 			}
 			problems[i] = map[string]any{"item_id": textOrNil(p.ItemID), "pointer": p.Pointer, "code": p.Code, "params": params, "message": p.Message}
 		}
-		c.fail("blocked.proposal", map[string]any{"blockers": []string{"check_failed"}, "problems": problems})
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"check_failed"}, "problems": problems,
+			"message": "the set the proposal would make fails its check (see problems): change the proposal and ask for the review again"})
 	case errors.As(err, &impact):
-		c.fail("blocked.proposal", map[string]any{"blockers": []string{"impact"}, "impacts": impactViews(impact.Impacts)})
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"impact"}, "impacts": impactViews(impact.Impacts),
+			"message": "the change breaks something that depends on it (see impacts): change what depends on it first, or the proposal"})
 	case c.limitFailed(err):
 	case errors.As(err, &approval):
 		c.approvalFailed(err, approval)
@@ -218,6 +221,9 @@ func (c *call) listBranches() {
 	}
 	d := &listDef{filters: map[string][]string{"state": opsEqIn}, sorts: []string{"created_at", "updated_at", "name", "state"}, defSort: []string{"-created_at"}}
 	for _, b := range list {
+		if c.branchHidden(ch, b) {
+			continue
+		}
 		d.rows = append(d.rows, row{id: b.ID, out: branchView(b, false), vals: map[string]any{"state": string(b.State), "created_at": stamp(b.CreatedAt),
 			"updated_at": stamp(b.UpdatedAt), "name": b.Name}})
 	}
@@ -229,7 +235,7 @@ func (c *call) getBranch() {
 	if !ok {
 		return
 	}
-	b, err := ch.Svc.Branch(c.r.Context(), c.r.PathValue("branch_id"))
+	b, err := c.readableBranch(ch, c.r.PathValue("branch_id"))
 	if err != nil {
 		c.changesFailed(err)
 		return
@@ -282,7 +288,11 @@ func (c *call) branchConflicts() {
 	if !ok {
 		return
 	}
-	rep, err := ch.Svc.Conflicts(c.r.Context(), c.r.PathValue("branch_id"), ch.Check)
+	b, err := c.readableBranch(ch, c.r.PathValue("branch_id"))
+	var rep definitions.ConflictReport
+	if err == nil {
+		rep, err = ch.Svc.Conflicts(c.r.Context(), b.ID, ch.Check)
+	}
 	if err != nil {
 		c.changesFailed(err)
 		return
@@ -304,6 +314,9 @@ func (c *call) listProposals() {
 	d := &listDef{filters: map[string][]string{"state": opsEqIn, "risk_grade": opsEqIn}, sorts: []string{"created_at", "updated_at", "state"}, defSort: []string{"-created_at"}}
 	byID := map[string]definitions.Proposal{}
 	for _, p := range list {
+		if c.proposalHidden(ch, p) {
+			continue // a proposal of a KG or a type that the caller does not read is not in the list
+		}
 		byID[p.ID] = p
 		d.rows = append(d.rows, row{id: p.ID, out: proposalView(p), vals: map[string]any{"state": string(p.State), "created_at": stamp(p.CreatedAt),
 			"updated_at": stamp(p.UpdatedAt)}})
@@ -364,9 +377,8 @@ func (c *call) getProposal() {
 	if !ok {
 		return
 	}
-	p, err := ch.Svc.Proposal(c.r.Context(), c.r.PathValue("proposal_id"))
-	if err != nil {
-		c.changesFailed(err)
+	p, seen := c.visibleProposal(ch, c.r.PathValue("proposal_id"))
+	if !seen {
 		return
 	}
 	view := proposalView(p)
@@ -430,7 +442,7 @@ func (c *call) requestReview() {
 		if !c.subject.Holds(access.RoleEditor) {
 			before, err := ch.Svc.Proposal(c.r.Context(), id) // an admin takes only an emergency revert to review
 			if err != nil || before.Emergency == "" {
-				return nil, errors.Join(err, &roleMissing{})
+				return nil, errors.Join(err, &roleMissing{required: []string{string(access.RoleEditor)}, reason: "a proposal is put in review by an editor"})
 			}
 		}
 		if p, err := ch.Svc.Proposal(c.r.Context(), id); err == nil {
@@ -440,7 +452,7 @@ func (c *call) requestReview() {
 				return nil, errAnswered
 			}
 		}
-		return ch.Svc.RequestReview(c.r.Context(), id, actor)
+		return c.reviewOnce(ch, id, actor)
 	})
 }
 
@@ -463,6 +475,9 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 	if !ok {
 		return
 	}
+	if _, seen := c.visibleProposal(ch, id); !seen {
+		return
+	}
 	out, err := step(ch, id, actor, &body)
 	var rm *roleMissing
 	switch {
@@ -476,14 +491,5 @@ func (c *call) proposalStep(verb string, event string, step func(*DefinitionChan
 		return
 	}
 	c.audit(event, "proposal_id", id, "agent_run_id", actor.RunID, "on_behalf_of", actor.OnBehalfOf)
-	var meta map[string]any
-	if p, isProposal := out.(definitions.Proposal); isProposal {
-		view := proposalView(p)
-		if !c.enrichProposal(ch, p, view) {
-			return
-		}
-		out = view
-		meta = c.proposalActions(ch, p, c.conflictsOf(ch, p))
-	}
-	c.ok(out, meta)
+	c.answerStep(ch, out)
 }

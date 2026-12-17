@@ -8,11 +8,12 @@ import (
 )
 
 // The server looks at the files of its mark (ADR-0252). A person (or a tool that cleans a folder) may remove SERVING or put another file in its place; the lock the server holds is
-// then on a file nobody opens by that name, and a command that writes the definitions directly would get the folder. So the server looks every few seconds, and when a file is
-// gone or is another file it makes it again, locks it again and says so in the log.
+// then on a file nobody opens by that name, and a command that writes the definitions directly would get the folder. So the server looks every half second (two reads of
+// the status of a file), and when a file is gone or is another file it makes it again, locks it again and says so in the log. What is left is the time between the removal and
+// the next look: a command that starts in it gets the folder, and a folder holds nothing that tells a server that ran a moment ago from none, so the command cannot refuse it.
 
 // markWatchEvery is how often a server looks at the files of its mark; the tests make it short.
-var markWatchEvery = 2 * time.Second
+var markWatchEvery = 500 * time.Millisecond
 
 // watch starts the look of a server at the files of its mark; release ends it. A command's mark is not watched: it holds the folder for a moment.
 func (m *folderMark) watch(log *slog.Logger) {

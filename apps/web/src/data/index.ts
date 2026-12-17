@@ -187,6 +187,7 @@ export {
   acceptedReasons,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   DEFAULT_KG,
   describeEnd,
   describeRunError,

@@ -16,6 +16,9 @@ import (
 const (
 	readyAsk  = 2 * time.Second
 	readyKeep = time.Second
+	// readyRemind is how often the log says again that the storage does not answer, while it does not: the first call that finds it silent says so, the calls after it do not, and
+	// the one that finds it answering says that too.
+	readyRemind = 30 * time.Second
 )
 
 // errReadyTimeout is the answer of a storage that did not answer in readyAsk.
@@ -31,6 +34,10 @@ type readyCache struct {
 	err     error
 	running chan struct{} // closed when the probe that is out has answered; nil when none is
 	late    bool          // a call has waited readyAsk for the probe that is out and given up: no other call waits for it
+
+	down    bool      // the last call found the storage silent
+	told    time.Time // when the log last said so
+	quieted int       // the calls since then that found it silent and did not say so
 }
 
 // storeReady asks the storage of the KGs whether it answers, as the answer of a moment ago when there is one, and gives up after readyAsk. A server without a store has
@@ -87,6 +94,32 @@ func (s *Server) probeStore(read interface{ StoreReady(context.Context) error })
 	close(done)
 }
 
+// noteReady says in the log how the storage answered a call of /v1/health/ready, when that is news: it does not answer (the first call that finds it so, and again every
+// readyRemind while it stays so, with the number of calls that found it so in between) and it answers again. A probe that is asked every second would otherwise fill the log
+// of a server whose database is down.
+func (s *Server) noteReady(err error, trace string) {
+	now := s.clock.Now()
+	s.ready.mu.Lock()
+	was, quieted := s.ready.down, s.ready.quieted
+	s.ready.down = err != nil
+	say := err != nil && (!was || now.Sub(s.ready.told) >= readyRemind)
+	switch {
+	case say:
+		s.ready.told, s.ready.quieted = now, 0
+	case err != nil:
+		s.ready.quieted++
+	default:
+		s.ready.quieted = 0
+	}
+	s.ready.mu.Unlock()
+	switch {
+	case say:
+		s.log.Warn("the storage does not answer; the server is not ready (said once, and again every 30 seconds while it stays so)", "error", kgread.PlainMessage(err), "calls_since_last_line", quieted, "trace_id", trace)
+	case err == nil && was:
+		s.log.Info("the storage answers again; the server is ready", "trace_id", trace)
+	}
+}
+
 // healthLive says the process runs.
 func (c *call) healthLive() {
 	c.ok(map[string]any{"status": "live"}, nil)
@@ -98,8 +131,9 @@ func (c *call) healthReady() {
 		c.fail("server.unavailable", map[string]any{"reason": "draining"})
 		return
 	}
-	if err := c.s.storeReady(c.r.Context()); err != nil {
-		c.s.log.Warn("the storage does not answer; the server is not ready", "error", kgread.PlainMessage(err), "trace_id", c.trace)
+	err := c.s.storeReady(c.r.Context())
+	c.s.noteReady(err, c.trace)
+	if err != nil {
 		c.fail("server.unavailable", map[string]any{"reason": "store_unreachable", "message": "the storage the server keeps the KGs in does not answer; it is asked again at the next call"})
 		return
 	}

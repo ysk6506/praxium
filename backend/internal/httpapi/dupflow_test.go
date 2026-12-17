@@ -94,7 +94,10 @@ type dfwFlow struct {
 
 // dfwNew is a server with a candidate for duplicates, the definitions over a memory store, two accounts (an editor and an approver) and the job that applies the
 // decisions of the head.
-func dfwNew(t *testing.T) *dfwFlow {
+func dfwNew(t *testing.T) *dfwFlow { return dfwNewWith(t, nil, nil) }
+
+// dfwNewWith is dfwNew with the grants of the server and more accounts.
+func dfwNewWith(t *testing.T, grants access.GrantStore, more dfcAuthn) *dfwFlow {
 	t.Helper()
 	fx, err := graph.NewFixture()
 	if err != nil {
@@ -119,7 +122,7 @@ func dfwNew(t *testing.T) *dfwFlow {
 	person := func(roles ...access.Role) dfcWho { return dfcWho{access.SubjectPerson, roles} }
 	f := &dfwFlow{t: t, cand: cand.ID, pair: [2]string{a.String(), b.String()}}
 	f.w = buildKGWorld(t, kgOptions{calls: httpapi.Limits{Burst: 1000}, changes: httpapi.StaticChanges(ch), kinds: dpxKinds{},
-		authn: dfcAuthn{"ed1": person(access.RoleEditor), "ap1": person(access.RoleApprover)},
+		grants: grants, authn: dfwAccounts(more, person),
 		duplicates: func(kg graph.KG) kgread.DuplicateBook {
 			if err := book.Upsert(context.Background(), kg.ID, cand); err != nil {
 				t.Fatal(err)
@@ -135,6 +138,14 @@ func dfwNew(t *testing.T) *dfwFlow {
 	f.rec = &duplicates.Reconciler{Reg: func() *model.Registry { return fx.Reg }, Reader: f.reader, Writer: writer, Decisions: dfwDecisions{svc, fx.Reg},
 		Ledger: duplicates.NewMemLedger(), Cands: book.MemStore, Clock: clock}
 	return f
+}
+
+func dfwAccounts(more dfcAuthn, person func(...access.Role) dfcWho) dfcAuthn {
+	out := dfcAuthn{"ed1": person(access.RoleEditor), "ap1": person(access.RoleApprover)}
+	for k, v := range more {
+		out[k] = v
+	}
+	return out
 }
 
 // call sends a request as an account and checks the answer against the contract when the template is given.

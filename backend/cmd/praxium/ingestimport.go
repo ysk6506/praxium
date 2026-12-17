@@ -37,7 +37,7 @@ that is referred to but not put in yet does not stop the import.
 
 Two ways in (ADR-0252). With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, the two documents
 go to the server as one proposal: it grades the risk, the people the grade asks for approve it (POST /v1/proposals/{id}:approve)
-and it is merged after that; the output says the proposal, its grade and what is still needed. With -data-dir the folder is written
+and it is merged after that; the output says the proposal, its grade and what is still needed (run again with the same files it says "already proposed"). With -data-dir the folder is written
 directly with no grade and only the solo approval below (first install, or no server): the output says so, and the audit has it.
 
 Importing what is stored already writes nothing and says so. Organization properties (praxium model apply) and the

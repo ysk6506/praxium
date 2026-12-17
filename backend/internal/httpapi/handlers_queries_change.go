@@ -62,6 +62,8 @@ type proposedChange struct {
 	graded   bool
 	state    string
 	setNo    int64
+	// repeated says the caller had the very same change open already: the proposal is that one and nothing new was opened.
+	repeated bool
 }
 
 func (p proposedChange) view(saved any) map[string]any { return p.viewAs("saved_query", saved) }
@@ -90,6 +92,9 @@ func (p proposedChange) viewAs(key string, saved any) map[string]any {
 	}
 	if p.state == changeMerged && p.setNo > 0 {
 		out["set_no"] = p.setNo
+	}
+	if p.repeated {
+		out["already_proposed"] = true
 	}
 	return out
 }
@@ -132,6 +137,9 @@ func (c *call) proposeChangeBy(ch *DefinitionChanges, branch, title string, chan
 		out.state = changeUnchanged
 		return out, err
 	}
+	if twin, found, err := ch.Svc.OpenTwin(ctx, p); err != nil || found {
+		return c.repeatedChange(ch, out, twin, actor, err)
+	}
 	if out.proposal, err = ch.Svc.RequestReview(ctx, p.ID, actor); err != nil {
 		return out, c.closeFailed(ch, p.ID, actor, err)
 	}
@@ -145,6 +153,29 @@ func (c *call) proposeChangeBy(ch *DefinitionChanges, branch, title string, chan
 		return out, nil
 	}
 	return c.approveAndMerge(ch, out, actor)
+}
+
+// repeatedChange is the end of a change that the caller has open already: the draft that was just made is closed, and the answer is the proposal that holds the same
+// change, with what it still needs, so that sending a change again opens no second proposal for the approvers to look at (ADR-0252).
+func (c *call) repeatedChange(ch *DefinitionChanges, out proposedChange, twin definitions.Proposal, actor definitions.Actor, cause error) (proposedChange, error) {
+	if cause != nil {
+		return out, c.closeFailed(ch, out.proposal.ID, actor, cause)
+	}
+	if _, err := ch.Svc.Close(c.r.Context(), out.proposal.ID, actor, definitions.CloseAbandoned); err != nil {
+		return out, err
+	}
+	out = proposedChange{proposal: twin, state: changeInReview, repeated: true}
+	if twin.State == definitions.ProposalApproved {
+		out.state = changeApproved
+	}
+	ans, has, ok := c.dryRun(ch, twin, false)
+	if !ok {
+		return out, errAnswered
+	}
+	if has {
+		out.risk, out.graded = ans.DryRun.Risk, true
+	}
+	return out, nil
 }
 
 // gradeProposal runs the dry run of the proposal in review and keeps its risk grade; a migration the change needs and has not written closes the proposal.

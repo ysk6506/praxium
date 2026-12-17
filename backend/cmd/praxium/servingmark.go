@@ -29,8 +29,10 @@ import (
 // Every server also keeps an entry of its own in the folder, a file SERVING.<process>.<number> that it holds an exclusive lock on and that carries its record (process,
 // address, start): the file SERVING is shared among the servers, so a record in it would be one server's word over the other's, and one that ends would clear the
 // other's. An entry is a live claim while its lock is held; a command that gets the folder removes the entries whose lock is not held (a server that crashed) and says so.
-// A command names every live server in its refusal. The server looks at its two files every few seconds, and when a person has removed or replaced one it makes it again and
-// locks it again (servingwatch.go).
+// A server that starts removes the entries nobody holds as well, so that the folder does not gather them. A command names every live server in its refusal. The server looks at
+// its two files twice a second, and when a person has removed or replaced one it makes it again and locks it again (servingwatch.go); a command that runs in the
+// moment between the removal and the next look gets the folder, and that is the one window that is left (a folder says nothing of a server that ran a moment ago and has
+// lost its files, so no command can tell it from a folder that no server serves).
 
 // servingFile is the file of the folder that the mark is a lock on.
 const servingFile = "SERVING"
@@ -89,8 +91,10 @@ func (m *folderMark) write() {
 // entryNumber makes the names of the entries of one process differ.
 var entryNumber atomic.Int64
 
-// makeEntry makes the entry of this server and holds the lock on it.
+// makeEntry makes the entry of this server and holds the lock on it. A server that starts sweeps the entries nobody holds, and an entry that was just made is nobody's
+// for the moment between its making and its lock: the sweep may take it, and then the entry is made again under another name.
 func (m *folderMark) makeEntry() error {
+	var last error
 	for range 100 {
 		path := filepath.Join(m.dir, fmt.Sprintf("%s.%d.%d", servingFile, m.rec.PID, entryNumber.Add(1)))
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o640)
@@ -101,13 +105,20 @@ func (m *folderMark) makeEntry() error {
 			return err
 		}
 		if err := lockFile(f); err != nil {
+			_ = f.Close() // a sweep holds the new file for the moment, and takes it
+			last = err
+			continue
+		}
+		if !sameFileAt(f, path) {
 			_ = f.Close()
-			_ = os.Remove(path)
-			return err
+			continue
 		}
 		m.entry, m.entryPath = f, path
 		m.write()
 		return nil
+	}
+	if last != nil {
+		return last
 	}
 	return errors.New("no free name for the entry of the server")
 }
@@ -143,8 +154,8 @@ func liveEntries(dir string) []servingRecord {
 	return live
 }
 
-// sweepEntries removes the entries nobody holds, which only the holder of the exclusive lock of SERVING may do (a server that starts makes its entry under the shared lock),
-// and gives their records.
+// sweepEntries removes the entries nobody holds, and gives their records. A command does it under the exclusive lock of SERVING, and a server that starts does it under
+// the shared lock: an entry is removed only by the one that holds its lock, so the entry of a server that lives is never taken.
 func sweepEntries(dir string) []servingRecord {
 	var left []servingRecord
 	eachEntry(dir, func(path string, held bool, rec servingRecord) {
@@ -160,8 +171,8 @@ func sweepEntries(dir string) []servingRecord {
 }
 
 // takeMark takes the mark of the folder, shared (a server, which also makes its entry) or exclusive (a command). When another process holds it, it gives the records of those
-// holders with the error (CodeLocked): every live server, or the command that writes. When it takes it, it gives the records that holders that ended without letting go
-// left (none when there are none).
+// holders with the error (CodeLocked): every live server, or the command that writes. When it takes it, it gives the records of the holders that ended without letting
+// go (none when there are none), after it has removed what they left: a command removes the file SERVING's record and the entries, a server the entries.
 func takeMark(dir string, rec servingRecord, shared bool) (*folderMark, []servingRecord, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, nil, kernel.Wrap(kernel.CodeInvalidValue, err, "cannot create the data folder")
@@ -186,7 +197,7 @@ func takeMark(dir string, rec servingRecord, shared bool) (*folderMark, []servin
 			_ = f.Close()
 			return nil, nil, kernel.Wrap(filejournal.CodeIO, err, "cannot make the entry of the server in the data folder")
 		}
-		return m, nil, nil
+		return m, sweepEntries(dir), nil
 	}
 	// A server that lost the file SERVING still has its entry: the entries are looked at as well, so that a file that was removed leaves no gap.
 	if live := liveEntries(dir); len(live) > 0 {
@@ -287,6 +298,9 @@ func holdFolderForServer(o serveOptions, d wiring, log *slog.Logger) (*folderMar
 		mark, held, err := takeMark(dir, rec, true)
 		switch {
 		case err == nil:
+			for _, gone := range held {
+				log.Info("removed what a praxium server that ended without letting go left in the data folder", slog.String("folder", dir), slog.Int("process", gone.PID), slog.String("address", markValue(gone.Addr)))
+			}
 			mark.watch(log)
 			return mark, nil
 		case kernel.CodeOf(err) != filejournal.CodeLocked:

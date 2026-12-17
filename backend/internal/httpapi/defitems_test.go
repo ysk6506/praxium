@@ -337,6 +337,11 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	if p := r.json(t)["params"].(map[string]any); p["ability"] != "run_sources" || p["item"] != 2.0 || p["required"].([]any)[0] != "operator" {
 		t.Errorf("the refusal of a connection change: %s", r.body)
 	}
+	// [REQ-1855] the refusal says what the caller holds and what to do, as every refusal for who the caller is does
+	p := r.json(t)["params"].(map[string]any)
+	if held, _ := p["held_roles"].([]any); len(held) != 1 || held[0] != "editor" || !strings.Contains(p["message"].(string), "run_sources") || !strings.Contains(p["message"].(string), "auth") {
+		t.Errorf("the refusal of a connection change does not say what the caller holds and what is asked: %s", r.body)
+	}
 	if len(e.diAudits()) != 0 {
 		t.Errorf("a proposal that was refused is audited as one: %v", e.diAudits())
 	}

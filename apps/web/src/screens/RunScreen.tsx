@@ -3,6 +3,7 @@ import {
   ACCEPT_REASONS,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   describeEnd,
   describeRunError,
   EMPTY_CELL,
@@ -215,7 +216,7 @@ function RunFacts({ run }: { readonly run: SyncRun }) {
   ];
   // A run applied after review although it was not started to be says why, and what a person does (ADR-0252).
   if (run.apply_mode_reason) {
-    items.splice(5, 0, ["확인을 거치는 이유", run.apply_mode_reason.message]);
+    items.splice(5, 0, ["확인을 거치는 이유", applyModeReasonText(run.apply_mode_reason)]);
   }
   if (run.cancel_asked_at !== null) {
     items.push(["취소 요청", `${formatTimestamp(run.cancel_asked_at)}에 요청했습니다`]);

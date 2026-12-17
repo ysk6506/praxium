@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -107,6 +108,7 @@ var errAnswered = errors.New("answered")
 type roleMissing struct {
 	ability  access.Ability
 	required []string
+	reason   string // what the step asks when no ability says it: who may do it
 }
 
 func (*roleMissing) Error() string { return "the role does not approve this proposal" }
@@ -115,7 +117,11 @@ func (*roleMissing) Error() string { return "the role does not approve this prop
 // refused knows what to ask for. An admin who is refused an approval is told that the role admin does not approve (ADR-0252).
 func (c *call) roleMissingParams(rm *roleMissing, verb string) map[string]any {
 	if rm.ability == "" {
-		return map[string]any{"reason": "this proposal is not yours to " + verb, "held_roles": c.heldRoles()}
+		reason := rm.reason
+		if reason == "" {
+			reason = "this proposal is not yours to " + verb
+		}
+		return c.deniedParams("", rm.required, reason, verb+" a proposal")
 	}
 	return c.deniedParams(rm.ability, rm.required, "this proposal is not yours to "+verb, verb+" a proposal")
 }
@@ -151,6 +157,9 @@ func (c *call) deniedParams(ability access.Ability, required []string, reason, a
 		holds = strings.Join(held, ", ")
 	}
 	msg := "to " + action + " a person needs one of the roles " + strings.Join(required, " or ")
+	if ability == "" && reason != "" {
+		msg = reason
+	}
 	if ability != "" {
 		msg = "to " + action + " a person needs the ability " + string(ability) + ", which the roles " + strings.Join(required, " and ") + " hold"
 	}
@@ -162,12 +171,20 @@ func (c *call) deniedParams(ability access.Ability, required []string, reason, a
 	return params
 }
 
+// failRole answers a call that lacks the ability a route asks of its caller with permission.role_missing, as every refusal for a role says it: the roles it holds, the
+// roles that hold the ability, the ability and a sentence. extra is what else the route knows of the refusal (the item of a batch).
+func (c *call) failRole(ability access.Ability, action string, extra map[string]any) {
+	params := c.deniedParams(ability, rolesOf(ability), "", action)
+	maps.Copy(params, extra)
+	c.fail("permission.role_missing", params)
+}
+
 func (c *call) closeProposal() {
 	c.proposalStep("close", "definition_proposal_closed", func(ch *DefinitionChanges, id string, actor definitions.Actor, body *proposalBody) (any, error) {
 		if !c.isAdmin() {
 			b, err := c.authorOf(ch, id, actor)
 			if err != nil || !b {
-				return nil, errors.Join(err, &roleMissing{})
+				return nil, errors.Join(err, &roleMissing{required: []string{string(access.RoleAdmin)}, reason: "a proposal is closed by the person who wrote it or by an admin"})
 			}
 		}
 		return ch.Svc.Close(c.r.Context(), id, actor, definitions.CloseReason(body.CloseReason))
@@ -195,7 +212,7 @@ func (c *call) authorOf(ch *DefinitionChanges, proposalID string, actor definiti
 func (c *call) mergeProposal() {
 	c.proposalStep("merge", "definition_merged", func(ch *DefinitionChanges, id string, actor definitions.Actor, _ *proposalBody) (any, error) {
 		if !actor.IsPerson() {
-			return nil, &roleMissing{}
+			return nil, &roleMissing{reason: "a proposal is merged by a person, not by a service account or an agent on its own"}
 		}
 		in := definitions.MergeInput{ProposalID: id, Actor: actor, Check: ch.Check, Solo: c.s.soloApproval}
 		if ch.Baseline != nil {
@@ -216,7 +233,8 @@ func (c *call) mergeProposal() {
 			}
 			waits, err := ch.Svc.NextInQueue(c.r.Context(), id)
 			if err == nil && len(waits) > 0 {
-				c.fail("blocked.proposal", map[string]any{"blockers": []string{"queue_order"}, "waits_for": waits})
+				c.fail("blocked.proposal", map[string]any{"blockers": []string{"queue_order"}, "waits_for": waits,
+					"message": "an earlier proposal of the queue is merged or closed first (see waits_for)"})
 				return nil, errAnswered
 			}
 		}

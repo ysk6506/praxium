@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -91,8 +92,10 @@ func TestFprWhatTheRequirementsSayIsWhatTheApprovalAccepts(t *testing.T) {
 			if len(required) > 1 {
 				roleSets = fprSets(required[1].(map[string]any))
 			}
+			tried := 0
 			for who, held := range fprWho {
-				_, p, hash, _ := e.open("ed1", "try-"+who, dfcPut(kind, name))
+				tried++ // every try is another change: the same changes sent again by the same author are the proposal that is open (ADR-0252)
+				_, p, hash, _ := e.open("ed1", "try-"+who, dfcPut(kind, name+strconv.Itoa(tried)))
 				e.review("ed1", p)
 				st, out := e.call(who, "POST", "/v1/proposals/"+p+":approve", dfcAction+"approve", `{"content_hash":"`+hash+`"}`)
 				wantOK := fprHolds(held, peopleSets)

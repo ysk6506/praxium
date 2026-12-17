@@ -113,7 +113,7 @@ func (c *call) startTrialIngest() {
 	inspect := c.s.authz.Decide(c.subject, access.AbilityInspectSources, target).Allowed
 	run := c.s.authz.Decide(c.subject, access.AbilityRunSources, target).Allowed
 	if !inspect && !run {
-		c.fail("permission.role_missing", map[string]any{"required": rolesOf(access.AbilityInspectSources), "ability": string(access.AbilityInspectSources)})
+		c.failRole(access.AbilityInspectSources, "try an ingestion of a source", nil)
 		return
 	}
 	in := TrialStartInput{Actor: c.subject.ID, KG: body.KG, SourceID: body.SourceID, Read: body.Read, CanInspect: inspect,
@@ -156,7 +156,8 @@ func (c *call) branchCandidate(id string) ([]ItemInput, bool) {
 		c.changesFailed(err)
 		return nil, false
 	} else if len(rep.Conflicts) > 0 {
-		c.fail("blocked.proposal", map[string]any{"blockers": []string{"conflicts"}, "conflicts": conflictViews(rep.Conflicts)})
+		c.fail("blocked.proposal", map[string]any{"blockers": []string{"conflicts"}, "conflicts": conflictViews(rep.Conflicts),
+			"message": "the proposal conflicts with what the main line holds now (see conflicts): write the change again on the newest set"})
 		return nil, false
 	}
 	var items []ItemInput

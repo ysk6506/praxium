@@ -308,6 +308,9 @@ func (c *call) recordRationale() {
 	if !ok {
 		return
 	}
+	if _, seen := c.visibleProposal(ch, id); !seen {
+		return
+	}
 	if !c.isAdmin() {
 		mine, err := c.authorOf(ch, id, actor)
 		if err != nil {
@@ -315,7 +318,7 @@ func (c *call) recordRationale() {
 			return
 		}
 		if !mine {
-			c.fail("permission.role_missing", map[string]any{"reason": "this proposal is not yours to write the reason of"})
+			c.fail("permission.role_missing", c.deniedParams("", []string{string(access.RoleEditor)}, "this proposal is not yours to write the reason of: its author does", "write the reason of a proposal"))
 			return
 		}
 	}
@@ -344,9 +347,8 @@ func (c *call) proposalDryRun() {
 	if !ok {
 		return
 	}
-	p, err := ch.Svc.Proposal(c.r.Context(), id)
-	if err != nil {
-		c.changesFailed(err)
+	p, seen := c.visibleProposal(ch, id)
+	if !seen {
 		return
 	}
 	if p.State == definitions.ProposalMerged || p.State == definitions.ProposalClosed {
@@ -388,9 +390,13 @@ func (c *call) mergeQueue() {
 		return
 	}
 	out := make([]map[string]any, len(q))
-	for i, e := range q {
-		out[i] = map[string]any{"position": e.Position, "proposal_id": e.Proposal.ID, "title": e.Proposal.Title, "approved_at": stamp(e.ApprovedAt),
-			"items": nonNilStrings(e.Items), "stale": e.Stale, "waits_for": nonNilStrings(e.WaitsFor), "ready": !e.Stale && len(e.WaitsFor) == 0}
+	out = out[:0]
+	for _, e := range q {
+		if c.proposalHidden(ch, e.Proposal) {
+			continue
+		}
+		out = append(out, map[string]any{"position": e.Position, "proposal_id": e.Proposal.ID, "title": e.Proposal.Title, "approved_at": stamp(e.ApprovedAt),
+			"items": nonNilStrings(e.Items), "stale": e.Stale, "waits_for": nonNilStrings(e.WaitsFor), "ready": !e.Stale && len(e.WaitsFor) == 0})
 	}
 	c.w.Header().Set("Cache-Control", "no-store")
 	c.ok(map[string]any{"queue": out}, nil)

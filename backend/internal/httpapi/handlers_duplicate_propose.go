@@ -10,6 +10,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
@@ -149,34 +150,101 @@ func (c *call) duplicateDryRun(w *duplicateWrite, out proposedChange) map[string
 	return map[string]any{"adds": d.Adds, "modifies": d.Modifies, "removes": d.Removes, "kg_effect": d.KGEffect}
 }
 
-// duplicateApprovalOK judges the approval of a proposal that decides pairs to be the same (ADR-0242 decision 4): the approver reads both objects of each pair the proposal
-// adds or changes. A proposal of no such row is not judged. It answers a caller who may not approve and says false.
-func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal) bool {
-	ctx := c.r.Context()
-	b, err := ch.Svc.Branch(ctx, p.BranchID)
-	if err != nil {
-		c.changesFailed(err)
-		return false
-	}
+// decisionRow is a pair that a proposal decides to be the same: the type, the candidate the row was drawn from and the two objects.
+type decisionRow struct {
+	typeName, evidenceRef string
+	pair                  []string
+}
+
+// decisionRows are the pairs that a proposal adds or changes in the exceptions of the identity of a type (ADR-0242): the rows of the "same" decisions it makes.
+func (c *call) decisionRows(ch *DefinitionChanges, b definitions.Branch) ([]decisionRow, error) {
+	var out []decisionRow
 	for _, e := range b.Entries {
 		if e.Kind != definitions.KindIdentityExceptions || e.Op == definitions.OpRemove {
 			continue
 		}
 		var base []byte
-		if rev, found, err := c.headRevision(ch, e.ItemID); err != nil {
-			c.changesFailed(err)
-			return false
-		} else if found {
+		rev, found, err := c.headRevision(ch, e.ItemID)
+		if err != nil {
+			return nil, err
+		}
+		if found {
 			base = rev.Body
 		}
 		typeName, rows := kgread.SameRows(base, e.Body)
 		for _, row := range rows {
-			if !c.pairReadable(ctx, typeName, row.EvidenceRef, row.Pair) {
-				return false
-			}
+			out = append(out, decisionRow{typeName: typeName, evidenceRef: row.EvidenceRef, pair: row.Pair})
+		}
+	}
+	return out, nil
+}
+
+// duplicateApprovalOK judges the approval of a proposal that decides pairs to be the same (ADR-0242 decision 4): the approver reads both objects of each pair the proposal
+// adds or changes. A proposal of no such row is not judged. It answers a caller who may not approve and says false.
+func (c *call) duplicateApprovalOK(ch *DefinitionChanges, p definitions.Proposal) bool {
+	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
+	if err != nil {
+		c.changesFailed(err)
+		return false
+	}
+	rows, err := c.decisionRows(ch, b)
+	if err != nil {
+		c.changesFailed(err)
+		return false
+	}
+	for _, row := range rows {
+		if !c.pairReadable(c.r.Context(), row.typeName, row.evidenceRef, row.pair) {
+			return false
 		}
 	}
 	return true
+}
+
+// proposalHidden says that the caller may not see a proposal: it decides pairs of a KG or of a type that the caller does not read, so that its title, its items and its
+// existence are no more the caller's than the objects are. An answer that cannot be told hides it. Every other proposal is seen by whoever reads the proposals.
+func (c *call) proposalHidden(ch *DefinitionChanges, p definitions.Proposal) bool {
+	b, err := ch.Svc.Branch(c.r.Context(), p.BranchID)
+	return err != nil || c.branchHidden(ch, b)
+}
+
+// readableBranch gives the branch, or the error of one that is not there when the caller does not read what it decides: the same as for an id that is none.
+func (c *call) readableBranch(ch *DefinitionChanges, id string) (definitions.Branch, error) {
+	b, err := ch.Svc.Branch(c.r.Context(), id)
+	if err == nil && c.branchHidden(ch, b) {
+		err = kernel.Errorf(kernel.CodeNotFound, "there is no branch %q", id)
+	}
+	return b, err
+}
+
+// branchHidden is proposalHidden for a branch, which holds the same rows.
+func (c *call) branchHidden(ch *DefinitionChanges, b definitions.Branch) bool {
+	rows, err := c.decisionRows(ch, b)
+	if err != nil {
+		return true
+	}
+	ctx := c.r.Context()
+	for _, row := range rows {
+		req := c.request()
+		req.KG = c.v().read.DecisionKG(ctx, row.evidenceRef)
+		if !c.v().read.ReadsType(ctx, req, row.typeName) {
+			return true
+		}
+	}
+	return false
+}
+
+// visibleProposal reads a proposal for a caller: one that is not there and one that the caller may not see are answered the same (a 404), so that the answer does not say
+// which of the two it is.
+func (c *call) visibleProposal(ch *DefinitionChanges, id string) (definitions.Proposal, bool) {
+	p, err := ch.Svc.Proposal(c.r.Context(), id)
+	if err == nil && c.proposalHidden(ch, p) {
+		err = kernel.Errorf(kernel.CodeNotFound, "there is no proposal %q", id)
+	}
+	if err != nil {
+		c.changesFailed(err)
+		return definitions.Proposal{}, false
+	}
+	return p, true
 }
 
 // pairReadable judges one pair of a decision: the approver reads both objects of it. It answers the caller who does not and says false.
@@ -194,7 +262,7 @@ func (c *call) pairReadable(ctx context.Context, typeName string, evidenceRef st
 		return false
 	}
 	if blocker != "" {
-		params := map[string]any{"blockers": []string{blocker}}
+		params := map[string]any{"blockers": []string{blocker}, "message": duplicateBlockerMessage(blocker)}
 		if c.v().read.ReadsType(ctx, req, typeName) {
 			params["object_type"] = typeName // a type that the caller reads; one it does not is not named
 		}
@@ -207,4 +275,12 @@ func (c *call) pairReadable(ctx context.Context, typeName string, evidenceRef st
 // unseen says that a problem is the answer for something the caller may not see: a KG or an object that is not there for it, or one it has no right in.
 func unseen(p *kgread.Problem) bool {
 	return strings.HasPrefix(p.Code, "not_found.") || strings.HasPrefix(p.Code, "permission.")
+}
+
+// duplicateBlockerMessage says what a person does about the blocker of the approval of a decision that two objects are one.
+func duplicateBlockerMessage(blocker string) string {
+	if blocker == kgread.BlockerScopeWidens {
+		return "the approval of this decision needs a reader who covers the scope of both objects: ask an approver whose read covers both"
+	}
+	return "the approver has to read both objects of the pair to approve the decision that they are one: ask an approver who reads both"
 }

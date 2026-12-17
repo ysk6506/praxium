@@ -362,8 +362,8 @@ func (c *call) itemsError(err error) {
 		}
 		c.fail("invalid_input.field", params, errs...)
 	case errors.As(err, &need):
-		c.fail("permission.role_missing", map[string]any{"required": []string{string(access.RoleOperator)}, "ability": string(access.AbilityRunSources),
-			"item": need.Item, "reasons": nonNilStrings(need.Reasons)})
+		c.failRole(access.AbilityRunSources, fmt.Sprintf("change how a source is reached (item %d: %s)", need.Item, strings.Join(need.Reasons, ", ")),
+			map[string]any{"item": need.Item, "reasons": nonNilStrings(need.Reasons)})
 	case errors.As(err, &stale):
 		c.w.Header().Set("ETag", stale.Current)
 		c.fail("conflict.version_mismatch", map[string]any{"item": stale.Item, "item_id": stale.ItemID, "current_etag": stale.Current})

@@ -1178,7 +1178,7 @@
       "post": {
         "operationId": "requestDefinitionReview",
         "summary": "Ask for review",
-        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
+        "description": "Takes a draft to in_review. A proposal that changes nothing cannot be reviewed. When the caller has a proposal in review or approved that holds the very same changes (the same items on the same base, the same author), the draft is closed and the answer is that proposal, with already_proposed true: a push that is sent again opens no second proposal. The Idempotency-Key is needed. For editors, and for admins on an emergency revert.",
         "tags": ["definitions"],
         "x-required-role": ["editor", "admin"],
         "x-safe": false,

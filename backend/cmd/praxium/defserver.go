@@ -46,12 +46,30 @@ type serverProposal struct {
 	RiskGrade string `json:"risk_grade"`
 	Risk      *struct {
 		Grade string `json:"grade"`
+		// the proposals of the branch routes carry what is still needed in their risk, the answers of the routes of the type overlays at the top
+		Needs *approvalNeeds `json:"approval_requirements"`
 	} `json:"risk"`
-	Needs *struct {
-		Missing []struct {
-			Message string `json:"message"`
-		} `json:"missing"`
-	} `json:"approval_requirements"`
+	Needs *approvalNeeds `json:"approval_requirements"`
+	// Already is true when the server had this very change open from the same author: the proposal is that one and nothing new was opened.
+	Already bool `json:"already_proposed"`
+}
+
+// approvalNeeds is what a proposal still lacks to be approved, in the words of the server.
+type approvalNeeds struct {
+	Missing []struct {
+		Message string `json:"message"`
+	} `json:"missing"`
+}
+
+// needs is what the proposal still lacks, wherever the answer carries it.
+func (p serverProposal) needs() *approvalNeeds {
+	if p.Needs != nil {
+		return p.Needs
+	}
+	if p.Risk != nil {
+		return p.Risk.Needs
+	}
+	return nil
 }
 
 func (p serverProposal) grade() string {
@@ -64,12 +82,15 @@ func (p serverProposal) grade() string {
 // say prints what became of a proposal: its state and grade, what it still lacks to be approved, and where a person approves.
 func (p serverProposal) say(out io.Writer, what string) {
 	line := fmt.Sprintf("%s: proposal %s is %s", what, p.ID, strings.ReplaceAll(p.State, "_", " "))
+	if p.Already {
+		line = fmt.Sprintf("%s: already proposed: %s is %s", what, p.ID, strings.ReplaceAll(p.State, "_", " "))
+	}
 	if g := p.grade(); g != "" {
 		line += ", risk grade " + g
 	}
 	fmt.Fprintln(out, line)
-	if p.Needs != nil {
-		for _, m := range p.Needs.Missing {
+	if n := p.needs(); n != nil {
+		for _, m := range n.Missing {
 			fmt.Fprintln(out, "  still needed: "+m.Message)
 		}
 	}

@@ -113,6 +113,7 @@ func missingMessage(need definitions.ApprovalNeed, r definitions.Requirement, n 
 		return msg
 	}
 	roles := strings.Join(r.AnyOfRoles, " or ")
-	return "one of the approvals has to be given by a person who holds the role " + roles + " together with the role " + approving + "; the role " + roles +
-		" alone does not approve, so an " + roles + " who does not hold the role " + approving + " is granted it first (POST /v1/grants)"
+	return "at least one of the approvals, whichever of them it is (one given after the others counts, a further one included), has to be by a person who holds the role " + roles +
+		" together with the role " + approving + "; the role " + roles + " alone does not approve, so a holder of " + roles + " who does not hold the role " + approving +
+		" is granted it first (POST /v1/grants)"
 }

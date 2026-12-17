@@ -69,8 +69,19 @@ func TestAllowListsAgreeWithTheCatalogOfTheServer(t *testing.T) {
 	if got := w.text(`SELECT COALESCE(string_agg(DISTINCT proname, ', ' ORDER BY proname), '') FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = ANY (string_to_array($1, ','))
 		AND proargtypes::oid[] && ARRAY['oid'::regtype, 'name'::regtype, 'regclass'::regtype, 'regproc'::regtype, 'regprocedure'::regtype, 'regoper'::regtype, 'regoperator'::regtype,
 			'regtype'::regtype, 'regrole'::regtype, 'regnamespace'::regtype, 'regconfig'::regtype, 'regdictionary'::regtype, 'regcollation'::regtype]::oid[]`,
-		strings.Join(AllowedFunctions(), ",")); got != "length, max, min" {
-		t.Errorf("functions of the list that take a name of something or an oid: %q, want only length, max and min", got)
+		strings.Join(AllowedFunctions(), ",")); got != "convert_from, length, max, min, phraseto_tsquery, plainto_tsquery, to_ascii, to_tsquery, to_tsvector, ts_headline, websearch_to_tsquery" {
+		t.Errorf("functions of the list that take a name of something or an oid: %q, want only the ones that can name nothing with it (length, max, min; the name of an encoding: convert_from, to_ascii) and "+
+			"the text search ones that take a configuration, whose constant the screen holds to the names of the database (configArgument)", got)
+	}
+	// the type that is written as a call is the cast to it: a function of that name that takes a name of something or an oid is the cast of an oid to a number or of a name to a
+	// text, which the cast of the same value says too, and none gives a name from a number
+	if got := w.text(`SELECT COALESCE(string_agg(DISTINCT proname || '(' || oidvectortypes(proargtypes) || ')', ', ' ORDER BY proname || '(' || oidvectortypes(proargtypes) || ')'), '') FROM pg_proc
+		WHERE pronamespace = 'pg_catalog'::regnamespace AND proname = ANY (string_to_array($1, ',')) AND prorettype <> ALL (ARRAY['oid'::regtype, 'name'::regtype, 'regclass'::regtype,
+			'regproc'::regtype, 'regprocedure'::regtype, 'regoper'::regtype, 'regoperator'::regtype, 'regtype'::regtype, 'regrole'::regtype, 'regnamespace'::regtype, 'regconfig'::regtype,
+			'regdictionary'::regtype, 'regcollation'::regtype]::oid[]) AND proargtypes::oid[] && ARRAY['oid'::regtype, 'name'::regtype, 'regclass'::regtype, 'regproc'::regtype,
+			'regprocedure'::regtype, 'regoper'::regtype, 'regoperator'::regtype, 'regtype'::regtype, 'regrole'::regtype, 'regnamespace'::regtype, 'regconfig'::regtype,
+			'regdictionary'::regtype, 'regcollation'::regtype]::oid[]`, strings.Join(AllowedTypes(), ",")); got != "bpchar(name), int8(oid), text(name), varchar(name)" {
+		t.Errorf("functions named like a type of the list that take a name of something or an oid: %q", got)
 	}
 	if got := w.text(`SELECT COALESCE(string_agg(DISTINCT proname, ', '), '') FROM pg_proc WHERE pronamespace = 'pg_catalog'::regnamespace AND proname LIKE '%\_at' AND proname NOT LIKE 'pg\_%'`); got != "" {
 		t.Errorf("functions of the system that look like the function of the past of a type: %s", got)

@@ -21,7 +21,8 @@ var functionGroups = []functionGroup{
 	{"string", `ascii bit_length btrim char_length character_length chr concat concat_ws format initcap left length lower lpad ltrim md5 normalize octet_length overlay
 		position quote_ident quote_literal quote_nullable regexp_count regexp_instr regexp_like regexp_match regexp_matches regexp_replace regexp_split_to_array
 		regexp_split_to_table regexp_substr repeat replace reverse right rpad rtrim split_part starts_with string_to_array string_to_table strpos substr substring
-		translate trim unistr upper to_hex encode decode sha224 sha256 sha384 sha512`},
+		translate trim unistr upper to_hex encode decode sha224 sha256 sha384 sha512 to_ascii convert_from`},
+	{"search", `array_to_tsvector numnode phraseto_tsquery plainto_tsquery setweight strip to_tsquery to_tsvector ts_headline ts_rank ts_rank_cd tsvector_to_array websearch_to_tsquery`},
 	{"number", `abs cbrt ceil ceiling degrees div exp factorial floor gcd lcm ln log log10 min_scale mod pi power radians round scale sign sqrt trim_scale trunc width_bucket
 		sin cos tan cot asin acos atan atan2 sinh cosh tanh asinh acosh atanh bit_count get_bit get_byte random random_normal gen_random_uuid`},
 	{"format", `to_char to_number to_date to_timestamp to_json to_jsonb`},
@@ -36,7 +37,7 @@ var functionGroups = []functionGroup{
 		json_extract_path jsonb_extract_path json_extract_path_text jsonb_extract_path_text json_object_keys jsonb_object_keys json_to_record jsonb_to_record
 		json_to_recordset jsonb_to_recordset json_strip_nulls jsonb_strip_nulls jsonb_set jsonb_set_lax jsonb_insert jsonb_pretty json_typeof jsonb_typeof jsonb_path_exists
 		jsonb_path_match jsonb_path_query jsonb_path_query_array jsonb_path_query_first jsonb_path_exists_tz jsonb_path_match_tz jsonb_path_query_tz
-		jsonb_path_query_array_tz jsonb_path_query_first_tz`},
+		jsonb_path_query_array_tz jsonb_path_query_first_tz jsonb_exists jsonb_exists_any jsonb_exists_all`},
 	{"array", `array_append array_cat array_dims array_fill array_length array_lower array_ndims array_position array_positions array_prepend array_remove array_replace
 		array_to_string array_upper cardinality trim_array unnest generate_subscripts generate_series`},
 	{"condition", `coalesce nullif greatest least cast num_nonnulls num_nulls`},
@@ -52,7 +53,7 @@ var allowedFunctions = wordSet(functionGroups)
 // the catalog by the name, and a number cast to such a type is turned back into a name.
 var typeGroups = []functionGroup{
 	{"number", `bool boolean smallint int2 int int4 integer int8 bigint real float4 float8 float double numeric decimal dec money`},
-	{"text", `text varchar char character bpchar national nchar bytea uuid bit varbit`},
+	{"text", `text varchar char character bpchar national nchar bytea uuid bit varbit tsvector tsquery`},
 	{"time", `date time timetz timestamp timestamptz interval`},
 	{"json", `json jsonb jsonpath`},
 	{"network", `inet cidr macaddr macaddr8`},
@@ -101,3 +102,15 @@ var valueKeywords = wordSet([]functionGroup{{"", `current_user session_user curr
 
 // docPointer is where a refusal sends a person who used a name that is not on a list.
 const docPointer = "docs/design-docs/query-execution.md section 2.3"
+
+// configFunctions are the functions of the list whose first argument may be the name of a text search configuration (regconfig): a text constant that is given there is
+// looked up in the catalog by its name, and the answer (found, or a schema that is not there) would tell about the schemas of the server. They are let through with a
+// constant that names one of the configurations of the system, and with none (the configuration of the run).
+var configFunctions = wordSet([]functionGroup{{"", `to_tsvector to_tsquery plainto_tsquery phraseto_tsquery websearch_to_tsquery ts_headline`}})
+
+// searchConfigs are the text search configurations that the database brings with it.
+var searchConfigs = wordSet([]functionGroup{{"", `simple arabic armenian basque catalan danish dutch english finnish french german greek hindi hungarian indonesian irish italian
+	lithuanian nepali norwegian portuguese romanian russian serbian spanish swedish tamil turkish yiddish`}})
+
+// tableSamples are the methods of TABLESAMPLE, which are written like the call of a function.
+var tableSamples = wordSet([]functionGroup{{"", `system bernoulli`}})
