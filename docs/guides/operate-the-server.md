@@ -3,6 +3,7 @@ title: 서버 운영하기 — 첫 관리자, 사용자와 토큰, 운영 모드
 kind: guide
 status: active
 follows:
+  - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
   - docs/design-docs/adr/0044-built-in-authentication-with-access-tokens.md
   - docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md
 covers:
@@ -591,6 +592,37 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 | `-trial-max-concurrent` | 2 | 서버 전체에서 동시에 도는 시험. 한 소스는 하나씩만 |
 
 값은 `GET /v1/capabilities`의 `trial_ingests`에 한도로 올라와요.
+
+### 합친 객체를 되돌렸는데 분리가 거절될 때 (ADR-0255)
+
+합친 두 객체는 되돌리기(`POST /v1/kgs/{kg}/identity-events/{event_id}:revert`)를 제안하고 승인하면 서버가 다시 둘로 나눠요. 합쳐져 있는 동안 소스가 키 값(시리얼 번호, 시스템 UUID 같은 것)을 바꿨으면 서버가 그 키를 어느 객체에 돌려줄지 스스로 정하지 못할 때가 있어요. 같은 소스의 두 레코드가 합쳐졌고, 어느 쪽 값이 그 키를 만들었는지 가릴 수 없는 경우예요. 서버는 짐작으로 나누지 않고 분리를 하지 않아요. 두 객체는 합쳐진 채로 남고 아무것도 바뀌지 않아요.
+
+**무엇이 막혔는지 보기.** 후보 한 건을 읽으면(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`) `apply_state`가 `blocked`이고 `problems`에 `merge_refused`가 `key_origin_unclear`와 함께 있어요. 그 안의 `key_lines`가 정하지 못한 줄이에요. 줄마다 `line`(`kl-`로 시작하는 참조), `key`(키 이름, 예: `redfish_system_id`), `sides`(줄이 갈 수 있는 두 객체. 앞이 합쳐졌던 객체, 뒤가 남은 객체), `sources`(그 줄을 만든 소스)가 있어요. 키의 값은 나오지 않아요.
+
+**누가 가질지 정하기.** 같은 되돌리기를 `key_assignments`와 함께 다시 제안해요.
+
+```json
+{"reason": "서버 둘은 다른 장비다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+`keeps`는 `sides`의 둘 중 하나예요. 합쳐졌던 객체를 고르면 그 줄이 그 객체로 돌아가고, 남은 객체를 고르면 줄이 거기 남아요. 줄을 정하려면 그 키 값을 만든 소스의 레코드가 어느 객체의 것인지 보세요(객체의 값마다 `source_ref`가 있어요). 서버가 못 가른 줄(`owner`가 null)은 하나도 빠뜨리지 않고 정해야 하고, 가른 줄도 원하면 정할 수 있어요. 한 줄은 한 번만, 이 합치기의 줄만 넣을 수 있어요. 어긋나면 `422 invalid_input.field`(`field`가 `key_assignments`)로 거절하고 지금 정해야 하는 줄의 목록을 함께 줘요. 이 제안도 다른 되돌리기와 같은 위험 등급이고 같은 승인을 거쳐요. 병합되면 서버가 나누고, 이어서 두 소스를 다시 읽으면 객체가 섞이지 않아요.
+
+**후보 목록에서 보기.** 후보 목록(`GET /v1/kgs/{kg}/duplicate-candidates`)의 항목에도 `apply_state`와 `problems`(코드와 위치)가 있어서 막힌 분리를 목록에서 바로 찾아요. 줄의 목록(`key_lines`)은 후보 한 건을 읽을 때만 나와요. 줄을 정하지 않고 같은 되돌리기를 다시 요청하면 `200`(바뀐 것 없음)이 아니라 같은 `422`와 줄의 목록을 받아요.
+
+**합친 쌍의 모든 줄 보기.** 합쳐진 쌍의 후보 한 건(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`)이나 합치기 이벤트 한 건(`GET /v1/kgs/{kg}/identity-events/{event_id}`)을 읽으면 `key_lines`에 합치기에 걸린 모든 줄이 나와요. 줄마다 `line`(참조), `key`(키 이름), `sources`, 그리고 분리하면 그 줄을 갖게 될 객체 `owner`가 있어요. 서버가 가를 수 없는 줄은 `owner`가 null이에요. 키의 값은 나오지 않아요. `owner`가 null인 줄은 꼭 정해야 하고, 다른 줄은 정하지 않으면 `owner`를 따라요. 정하면 어느 줄이든 `owner`를 덮어써요.
+
+**잘못 정했을 때 바로잡기.** 줄을 틀린 객체에 줘도 자료가 사라지지 않아요. 소스를 다시 읽으면 레코드가 모두 객체에 이어지고, 실행 보고에 `identity_conflict`(레코드의 키가 두 객체에 걸림)와 `source_conflict`(값이 겹침)가 나올 뿐이에요. 소스를 바꿀 필요 없이 다음 순서로 바로잡아요.
+
+1. 두 객체를 다시 같다로 정해요(`POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose`로 `same` 제안, 승인, 병합). 레코드의 키가 한 객체로 모이고 충돌이 풀려요.
+2. 합친 쌍의 후보를 읽고 `key_lines`에서 틀리게 준 줄을 찾아요. 줄의 참조는 처음 정했을 때와 같아요.
+3. 그 합치기의 되돌리기를 `key_assignments`와 함께 제안해요. **이 단계에서 `key_assignments`를 꼭 줘야 해요.** 다시 합친 뒤에는 모든 줄에 주인(`owner`)이 있어서 `key_assignments` 없이 되돌려도 서버가 받아들이고, 그러면 틀리게 정했던 주인이 그대로 되풀이돼요. 요청은 이렇게 보내요(`reason`은 필수이고, `line`과 `keeps`는 위에서 읽은 줄의 참조와 맞는 객체의 ID예요).
+
+```json
+POST /v1/kgs/{kg}/identity-events/{event_id}:revert
+{"reason": "줄을 잘못 정해서 바로잡는다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+   승인해 병합하면 서버가 나누고 줄이 맞는 객체로 가요. 두 소스를 다시 읽으면 충돌 없이 각자 자기 레코드의 값을 가져요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 

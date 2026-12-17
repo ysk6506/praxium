@@ -87,7 +87,7 @@ func athSelfSigned(t *testing.T) (certPEM, keyPEM string, client *http.Client) {
 	cert, _ := x509.ParseCertificate(der)
 	pool := x509.NewCertPool()
 	pool.AddCert(cert)
-	client = &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	client = &http.Client{Timeout: patienceTime(t, 10*time.Second), Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
 		string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})), client
 }
@@ -100,6 +100,7 @@ type athServer struct {
 	stderr   func() string
 	done     chan int
 	once     sync.Once
+	t        *testing.T
 }
 
 // athServe starts a production server on the data folder and waits until it answers.
@@ -138,14 +139,14 @@ func athServeTuned(t *testing.T, store []string, files map[string]string, client
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	scheme := "http://"
 	if files["/cert.pem"] != "" {
 		scheme = "https://"
 	}
-	s := &athServer{endpoint: scheme + ln.Addr().String(), d: d, stop: stop, stderr: errText, done: done}
+	s := &athServer{endpoint: scheme + ln.Addr().String(), d: d, stop: stop, stderr: errText, done: done, t: t}
 	t.Cleanup(s.shutdown)
 	for attempt := 0; attempt < 1000; attempt++ {
 		if code, _, _ := s.as("", "health"); code == 0 {
@@ -162,7 +163,7 @@ func (s *athServer) shutdown() {
 		s.stop()
 		select {
 		case <-s.done:
-		case <-time.After(10 * time.Second):
+		case <-patience(s.t, 10*time.Second):
 		}
 	})
 }
@@ -383,10 +384,10 @@ func TestBehindAProxyAPlainNonLoopbackAddressStarts(t *testing.T) {
 	case addr = <-served:
 	case code := <-done:
 		t.Fatalf("exit %d: %s", code, errText())
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatal("no listener")
 	}
-	s := &athServer{endpoint: "http://" + addr.String(), d: d, stop: stop, done: done}
+	s := &athServer{endpoint: "http://" + addr.String(), d: d, stop: stop, done: done, t: t}
 	for attempt := 0; attempt < 1000; attempt++ {
 		if code, out, _ := s.as(root, "whoami"); code == 0 && strings.Contains(out, "root") {
 			s.shutdown()

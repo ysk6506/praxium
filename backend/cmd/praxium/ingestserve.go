@@ -117,6 +117,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		_ = closeRuns()
 		return func() {}, err
 	}
+	on.dups.setValues(service.ObjectValues)
 	if on.follow != nil {
 		on.follow.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
 			return ingestsvc.RunWithOtherSet(ctx, runs, kg, set, 0)

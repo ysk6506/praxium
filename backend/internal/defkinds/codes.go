@@ -106,6 +106,7 @@ func exceptionCodes(add func(kind, code, meaning string, params ...string), body
 	add("identity_exceptions", duplicates.CodeReason, "The reason is missing or too long.", "max")
 	add("identity_exceptions", duplicates.CodeEvidenceRef, "The evidence is not the id of a candidate.")
 	add("identity_exceptions", duplicates.CodeRowKey, "A key of a row is not of one of its two objects, has no scheme or value, or there are too many.", "max")
+	add("identity_exceptions", duplicates.CodeAssignment, "A row gives key lines to a side but is not a decision of different, gives too many, names a line that is not a key line reference (kl-...), names one twice, or gives one to an object that is not of the pair.", "max")
 	add("identity_exceptions", duplicates.CodeDuplicate, "Two rows decide the same pair.")
 	add("identity_exceptions", duplicates.CodeTooMany, "The item holds more rows than an item may.", "max")
 	add("identity_exceptions", duplicates.CodeTypeUnknown, "The type is not an object type of the model of the set.", "type")

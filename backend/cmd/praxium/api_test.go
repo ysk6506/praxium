@@ -68,7 +68,7 @@ func TestApiServeAndTheClientTalkOverTheContract(t *testing.T) {
 	var ln net.Listener
 	select {
 	case ln = <-listeners:
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatalf("the server did not listen: %s", stderrText())
 	}
 	endpoint := "http://" + ln.Addr().String()
@@ -115,7 +115,7 @@ func TestApiServeAndTheClientTalkOverTheContract(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("serve exited %d: %s", code, stderrText())
 		}
-	case <-time.After(10 * time.Second):
+	case <-patience(t, 10*time.Second):
 		t.Fatal("serve did not stop")
 	}
 	if !strings.Contains(stderrText(), `"msg":"praxium api listening"`) || !strings.Contains(stderrText(), `"dev_auth":true`) {

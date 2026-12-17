@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sort"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -187,12 +188,14 @@ func (r *rclRun) countKeys(ctx context.Context, tx *sql.Tx, args []any) ([]inges
 	}
 	defer func() { _ = rows.Close() }()
 	var out []ingest.LinkKeyCount
+	var needs []int // the keys whose one object was merged into another
 	for rows.Next() {
 		var k ingest.LinkKeyCount
 		var hash []byte
 		var obj sql.NullInt64
 		var ref sql.NullString
-		if err := rows.Scan(&k.SrcNo, &k.Def, &hash, &k.Targets, &obj, &ref); err != nil {
+		var retired bool
+		if err := rows.Scan(&k.SrcNo, &k.Def, &hash, &k.Targets, &obj, &ref, &retired); err != nil {
 			return nil, dbErr(err, "read the count of a key")
 		}
 		if len(hash) != len(k.Hash) {
@@ -200,10 +203,19 @@ func (r *rclRun) countKeys(ctx context.Context, tx *sql.Tx, args []any) ([]inges
 		}
 		copy(k.Hash[:], hash)
 		k.Obj, k.Ref = obj.Int64, ref.String
+		if retired && k.Targets == 1 {
+			needs = append(needs, len(out))
+		}
 		out = append(out, k)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, dbErr(err, "count the objects of the To side of the keys")
+	}
+	_ = rows.Close()
+	for _, i := range needs {
+		if err := r.followMerges(ctx, tx, &out[i]); err != nil {
+			return nil, err
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
@@ -216,4 +228,21 @@ func (r *rclRun) countKeys(ctx context.Context, tx *sql.Tx, args []any) ([]inges
 		return string(a.Hash[:]) < string(b.Hash[:])
 	})
 	return out, nil
+}
+
+// followMerges makes the one object of a key the object that stands for it now when it was merged into another: a link ends at the object that holds what was merged. An object
+// that no merge led away stays as it is.
+func (r *rclRun) followMerges(ctx context.Context, tx *sql.Tx, k *ingest.LinkKeyCount) error {
+	query := r.q(rclLiveSQL)
+	r.saw(tx, "follow the merges of the object of a key", query, k.Obj)
+	var obj sql.NullInt64
+	var ref sql.NullString
+	switch err := tx.QueryRowContext(ctx, query, k.Obj).Scan(&obj, &ref); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return dbErr(err, "follow the merges of the object of a key")
+	}
+	k.Obj, k.Ref = obj.Int64, ref.String
+	return nil
 }

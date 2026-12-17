@@ -49,7 +49,7 @@ func demoStop(r *demoRun) int {
 	select {
 	case code := <-r.done:
 		return code
-	case <-time.After(20 * time.Second):
+	case <-patience(r.t, 20*time.Second):
 		r.t.Fatal("the server did not stop")
 	}
 	return -1
@@ -120,7 +120,7 @@ func startLocal(t *testing.T, webBuilt bool, dsn string, flags ...string) *local
 		r.base = "http://" + ln.Addr().String()
 	case code := <-r.done:
 		t.Fatalf("local ended with %d: %s %s", code, stdoutText(), stderrText())
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatalf("local did not listen: %s", stderrText())
 	}
 	for i := 0; !strings.Contains(stdoutText(), "Ctrl+C"); i++ {
@@ -275,7 +275,7 @@ func TestLocalWarnsForANonLoopbackAddress(t *testing.T) {
 	}()
 	select {
 	case <-listeners:
-	case <-time.After(20 * time.Second):
+	case <-patience(t, 20*time.Second):
 		t.Fatalf("no listener: %s", stderrText())
 	}
 	for i := 0; !strings.Contains(stdoutText(), "Ctrl+C") && i < 2000; i++ {
