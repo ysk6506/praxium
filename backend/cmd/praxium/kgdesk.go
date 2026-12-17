@@ -12,7 +12,6 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
-	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
@@ -134,17 +133,10 @@ func deletionOf(d pgingest.DeletionRequest) httpapi.KGDeletion {
 	return out
 }
 
-// openRuns says the number of a run of the KG that is not over, or 0.
-func (g *kgDesk) openRuns(ctx context.Context, kg graph.KGID) (ingestsvc.RunID, error) {
-	return ingestsvc.RunWithOtherSet(ctx, g.rec, kg, kernel.HashBytes([]byte("kg admin")), 0)
-}
-
 // RequestDeletion keeps the request. A KG that has a run going on is not asked for: stop the run first.
 func (g *kgDesk) RequestDeletion(ctx context.Context, kg graph.KG, by, reason string) (httpapi.KGDeletion, error) {
-	if no, err := g.openRuns(ctx, kg.ID); err != nil {
+	if err := g.DeleteRefusal(ctx, kg); err != nil {
 		return httpapi.KGDeletion{}, err
-	} else if no != 0 {
-		return httpapi.KGDeletion{}, kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: cancel the runs of the KG, then ask for the deletion", kernel.RunRef(no), kg.Name)
 	}
 	d, err := g.rec.OpenDeletionRequest(ctx, pgingest.DeletionAsk{KG: kg.ID, Name: kg.Name, By: by, Reason: reason, ContentHash: httpapi.DeletionContentHash(kg.ID.String(), kg.Name)}, g.clock.Now())
 	return deletionOf(d), err
@@ -178,6 +170,10 @@ func (g *kgDesk) ApproveDeletion(ctx context.Context, no int64, approvals []defi
 	to := pgingest.DeletionAwaiting
 	if execute {
 		to = pgingest.DeletionDeleting
+		// the runs are looked at again when the approval that starts the deletion is given: a run may have been started since the request
+		if err := g.ApprovalRefusal(ctx, no); err != nil {
+			return httpapi.KGDeletion{}, err
+		}
 	}
 	if err := g.rec.MoveDeletion(ctx, pgingest.DeletionMove{No: no, From: pgingest.DeletionAwaiting, To: to, Approvals: raw, Solo: solo}, g.clock.Now()); err != nil {
 		return httpapi.KGDeletion{}, err
@@ -340,10 +336,8 @@ func rekeyOf(j pgingest.RekeyJob) httpapi.KGRekey {
 
 // StartRekey opens the job and moves the KG in the background. A KG that has a run going on is not moved: its run hashes with the key it began with.
 func (g *kgDesk) StartRekey(ctx context.Context, kg graph.KG, by string) (httpapi.KGRekey, error) {
-	if no, err := g.openRuns(ctx, kg.ID); err != nil {
+	if err := g.RekeyRefusal(ctx, kg); err != nil {
 		return httpapi.KGRekey{}, err
-	} else if no != 0 {
-		return httpapi.KGRekey{}, kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: stop the runs of the KG (and the sources that start them), then move it", kernel.RunRef(no), kg.Name)
 	}
 	job, err := g.rec.OpenRekeyJob(ctx, kg.ID, g.owner, by, g.clock.Now())
 	if err != nil {

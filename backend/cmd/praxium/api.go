@@ -85,6 +85,9 @@ type wiring struct {
 	// rekeyTune cuts the move of a KG to the hash key of the installation into small steps; zero is what a deployment runs. The tests give a small chunk and a function
 	// that is told of each chunk written, to stop a move between two chunks.
 	rekeyTune rekeyTune
+	// wrapKGs gives the store of the KGs the runs of the sources write to in the place of itself; nil is the store. The tests give one that fails the write of a chunk,
+	// to see that a run whose apply breaks ends.
+	wrapKGs func(ingestsvc.KGs) ingestsvc.KGs
 }
 
 // systemWiring is the wiring of the real process.

@@ -22,6 +22,17 @@ var featureKGAdmin = feature{"kg_admin", "", "postgres"}
 var kgNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 func kgAdminRoutes() []routeSpec {
+	specs := kgAdminSpecs()
+	for i := range specs {
+		if slices.Equal(specs[i].roles, admins) {
+			// the roles are the admin's, and so is the ability manage_kgs: a caller who lacks the role is told the ability of the lifecycle, not the first ability the admin holds
+			specs[i].deny = &denial{ability: access.AbilityManageKGs, roles: admins, action: "call " + specs[i].method + " " + specs[i].path}
+		}
+	}
+	return specs
+}
+
+func kgAdminSpecs() []routeSpec {
 	return []routeSpec{
 		post("/v1/kgs", admins, (*call).createKG),
 		{method: "DELETE", path: "/v1/kgs/{kg}", roles: admins, handle: (*call).requestKGDeletion},
@@ -113,7 +124,7 @@ func (c *call) createKG() {
 		return
 	}
 	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String())
-	c.createdWith(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.createdWith(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }
 
 // addAdminViews puts what the lifecycle knows of a KG into its view: the hash key and the request to delete it that is open.
@@ -173,11 +184,52 @@ func approvalViews(list []definitions.Approval) []map[string]any {
 
 func (c *call) deletionMeta(d KGDeletion) map[string]any {
 	waiting := d.State == "awaiting_approval"
+	id := kernel.DeletionRef(d.No)
+	approve := hint("approve", c.deletionApproveRole(), waiting && c.deletionBlock(d, c.s.soloApproval) == nil && c.approvalStarts(d))
 	return map[string]any{"allowed_actions": []allowedAction{
-		c.abilityHint("approve", access.AbilityApprove, "kg-deletion", kernel.DeletionRef(d.No), waiting),
-		c.abilityHint("cancel", access.AbilityManageKGs, "kg-deletion", kernel.DeletionRef(d.No), waiting),
-		c.abilityHint("retry", access.AbilityManageKGs, "kg-deletion", kernel.DeletionRef(d.No), d.State == "failed"),
+		approve,
+		c.abilityHint("cancel", access.AbilityManageKGs, "kg-deletion", id, waiting),
+		c.abilityHint("retry", access.AbilityManageKGs, "kg-deletion", id, d.State == "failed"),
 	}}
+}
+
+// deletionApproveRole is the refusal of the role to approve the deletion of a KG: the approver roles may (the route's own list), the others may not.
+func (c *call) deletionApproveRole() string {
+	if c.holdsAnyOf(approverRoleNames()) {
+		return ""
+	}
+	return access.ReasonForbiddenRole
+}
+
+// deletionBlock is why this caller may not approve the deletion now: the one who asked for it does not (unless the deployment allows the single approval), and nobody
+// approves twice. The approval and the hint of the approval judge by it.
+type deletionBlocked struct{ reason, message string }
+
+func (c *call) deletionBlock(d KGDeletion, solo bool) *deletionBlocked {
+	switch {
+	case d.RequestedBy == c.subject.ID && !solo:
+		return &deletionBlocked{definitions.RefusedSelf, "the one who asked for the deletion does not approve it"}
+	case slices.ContainsFunc(d.Approvals, func(a definitions.Approval) bool { return a.By.ID == c.subject.ID }):
+		return &deletionBlocked{definitions.RefusedDuplicate, "this caller approved the deletion already"}
+	}
+	return nil
+}
+
+// approvalStarts says that the approval of this caller would be taken now: one that meets the need starts the deletion, and a KG with a run that is not over does not
+// start it (KGAdmin.ApprovalRefusal); an approval that does not meet the need is only kept.
+func (c *call) approvalStarts(d KGDeletion) bool {
+	if c.s.kgAdmin == nil {
+		return true
+	}
+	_, met := c.approvalAfter(d, c.s.soloApproval)
+	return !met || c.s.kgAdmin.ApprovalRefusal(c.r.Context(), d.No) == nil
+}
+
+// approvalAfter is the approvals of the deletion once this caller has approved it, and whether they meet the need.
+func (c *call) approvalAfter(d KGDeletion, solo bool) ([]definitions.Approval, bool) {
+	a := definitions.Approval{By: definitions.Actor{ID: c.subject.ID, Kind: definitions.ActorPerson}, ContentHash: d.ContentHash, At: c.s.clock.Now(), Solo: solo, Roles: c.heldRoles()}
+	approvals := append(slices.Clone(d.Approvals), a)
+	return approvals, deletionNeed().Met(approvals, d.ContentHash, solo)
 }
 
 // requestKGDeletion serves DELETE /v1/kgs/{kg}: nothing is deleted by it. It keeps a request that two approvals start (ADR-0254 decision 2).
@@ -252,16 +304,13 @@ func (c *call) getKGDeletion() {
 	c.kgOK(c.deletionView(d), c.deletionMeta(d))
 }
 
-// approvalRefused answers a deletion that this caller may not approve: the one who asked for it does not (unless the deployment allows the single approval), and nobody approves twice.
+// approvalRefused answers a deletion that this caller may not approve (deletionBlock).
 func (c *call) approvalRefused(d KGDeletion, id string, solo bool) bool {
-	switch {
-	case d.RequestedBy == c.subject.ID && !solo:
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedSelf, "message": "the one who asked for the deletion does not approve it"})
-	case slices.ContainsFunc(d.Approvals, func(a definitions.Approval) bool { return a.By.ID == c.subject.ID }):
-		c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": definitions.RefusedDuplicate, "message": "this caller approved the deletion already"})
-	default:
+	b := c.deletionBlock(d, solo)
+	if b == nil {
 		return false
 	}
+	c.fail("conflict.state_not_allowed", map[string]any{"resource": "kg-deletion", "id": id, "reason": b.reason, "message": b.message})
 	return true
 }
 
@@ -297,9 +346,7 @@ func (c *call) approveKGDeletion() {
 	if c.approvalRefused(d, id, solo) {
 		return
 	}
-	a := definitions.Approval{By: definitions.Actor{ID: c.subject.ID, Kind: definitions.ActorPerson}, ContentHash: d.ContentHash, At: c.s.clock.Now(), Solo: solo, Roles: c.heldRoles()}
-	approvals := append(slices.Clone(d.Approvals), a)
-	met := deletionNeed().Met(approvals, d.ContentHash, solo)
+	approvals, met := c.approvalAfter(d, solo)
 	d, err = svc.ApproveDeletion(c.r.Context(), no, approvals, solo, met)
 	if err != nil {
 		c.kgAdminError(err, "kg-deletion", id)
@@ -366,125 +413,4 @@ func (c *call) cancelKGDeletion() {
 	}
 	c.audit("kg_deletion_canceled", "deletion_id", id, "kg", d.KG)
 	c.ok(c.deletionView(d), c.deletionMeta(d))
-}
-
-func (c *call) rekeyView(r KGRekey) map[string]any {
-	view := map[string]any{
-		"id": kernel.RekeyRef(r.No), "kg": r.KG, "state": r.State, "requested_by": r.RequestedBy, "requested_at": r.RequestedAt.UTC().Format(time.RFC3339),
-		"ended_at": nil, "cancel_asked": r.CancelAsked, "result": nil, "error": nil,
-	}
-	c.putKG(view, "kg")
-	if r.EndedAt != nil {
-		view["ended_at"] = r.EndedAt.UTC().Format(time.RFC3339)
-	}
-	if r.State == "succeeded" {
-		res := map[string]any{"objects": r.Objects, "links": r.Links, "already": r.Already, "sealed_version": nil}
-		if r.SealedNo > 0 {
-			res["sealed_version"] = r.SealedNo
-		}
-		view["result"] = res
-	}
-	if r.ErrorCode != "" {
-		view["error"] = map[string]any{"code": r.ErrorCode, "message": r.ErrorText}
-	}
-	return view
-}
-
-func (c *call) rekeyMeta(r KGRekey) map[string]any {
-	return map[string]any{"allowed_actions": []allowedAction{c.abilityHint("cancel", access.AbilityManageKGs, "kg-rekey", kernel.RekeyRef(r.No), r.State == "running")}}
-}
-
-// rekeyTarget finds the KG of the path and the service.
-func (c *call) rekeyTarget() (KGAdmin, graph.KG, bool) {
-	svc, ok := c.kgAdminService()
-	if !ok || !c.graphReady() {
-		return nil, graph.KG{}, false
-	}
-	kg, err := c.s.kgs.GetKG(c.r.Context(), c.r.PathValue("kg"))
-	if err != nil {
-		c.failErr(err)
-		return nil, graph.KG{}, false
-	}
-	return svc, kg, true
-}
-
-// startKGRekey serves POST /v1/kgs/{kg}/rekeys: the job starts in the background and the answer is the job, 202.
-func (c *call) startKGRekey() {
-	svc, kg, ok := c.rekeyTarget()
-	if !ok || !c.readIdempotent(&struct{}{}) {
-		return
-	}
-	r, err := svc.StartRekey(c.r.Context(), kg, c.subject.ID)
-	if err != nil {
-		c.kgAdminError(err, "kg", kg.ID.String())
-		return
-	}
-	c.audit("kg_rekey_started", "rekey_id", kernel.RekeyRef(r.No), "kg", kg.ID.String())
-	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String()+"/rekeys/"+kernel.RekeyRef(r.No))
-	c.accepted(c.rekeyView(r), c.rekeyMeta(r))
-}
-
-func (c *call) listKGRekeys() {
-	svc, kg, ok := c.rekeyTarget()
-	if !ok {
-		return
-	}
-	items, err := svc.Rekeys(c.r.Context(), kg.ID, 0, 200)
-	if err != nil {
-		c.kgAdminError(err, "kg", kg.ID.String())
-		return
-	}
-	def := &listDef{filters: map[string][]string{"state": opsText}, sorts: []string{"requested_at"}, defSort: []string{"-requested_at"}}
-	for _, r := range items {
-		def.rows = append(def.rows, row{id: kernel.RekeyRef(r.No), out: c.rekeyView(r), vals: map[string]any{"state": r.State, "requested_at": r.RequestedAt.UTC().Format(time.RFC3339)}})
-	}
-	c.serveList(finishFields(def, "id", "kg", "kg_alias", "state", "requested_by", "requested_at", "ended_at", "cancel_asked", "result", "error"), "kg-rekeys", bodyETag, nil)
-}
-
-func (c *call) rekeyNumber(text string) (int64, bool) {
-	no, ok := kernel.ParseRekeyRef(text)
-	if !ok {
-		c.notFound("kg-rekey", text)
-	}
-	return no, ok
-}
-
-func (c *call) getKGRekey() {
-	svc, kg, ok := c.rekeyTarget()
-	if !ok {
-		return
-	}
-	id := c.r.PathValue("rekey_id")
-	no, ok := c.rekeyNumber(id)
-	if !ok {
-		return
-	}
-	r, err := svc.Rekey(c.r.Context(), kg.ID, no)
-	if err != nil {
-		c.kgAdminError(err, "kg-rekey", id)
-		return
-	}
-	c.kgOK(c.rekeyView(r), c.rekeyMeta(r))
-}
-
-func (c *call) cancelKGRekey() {
-	svc, kg, ok := c.rekeyTarget()
-	if !ok {
-		return
-	}
-	id, ok := c.actionID("rekey_action", "cancel")
-	if !ok {
-		return
-	}
-	no, ok := c.rekeyNumber(id)
-	if !ok || !c.readIdempotent(&struct{}{}) {
-		return
-	}
-	r, err := svc.CancelRekey(c.r.Context(), kg.ID, no)
-	if err != nil {
-		c.kgAdminError(err, "kg-rekey", id)
-		return
-	}
-	c.audit("kg_rekey_cancel_asked", "rekey_id", id, "kg", kg.ID.String())
-	c.accepted(c.rekeyView(r), c.rekeyMeta(r))
 }

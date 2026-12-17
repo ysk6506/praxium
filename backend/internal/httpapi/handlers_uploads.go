@@ -148,7 +148,7 @@ func (c *call) uploadFile() {
 		return
 	}
 	if !multipartBody(c.r.Header.Get("Content-Type")) {
-		c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": c.r.Header.Get("Content-Type")})
+		c.fail("invalid_input.unsupported_media_type", mediaParams(c.r))
 		return
 	}
 	mr, err := c.r.MultipartReader()

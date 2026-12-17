@@ -57,9 +57,11 @@ retire a property, set its status to deprecated). With -data-dir, -solo-approval
 no command approves it there, so apply ends with exit code 1. Over a server (-endpoint, no -data-dir) the proposals wait for the approval
 the grade asks of other people, which they give with POST /v1/proposals/{proposal_id}:approve.
 
-With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, apply sends each overlay of the file to the server as a proposal of its own
-(PUT or POST /v1/type-overlays), which the server grades and the people the grade asks for approve before it is merged (ADR-0252). The output
-says each proposal (one that is open already with the very same change is said as "already proposed" and no second one is opened). An overlay the file leaves out is removed by a proposal too (DELETE /v1/type-overlays/{target_id}), as a direct apply removes it. With
+With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, apply sends all the overlays of the file to the server in one call
+(POST /v1/type-overlays:batch), which makes one proposal for the whole file: the server grades it, and the people the grade asks for approve it
+before it is merged (ADR-0252, ADR-0254). The whole proposal is merged or none of it is, so a file is never half applied. The output says the proposal (one that is
+open already with the very same change is said as "already proposed" and no second one is opened). An overlay the file leaves out is removed in the same proposal, as a direct
+apply removes it. With
 -data-dir the folder is written directly with no grade and no approval of another person: that is for the first install and for a machine with
 no server, the output says so, and the write is in the audit record. A folder that a running server serves (api serve, local) is not written: apply
 refuses and says to name the server instead. -endpoint with -data-dir, with no server on the folder, asks a server that reads it to follow (ADR-0162).

@@ -247,8 +247,8 @@ func TestRstEveryFeatureOfPartOneRunsOverRestFromNothing(t *testing.T) {
 	if end := rstRunEnd(t, s, second); irwAt(end.doc, "data", "stage") != "succeeded" || irwAt(end.doc, "data", "kg") != irwAt(run.doc, "data", "kg") {
 		t.Fatalf("the run again: %s", end.text)
 	}
-	if reset := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:reset-breaker", "rst-breaker-01", `{}`); reset.status != http.StatusOK || irwAt(reset.doc, "meta", "breaker_was_open") != false {
-		t.Errorf("reset the breaker: %d %s", reset.status, reset.text)
+	if reset := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:reset-breaker", "rst-breaker-01", `{}`); reset.status != http.StatusConflict || irwAt(reset.doc, "params", "reason") != "breaker_closed" {
+		t.Errorf("reset a breaker that is closed: %d %s", reset.status, reset.text)
 	}
 	// 7. the hash key moves as a job (the KG has the key of the installation from its start, so nothing is moved), and a copy that does not run cannot be stopped
 	rk := rstDo(t, s, http.MethodPost, "/v1/kgs/main/rekeys", "rst-rekey-01", `{}`)

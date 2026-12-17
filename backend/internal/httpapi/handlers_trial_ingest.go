@@ -60,9 +60,12 @@ type trialCandidate struct {
 
 func (c *call) trialStartErrors(b trialStartBody, lim TrialLimits) []fieldError {
 	var errs []fieldError
+	if b.KG == "" {
+		errs = append(errs, field("/kg", "invalid_input.field_required", map[string]any{"message": "name the KG the trial reads into: its id or alias (GET /v1/kgs lists them)"}))
+	}
 	switch {
-	case b.KG == "":
-		errs = append(errs, field("/kg", "invalid_input.field_required", map[string]any{}))
+	case b.SourceID == "":
+		errs = append(errs, field("/source_id", "invalid_input.field_required", map[string]any{"message": "a trial is of one source: name it by its id (GET /v1/sources lists them), and the candidate is the items or the branch_id to lay over the head, or none to try the definitions the server holds"}))
 	case !ingestsvc.ValidID(b.SourceID):
 		errs = append(errs, field("/source_id", "invalid_input.field_format", map[string]any{"expected": "an id of a source"}))
 	}

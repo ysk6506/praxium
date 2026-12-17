@@ -419,5 +419,5 @@ func (c *call) cancelKGGraph() {
 	if !ok {
 		return
 	}
-	c.ok(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.ok(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }

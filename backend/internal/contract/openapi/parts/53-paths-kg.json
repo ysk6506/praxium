@@ -171,7 +171,7 @@
       "get": {
         "operationId": "getKG",
         "summary": "Get a KG",
-        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213).",
+        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213). meta.allowed_actions lists, besides the edit of the definitions, delete (the request to delete the KG), rekey (the move to the hash key of the installation) and graph_store_cancel (stop the whole copy that runs), each judged by the role and by the state the route would judge it by: delete and rekey say conflict.state while a run of the KG is not over, a move goes on or a request to delete is open, and forbidden.role for a caller who is not an administrator.",
         "tags": ["kg"],
         "x-required-role": ["read"],
         "x-safe": true,

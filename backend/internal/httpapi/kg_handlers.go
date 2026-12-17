@@ -162,7 +162,7 @@ func (c *call) kgOne() {
 	if !ok {
 		return
 	}
-	c.kgOK(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.kgOK(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }
 
 // queryKeys are the keys of a sort as the reads take them.

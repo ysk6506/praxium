@@ -47,6 +47,14 @@ func (c *falkorCopy) stop(kg graph.KGID) bool {
 	return true
 }
 
+// stoppable says whether the whole copy of the KG runs on this server now, which is when it is stopped.
+func (c *falkorCopy) stoppable(kg graph.KGID) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.cancels[kg]
+	return ok
+}
+
 // keepCanceled keeps in the state of the KG that its copy was stopped, with the cursor of the last copy as it was.
 func (c *falkorCopy) keepCanceled(kg graph.KG) {
 	ctx := context.WithoutCancel(c.base)
@@ -60,6 +68,9 @@ func (c *falkorCopy) keepCanceled(kg graph.KG) {
 		c.log.Warn("praxium could not keep that the copy of a KG into FalkorDB was stopped", slog.String("kg", kg.ID.String()), slog.String("cause", ingest.CauseText(err)))
 	}
 }
+
+// RebuildRunning says whether the whole copy of the KG runs on this server now (and CancelRebuild may stop it).
+func (g *graphDesk) RebuildRunning(kg graph.KGID) bool { return g.cp != nil && g.cp.stoppable(kg) }
 
 // CancelRebuild stops the whole copy of a KG that runs now.
 func (g *graphDesk) CancelRebuild(ctx context.Context, ref string) (graph.KG, error) {

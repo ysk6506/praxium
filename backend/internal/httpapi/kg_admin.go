@@ -18,6 +18,15 @@ type KGAdmin interface {
 	CreateKG(ctx context.Context, in KGCreate) (graph.KG, error)
 	// HashKey says which generation of the hash key the KG has and whether it should move.
 	HashKey(ctx context.Context, kg graph.KGID) (KGHashKey, error)
+	// DeleteRefusal is why the request to delete the KG would be refused now (a run that is not over, a request that is open), nil when it would not. RequestDeletion
+	// judges by it.
+	DeleteRefusal(ctx context.Context, kg graph.KG) error
+	// RekeyRefusal is why the job that moves the KG to the hash key would be refused now (a run that is not over, a job that runs), nil when it would not. StartRekey judges
+	// by it.
+	RekeyRefusal(ctx context.Context, kg graph.KG) error
+	// ApprovalRefusal is why the approval that meets the need would not start the deletion now (a run of the KG that is not over), nil when it would. ApproveDeletion
+	// judges by it.
+	ApprovalRefusal(ctx context.Context, no int64) error
 	// RequestDeletion keeps the request to delete a KG; a KG with a request open is a conflict.
 	RequestDeletion(ctx context.Context, kg graph.KG, by, reason string) (KGDeletion, error)
 	// OpenDeletion is the request of a KG that is not over, and false when there is none.

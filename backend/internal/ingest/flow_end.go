@@ -90,7 +90,7 @@ func (r *flowRun) cancelRun() error {
 	switch st.Stage {
 	case RunReceiving, RunComputing:
 	case RunApplying:
-		done, err := r.abandon()
+		done, err := r.takeBack()
 		if err != nil {
 			return err
 		}
@@ -111,6 +111,24 @@ func (r *flowRun) goOn() error {
 	return errGoOn
 }
 
+// takeBack is abandon where an error that does not pass does not keep the run applying for good: the server going down, the lease lost, and a trouble that may pass leave
+// the run to be taken up again, and any other ends it (as failed or canceled, by who asks), since a run that cannot be ended can neither be canceled nor give its KG
+// back.
+func (r *flowRun) takeBack() (bool, error) {
+	done, err := r.abandon()
+	if err == nil {
+		return done, nil
+	}
+	var left flowLeft
+	if errors.As(err, &left) || r.base.Err() != nil || leaseLost(err) {
+		return false, err
+	}
+	if class, _ := ClassifyRunError(err); class == EndTransient {
+		return false, err
+	}
+	return false, nil
+}
+
 // abandon takes back the chunks of the run's apply that are applied, if there are some and the apply is not complete; done says that it is
 // complete, so that nothing is taken back.
 func (r *flowRun) abandon() (bool, error) {
@@ -123,6 +141,10 @@ func (r *flowRun) abandon() (bool, error) {
 	}
 	p, err := r.f.Graph.StagedProgress(r.base, r.applyOf())
 	switch {
+	case kernel.CodeOf(err) == graph.CodeApplyInProgress:
+		// the half done apply is another's (a move of the KG to a new hash key that was stopped, or one that is being abandoned): the run has none of its own to take
+		// back, so it ends. Leaving it would keep it applying for good, with no way to cancel it.
+		return false, nil
 	case err != nil:
 		return false, err
 	case p.State == graph.StagedDone:
@@ -148,7 +170,7 @@ func (r *flowRun) fail(cause error) error {
 	case st.Stage == RunVolatile || st.Stage == RunSettling:
 		return flowLeft{why: LeftStuck, err: cause}
 	case st.Stage == RunApplying:
-		done, err := r.abandon()
+		done, err := r.takeBack()
 		if err != nil {
 			return err
 		}
@@ -262,6 +284,8 @@ var definitionsReasons = map[kernel.Code]string{
 	CodeKGDefinitionsNotMoved: "the KG could not be brought to the definitions this run read by (its storage and the model do not hold one another, " +
 		"or the KG cannot be written now): the server log says why; mend it and run again",
 	graph.CodeLeaseDefinitionsDiffer: "the KG writes with other definitions than the ones this run read by: run again",
+	graph.CodeApplyInProgress: "an apply of the KG is half done and is not this run's, so the run could not be written: when the KG says hash_key.needs_rekey, finish the move " +
+		"to the hash key of the installation (POST /v1/kgs/{kg}/rekeys, and follow the job until it has succeeded), then run again",
 	CodeTempDirUnwritable: "the server cannot write in its temporary directory, where a source with a join refinement keeps its sorted pieces: give the server a writable " +
 		"temporary directory (TMPDIR; on Kubernetes an emptyDir mounted at /tmp), restart it, then run again",
 }

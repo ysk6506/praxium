@@ -531,7 +531,7 @@
       "post": {
         "operationId": "approveKGDeletion",
         "summary": "Approve the deletion of a KG",
-        "description": "Gives the caller's approval. The need is the one of a proposal of the highest risk: two people, one of them with the role admin (a person who holds admin and approver gives both). The one who asked does not approve; a test deployment that allows a single approval (solo approval) takes one. The approval that meets the need starts the deletion in the background (202, state deleting); any other leaves the request waiting (200). For callers who may approve proposals.",
+        "description": "Gives the caller's approval. The need is the one of a proposal of the highest risk: two people, one of them with the role admin (a person who holds admin and approver gives both). The one who asked does not approve, nor does one who approved already (409, reason in the sentence); a test deployment that allows a single approval (solo approval) takes one. The approval that meets the need starts the deletion in the background (202, state deleting), and is refused (409) while a run of the KG is not over: cancel the run and approve again; meta.allowed_actions says approve only to a caller whose approval would be taken; any other leaves the request waiting (200). For callers who may approve proposals.",
         "tags": ["kg"],
         "x-required-role": ["approver", "model_steward", "admin"],
         "x-safe": false,
@@ -847,7 +847,7 @@
       "post": {
         "operationId": "startKGRekey",
         "summary": "Move a KG to the hash key of the installation",
-        "description": "Starts the job that moves a KG hashed with the fixed key of the first generation to the hash key of the installation (ADR-0244): the same work as praxium ingest rekey, which calls the same function. Answers 202 with the job, which the Location names; poll it with GET. A KG that has a run going on is refused (409), and so is a KG that has a job running. A KG that has the key of the installation already ends the job as succeeded with result.already true. The job stops when the server stops: it is failed with the code server_stopped and is started again. Only administrators.",
+        "description": "Starts the job that moves a KG hashed with the fixed key of the first generation to the hash key of the installation (ADR-0244): the same work as praxium ingest rekey, which calls the same function. Answers 202 with the job, which the Location names; poll it with GET. A KG that has a run going on is refused (409), and so is a KG that has a job running. While a job runs no run is started in the KG (reason rekey_running); a job that was stopped halfway is finished by another one, which takes up the rows that are left, and until then no run is started either (reason graph_apply_in_progress). A KG that has the key of the installation already ends the job as succeeded with result.already true. The job stops when the server stops: it is failed with the code server_stopped and is started again. Only administrators.",
         "tags": ["kg"],
         "x-required-role": ["admin"],
         "x-safe": false,
@@ -1756,7 +1756,7 @@
       "post": {
         "operationId": "rerunSyncRun",
         "summary": "Run a run again",
-        "description": "Starts a new run of the same KG and source, applied the same way (at once or after a review), once the run is over. The new run is a run of its own: the Location names it and meta.rerun_of names the run it repeats. What the first run was told to accept is not carried over: a run again says it (accept) as a start does, and read says full to read every dataset whole. A run that is not over is refused (409). The Idempotency-Key is needed. For operators.",
+        "description": "Starts a new run of the same KG and source, applied the same way (at once or after a review), once the run is over. The new run is a run of its own: the Location names it and meta.rerun_of names the run it repeats. What the first run was told to accept is not carried over: a run again says it (accept) as a start does, and read says full to read every dataset whole. A run that is not over is refused (409), and so is a run whose source or KG would refuse a start (the same reasons as POST /v1/sync-runs); meta.allowed_actions of the run says rerun only when the start would be taken. The Idempotency-Key is needed. For operators.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,
@@ -1967,7 +1967,7 @@
       "post": {
         "operationId": "pauseSource",
         "summary": "Pause a source",
-        "description": "Stops the source from starting a run, by hand or by its schedule, until it is resumed, and asks the runs it has going on to stop (meta.runs_cancel_asked says which). It is kept in the server, so a restart does not let the source go. The source says paused true and held true. For operators.",
+        "description": "Stops the source from starting a run, by hand or by its schedule, until it is resumed, and asks the runs it has going on to stop (meta.runs_cancel_asked says which). It is kept in the server, so a restart does not let the source go. The source says paused true and held true. A source that is paused already is refused (409, reason already_paused). For operators.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,
@@ -2096,7 +2096,7 @@
       "post": {
         "operationId": "resumeSource",
         "summary": "Resume a source",
-        "description": "Lifts the pause of a source. A hold that a secret put on the source stays: it is lifted with POST /v1/secrets/{secret_id}:release-sources, and held says whether one is left. For operators.",
+        "description": "Lifts the pause of a source. A hold that a secret put on the source stays: it is lifted with POST /v1/secrets/{secret_id}:release-sources, and held says whether one is left. A source that is not paused is refused (409, reason not_paused). For operators.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,
@@ -2215,7 +2215,7 @@
       "post": {
         "operationId": "resetSourceBreaker",
         "summary": "Reset the breaker of a source",
-        "description": "Closes the breaker of a source that failed again and again, so that it is reached at once; meta.breaker_was_open says whether it was open. The breaker is in the memory of the server that reaches the source. For operators.",
+        "description": "Closes the breaker of a source that failed again and again, so that it is reached at once; meta.breaker_was_open is true, since a breaker that is closed is refused (409, reason breaker_closed). The breaker is in the memory of the server that reaches the source. For operators.",
         "tags": ["ingest"],
         "x-required-role": ["operator"],
         "x-safe": false,

@@ -103,7 +103,7 @@ func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
 func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 	id := kernel.RunRef(run.ID)
 	over := ingestsvc.StageOver(run.Stage)
-	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !over), c.ingestAction("rerun", "sync-run", id, over)}
+	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !over), c.ingestAction("rerun", "sync-run", id, over && c.rerunnable(run.Source, run.KG))}
 	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
 		// only a run that is applied after its review has a confirm and a discard to offer
 		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation

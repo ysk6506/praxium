@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -38,18 +39,19 @@ func TestRstSourceStatusFollowsTheBreakerAndThePause(t *testing.T) {
 		}
 	}
 	over := rstDo(t, s, http.MethodGet, "/v1/sync-runs/"+last, "")
-	if acts := rstActions(over.doc); !acts["rerun"] || acts["cancel"] {
-		t.Errorf("the actions of a run that is over: %v %s", acts, over.text)
+	if acts := rstActions(over.doc); acts["rerun"] || acts["cancel"] {
+		t.Errorf("the actions of a run that is over while its source is cut off: %v %s", acts, over.text)
 	}
 	cut := rstDo(t, s, http.MethodGet, "/v1/sources/src_files", "")
 	if irwAt(cut.doc, "data", "breaker_open_until") == nil {
 		t.Fatalf("the source says its breaker is closed after five failures: %s", cut.text)
 	}
-	if acts := rstActions(cut.doc); !acts["reset-breaker"] || !acts["pause"] || acts["resume"] || !acts["start"] {
+	if acts := rstActions(cut.doc); !acts["reset-breaker"] || !acts["pause"] || acts["resume"] || acts["start"] {
 		t.Errorf("the actions of a source that is cut off: %v", acts)
 	}
-	if blocked := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-blocked", `{"kg":"main","source_id":"src_files"}`); blocked.status == http.StatusAccepted {
-		t.Errorf("a source that is cut off started a run: %s", blocked.text)
+	blocked := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-blocked", `{"kg":"main","source_id":"src_files"}`)
+	if blocked.status != http.StatusConflict || irwAt(blocked.doc, "params", "reason") != "breaker_open" || !strings.Contains(blocked.text, "breaker") {
+		t.Errorf("a source that is cut off started a run, or the refusal does not say why: %d %s", blocked.status, blocked.text)
 	}
 	reset := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:reset-breaker", "rst-reset", `{}`)
 	if reset.status != http.StatusOK || irwAt(reset.doc, "meta", "breaker_was_open") != true || irwAt(reset.doc, "data", "breaker_open_until") != nil {
@@ -58,8 +60,11 @@ func TestRstSourceStatusFollowsTheBreakerAndThePause(t *testing.T) {
 	if acts := rstActions(reset.doc); acts["reset-breaker"] {
 		t.Errorf("a reset is offered for a breaker that is closed: %v", acts)
 	}
-	if again := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:reset-breaker", "rst-reset-2", `{}`); irwAt(again.doc, "meta", "breaker_was_open") != false {
-		t.Errorf("the second reset: %s", again.text)
+	if again := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:reset-breaker", "rst-reset-2", `{}`); again.status != http.StatusConflict || irwAt(again.doc, "params", "reason") != "breaker_closed" {
+		t.Errorf("the second reset of a closed breaker: %d %s", again.status, again.text)
+	}
+	if acts := rstActions(rstDo(t, s, http.MethodGet, "/v1/sync-runs/"+last, "").doc); !acts["rerun"] || acts["cancel"] {
+		t.Errorf("the actions of a run that is over once the breaker is closed: %v", acts)
 	}
 	// the pause
 	paused := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:pause", "rst-pause", `{}`)
@@ -67,12 +72,21 @@ func TestRstSourceStatusFollowsTheBreakerAndThePause(t *testing.T) {
 		t.Errorf("the source after the pause: %v %s", acts, paused.text)
 	}
 	one := rstDo(t, s, http.MethodGet, "/v1/sources/src_files", "")
-	if acts := rstActions(one.doc); irwAt(one.doc, "data", "paused") != true || acts["pause"] || !acts["resume"] {
+	if acts := rstActions(one.doc); irwAt(one.doc, "data", "paused") != true || acts["pause"] || !acts["resume"] || acts["start"] {
 		t.Errorf("the source read while it is paused: %v %s", acts, one.text)
 	}
+	if again := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:pause", "rst-pause-2", `{}`); again.status != http.StatusConflict || irwAt(again.doc, "params", "reason") != "already_paused" {
+		t.Errorf("the pause of a source that is paused: %d %s", again.status, again.text)
+	}
+	if held := rstDo(t, s, http.MethodPost, "/v1/sync-runs", "rst-held", `{"kg":"main","source_id":"src_files"}`); held.status != http.StatusConflict || irwAt(held.doc, "params", "reason") != "held" {
+		t.Errorf("a run of a source that is paused: %d %s", held.status, held.text)
+	}
 	resumed := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:resume", "rst-resume", `{}`)
-	if acts := rstActions(resumed.doc); irwAt(resumed.doc, "data", "paused") != false || !acts["pause"] || acts["resume"] {
+	if acts := rstActions(resumed.doc); irwAt(resumed.doc, "data", "paused") != false || !acts["pause"] || acts["resume"] || !acts["start"] {
 		t.Errorf("the source after the resume: %v %s", acts, resumed.text)
+	}
+	if again := rstDo(t, s, http.MethodPost, "/v1/sources/src_files:resume", "rst-resume-2", `{}`); again.status != http.StatusConflict || irwAt(again.doc, "params", "reason") != "not_paused" {
+		t.Errorf("the resume of a source that is not paused: %d %s", again.status, again.text)
 	}
 	// the file comes, and the run succeeds now the breaker is closed
 	rstOK(t, "upload", rstUpload(t, s, "src_files", "rst-up-file", "ds_servers", "servers.csv", []byte(rstCSV)), http.StatusCreated)

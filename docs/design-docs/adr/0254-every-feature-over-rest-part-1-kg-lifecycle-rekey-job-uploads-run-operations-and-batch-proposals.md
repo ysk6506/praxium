@@ -9,6 +9,11 @@ enforced_by:
   - backend/cmd/praxium/rst_rekey_pg_test.go
   - backend/cmd/praxium/rst_deletecopy_pg_test.go
   - backend/cmd/praxium/rst_breaker_pg_test.go
+  - backend/cmd/praxium/rst_runs_pg_test.go
+  - backend/internal/httpapi/ingestrest_actions_test.go
+  - backend/internal/httpapi/kgadmin_actions_test.go
+  - backend/internal/httpapi/wording_test.go
+  - backend/internal/ingest/flw_end_test.go
   - backend/internal/pgingest/rst_kgadmin_test.go
   - backend/internal/filesource/pages_scale_test.go
   - apps/web/src/rst-screen.test.tsx
@@ -28,7 +33,7 @@ updates_docs:
 amends:
   - adr: "0252"
     what: "`model apply`가 서버로 갈 때 오버레이마다 제안 하나가 아니라 파일 전체가 제안 하나(묶음)이다. 지우기와 만들기가 한 제안에 있어 위험 등급은 가장 높은 것이고 승인은 한 번이다"
-decision_hash: bcd2a45ffd62a0f6
+decision_hash: f2b825e69d746bd3
 ---
 # ADR-0254 제품의 기능은 REST만으로 끝까지 된다 (1부)
 
@@ -48,13 +53,15 @@ decision_hash: bcd2a45ffd62a0f6
 
 ### 결정 1. KG 만들기: `POST /v1/kgs`
 
-본문 `{name, role}`로 빈 KG를 만든다. `role`은 `production`, `test`, `candidate`이고 꼭 보낸다. `production`은 이름이 `main`이어야 하고, 나머지는 소문자·숫자·`_`·`-`로 1~63자이며 소문자나 숫자로 시작하고 `main`이 아니다. 틀리면 `422`와 필드별 오류, 이름이 겹치면 `409`이다. 응답은 `201`과 `Location: /v1/kgs/{id}`, 본문은 KG 자원(ADR-0253)이다. 만든 KG는 해시 키 세대 2를 곧바로 받는다(설치의 해시 키가 있어야 하고 없으면 서버가 만든다, ADR-0244). **빈 KG에서 곧바로 트라이얼을 할 수 있다**(결정 5). `admin`만 만든다(새 능력 `manage_kgs`, 접근 제어 문서 4절의 표). PostgreSQL 저장소가 아니면 `503 server.feature_disabled`이다. 감사 기록에 `kg_created`를 남긴다.
+본문 `{name, role}`로 빈 KG를 만든다. `role`은 `production`, `test`, `candidate`이고 꼭 보낸다. `production`은 이름이 `main`이어야 하고, 나머지는 소문자·숫자·`_`·`-`로 1~63자이며 소문자나 숫자로 시작하고 `main`이 아니다. 틀리면 `422`와 필드별 오류, 이름이 겹치면 `409`이다(`main`은 `production`인 KG가 이미 있을 때만 겹친다. 다른 KG가 있어도 `main`을 만들 수 있다). 응답은 `201`과 `Location: /v1/kgs/{id}`, 본문은 KG 자원(ADR-0253)이다. 만든 KG는 해시 키 세대 2를 곧바로 받는다(설치의 해시 키가 있어야 하고 없으면 서버가 만든다, ADR-0244). **빈 KG에서 곧바로 트라이얼을 할 수 있다**(결정 5). `admin`만 만든다(새 능력 `manage_kgs`, 접근 제어 문서 4절의 표). 만들기, 지우기 요청, 해시 키 옮기기와 그 취소에서 역할이 없어 `403`이 나면 `params.ability`는 `manage_kgs`이다. PostgreSQL 저장소가 아니면 `503 server.feature_disabled`이다. 감사 기록에 `kg_created`를 남긴다.
 
-KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지우기 요청이 열려 있으면 `id`와 `state`, 없으면 null)을 더 말한다. 상태(`state`)는 전부터 있던 필드이다.
+KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지우기 요청이 열려 있으면 `id`와 `state`, 없으면 null)을 더 말한다. 상태(`state`)는 전부터 있던 필드이다. KG의 읽기는 `meta.allowed_actions`에 전부터 있던 `edit`에 더해 `delete`(지우기 요청), `rekey`(해시 키 옮기기), `graph_store_cancel`(도는 전체 복사 멈추기)을 말한다. 각각 역할(`manage_kgs`, 복사 멈추기는 `admin`과 `operator`)과 상태를 길이 판단하는 같은 검사로 따진다: 끝나지 않은 실행이나 열린 요청이나 도는 작업이 있으면 `delete`와 `rekey`는 `allowed: false`(`conflict.state`)이다.
 
 ### 결정 2. KG 지우기: 요청, 승인, 곧바로 실제 삭제
 
 `DELETE /v1/kgs/{kg}`는 **지우기 요청**만 만들고 아무것도 지우지 않는다. 요청에는 `If-Match`(호출자가 읽은 KG의 ETag, 없으면 428, 다르면 412)와 질의 문자열 `confirm`(KG의 이름. 다르면 `400 invalid_input.param_invalid`)이 필요하고 `reason`(이유)은 고른다. `admin`만 요청한다. 요청이 만들어지면 `202`, `Location: /v1/kg-deletions/{deletion_id}`이다. 같은 KG에 열린 요청이 있거나 KG에 열린 실행이 있으면 `409`이다(수집이 끝난 뒤에 다시 요청한다).
+
+**요청과 실행이 겹칠 때는 승인하는 때에 다시 본다.** 요청을 만든 뒤에 시작한 실행이 있을 수 있으므로, 요건을 채워 삭제를 시작하게 되는 승인(요건이 모자란 첫 승인은 기록만 하므로 아니다)은 그 KG에 끝나지 않은 실행이 있거나 해시 키 옮기기 작업이 돌고 있으면 `409`이다. 문장이 실행의 번호와 길을 말한다(실행을 취소하거나 끝나기를 기다린 뒤, 옮기기는 끝나기를 기다리거나 멈춘 뒤 다시 승인한다). 삭제가 시작된 뒤(`deleting`)에는 그 KG에 새 실행을 시작하지 않는다(`409`, `params.reason: deleting`). 이 방식을 택한 까닭은 요청에서 승인까지 몇 시간이 걸릴 수 있어 요청 때만 보면 늦게 시작한 실행이 삭제와 부딪치기 때문이고, 승인을 막는 대신 실행을 막는 길(요청이 열린 동안 새 실행 거절)은 승인되지 않을 요청이 KG를 오래 잠그므로 쓰지 않았다. 요청의 읽기는 `approve`를 이 검사까지 따져서 말한다: 요청한 사람, 이미 승인한 사람, 승인 역할이 없는 사람, 승인하면 삭제가 시작되는데 끝나지 않은 실행이나 도는 옮기기 작업이 있는 경우에는 `allowed: false`이다.
 
 지우기는 **위험 등급 R3**이다(되돌릴 수 없고 모든 소비자에게 닿는다). 승인 요건은 정의의 제안과 같은 규칙표이다(`proposalcheck.NeedOf`): 사람 둘이고 그 가운데 하나는 `admin`과 `approver`를 함께 가진 사람이다(ADR-0252). 요청한 사람은 승인할 수 없고(`solo_approval`을 켠 시험 배포만 한 번의 승인으로 충분하다), 한 사람이 두 번 승인하지도 못한다. 요청의 응답은 제안과 같은 모양의 `approval_requirements`(요건, 채운 것, 모자란 것)를 준다.
 
@@ -79,7 +86,7 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | `GET /v1/kgs/{kg}/rekeys`, `GET /v1/kgs/{kg}/rekeys/{rekey_id}` | 작업의 목록과 하나. 번호 `RK-000001`. 상태 `running`, `succeeded`, `failed`, `canceled`, 옮긴 객체와 링크의 수, 봉인한 버전, 원인 |
 | `POST /v1/kgs/{kg}/rekeys/{rekey_id}:cancel` | 취소를 요청한다(`202`). 작업은 조각 사이에서 멈추고 `canceled`가 된다. 끝난 작업은 409. 멈추면 쓴 조각은 그대로 두고 KG는 전과 같게 읽힌다. 다시 만들면 나머지를 옮긴다 |
 
-`admin`이 한다(`manage_kgs`). 작업은 서버 안에서 돌고 **명령줄 `praxium ingest rekey`와 같은 함수(`moveKG`)가 행을 옮긴다.** 명령줄은 여전히 데이터베이스를 직접 열어 그 함수를 부르고(서버가 없을 때의 길), 서버가 도는 동안 두 길이 겹치지 않는 것은 KG의 임차권이 지킨다. 옮기기는 조각을 이어 쓰는 한 번의 적용이고 읽는 쪽은 마지막 조각을 쓰기 전에는 새 행을 보지 못한다. 조각 사이에서 멈추면(취소, 실패, 서버가 죽음) 그 적용은 반쯤 쓴 채로 남고 KG는 전과 같게 읽힌다. 멈춘 KG는 새 세대의 키를 이미 받았고 옮기지 못한 행이 남아 있다(행마다 어느 키로 해시했는지가 변경 번호로 가려진다). KG의 읽기는 `hash_key.needs_rekey: true`로 "다시 옮기라"고 말한다(가장 나중 작업이 `canceled`나 `failed`일 때). **새 작업은 반쯤 쓴 적용을 이어 간다**: 옮긴 행은 두고 나머지만 옮겨 마지막 조각에서 적용을 끝내고 버전을 봉인하며, 끝나면 `needs_rekey`가 `false`이다. 이 일을 위해 옮기기의 적용 번호는 `rekey-`로 시작하고(`graph.Applier.Rekey`), 다른 적용이 반쯤 쓴 채일 때는 이어 가지 않고 `graph_apply_in_progress`로 거절한다(수집 실행이 쓴 조각은 옮기기가 건드리지 않는다). 반쯤 쓴 적용이 있는 동안에는 그 KG의 수집 실행이 같은 이유로 거절되므로, `needs_rekey`가 `true`이면 작업을 다시 만든다. 취소는 작업을 돌리는 서버 안에서만 멈춘다(문맥을 끝낸다): 그 서버가 아닌 쪽에서 온 취소는 요청이 기록되기만 하고, 서버가 죽어 끊긴 작업은 다음 시작 때 `failed`(`server_stopped`)가 되어 다시 만들 수 있다. 감사 기록에 `kg_rekey_started`, `kg_rekey_cancel_asked`를 남긴다.
+`admin`이 한다(`manage_kgs`). 작업은 서버 안에서 돌고 **명령줄 `praxium ingest rekey`와 같은 함수(`moveKG`)가 행을 옮긴다.** 명령줄은 여전히 데이터베이스를 직접 열어 그 함수를 부르고(서버가 없을 때의 길), 서버가 도는 동안 두 길이 겹치지 않는 것은 KG의 임차권이 지킨다. 옮기기는 조각을 이어 쓰는 한 번의 적용이고 읽는 쪽은 마지막 조각을 쓰기 전에는 새 행을 보지 못한다. 조각 사이에서 멈추면(취소, 실패, 서버가 죽음) 그 적용은 반쯤 쓴 채로 남고 KG는 전과 같게 읽힌다. 멈춘 KG는 새 세대의 키를 이미 받았고 옮기지 못한 행이 남아 있다(행마다 어느 키로 해시했는지가 변경 번호로 가려진다). KG의 읽기는 `hash_key.needs_rekey: true`로 "다시 옮기라"고 말한다(가장 나중 작업이 `canceled`나 `failed`일 때). **새 작업은 반쯤 쓴 적용을 이어 간다**: 옮긴 행은 두고 나머지만 옮겨 마지막 조각에서 적용을 끝내고 버전을 봉인하며, 끝나면 `needs_rekey`가 `false`이다. 이 일을 위해 옮기기의 적용 번호는 `rekey-`로 시작하고(`graph.Applier.Rekey`), 다른 적용이 반쯤 쓴 채일 때는 이어 가지 않고 `graph_apply_in_progress`로 거절한다(수집 실행이 쓴 조각은 옮기기가 건드리지 않는다). 반쯤 쓴 적용이 있는 동안에는 그 KG에 수집 실행을 시작하지 않는다: 시작이 곧바로 `409 conflict.state_not_allowed`(`params.reason: graph_apply_in_progress`)로 거절되고 문장이 "옮기기가 중간에 멈췄다"고, 고치는 길(`POST /v1/kgs/{kg}/rekeys`를 다시 만들어 `succeeded`까지 따라간다)을 말한다. 옮기기 작업이 `running`인 동안의 시작도 `409`이다(`params.reason: rekey_running`). 실행을 받아 두고 기다리게 하지 않는다. 그러므로 `needs_rekey`가 `true`이면 작업을 다시 만든다. 이 틈을 지나 적용 단계에서 그 오류가 나더라도(시작과 적용 사이에 일어난 일, 다른 서버의 일) 실행은 `applying`에 남지 않고 `failed`로 끝나며 원인은 같은 문장이다. 취소는 작업을 돌리는 서버 안에서만 멈춘다(문맥을 끝낸다): 그 서버가 아닌 쪽에서 온 취소는 요청이 기록되기만 하고, 서버가 죽어 끊긴 작업은 다음 시작 때 `failed`(`server_stopped`)가 되어 다시 만들 수 있다. 감사 기록에 `kg_rekey_started`, `kg_rekey_cancel_asked`를 남긴다.
 
 ### 결정 4. 그래프 저장소 다시 적재를 취소한다
 
@@ -105,14 +112,18 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 
 | 경로 | 하는 일 |
 |---|---|
-| `POST /v1/sync-runs/{run_id}:rerun` | 끝난 실행과 같은 KG, 같은 소스, 같은 적용 방식으로 새 실행을 시작한다. `202`, `Location`은 **새 실행**이고 응답의 `meta.rerun_of`가 옛 실행이다. 본문은 고르는 `accept`, `read`이다. 끝나지 않은 실행은 409 |
+| `POST /v1/sync-runs/{run_id}:rerun` | 끝난 실행과 같은 KG, 같은 소스, 같은 적용 방식으로 새 실행을 시작한다. `202`, `Location`은 **새 실행**이고 응답의 `meta.rerun_of`가 옛 실행이다. 본문은 고르는 `accept`, `read`이다. 끝나지 않은 실행은 409이고, 소스나 KG가 시작을 거절할 상태(멈춤, 보류, 차단기, 옮기기)여도 같은 이유로 409이다 |
 | `POST /v1/sources/{source_id}:pause` | 소스를 멈춘다(보류). 운영자가 직접 보류한 것은 비밀이 샌 것으로 보류한 것과 같은 장치(`SourceHolds`)이고, 시작과 일정과 스트림이 모두 이를 지킨다. 돌고 있는 실행은 취소를 요청한다(`meta.runs_cancel_asked`) |
 | `POST /v1/sources/{source_id}:resume` | 직접 멈춘 것을 푼다. 시크릿 때문에 보류한 것은 풀지 않는다 |
 | `POST /v1/sources/{source_id}:reset-breaker` | 연달아 실패해 열린 차단기를 닫는다(`meta.breaker_was_open`). 차단기는 서버의 메모리에 있다 |
 
 **서버를 다시 띄우면 차단기는 닫힌다.** 차단기가 연달아 실패를 세는 값과 열린 때는 서버 프로세스의 메모리에 있고 저장하지 않는다. 그래서 서버가 다시 뜨면 모든 소스의 차단기가 닫히고 실패를 처음부터 센다. 여러 서버가 돌면 서버마다 자기 차단기를 가진다(`:reset-breaker`는 응답한 서버의 것만 닫는다). 이것이 허용되는 까닭은 차단기가 소스를 보호하는 속도 조절일 뿐 사실의 기록이 아니기 때문이다: 닫힌 채 다시 뜨면 소스는 다시 시도되고, 계속 실패하면 다섯 번 뒤에 다시 열린다. 반대로 **멈춤(`:pause`)은 보류 장치에 저장되어 재시작을 넘는다.** 소스의 읽기는 지금 서버가 아는 상태를 말한다: `breaker_open_until`은 차단기가 지금 열려 있을 때만 시각이 있고(닫혔거나 재시작했거나 풀었으면 `null`), `paused`와 `held`는 보류 장치를 읽은 값이다. `:reset-breaker`의 응답은 닫은 뒤의 소스이다.
 
-**지금 할 수 있는 동작은 `meta.allowed_actions`가 말한다.** 실행의 읽기는 `cancel`(끝나지 않았을 때)과 `rerun`(끝났을 때)을, 소스의 읽기와 `:pause`, `:resume`, `:reset-breaker`의 응답은 `start`, `pause`(멈추지 않았을 때), `resume`(멈췄을 때), `reset-breaker`(차단기가 열려 있을 때)를 말하고, 호출자에게 역할이 없으면 사유 코드와 함께 `allowed: false`이다. 웹의 실행 화면은 "같은 설정으로 다시 실행" 단추를 `rerun`이 허용인지로만 정하고 역할과 단계를 스스로 따지지 않는다.
+**지금 할 수 있는 동작은 `meta.allowed_actions`가 말한다.** 실행의 읽기는 `cancel`(끝나지 않았을 때)과 `rerun`(끝났을 때)을, 소스의 읽기와 `:pause`, `:resume`, `:reset-breaker`의 응답은 `start`(서버가 지금 시작을 받아 줄 때만 허용: 멈추거나 보류하거나 차단기가 열렸거나 일정 밖이거나 끝나지 않은 실행이 있으면 아니다), `pause`(멈추지 않았을 때), `resume`(멈췄을 때), `reset-breaker`(차단기가 열려 있을 때)를 말한다. 실행의 `rerun`은 끝난 실행이고 그 소스가 시작을 받아 주고 그 KG도 받아 줄 때만 허용이다. 호출자에게 역할이 없으면 사유 코드와 함께 `allowed: false`이다. 동작이 말하는 것과 서버가 받는 것이 어긋나지 않도록 동작의 판단은 핸들러가 쓰는 검사를 그대로 부른다(`ingestsvc.SourceStartRefusal`, `KGStartRefusal`, 지우기와 옮기기는 `KGAdmin.DeleteRefusal`, `RekeyRefusal`, `ApprovalRefusal`). 소스의 `start`는 소스만 따지고 KG는 시작하는 호출이 정하므로 KG 쪽 이유는 `rerun`과 시작의 거절이 말한다.
+
+**상태에 맞지 않는 동작은 같은 모양으로 `409`이다.** 멈춘 소스를 다시 멈추기, 멈추지 않은 소스를 풀기, 닫힌 차단기를 닫기는 `409 conflict.state_not_allowed`이고 `params.reason`이 `already_paused`, `not_paused`, `breaker_closed`이다(허용하지 않는다고 말한 동작이 `200`을 받지 않게 한다). 시작의 `409`는 이유(`disabled`, `held`, `breaker_open`, `outside_window`)를 `params.reason`뿐 아니라 문장과 `fix`에도 말한다. 그래서 `meta.breaker_was_open`은 `:reset-breaker`가 성공하면 늘 `true`이다.
+
+**적용 단계에서 오류가 나는 실행은 끝난다.** 적용 중에 오류가 나면 실행은 이미 쓴 조각을 되돌리고 `failed`(취소를 요청받았으면 `canceled`)로 끝나며 원인은 공용 결과 모델(`end`)로 읽힌다. 되돌리는 일이 오류를 내는 경우에도(반쯤 쓴 적용이 이 실행의 것이 아니거나, 되돌릴 수 없는 오류) 실행은 `applying`에 남지 않고 끝난다: 서버가 내려가거나 임차권을 잃거나 잠깐의 오류만 실행을 두고 다음에 다시 이어 받는다. 이 규칙이 없으면 끝나지 않는 실행이 KG를 붙잡아 새 옮기기와 삭제까지 막고 REST로는 풀 길이 없다. 웹의 실행 화면은 "같은 설정으로 다시 실행" 단추를 `rerun`이 허용인지로만 정하고 역할과 단계를 스스로 따지지 않는다.
 
 **다시 실행을 `:rerun`으로 한 이유.** 같은 소스로 `POST /v1/sync-runs`를 다시 보내도 되지만, 그러면 호출자가 옛 실행의 KG와 소스와 적용 방식을 읽어 다시 써야 하고 "이것을 다시 했다"는 관계가 감사에 남지 않는다. 실행의 다른 동작(`:cancel`, `:confirm`, `:discard`)과 같은 자리에 있고, 안전장치 수락(`accept`)은 옛 실행에서 이어받지 않고 본문으로만 받는다(한 번 받아들인 위험을 자동으로 되풀이하지 않는다). 권한은 `run_sources`(`operator`)이다. 소스의 읽기에는 `paused`(이 경로로 멈춤), `held`(보류 전체)가 더해지고 `breaker_open_until`은 전부터 있다. 감사 기록에 `sync_run_rerun`, `source_paused`, `source_resumed`, `source_breaker_reset`을 남긴다.
 
@@ -144,6 +155,10 @@ KG 목록과 단건은 `hash_key`(`generation`, `needs_rekey`)와 `deletion`(지
 | 첫 관리자 만들기(`praxium admin bootstrap`) | 인증하는 이가 아직 없다. 서버를 띄운 기계에서만 한다(ADR-0044) |
 | 토큰 복구(관리자 토큰을 잃었을 때) | 같은 이유이다. 서버 기계의 파일 권한이 신원이다(ADR-0044) |
 | 서버 시작 설정(플래그: 저장소, 주소, 입력 폴더, 데이터 폴더, 키 파일 등) | 서버가 뜨기 전의 일이고 REST가 닿을 서버가 없다. 서버가 읽는 폴더와 키 파일은 배포가 먼저 마련한다 |
+| 데이터베이스 보호 설정(`praxium api harden`) | 서버가 데이터베이스를 쓰기 전에 하는 설치 단계의 일이다. 서버가 쓰는 계정의 권한을 정하므로 그 계정으로 도는 서버가 대신할 수 없다 |
+| 비밀 키 파일 만들기(`praxium secret keygen`) | 서버가 뜨기 전에 있어야 하는 파일(`-secrets-key-file`)을 만든다. 서버가 자기가 읽을 키를 스스로 만들어 두면 키가 서버와 같은 곳에 놓인다 |
+
+웹훅 비밀은 이 ADR에서 REST로 옮기지 않는다. 웹훅 비밀을 REST로 다루는 일은 ADR-0256(2부의 b)에서 한다. 위 표는 서버가 뜨기 전의 설정만 담고, 그 뒤에 하는 일은 모두 REST로 된다.
 
 그 밖의 기능은 REST로 된다. 명령줄은 같은 서버 코드를 부르는 겉모습이고, 서버가 없을 때(처음 설치, 오프라인)만 데이터베이스나 폴더를 직접 연다.
 

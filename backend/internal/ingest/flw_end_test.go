@@ -134,6 +134,14 @@ func TestFlwAFailedRunEndsByTheClassOfItsErrorWithItsApplyAbandonedAndIsNotEnded
 		{"no plan of the source", func(f *flwFake) { f.src = 99 }, RunEnd{Stage: RunFailed, Class: EndConfig, Code: string(CodeDefinitionsChanged)}, "", false},
 		{"a chunk", func(f *flwFake) { f.fail["Chunk"] = []error{nil, errors.New("broken")} },
 			RunEnd{Stage: RunFailed, Class: EndProduct, Code: string(kernel.CodeInternal)}, "", true},
+		{"a half done apply that is another's", func(f *flwFake) {
+			half := kernel.Errorf(graph.CodeApplyInProgress, "an apply of the KG is open")
+			f.fail["StagedProgress"] = []error{half, half}
+		}, RunEnd{Stage: RunFailed, Class: EndTransient, Code: string(graph.CodeApplyInProgress)}, "", false},
+		{"a chunk and an abandon that both break", func(f *flwFake) {
+			f.fail["Chunk"] = []error{nil, errors.New("broken")}
+			f.fail["Abandon"] = []error{errors.New("the apply cannot be taken back")}
+		}, RunEnd{Stage: RunFailed, Class: EndProduct, Code: string(kernel.CodeInternal)}, "", true},
 		{"the head that keeps moving", func(f *flwFake) {
 			moved := kernel.Errorf(graph.CodeHeadMoved, "moved")
 			f.fail["Chunk"] = []error{moved, moved, moved, moved}

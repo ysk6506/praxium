@@ -160,7 +160,7 @@ func (rn *run) rpcError(doc map[string]any) error {
 
 // secretNotPutIn is the answer to a source that refers to a secret the store does not hold (REQ-440): a definition may be stored before
 // its secret is put in, and the run and the check say what to do.
-const secretNotPutIn = "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are"
+const secretNotPutIn = "the secret the source refers to is not put in yet: put its value in (POST /v1/secrets makes the secret, POST /v1/secrets/{secret_id}/versions gives it a value; or praxium secret put) and try again; the source and its address stay as they are"
 
 // openError says what a failure to open a secret is: the secret may not be used for this source and address, or is not
 // there, or is of no use (the setting's); or the store or its key is at fault (the product's). The error of the caller's

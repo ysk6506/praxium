@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"slices"
 
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
@@ -90,6 +91,20 @@ type pauseBody struct {
 	Reason string `json:"reason"`
 }
 
+// sourcePaused says whether the source is paused by this API (its pause is a hold under the key of the pause).
+func (c *call) sourcePaused(id string) bool {
+	if c.s.holds == nil {
+		return false
+	}
+	by, err := c.s.holds.HeldBy(c.r.Context(), pauseKey(id))
+	return err == nil && slices.Contains(by, id)
+}
+
+// sourceStateRefused answers an action that the state of the source does not allow, with the reason in the sentence: the hint of the action said no.
+func (c *call) sourceStateRefused(id, reason, message, fix string) {
+	c.fail("conflict.state_not_allowed", map[string]any{"resource": "source", "id": id, "reason": reason, "message": message, "fix": fix})
+}
+
 // holdsOfSources finds the holds and the service of the runs for the actions on a source, and the source of the path.
 func (c *call) sourceControl(verb string) (id string, svc IngestService, ok bool) {
 	if svc, ok = c.ingestService(); !ok {
@@ -121,6 +136,10 @@ func (c *call) pauseSource() {
 	}
 	var body pauseBody
 	if !c.readIdempotent(&body) {
+		return
+	}
+	if c.sourcePaused(id) {
+		c.sourceStateRefused(id, "already_paused", "The source is paused already.", "Resume it with POST /v1/sources/{source_id}:resume if it should run.")
 		return
 	}
 	if err := c.s.holds.Hold(c.r.Context(), c.subject, pauseKey(id), []string{id}, body.Reason); err != nil {
@@ -157,6 +176,10 @@ func (c *call) resumeSource() {
 	if !ok || !c.readIdempotent(&struct{}{}) {
 		return
 	}
+	if !c.sourcePaused(id) {
+		c.sourceStateRefused(id, "not_paused", "The source is not paused, so there is nothing to resume.", "Read the source: paused says whether it is, and held says whether any hold (a secret's too) keeps it from running.")
+		return
+	}
 	if _, err := c.s.holds.Release(c.r.Context(), c.subject, pauseKey(id)); err != nil {
 		c.s.log.Error("a source could not be resumed", "error", err.Error(), "trace_id", c.trace)
 		c.fail("server.unavailable", nil)
@@ -175,6 +198,10 @@ func (c *call) resetSourceBreaker() {
 	r, can := svc.(BreakerResetter)
 	if !can {
 		c.featureOff(featureIngest)
+		return
+	}
+	if info, err := svc.Source(c.r.Context(), id); err == nil && info.BreakerUntil.IsZero() {
+		c.sourceStateRefused(id, "breaker_closed", "The breaker of the source is closed, so there is nothing to reset.", "Read the source: breaker_open_until says until when its breaker is open, and is null while it is closed.")
 		return
 	}
 	was := r.ResetBreaker(id)
@@ -203,11 +230,32 @@ func (c *call) answerSource(svc IngestService, id string, extra map[string]any) 
 func (c *call) sourceActions(id string, view map[string]any, source ingestsvc.SourceInfo) []allowedAction {
 	paused, _ := view["paused"].(bool)
 	return []allowedAction{
-		c.ingestAction("start", "source", id, true),
+		c.ingestAction("start", "source", id, c.sourceStartable(id)),
 		c.ingestAction("pause", "source", id, !paused),
 		c.ingestAction("resume", "source", id, paused),
 		c.ingestAction("reset-breaker", "source", id, !source.BreakerUntil.IsZero()),
 	}
+}
+
+// StartRefuser is what the service of the runs may also say: why a start would be refused now, from the same checks a start makes, so that the actions a read lists do not
+// say yes to what the start refuses.
+type StartRefuser interface {
+	// SourceStartRefusal is why a start of the source is refused for its own sake (disabled, on hold, outside its windows, its breaker open, a run that is not over); nil when none.
+	SourceStartRefusal(ctx context.Context, source string) error
+	// KGStartRefusal is why a start in the KG is refused for its sake (a move to the hash key, a deletion, an apply half done); nil when none.
+	KGStartRefusal(ctx context.Context, kg string) error
+}
+
+// sourceStartable says whether a start of the source is accepted now, as far as the source goes.
+func (c *call) sourceStartable(id string) bool {
+	r, ok := c.s.ingest.(StartRefuser)
+	return !ok || r.SourceStartRefusal(c.r.Context(), id) == nil
+}
+
+// rerunnable says whether the run of the source in the KG may be run again now: the source and the KG would take a start.
+func (c *call) rerunnable(source, kg string) bool {
+	r, ok := c.s.ingest.(StartRefuser)
+	return !ok || (r.SourceStartRefusal(c.r.Context(), source) == nil && r.KGStartRefusal(c.r.Context(), kg) == nil)
 }
 
 // addSourceControl puts what an operator did to a source into its view: paused (the pause of this API) and held (any hold, a leaked secret's included).
