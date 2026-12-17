@@ -1432,6 +1432,14 @@
               "partitions",
               "recent_problems"
             ]
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Whether the source is paused (POST /v1/sources/{source_id}:pause)."
+          },
+          "held": {
+            "type": "boolean",
+            "description": "Whether the source is held, for any reason: paused, or put on hold by a secret."
           }
         },
         "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]

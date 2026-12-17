@@ -90,20 +90,19 @@ type Config struct {
 	// Ingest is the service of the runs of the sources (ADR-0134, ADR-0135). Nil means the server was not started with
 	// -source-ingestion: the routes of the sources and of the runs answer server.feature_disabled.
 	Ingest IngestService
-	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps
-	// no record of the definitions of its KGs (memory, file): the route answers conflict.state_not_allowed.
+	// Accept takes a KG back to the definitions the server holds (POST /v1/kgs/{kg}/definitions:accept, ADR-0164). Nil means the store keeps no record of them (memory, file): conflict.state_not_allowed.
 	Accept KGAcceptance
 	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
 	// none (memory, file): the routes answer conflict.state_not_allowed.
 	GraphStores GraphStoreService
-	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means the server was
-	// not started with -queries: the routes answer server.unavailable.
+	KGAdmin     KGAdmin       // the life of a KG (ADR-0254); nil: the store keeps none (memory, file)
+	Uploads     SourceUploads // the input folder of the file sources (ADR-0254); nil: none, and the route answers server.feature_disabled
+	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means no -queries: server.unavailable.
 	SavedQueries QueryService
 	// GraphQuery runs a Cypher query on the copy of a KG in FalkorDB (ADR-0207). Nil means the server keeps no copy to ask (it was not started
 	// with -store postgres): the route answers server.unavailable.
 	GraphQuery kgread.CypherReader
-	// QueryGrade is the sensitivity grade a caller's queries run in (the role of the grade, query-execution.md 2). Nil gives every caller the
-	// default grant: open.
+	// QueryGrade is the sensitivity grade a caller's queries run in (the role of the grade, query-execution.md 2); nil gives every caller the default grant: open.
 	QueryGrade func(access.Subject) model.Sensitivity
 	// Definitions is the following of the definitions the server holds (ADR-0162): the reload and the status, and what the readiness
 	// probe says of it. Nil means a server put together without one, which holds its model as the set 0.
@@ -204,6 +203,8 @@ type Server struct {
 	ingest       IngestService
 	accept       KGAcceptance
 	graphs       GraphStoreService
+	kgAdmin      KGAdmin
+	uploads      SourceUploads
 	qsvc         QueryService
 	cypher       kgread.CypherReader
 	queryGrade   func(access.Subject) model.Sensitivity
@@ -261,7 +262,7 @@ func New(cfg Config) (*Server, error) {
 		defs:     cfg.Definitions,
 		items:    cfg.DefinitionItems,
 		defKinds: cfg.DefinitionKinds,
-		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
+		graphs:   cfg.GraphStores, kgAdmin: cfg.KGAdmin, uploads: cfg.Uploads, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}

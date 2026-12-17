@@ -101,6 +101,9 @@ func (s *Server) routeSpecs() []routeSpec {
 	}
 	specs = append(specs, registryRoutes()...)
 	specs = append(specs, kgRoutes()...)
+	specs = append(specs, kgAdminRoutes()...)
+	specs = append(specs, uploadRoutes()...)
+	specs = append(specs, overlayBatchRoutes()...)
 	specs = append(specs, versionRoutes()...)
 	specs = append(specs, duplicateRoutes()...)
 	specs = append(specs, identityEventRoutes()...)

@@ -45,7 +45,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["kg", "source_id", "candidate"],
+        "required": ["kg", "source_id"],
         "additionalProperties": false
       },
       "TrialCandidateInput": {

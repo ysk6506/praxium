@@ -85,3 +85,12 @@ func (b *Breaker) Record(source string, ok bool, now time.Time) {
 		st.until, st.trial = now.Add(b.cooldown), false
 	}
 }
+
+// Reset closes the breaker of a source at once and says whether it was open (a person asks for it when the cause is mended).
+func (b *Breaker) Reset(source string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, was := b.state[source]
+	delete(b.state, source)
+	return was
+}

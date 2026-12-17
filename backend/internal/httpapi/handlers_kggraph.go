@@ -30,7 +30,7 @@ func (c *call) kgIfMatch(ref string) bool {
 	if !ok {
 		return false
 	}
-	raw, _ := json.Marshal(map[string]any{"data": view, "meta": map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())}})
+	raw, _ := json.Marshal(map[string]any{"data": view, "meta": map[string]any{"allowed_actions": c.kgActions(kg)}})
 	return c.ifMatch(digestETag(raw))
 }
 
@@ -87,6 +87,7 @@ func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
 		return nil, false
 	}
 	c.graphViews(kg, view, whole)
+	c.addAdminViews(kg, view)
 	return view, true
 }
 
@@ -142,7 +143,7 @@ func (c *call) changeKG() {
 	if !ok {
 		return
 	}
-	c.ok(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.ok(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }
 
 // rebuildKGGraph serves POST /v1/kgs/{kg}/graph-store:rebuild: the whole copy starts in the background and the answer is the KG, 202.
@@ -166,5 +167,5 @@ func (c *call) rebuildKGGraph() {
 		out["running"] = true
 	}
 	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String())
-	c.accepted(view, map[string]any{"allowed_actions": c.allowedActions("kg", kg.ID.String())})
+	c.accepted(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }

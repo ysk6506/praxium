@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"sync"
 	"time"
@@ -99,7 +100,17 @@ func (ic *idemCache) finish(key string, status int, body []byte, secret bool, lo
 func (c *call) requireIdempotencyKey() bool {
 	key := c.r.Header.Get("Idempotency-Key")
 	if len(key) < idemMinKey || len(key) > idemMaxKey {
-		c.fail("invalid_input.idempotency_key_required", map[string]any{"min_length": idemMinKey, "max_length": idemMaxKey})
+		params := map[string]any{"min_length": idemMinKey, "max_length": idemMaxKey}
+		switch {
+		case key == "":
+		case len(key) < idemMinKey:
+			params["message"] = fmt.Sprintf("The Idempotency-Key is too short (min %d characters, and it has %d).", idemMinKey, len(key))
+			params["fix"] = fmt.Sprintf("Send a unique key of %d to %d characters, a UUID for example.", idemMinKey, idemMaxKey)
+		default:
+			params["message"] = fmt.Sprintf("The Idempotency-Key is too long (max %d characters, and it has %d).", idemMaxKey, len(key))
+			params["fix"] = fmt.Sprintf("Send a unique key of %d to %d characters, a UUID for example.", idemMinKey, idemMaxKey)
+		}
+		c.fail("invalid_input.idempotency_key_required", params)
 		return false
 	}
 	return true

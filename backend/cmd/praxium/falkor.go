@@ -134,6 +134,8 @@ type falkorCopy struct {
 	running map[graph.KGID]bool
 	// redo says a whole copy was asked for while one ran: that one began with the set of before, so another follows it (ADR-0217).
 	redo map[graph.KGID]bool
+	// cancels ends the whole copy of a KG that runs now (ADR-0254).
+	cancels map[graph.KGID]context.CancelFunc
 	// stale is the KGs whose graph holds another set of properties than the one that is copied now; a read of the graph is refused until it is made again.
 	stale map[graph.KGID]bool
 	// kicked is when a read last started the copy of a KG again, so that a read that finds a stale graph does not start one at every call.

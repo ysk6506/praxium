@@ -5,13 +5,15 @@ import {
   kgStateName,
   routeHash,
   titleOf,
+  useAdminPermission,
   useKgs,
   useScreenTitle,
 } from "../data";
 import { Badge, EmptyState, Mono, PageHeader, Table, TBody, Td, THead, Th, Tr } from "../ui";
 import { Async } from "./Async";
+import { KgActions, NewKgSection } from "./KgAdmin";
 
-function KgRow({ kg }: { readonly kg: KG }) {
+function KgRow({ kg, admin }: { readonly kg: KG; readonly admin: boolean }) {
   // The address and the API name a KG by its alias, or by its ID when it has none.
   const href = routeHash({ page: "types", kg: kg.alias ?? kg.id });
   return (
@@ -49,6 +51,14 @@ function KgRow({ kg }: { readonly kg: KG }) {
       </Td>
       <Td className="text-right tabular-nums">{kg.head_change_seq ?? "-"}</Td>
       <Td className="whitespace-nowrap">{formatTimestamp(kg.created_at)}</Td>
+      <Td>
+        {kg.hash_key?.needs_rekey ? (
+          <Badge tone="warn" title="hash_key.needs_rekey">
+            해시 키 옮기기 필요
+          </Badge>
+        ) : null}
+        <KgActions kg={kg} admin={admin} />
+      </Td>
     </Tr>
   );
 }
@@ -56,6 +66,7 @@ function KgRow({ kg }: { readonly kg: KG }) {
 /** The KGs the token may read. Choosing one opens its object types. */
 export function KgsScreen() {
   const kgs = useKgs();
+  const admin = useAdminPermission() === "allowed";
   useScreenTitle(titleOf("KG 목록"));
   return (
     <>
@@ -80,17 +91,19 @@ export function KgsScreen() {
                   <Th>상태</Th>
                   <Th className="text-right">변경 번호</Th>
                   <Th>만든 시각</Th>
+                  <Th>관리</Th>
                 </Tr>
               </THead>
               <TBody>
                 {list.map((kg) => (
-                  <KgRow key={kg.id} kg={kg} />
+                  <KgRow key={kg.id} kg={kg} admin={admin} />
                 ))}
               </TBody>
             </Table>
           )
         }
       </Async>
+      {admin ? <NewKgSection /> : null}
     </>
   );
 }

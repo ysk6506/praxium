@@ -6166,7 +6166,7 @@
                 "type": "integer"
               },
               "roles": {
-                "description": "When not empty, one of the approvals is given with one of these roles.",
+                "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                 "items": {
                   "type": "string"
                 },
@@ -8765,7 +8765,7 @@
                     "type": "integer"
                   },
                   "roles": {
-                    "description": "One approval must be given with one of these roles; none means any.",
+                    "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                     "items": {
                       "type": "string"
                     },
@@ -9689,7 +9689,7 @@
                         "type": "integer"
                       },
                       "roles": {
-                        "description": "One approval must be given with one of these roles; none means any.",
+                        "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                         "items": {
                           "type": "string"
                         },
@@ -10399,7 +10399,7 @@
                 "type": "integer"
               },
               "roles": {
-                "description": "One approval must be given with one of these roles; none means any.",
+                "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                 "items": {
                   "type": "string"
                 },
@@ -10901,7 +10901,7 @@
                     "type": "integer"
                   },
                   "roles": {
-                    "description": "The roles that may approve.",
+                    "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                     "items": {
                       "description": "A role.",
                       "type": "string"
@@ -15538,6 +15538,10 @@
             "description": "Whether the definition marks the source as stopped.",
             "type": "boolean"
           },
+          "held": {
+            "description": "Whether the source is held, for any reason: paused, or put on hold by a secret.",
+            "type": "boolean"
+          },
           "id": {
             "description": "The id of the source.",
             "type": "string"
@@ -15763,6 +15767,10 @@
           "name": {
             "description": "The name to show; empty when the definition gives none.",
             "type": "string"
+          },
+          "paused": {
+            "description": "Whether the source is paused (POST /v1/sources/{source_id}:pause).",
+            "type": "boolean"
           },
           "revision": {
             "description": "The revision of the definition of the source: a hash of it as it was written, which a run keeps in its report (source_revision), so that whether a run read this definition is told without the definition. The definition itself, with its address and the names of its secrets, is read with GET /v1/definition-items by the right to read definitions; this answer holds no address and no secret (ADR-0135).",
@@ -16279,6 +16287,27 @@
             "description": "The hash of the model definition set the KG was built on.",
             "type": "string"
           },
+          "deletion": {
+            "description": "The request to delete the KG that is open (KD-...: awaiting approval or being deleted); null when there is none.",
+            "properties": {
+              "id": {
+                "description": "The id of the request.",
+                "type": "string"
+              },
+              "state": {
+                "description": "awaiting_approval or deleting.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "state"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "generation": {
             "description": "The generation, which rises on every point-in-time restore.",
             "type": "integer"
@@ -16426,6 +16455,27 @@
               "null"
             ]
           },
+          "hash_key": {
+            "description": "The generation of the hash key the KG's confidential values are hashed with (1 the fixed key, 2 the key of the installation) and whether the KG should move to the second (POST /v1/kgs/{kg}/rekeys). null on a server that keeps no record of it.",
+            "properties": {
+              "generation": {
+                "description": "1 or 2.",
+                "type": "integer"
+              },
+              "needs_rekey": {
+                "description": "True for a KG that has rows and still has the first generation.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "generation",
+              "needs_rekey"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "head_change_seq": {
             "description": "The last applied change number. Only a caller that reads the whole KG is told it: it counts every change of the KG, hidden ones too.",
             "type": "integer"
@@ -16498,6 +16548,30 @@
         "required": [
           "data",
           "meta"
+        ],
+        "type": "object"
+      },
+      "KGCreateRequest": {
+        "additionalProperties": false,
+        "description": "The KG to make.",
+        "properties": {
+          "name": {
+            "description": "The name of the KG: 1 to 63 characters of a-z, 0-9, _ and -, not main; the production KG is named main.",
+            "type": "string"
+          },
+          "role": {
+            "description": "production (the one KG named main), test or candidate.",
+            "enum": [
+              "production",
+              "test",
+              "candidate"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "role"
         ],
         "type": "object"
       },
@@ -16729,6 +16803,240 @@
         ],
         "type": "object"
       },
+      "KGDeletion": {
+        "additionalProperties": false,
+        "description": "A request to delete a KG. Nothing is deleted until the approvals the grade asks for are given.",
+        "properties": {
+          "approval_requirements": {
+            "additionalProperties": true,
+            "description": "What the approvals still lack, as a proposal of the highest risk says it (present while the request awaits approval).",
+            "type": "object"
+          },
+          "approvals": {
+            "description": "The approvals that were given.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One approval.",
+              "properties": {
+                "at": {
+                  "description": "When, UTC.",
+                  "type": "string"
+                },
+                "by": {
+                  "additionalProperties": true,
+                  "description": "Who approved.",
+                  "type": "object"
+                },
+                "roles": {
+                  "description": "The roles the approver approved with.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "solo": {
+                  "description": "Whether it was the single approval a test deployment allows.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "by",
+                "roles",
+                "at",
+                "solo"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "content_hash": {
+            "description": "What the approvals are given for: a hash of the id and the name of the KG.",
+            "type": "string"
+          },
+          "ended_at": {
+            "description": "When the request ended, UTC; null while it is open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "Why a deletion failed; null for any other state.",
+            "properties": {
+              "code": {
+                "description": "The code.",
+                "type": "string"
+              },
+              "message": {
+                "description": "The words, taken out of the shapes of a secret.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "graph_store_copy": {
+            "additionalProperties": false,
+            "description": "What became of the copy of the KG in a graph store; null while the deletion has not got that far. A copy that could not be removed stops the deletion with the KG still there (state failed, state not_removed); a retry goes on, and a retry that leaves the copy deletes the KG and names the copy that stays, for the operator of the graph store to remove.",
+            "properties": {
+              "name": {
+                "description": "The name of the graph that holds the copy; null when there is none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "description": "none: the KG was copied nowhere. removed: the copy is gone. left: the KG is deleted and the copy stays. not_removed: the copy could not be removed, so the KG is not deleted.",
+                "enum": [
+                  "none",
+                  "removed",
+                  "left",
+                  "not_removed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "name"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The id of the request: KD- and six digits.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The id of the KG the request is about.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kg_name": {
+            "description": "The name the KG had when the request was made. The request keeps it after the KG is gone.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The reason the person gave, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_at": {
+            "description": "When it was asked, UTC.",
+            "type": "string"
+          },
+          "requested_by": {
+            "description": "Who asked.",
+            "type": "string"
+          },
+          "risk": {
+            "description": "The risk grade of the deletion: R3, the highest.",
+            "type": "string"
+          },
+          "state": {
+            "description": "awaiting_approval, deleting, deleted, canceled or failed.",
+            "enum": [
+              "awaiting_approval",
+              "deleting",
+              "deleted",
+              "canceled",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "kg_alias",
+          "kg_name",
+          "state",
+          "risk",
+          "requested_by",
+          "reason",
+          "requested_at",
+          "content_hash",
+          "ended_at",
+          "error",
+          "approvals",
+          "graph_store_copy"
+        ],
+        "type": "object"
+      },
+      "KGDeletionAnswer": {
+        "description": "One request to delete a KG.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGDeletion"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGDeletionMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "KGDeletionList": {
+        "description": "The requests to delete a KG, the newest first.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/KGDeletion"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "KGDeletionMeta": {
+        "description": "The meta of one request.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the request now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
       "KGItemMeta": {
         "description": "The meta of one KG.",
         "properties": {
@@ -16796,6 +17104,181 @@
         },
         "required": [
           "graph_store"
+        ],
+        "type": "object"
+      },
+      "KGRekey": {
+        "additionalProperties": false,
+        "description": "A job that moves a KG to the hash key of the installation (ADR-0244). It does the work of praxium ingest rekey.",
+        "properties": {
+          "cancel_asked": {
+            "description": "Whether a stop was asked.",
+            "type": "boolean"
+          },
+          "ended_at": {
+            "description": "When it ended, UTC; null while it runs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "Why a job failed; null for any other state.",
+            "properties": {
+              "code": {
+                "description": "The code.",
+                "type": "string"
+              },
+              "message": {
+                "description": "The words, taken out of the shapes of a secret.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The id of the job: RK- and six digits.",
+            "type": "string"
+          },
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_at": {
+            "description": "When, UTC.",
+            "type": "string"
+          },
+          "requested_by": {
+            "description": "Who started it.",
+            "type": "string"
+          },
+          "result": {
+            "description": "What a job that succeeded did; null for any other state.",
+            "properties": {
+              "already": {
+                "description": "True when the KG had the key of the installation already and nothing was moved.",
+                "type": "boolean"
+              },
+              "links": {
+                "description": "How many links.",
+                "type": "integer"
+              },
+              "objects": {
+                "description": "How many objects with a confidential value were written again.",
+                "type": "integer"
+              },
+              "sealed_version": {
+                "description": "The number of the version sealed after the move; null when no row was written.",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "objects",
+              "links",
+              "already",
+              "sealed_version"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "running, succeeded, failed or canceled.",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kg",
+          "kg_alias",
+          "state",
+          "requested_by",
+          "requested_at",
+          "ended_at",
+          "cancel_asked",
+          "result",
+          "error"
+        ],
+        "type": "object"
+      },
+      "KGRekeyAnswer": {
+        "description": "One hash key move.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/KGRekey"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/KGRekeyMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "KGRekeyList": {
+        "description": "The hash key moves of a KG, the newest first.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/KGRekey"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "KGRekeyMeta": {
+        "description": "The meta of one job.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the job now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
         ],
         "type": "object"
       },
@@ -19985,6 +20468,202 @@
           "kind",
           "state",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "OverlayBatchAnswer": {
+        "description": "How a batch ended.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OverlayBatchResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "OverlayBatchChange": {
+        "additionalProperties": false,
+        "description": "One change of a batch.",
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "description": "The overlay, as POST /v1/type-overlays takes it. Needed for put, left out for remove.",
+            "type": "object"
+          },
+          "if_match": {
+            "description": "The ETag of the overlay as it was read: needed when the overlay is there already, left out when it is not.",
+            "type": "string"
+          },
+          "op": {
+            "description": "put (add or change the overlay of the target) or remove.",
+            "enum": [
+              "put",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "description": "The id of the type or trait the overlay is of, as the routes of one overlay name it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "op",
+          "target"
+        ],
+        "type": "object"
+      },
+      "OverlayBatchRequest": {
+        "additionalProperties": false,
+        "description": "Several changes of type overlays that are one proposal.",
+        "properties": {
+          "changes": {
+            "description": "The changes, 1 to 100, no target twice.",
+            "items": {
+              "$ref": "#/components/schemas/OverlayBatchChange"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "dry_run": {
+            "description": "True checks every change and stores nothing.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "The title of the proposal; the server makes one when it is left out.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
+      "OverlayBatchResult": {
+        "description": "How a batch of overlay changes ended. It goes as one proposal of the definitions: state merged says it is in the main line now (one new definition set), in_review that it waits for approvals, approved that it waits behind another proposal that changes the same items, unchanged that no change was a change, checked that it was a dry run.",
+        "properties": {
+          "already_proposed": {
+            "description": "Present and true when the caller had the very same batch open already: no new proposal was opened.",
+            "type": "boolean"
+          },
+          "approval_requirements": {
+            "$ref": "#/components/schemas/DefinitionApprovalRequirements"
+          },
+          "approvals_given": {
+            "description": "How many approvals the proposal holds for its content.",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "What the grade asks of the approvals.",
+            "properties": {
+              "count": {
+                "description": "How many people approve.",
+                "type": "integer"
+              },
+              "roles": {
+                "description": "When not empty, one of the approvals is given with one of these roles.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "count",
+              "roles"
+            ],
+            "type": "object"
+          },
+          "changes": {
+            "description": "What each change is, in the order of the request.",
+            "items": {
+              "additionalProperties": false,
+              "description": "One change.",
+              "properties": {
+                "op": {
+                  "description": "put or remove.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "added, changed, removed or unchanged.",
+                  "enum": [
+                    "added",
+                    "changed",
+                    "removed",
+                    "unchanged"
+                  ],
+                  "type": "string"
+                },
+                "target": {
+                  "description": "The target.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "op",
+                "target",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "proposal_id": {
+            "description": "The proposal that carries the batch; null when nothing was proposed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risk_grade": {
+            "description": "The highest risk of the changes of the batch: it decides how many approvals the proposal needs.",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_no": {
+            "description": "The number of the definition set the merge made; null while the batch is not merged. POST /v1/definition-sets/{set_no}/restores takes the whole batch back.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the batch stands.",
+            "enum": [
+              "merged",
+              "in_review",
+              "approved",
+              "unchanged",
+              "checked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "proposal_id",
+          "risk_grade",
+          "approvals_needed",
+          "approvals_given",
+          "set_no",
+          "approval_requirements",
+          "changes"
         ],
         "type": "object"
       },
@@ -24236,6 +24915,54 @@
         ],
         "type": "object"
       },
+      "SourceControlAnswer": {
+        "description": "The source after an action on it.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IngestSource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SourceControlMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SourceControlMeta": {
+        "description": "The meta of the answer of an action on a source.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the source now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "breaker_was_open": {
+            "description": "reset-breaker only: whether the breaker had cut the source off.",
+            "type": "boolean"
+          },
+          "runs_cancel_asked": {
+            "description": "pause only: the runs of the source that were asked to stop.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "trace_id": {
+            "description": "The trace id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ],
+        "type": "object"
+      },
       "SourceDefinitionItem": {
         "description": "The source definition of the head of the definitions: its document, the revision and the tag to change it by.",
         "properties": {
@@ -24373,6 +25100,66 @@
         ],
         "type": "object"
       },
+      "SourceFile": {
+        "additionalProperties": false,
+        "description": "A file the datasets of a source name, and whether the input folder holds it.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset.",
+            "type": "string"
+          },
+          "modified_at": {
+            "description": "When the file was last written, UTC; null when it is not there.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The file name in the input folder.",
+            "type": "string"
+          },
+          "present": {
+            "description": "Whether the folder holds the file.",
+            "type": "boolean"
+          },
+          "size": {
+            "description": "Bytes; null when the file is not there.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dataset",
+          "name",
+          "present",
+          "size",
+          "modified_at"
+        ],
+        "type": "object"
+      },
+      "SourceFileList": {
+        "description": "The files of a source.",
+        "properties": {
+          "data": {
+            "description": "The items of this page.",
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "SourceIntrospection": {
         "description": "The introspection of a source.",
         "properties": {
@@ -24471,6 +25258,71 @@
         },
         "required": [
           "source"
+        ],
+        "type": "object"
+      },
+      "SourceUpload": {
+        "additionalProperties": false,
+        "description": "A file that was put into the input folder.",
+        "properties": {
+          "dataset": {
+            "description": "The dataset the file is for.",
+            "type": "string"
+          },
+          "format": {
+            "description": "csv, json_lines or xlsx.",
+            "enum": [
+              "csv",
+              "json_lines",
+              "xlsx"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The name the file has in the input folder: the one connection.files gives the dataset, never the name the upload had.",
+            "type": "string"
+          },
+          "replaced": {
+            "description": "Whether the file took the place of one that was there.",
+            "type": "boolean"
+          },
+          "sha256": {
+            "description": "The SHA-256 of the file, hex.",
+            "type": "string"
+          },
+          "size": {
+            "description": "Bytes.",
+            "type": "integer"
+          },
+          "source_id": {
+            "description": "The source.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "dataset",
+          "name",
+          "size",
+          "sha256",
+          "format",
+          "replaced"
+        ],
+        "type": "object"
+      },
+      "SourceUploadAnswer": {
+        "description": "One uploaded file.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SourceUpload"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
         ],
         "type": "object"
       },
@@ -25698,6 +26550,48 @@
         ],
         "type": "object"
       },
+      "SyncRunRerunAnswer": {
+        "description": "The new run.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncRun"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SyncRunRerunMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "SyncRunRerunMeta": {
+        "description": "The meta of a run that repeats another.",
+        "properties": {
+          "allowed_actions": {
+            "description": "What the caller may do with the run now.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            },
+            "type": "array"
+          },
+          "rerun_of": {
+            "description": "The id of the run that was repeated.",
+            "type": "string"
+          },
+          "trace_id": {
+            "description": "The trace id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions",
+          "rerun_of"
+        ],
+        "type": "object"
+      },
       "SyncRunReview": {
         "description": "Where the review of a run stands. A run that was never held for its review has round 0.",
         "properties": {
@@ -26633,8 +27527,7 @@
         },
         "required": [
           "kg",
-          "source_id",
-          "candidate"
+          "source_id"
         ],
         "type": "object"
       },
@@ -37616,6 +38509,743 @@
         "x-safe": false
       }
     },
+    "/v1/kg-deletions": {
+      "get": {
+        "description": "The requests to delete a KG, the newest first, with the approvals each holds and lacks.",
+        "operationId": "listKGDeletions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: requested_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: approval_requirements, approvals, content_hash, ended_at, error, id, kg, reason, requested_at, requested_by, risk, state.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "approval_requirements": {
+                        "complete": false,
+                        "missing": [],
+                        "required": []
+                      },
+                      "approvals": [],
+                      "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                      "ended_at": null,
+                      "error": null,
+                      "graph_store_copy": null,
+                      "id": "KD-000001",
+                      "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
+                      "kg_name": "trial-kg",
+                      "reason": "no longer used",
+                      "requested_at": "2030-01-02T03:04:05Z",
+                      "requested_by": "u-alice",
+                      "risk": "R3",
+                      "state": "awaiting_approval"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionList"
+                }
+              }
+            },
+            "description": "The requests.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the requests to delete a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}": {
+      "get": {
+        "description": "One request, with the approvals it holds, what it still lacks and how the deletion ended.",
+        "operationId": "getKGDeletion",
+        "parameters": [
+          {
+            "description": "The id of the request: KD- and six digits.",
+            "in": "path",
+            "name": "deletion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "awaiting_approval"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The request.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a request to delete a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}:approve": {
+      "post": {
+        "description": "Gives the caller's approval. The need is the one of a proposal of the highest risk: two people, one of them with the role admin (a person who holds admin and approver gives both). The one who asked does not approve, nor does one who approved already (409, reason in the sentence); a test deployment that allows a single approval (solo approval) takes one. The approval that meets the need starts the deletion in the background (202, state deleting), and is refused (409) while a run of the KG is not over: cancel the run and approve again; meta.allowed_actions says approve only to a caller whose approval would be taken; any other leaves the request waiting (200). For callers who may approve proposals.",
+        "operationId": "approveKGDeletion",
+        "parameters": [
+          {
+            "description": "The id of the request: KD- and six digits.",
+            "in": "path",
+            "name": "deletion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "awaiting_approval"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The approval was kept; the request waits for more.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "deleting"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The need is met; the KG is being deleted.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Approve the deletion of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "approver",
+          "model_steward",
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}:cancel": {
+      "post": {
+        "description": "Withdraws a request that still waits for its approvals; a deletion that has begun is not stopped. For administrators.",
+        "operationId": "cancelKGDeletion",
+        "parameters": [
+          {
+            "description": "The id of the request: KD- and six digits.",
+            "in": "path",
+            "name": "deletion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": "2030-01-02T03:05:05Z",
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "canceled"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The request, canceled.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Cancel a request to delete a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kg-deletions/{deletion_id}:retry": {
+      "post": {
+        "description": "Goes on with a deletion that failed (the copy of the KG in a graph store could not be removed, or the store could not delete the KG) with the approvals it has; no new approval is asked. With leave_graph_copy true the KG is deleted although the copy cannot be removed, and the request then names the copy that stays, for the operator of the graph store to remove. The answer is the request in the state deleting; read it until it is deleted or failed. For administrators.",
+        "operationId": "retryKGDeletion",
+        "parameters": [
+          {
+            "description": "The id of the request: KD- and six digits.",
+            "in": "path",
+            "name": "deletion_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "leave_graph_copy": false
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "How to take it up.",
+                "properties": {
+                  "leave_graph_copy": {
+                    "description": "True deletes the KG even when the copy in a graph store cannot be removed. The default is false.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Whether to leave the copy in the graph store when it cannot be removed; an empty object means to try to remove it.",
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "deleting"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The request, back in the state deleting; the deletion goes on in the background.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Take up a deletion that failed",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/kgs": {
       "get": {
         "description": "The KGs the caller may see, by id: the production KG, candidates, tests and the system KG. A KG that no grant of the caller reaches is not in the list (ADR-0213).",
@@ -37785,11 +39415,281 @@
           "read"
         ],
         "x-safe": true
+      },
+      "post": {
+        "description": "Makes a KG with no object in it: the name and the role are the whole request. A KG of the role test or candidate can be made at once; the production KG is the one named main, and there is one. The KG has the definitions the server holds and the hash key of the installation from its first row, so a trial of a source (POST /v1/trial-ingests) and a run (POST /v1/sync-runs) can use it right away. The Idempotency-Key is needed; the same key with the same body is the same KG. Only administrators make KGs.",
+        "operationId": "createKG",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "trial-kg",
+                "role": "test"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/KGCreateRequest"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "alias": null,
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "deletion": null,
+                    "generation": 1,
+                    "graph_export": null,
+                    "graph_store": null,
+                    "hash_key": {
+                      "generation": 2,
+                      "needs_rekey": false
+                    },
+                    "head_change_seq": 0,
+                    "history_floor": 0,
+                    "history_floor_at": null,
+                    "id": "kg-63033b0ca389c35a",
+                    "name": "trial-kg",
+                    "projection_state": "none",
+                    "readable_through": 0,
+                    "role": "test",
+                    "state": "building"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGAnswer"
+                }
+              }
+            },
+            "description": "The KG, with its address.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the KG: /v1/kgs/{kg_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Make an empty KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}": {
+      "delete": {
+        "description": "Does not delete: it keeps a request that approvals start (ADR-0254). The KG is deleted for good, with its objects, its history and its copy in a graph store, once the approvals the highest risk grade (R3) asks for are given: two people, one of them an administrator who may approve (POST /v1/kg-deletions/{deletion_id}:approve). The call needs If-Match with the ETag of the KG as read (428 without it, 412 when the KG changed since) and the query confirm with the name of the KG (400 invalid_input.param_invalid otherwise). A KG that has a run going on, or a request open already, is refused (409). Answers 202 with the request, which the Location names. Only administrators ask.",
+        "operationId": "requestKGDeletion",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "description": "The name of the KG to delete, to show that the right KG was meant.",
+            "in": "query",
+            "name": "confirm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Why the KG is deleted; kept with the request.",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": {
+                      "complete": false,
+                      "missing": [],
+                      "required": []
+                    },
+                    "approvals": [],
+                    "content_hash": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "ended_at": null,
+                    "error": null,
+                    "graph_store_copy": null,
+                    "id": "KD-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
+                    "reason": "no longer used",
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "risk": "R3",
+                    "state": "awaiting_approval"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "approve",
+                        "allowed": true,
+                        "reason_code": null
+                      },
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGDeletionAnswer"
+                }
+              }
+            },
+            "description": "The request.",
+            "headers": {
+              "Location": {
+                "description": "The address of the request: /v1/kg-deletions/{deletion_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Ask to delete a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      },
       "get": {
-        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213).",
+        "description": "One KG by id, name or the alias main, with its generation and how far it can be read. A KG that no grant of the caller reaches is not_found.resource, the answer of a KG that is not there, here and on every other route of the KG (ADR-0213). meta.allowed_actions lists, besides the edit of the definitions, delete (the request to delete the KG), rekey (the move to the hash key of the installation) and graph_store_cancel (stop the whole copy that runs), each judged by the role and by the state the route would judge it by: delete and rekey say conflict.state while a run of the KG is not over, a move goes on or a request to delete is open, and forbidden.role for a caller who is not an administrator.",
         "operationId": "getKG",
         "parameters": [
           {
@@ -39270,6 +41170,137 @@
           "operator"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/graph-store:cancel": {
+      "post": {
+        "description": "Stops the whole copy of the KG into its graph store that runs now (the one POST /v1/kgs/{kg}/graph-store:rebuild or a reload started). What was written stays in the graph, so the state of the copy says it did not go through (graph_export.ok false, code falkordb_canceled) until a copy goes through. A KG that is not copied now is refused (409). For administrators and operators.",
+        "operationId": "cancelKGGraph",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "alias": "main",
+                    "created_at": "2030-01-02T03:04:05Z",
+                    "definition_set": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "deletion": null,
+                    "generation": 1,
+                    "graph_export": null,
+                    "graph_store": null,
+                    "hash_key": {
+                      "generation": 2,
+                      "needs_rekey": false
+                    },
+                    "head_change_seq": 0,
+                    "history_floor": 0,
+                    "history_floor_at": null,
+                    "id": "kg-63033b0ca389c35a",
+                    "name": "main",
+                    "projection_state": "none",
+                    "readable_through": 0,
+                    "role": "production",
+                    "state": "building"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "edit",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGAnswer"
+                }
+              }
+            },
+            "description": "The KG.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Stop the copy of a KG into its graph",
+        "tags": [
+          "graph-stores"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin",
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/kgs/{kg}/graph-store:query": {
@@ -42846,6 +44877,524 @@
         "x-long-running": true,
         "x-required-role": [
           "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/rekeys": {
+      "get": {
+        "description": "The jobs that moved, or tried to move, the KG to the hash key of the installation, the newest first. For administrators.",
+        "operationId": "listKGRekeys",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "state": {
+                  "description": "Filter on state.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: requested_at.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: cancel_asked, ended_at, error, id, kg, requested_at, requested_by, result, state.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "cancel_asked": false,
+                      "ended_at": null,
+                      "error": null,
+                      "id": "RK-000001",
+                      "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
+                      "requested_at": "2030-01-02T03:04:05Z",
+                      "requested_by": "u-alice",
+                      "result": null,
+                      "state": "running"
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGRekeyList"
+                }
+              }
+            },
+            "description": "The jobs.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the hash key moves of a KG",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Starts the job that moves a KG hashed with the fixed key of the first generation to the hash key of the installation (ADR-0244): the same work as praxium ingest rekey, which calls the same function. Answers 202 with the job, which the Location names; poll it with GET. A KG that has a run going on is refused (409), and so is a KG that has a job running. While a job runs no run is started in the KG (reason rekey_running); a job that was stopped halfway is finished by another one, which takes up the rows that are left, and until then no run is started either (reason graph_apply_in_progress). A KG that has the key of the installation already ends the job as succeeded with result.already true. The job stops when the server stops: it is failed with the code server_stopped and is started again. Only administrators.",
+        "operationId": "startKGRekey",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": false,
+                    "ended_at": null,
+                    "error": null,
+                    "id": "RK-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "result": null,
+                    "state": "running"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGRekeyAnswer"
+                }
+              }
+            },
+            "description": "The job.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the job: /v1/kgs/{kg}/rekeys/{rekey_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Move a KG to the hash key of the installation",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/kgs/{kg}/rekeys/{rekey_id}": {
+      "get": {
+        "description": "The state of one job, and what it moved when it succeeded. For administrators.",
+        "operationId": "getKGRekey",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the job: RK- and six digits.",
+            "in": "path",
+            "name": "rekey_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": false,
+                    "ended_at": null,
+                    "error": null,
+                    "id": "RK-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "result": null,
+                    "state": "running"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGRekeyAnswer"
+                }
+              }
+            },
+            "description": "The job.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read a hash key move",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "admin"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/rekeys/{rekey_id}:cancel": {
+      "post": {
+        "description": "Asks a job that runs to stop between two rows. The KG is moved up to there and the rows that are not moved yet keep their hash, which is read as before; a job started again goes on. A job that is over is refused (409). For administrators.",
+        "operationId": "cancelKGRekey",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the job: RK- and six digits.",
+            "in": "path",
+            "name": "rekey_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "cancel_asked": true,
+                    "ended_at": null,
+                    "error": null,
+                    "id": "RK-000001",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "requested_at": "2030-01-02T03:04:05Z",
+                    "requested_by": "u-alice",
+                    "result": null,
+                    "state": "running"
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KGRekeyAnswer"
+                }
+              }
+            },
+            "description": "The job, with the stop asked.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Stop a hash key move",
+        "tags": [
+          "kg"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "admin"
         ],
         "x-safe": false
       }
@@ -54361,6 +56910,298 @@
         "x-safe": true
       }
     },
+    "/v1/sources/{source_id}/uploads": {
+      "get": {
+        "description": "The files the datasets of a file source name, and whether the input folder holds each.",
+        "operationId": "listSourceUploads",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "dataset": {
+                  "description": "Filter on dataset.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "description": "Starts with this text.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: dataset.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: dataset, modified_at, name, present, size.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "dataset": "orders",
+                      "modified_at": "2030-01-02T03:04:05Z",
+                      "name": "orders.csv",
+                      "present": true,
+                      "size": 120
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceFileList"
+                }
+              }
+            },
+            "description": "The files.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List the files of a file source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      },
+      "post": {
+        "description": "Puts a file into the input folder of the server (-source-inbox) under the name the definition of the dataset gives in connection.files, which has the effect of dropping the file there: the next trial, exploration, check or run reads it. The body is multipart/form-data with the part file and, for a source with more than one file, the part dataset (or the query dataset). At most 20 MB (413). The file is checked for the form the parser of the dataset reads: csv or json_lines text, or a workbook for xlsx (415); its rows are judged by a trial or a run, not here. The file never has the name it was sent with, and a name that holds a path cannot be in a definition. It is written under a temporary name and moved into place at once, so a run sees the old file or the new one. A server without an input folder answers server.feature_disabled. The Idempotency-Key is needed. For editors and operators whose grants cover the source.",
+        "operationId": "uploadSourceFile",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The dataset the file is for, when the body does not say it.",
+            "in": "query",
+            "name": "dataset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "dataset": {
+                    "description": "The dataset the file is for.",
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "The file.",
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "description": "The file.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "dataset": "orders",
+                    "format": "csv",
+                    "name": "orders.csv",
+                    "replaced": false,
+                    "sha256": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "size": 120,
+                    "source_id": "src-orders"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceUploadAnswer"
+                }
+              }
+            },
+            "description": "The file, as it is in the folder.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the files of the source: /v1/sources/{source_id}/uploads.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Upload a file of a file source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor",
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
     "/v1/sources/{source_id}:check": {
       "post": {
         "description": "Reads the first page of each dataset of the source (or of the one named) for real and says how each step came out: the secret, the connection, the sign-in, the statement and the first page; a database source also says in a note when its account may write, which a source never should. A step that fails is the answer (200 with ok false), not an error of the call. A value of a secret is never in the answer, the log or an error: the words of a step are the reader's own and are cut so that they hold none. The call is made as a run reads the source (the same egress rules and the same opening of the secret, which a source that is not in the scope of the secret or an address that is not among its allowed addresses refuses) and is one line of the audit log naming who, the source, the address and the purpose. It is a synchronous call of at most 60 seconds, not kept for an Idempotency-Key. The role is the one that inspects sources; a definition that is not stored is checked by POST /v1/sources:check.",
@@ -54618,6 +57459,386 @@
           "admin"
         ],
         "x-safe": true
+      }
+    },
+    "/v1/sources/{source_id}:pause": {
+      "post": {
+        "description": "Stops the source from starting a run, by hand or by its schedule, until it is resumed, and asks the runs it has going on to stop (meta.runs_cancel_asked says which). It is kept in the server, so a restart does not let the source go. The source says paused true and held true. A source that is paused already is refused (409, reason already_paused). For operators.",
+        "operationId": "pauseSource",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "reason": "the owner of the data asked for a stop"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The pause.",
+                "properties": {
+                  "reason": {
+                    "description": "Why the source is paused; kept with the pause.",
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "description": "Why.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "file",
+                    "breaker_open_until": null,
+                    "collector": "",
+                    "connection": null,
+                    "datasets": [],
+                    "disabled": false,
+                    "held": true,
+                    "id": "src-orders",
+                    "last_run": null,
+                    "name": "Orders",
+                    "paused": true,
+                    "revision": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "windows": []
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "start",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "runs_cancel_asked": [],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceControlAnswer"
+                }
+              }
+            },
+            "description": "The source as it is now.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Pause a source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}:reset-breaker": {
+      "post": {
+        "description": "Closes the breaker of a source that failed again and again, so that it is reached at once; meta.breaker_was_open is true, since a breaker that is closed is refused (409, reason breaker_closed). The breaker is in the memory of the server that reaches the source. For operators.",
+        "operationId": "resetSourceBreaker",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "file",
+                    "breaker_open_until": null,
+                    "collector": "",
+                    "connection": null,
+                    "datasets": [],
+                    "disabled": false,
+                    "held": true,
+                    "id": "src-orders",
+                    "last_run": null,
+                    "name": "Orders",
+                    "paused": true,
+                    "revision": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "windows": []
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "start",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "breaker_was_open": true,
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceControlAnswer"
+                }
+              }
+            },
+            "description": "The source as it is now.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Reset the breaker of a source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}:resume": {
+      "post": {
+        "description": "Lifts the pause of a source. A hold that a secret put on the source stays: it is lifted with POST /v1/secrets/{secret_id}:release-sources, and held says whether one is left. A source that is not paused is refused (409, reason not_paused). For operators.",
+        "operationId": "resumeSource",
+        "parameters": [
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "An empty object.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "No body is needed; an empty object is accepted.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "adapter": "file",
+                    "breaker_open_until": null,
+                    "collector": "",
+                    "connection": null,
+                    "datasets": [],
+                    "disabled": false,
+                    "held": true,
+                    "id": "src-orders",
+                    "last_run": null,
+                    "name": "Orders",
+                    "paused": true,
+                    "revision": "712b5ae602cd347af9b4eecaa975b3637b5e96ccaa9d8682064d31749a07f98a",
+                    "windows": []
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "start",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SourceControlAnswer"
+                }
+              }
+            },
+            "description": "The source as it is now.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Resume a source",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
       }
     },
     "/v1/sources:check": {
@@ -55119,7 +58340,7 @@
         "x-safe": true
       },
       "post": {
-        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
+        "description": "Starts a run of the source into the KG and answers at once with the run (202); the run goes on in the background, and GET /v1/sync-runs/{run_id} says where it stands. The Idempotency-Key is needed: the same key and body within ten minutes give the same run again. A source that has a run that is not over is refused with conflict.ingest_run_open and the number of that run. A source that is disabled, on hold, paused, outside its windows or cut off by its breaker, and a KG that is being moved to the hash key (reason rekey_running), whose move was stopped halfway (graph_apply_in_progress) or whose deletion was approved and is still removing the copy in a graph store (deleting), is refused with conflict.state_not_allowed: params.reason names the cause, and the sentence and the fix say what to do. A KG that the deletion has taken away reads as not found, and a start into it is refused with 404. A run never waits on such a KG. The first run of a source into a KG stops at the safeguard first_apply unless the start accepts it. Start does not read the source: what cannot be read ends the run as failed. For operators only. With apply after_review the run waits for :confirm or :discard after it computes.",
         "operationId": "startSyncRun",
         "parameters": [
           {
@@ -56073,6 +59294,226 @@
           }
         },
         "summary": "Discard a run that waits for its review",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": true,
+        "x-required-role": [
+          "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sync-runs/{run_id}:rerun": {
+      "post": {
+        "description": "Starts a new run of the same KG and source, applied the same way (at once or after a review), once the run is over. The new run is a run of its own: the Location names it and meta.rerun_of names the run it repeats. What the first run was told to accept is not carried over: a run again says it (accept) as a start does, and read says full to read every dataset whole. A run that is not over is refused (409), and so is a run whose source or KG would refuse a start (the same reasons as POST /v1/sync-runs); meta.allowed_actions of the run says rerun only when the start would be taken. The Idempotency-Key is needed. For operators.",
+        "operationId": "rerunSyncRun",
+        "parameters": [
+          {
+            "description": "The id of a run: R- and six digits.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {},
+              "schema": {
+                "additionalProperties": false,
+                "description": "What a run again says.",
+                "properties": {
+                  "accept": {
+                    "description": "What the run is told to accept, as in a start.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "read": {
+                    "description": "incremental or full.",
+                    "enum": [
+                      "incremental",
+                      "full"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "description": "What to say again.",
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accept": [
+                      "first_apply"
+                    ],
+                    "apply_mode": "auto",
+                    "apply_mode_reason": null,
+                    "cancel_asked_at": null,
+                    "end": null,
+                    "ended_at": null,
+                    "guard": [],
+                    "id": "R-000007",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kind": "full",
+                    "report": {
+                      "at": "",
+                      "coverage": {
+                        "complete": 0,
+                        "incomplete": 0,
+                        "seen_only": 0
+                      },
+                      "datasets": [],
+                      "diff": {
+                        "chunks": 0,
+                        "fingerprint": "000000000000",
+                        "retired_objects": 0,
+                        "rows": 0,
+                        "tally": []
+                      },
+                      "expand": {
+                        "everything": 0,
+                        "expand_retiring_new": 0,
+                        "old_objects": 0
+                      },
+                      "identify": {
+                        "bound": 0,
+                        "dropped": 0,
+                        "left": 0,
+                        "lost_claims": 0,
+                        "new_keys": 0,
+                        "new_objects": 0,
+                        "unresolved": 0,
+                        "unsettled": 0
+                      },
+                      "isolate": {
+                        "cardinality": 0,
+                        "idents": 0,
+                        "missing": 0,
+                        "retiring": 0
+                      },
+                      "links": {
+                        "ambiguous": 0,
+                        "conflicts": 0,
+                        "links": 0,
+                        "lost": 0,
+                        "missing": 0
+                      },
+                      "other_sources": [],
+                      "problems": [],
+                      "recompute": {
+                        "decided_by_source_id": 0,
+                        "empty": 0,
+                        "isolated": 0,
+                        "left": 0,
+                        "multi_source_attributes": 0,
+                        "objects": 0,
+                        "recompute_retiring_all": 0,
+                        "too_many": 0,
+                        "unreadable": 0
+                      },
+                      "warnings": []
+                    },
+                    "review": {
+                      "changed": false,
+                      "round": 0
+                    },
+                    "source_id": "src_inventory",
+                    "stage": "receiving",
+                    "started_at": "2030-01-02T03:04:05Z",
+                    "trigger": "manual",
+                    "updated_at": "2030-01-02T03:04:05Z",
+                    "warnings": []
+                  },
+                  "meta": {
+                    "allowed_actions": [
+                      {
+                        "action": "cancel",
+                        "allowed": true,
+                        "reason_code": null
+                      }
+                    ],
+                    "rerun_of": "R-000006",
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunRerunAnswer"
+                }
+              }
+            },
+            "description": "The new run.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the new run: /v1/sync-runs/{run_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Run a run again",
         "tags": [
           "ingest"
         ],
@@ -58977,6 +62418,197 @@
           }
         },
         "summary": "Save a new revision of a type overlay",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "editor"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/type-overlays:batch": {
+      "post": {
+        "description": "Adds, changes and removes the overlays of several types and traits as one change of the definitions: one proposal, one approval, one new definition set, and one restore (POST /v1/definition-sets/{set_no}/restores) takes all of it back. The risk grade is the highest of the changes. Each change that touches an overlay that is there names its tag in if_match (the ETag of GET /v1/type-overlays/{target_id}); a tag that is not the current one answers 412 for the whole batch, and a change the server refuses refuses the whole batch with every problem at its place (/changes/{n}/...). A batch the caller has open already is the proposal that holds it (already_proposed). dry_run checks and stores nothing. praxium model apply -server sends one batch. The Idempotency-Key is needed. For editors.",
+        "operationId": "batchTypeOverlays",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "changes": [
+                  {
+                    "document": {
+                      "type": "person"
+                    },
+                    "if_match": "\"3\"",
+                    "op": "put",
+                    "target": "t-person"
+                  },
+                  {
+                    "if_match": "\"2\"",
+                    "op": "remove",
+                    "target": "t-order"
+                  }
+                ],
+                "title": "Tidy the overlays"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OverlayBatchRequest"
+              }
+            }
+          },
+          "description": "The request.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": null,
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "changes": [
+                      {
+                        "op": "put",
+                        "status": "changed",
+                        "target": "t-person"
+                      },
+                      {
+                        "op": "remove",
+                        "status": "removed",
+                        "target": "t-order"
+                      }
+                    ],
+                    "proposal_id": "P-000001",
+                    "risk_grade": "R2",
+                    "set_no": 7,
+                    "state": "merged"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayBatchAnswer"
+                }
+              }
+            },
+            "description": "The batch is merged, unchanged or checked.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "approval_requirements": null,
+                    "approvals_given": 0,
+                    "approvals_needed": {
+                      "count": 1,
+                      "roles": []
+                    },
+                    "changes": [
+                      {
+                        "op": "put",
+                        "status": "changed",
+                        "target": "t-person"
+                      },
+                      {
+                        "op": "remove",
+                        "status": "removed",
+                        "target": "t-order"
+                      }
+                    ],
+                    "proposal_id": "P-000001",
+                    "risk_grade": "R2",
+                    "set_no": null,
+                    "state": "in_review"
+                  },
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OverlayBatchAnswer"
+                }
+              }
+            },
+            "description": "The batch waits for approvals.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/IdempotentReplayed"
+              },
+              "Location": {
+                "description": "The address of the proposal: /v1/proposals/{proposal_id}.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Change several type overlays in one proposal",
         "tags": [
           "definitions"
         ],

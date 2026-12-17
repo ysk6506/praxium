@@ -65,11 +65,13 @@ func sortedSet(values []string) []string {
 }
 
 // AskCancel keeps that a person asked to cancel the run, at the time the database says, once: a second ask keeps the first time. A run
-// that is not there is not found, and one that is over is CodeRunStage.
+// that is not there is not found, and one that is over is CodeRunStage. The run's row is not locked: a step of the computation holds it for as long as
+// its statements run (minutes, on a large KG), and a cancel that waited for it would fail with a lock timeout instead of being kept. The ask goes to its own table
+// (sync_run_request), and the runner reads it between its steps and when the service closes the context of the run that is driven.
 func (s *Store) AskCancel(ctx context.Context, no int64) error {
 	return s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
 		var stage string
-		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColStage+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1 FOR UPDATE", no).Scan(&stage)
+		err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColStage+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).Scan(&stage)
 		switch {
 		case isNoRows(err):
 			return kernel.Errorf(kernel.CodeNotFound, "no run %d", no)

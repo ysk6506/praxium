@@ -35,7 +35,7 @@ var pathSamples = map[string]string{
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
 	"source_id": "src_inventory", "run_id": "R-000007", "trial_id": "T-000003", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
-	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
+	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef", "deletion_id": "KD-000001", "rekey_id": "RK-000001",
 	"candidate_id": "dc-0123456789abcdef01234567", "event_id": "ie-7-0", "type_name": "Rack", "from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
 }
 
@@ -50,6 +50,27 @@ type sampleSpec struct {
 }
 
 var requestSamples = map[string]sampleSpec{
+	// The life of a KG, the uploads, the actions on the runs and the sources, and the batch of overlays (ADR-0254): the samples run as a viewer, who holds the role of none
+	// of the routes that change something, and the server of the samples keeps no KG service and no input folder (503). Their answers are in rst_routes_test.go.
+	"POST /v1/kgs":                                {Status: http.StatusForbidden},
+	"DELETE /v1/kgs/{kg}":                         {Status: http.StatusForbidden},
+	"GET /v1/kg-deletions":                        {Status: http.StatusServiceUnavailable},
+	"GET /v1/kg-deletions/{deletion_id}":          {Status: http.StatusServiceUnavailable},
+	"POST /v1/kg-deletions/{deletion_id}:approve": {Status: http.StatusForbidden},
+	"POST /v1/kg-deletions/{deletion_id}:cancel":  {Status: http.StatusForbidden},
+	"POST /v1/kg-deletions/{deletion_id}:retry":   {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/rekeys":                    {Status: http.StatusForbidden},
+	"GET /v1/kgs/{kg}/rekeys":                     {Status: http.StatusForbidden},
+	"GET /v1/kgs/{kg}/rekeys/{rekey_id}":          {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/rekeys/{rekey_id}:cancel":  {Status: http.StatusForbidden},
+	"POST /v1/kgs/{kg}/graph-store:cancel":        {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/uploads":        {Status: http.StatusForbidden, Body: "{}"},
+	"GET /v1/sources/{source_id}/uploads":         {Status: http.StatusServiceUnavailable},
+	"POST /v1/sync-runs/{run_id}:rerun":           {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}:pause":          {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}:resume":         {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}:reset-breaker":  {Status: http.StatusForbidden},
+	"POST /v1/type-overlays:batch":                {Status: http.StatusForbidden},
 	// The grants, the audit record, the switches of the queries and the hold of the sources of a secret (ADR-0194): the samples run as a viewer,
 	// who holds none of the roles of these routes. Their answers are in grants_rest_test.go and audit_rest_test.go.
 	"GET /v1/grants":                               {Status: http.StatusForbidden},

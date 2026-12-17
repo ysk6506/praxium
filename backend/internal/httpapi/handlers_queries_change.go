@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -71,9 +72,9 @@ func (p proposedChange) view(saved any) map[string]any { return p.viewAs("saved_
 // viewAs is the answer of a change with the item it made (nil where nothing is stored yet) under the key the kind of the item gives.
 func (p proposedChange) viewAs(key string, saved any) map[string]any {
 	need := p.risk.Need
-	roles := need.Roles
-	if roles == nil {
-		roles = []string{}
+	roles := []string{}
+	if p.proposal.ID != "" {
+		roles = approverRolesFor(need) // the roles whose approval counts for this proposal: the same ones approval_requirements names for the people
 	}
 	given := 0
 	for _, a := range p.proposal.Approvals {
@@ -186,11 +187,33 @@ func (c *call) gradeProposal(ch *DefinitionChanges, out *proposedChange, actor d
 	}
 	if has {
 		out.risk, out.graded = ans.DryRun.Risk, true
-		if !c.migrationGate(ans) {
+		if !c.migrationGate(ch, out.proposal, ans) {
 			return c.closeFailed(ch, out.proposal.ID, actor, errAnswered)
 		}
 	}
 	return nil
+}
+
+// staleBase answers a proposal whose items were changed on the main line after it was read, and says true when it did. A change that looks as if it breaks something because the
+// base it was written on is old is told so, not blamed on the change: the migration gate would say that the change breaks compatibility.
+func (c *call) staleBase(ch *DefinitionChanges, p definitions.Proposal) bool {
+	rep, err := ch.Svc.Conflicts(c.r.Context(), p.BranchID, nil)
+	if err != nil || rep.BaseSetNo == rep.HeadSetNo {
+		return false
+	}
+	var items []string
+	for _, cf := range rep.Conflicts {
+		if cf.Code == "changed_on_main" {
+			items = append(items, cf.ItemID)
+		}
+	}
+	if len(items) == 0 {
+		return false
+	}
+	c.fail("stale.branch_behind_trunk", map[string]any{"base_set_no": rep.BaseSetNo, "head_set_no": rep.HeadSetNo, "items": items,
+		"message": "the base of the change is stale: the items it changes were changed on the main line after it was read (the main line is at D-" + strconv.FormatInt(rep.HeadSetNo, 10) + ", the change was written on D-" + strconv.FormatInt(rep.BaseSetNo, 10) + ")",
+		"fix":     "Read the items again and propose the change again from the current base (what the main line holds now)."})
+	return true
 }
 
 // approveAndMerge approves the proposal as its author and merges it when it is approved and nothing waits in front of it.

@@ -79,7 +79,7 @@ func (c *call) approveStep(ch *DefinitionChanges, id string, actor definitions.A
 		return nil, errAnswered
 	} else if has {
 		pol.Need = ans.DryRun.Risk.Need
-		if !c.migrationGate(ans) {
+		if !c.migrationGate(ch, before, ans) {
 			return nil, errAnswered
 		}
 	}
@@ -235,7 +235,7 @@ func (c *call) mergeProposal() {
 				need := ans.DryRun.Risk.Need
 				in.Need = &need
 				grade = string(ans.DryRun.Risk.Grade)
-				if !c.migrationGate(ans) {
+				if !c.migrationGate(ch, before, ans) {
 					return nil, errAnswered
 				}
 			}

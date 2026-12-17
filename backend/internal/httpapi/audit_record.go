@@ -11,7 +11,14 @@ import (
 
 // targetKeys are the attributes of a log line that name what the call was about: the first of them found becomes the target of the line in the
 // audit record, the rest are its detail.
-var targetKeys = []string{"proposal_id", "secret_id", "query_id", "source_id", "store_id", "branch_id", "run_id", "grant_id", "switch_id", "alert_id"}
+var targetKeys = []string{"proposal_id", "secret_id", "query_id", "source_id", "store_id", "branch_id", "run_id", "grant_id", "switch_id", "alert_id", "deletion_id", "rekey_id", "upload_id"}
+
+// targetIsKG makes the KG the target of an event of the KG itself (made, graph store changed, ...) that names no other target.
+func targetIsKG(e *access.AuditEntry) {
+	if e.TargetID == "" && e.KG != "" && strings.HasPrefix(e.Action, "kg_") {
+		e.TargetKind, e.TargetID = "kg", e.KG
+	}
+}
 
 // record keeps what a call did in the audit record (ADR-0194), beside the log line. The attributes are the same ones: ids and counts, never a value
 // (the record cuts a secret out of them as well). A failure to write is logged and does not undo the change that was made: the places that must
@@ -33,6 +40,7 @@ func (c *call) record(action, outcome string, attrs []any) {
 			e.Detail[key] = attrs[i+1]
 		}
 	}
+	targetIsKG(&e)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.r.Context()), 5*time.Second)
 	defer cancel()
 	if err := c.s.audits.Append(ctx, e); err != nil {

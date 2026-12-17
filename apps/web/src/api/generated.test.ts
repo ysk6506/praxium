@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Requester, RequestSpec } from "./client";
 import { operationTable } from "./generated/operation-table";
-import * as operations from "./generated/operations";
+import * as firstOperations from "./generated/operations";
+import * as moreOperations from "./generated/operations-names-02";
 
 type AnyOperation = (client: Requester, args: unknown) => Promise<unknown>;
 
-const functions = Object.entries(operations).filter(([, value]) => typeof value === "function") as [
-  string,
-  AnyOperation,
-][];
+const functions = Object.entries({ ...firstOperations, ...moreOperations }).filter(
+  ([, value]) => typeof value === "function",
+) as [string, AnyOperation][];
 
 describe("[REQ-276] [REQ-242] the generated functions are the operations of the contract", () => {
   it("has one function for every operation in the table and none besides", () => {

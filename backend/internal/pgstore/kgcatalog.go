@@ -128,7 +128,7 @@ func createKGInTx(ctx context.Context, tx *sql.Tx, kg graph.KG, m SchemaModel) (
 		return made{}, dbErr(err, "take the catalog lock")
 	}
 	var clash bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM kg_catalog WHERE kg_id = $1 OR name = $2 OR $2 = 'main' OR ($3 AND role = 'production'))`,
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM kg_catalog WHERE kg_id = $1 OR name = $2 OR ($2 = 'main' AND role = 'production') OR ($3 AND role = 'production'))`,
 		kg.ID.String(), kg.Name, kg.Role == graph.RoleProduction).Scan(&clash)
 	if err != nil {
 		return made{}, dbErr(err, "look for a KG that conflicts")
