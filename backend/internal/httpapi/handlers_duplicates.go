@@ -21,7 +21,7 @@ var duplicateListDef = &listDef{
 		"object_id": {"equals"}},
 	sorts:     []string{"score"},
 	defSort:   []string{"-score"},
-	outFields: []string{"candidate_id", "object_type", "verdict", "score", "state", "decision", "evidence", "source_ids", "objects", "first_seq", "last_seq"},
+	outFields: []string{"candidate_id", "object_type", "verdict", "score", "state", "decision", "evidence", "source_ids", "objects", "first_seq", "last_seq", "apply_state", "problems"},
 }
 
 func duplicateRoutes() []routeSpec {

@@ -49,7 +49,7 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 	case ln = <-listeners:
 	case code := <-done:
 		t.Fatalf("the server exited with %d: %s", code, errText())
-	case <-time.After(30 * time.Second):
+	case <-patience(t, 30*time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
 	stopped := false
@@ -61,7 +61,7 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 		cancel()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-patience(t, 10*time.Second):
 			t.Error("the server did not stop")
 		}
 	}
@@ -78,6 +78,7 @@ func hldServe(t *testing.T, dsn string, extra ...string) (client func(args ...st
 // hldMainKG is a database with the KG main of the standard model, a copy of a template.
 func hldMainKG(t *testing.T, key string) (string, graph.KG) {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	std := hldStandard(t)
 	return pgstore.NewTestDatabaseWithKG(t, true, graph.KG{ID: hldKG(t, "kg-0000000000000d52"), Name: graph.MainAlias, Role: graph.RoleProduction,
 		State: graph.StateServing, DefinitionSetHash: std.Hash(), CreatedAt: time.Unix(1000, 0)}, key, nil)

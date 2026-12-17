@@ -584,6 +584,13 @@
             "description": "EvidenceRef is the id of the candidate whose evidence the person looked at.",
             "type": "string"
           },
+          "key_assignments": {
+            "description": "KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesKeyAssignment"
+            },
+            "type": "array"
+          },
           "keys": {
             "description": "Keys are the strong keys of the two objects when the decision was made.",
             "items": {
@@ -613,6 +620,22 @@
           }
         },
         "required": ["pair", "verdict", "reason"],
+        "type": "object"
+      },
+      "DefDuplicatesKeyAssignment": {
+        "additionalProperties": false,
+        "description": "KeyAssignment gives one key line, by its reference (kl-...), to one of the two objects of the pair: the line goes back to the absorbed object or stays with the survivor.",
+        "properties": {
+          "keeps": {
+            "description": "Keeps is the id of the object of the pair that holds the line.",
+            "type": "string"
+          },
+          "line": {
+            "description": "Line is the reference of the key line the refusal of the split named.",
+            "type": "string"
+          }
+        },
+        "required": ["line", "keeps"],
         "type": "object"
       },
       "DefExpectAbsent": {

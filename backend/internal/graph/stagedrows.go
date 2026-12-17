@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"bytes"
 	"encoding/json"
 	"sort"
 	"strconv"
@@ -144,4 +145,70 @@ func marshalStored(v any) ([]byte, error) {
 		return nil, kernel.Wrap(kernel.CodeInvalidValue, err, "a value cannot be stored as JSON")
 	}
 	return raw, nil
+}
+
+// DecodeAttrs is the reverse of EncodeAttrs: the versioned attributes of a row from the stored document. An empty document is a nil map. A number is an int64 (the port has no
+// other number: decimals are strings), a list is []any and an object is map[string]any.
+func DecodeAttrs(raw []byte) (map[int]Attr, error) {
+	var in map[string]attrJSON
+	if err := unmarshalStored(raw, &in); err != nil {
+		return nil, err
+	}
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make(map[int]Attr, len(in))
+	for key, a := range in {
+		no, err := strconv.Atoi(key)
+		if err != nil {
+			return nil, kernel.Errorf(kernel.CodeInternal, "a stored attribute has the key %q", key)
+		}
+		v, err := PlainValue(a.Value)
+		if err != nil {
+			return nil, err
+		}
+		out[no] = Attr{Value: v, Grade: model.Grade(a.Grade), Basis: model.Basis(a.Basis), SourceTime: a.SourceTime, SourceRef: a.SourceRef}
+	}
+	return out, nil
+}
+
+// unmarshalStored reads stored JSON keeping every number exact (json.Number), so that an int64 comes back as an int64.
+func unmarshalStored(raw []byte, into any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(into); err != nil {
+		return kernel.Wrap(kernel.CodeInternal, err, "a stored value is not the JSON this store wrote")
+	}
+	return nil
+}
+
+// PlainValue turns what the decoder of stored JSON gives into the types of the port: a number is an int64, a list is []any and an object is map[string]any.
+func PlainValue(v any) (any, error) {
+	switch x := v.(type) {
+	case json.Number:
+		n, err := x.Int64()
+		if err != nil {
+			return nil, kernel.Errorf(kernel.CodeInternal, "a stored number %s is not an int64", x)
+		}
+		return n, nil
+	case []any:
+		for i, e := range x {
+			p, err := PlainValue(e)
+			if err != nil {
+				return nil, err
+			}
+			x[i] = p
+		}
+		return x, nil
+	case map[string]any:
+		for k, e := range x {
+			p, err := PlainValue(e)
+			if err != nil {
+				return nil, err
+			}
+			x[k] = p
+		}
+		return x, nil
+	}
+	return v, nil
 }

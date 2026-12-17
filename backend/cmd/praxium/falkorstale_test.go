@@ -39,6 +39,7 @@ func fstHolds(f *falkorsink.Fake, graph string) bool {
 // values of before is refused to a Cypher read (graph_rebuilding, with the time to ask again) from that moment, and is made again by the server at once, after which
 // the property is not in it and the read goes through. The REST route and the tool of MCP are refused alike.
 func TestFstARaisedSensitivityMakesTheGraphBeMadeAgainAndRefusesItsReadsMeanwhile(t *testing.T) {
+	pgconn.TestInParallel(t)
 	d := modelWiring(t)
 	dsn := pgstore.NewTestDatabase(t)
 	dir := t.TempDir() + "/data"

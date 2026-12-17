@@ -24,7 +24,7 @@ func identityExceptionsOf(reg *model.Registry, items []definitions.ResolvedItem)
 		if len(problems) > 0 || !ok {
 			continue
 		}
-		for _, row := range doc.Rows {
+		for _, row := range duplicates.SettleKeys(doc.Rows) {
 			out = append(out, edgesOf(ot.TypeNo, row)...)
 		}
 	}
@@ -63,10 +63,18 @@ func edgesOf(typeNo int, row duplicates.ExceptionRow) []ingest.IdentityException
 		}
 		return []ingest.IdentityException{e}
 	}
+	return noLinkEdges(typeNo, a, b)
+}
+
+// noLinkEdges are the edges of a pair that is two things: every pair of one key of each. A key both hold gives none (it keeps nothing apart: a record that holds it holds the
+// key of each, and would lose its only key, ADR-0255).
+func noLinkEdges(typeNo int, a, b []ingest.KeyHash) []ingest.IdentityException {
 	var out []ingest.IdentityException
 	for _, x := range a {
 		for _, y := range b {
-			out = append(out, ingest.IdentityException{TypeNo: typeNo, A: x, B: y})
+			if x != y {
+				out = append(out, ingest.IdentityException{TypeNo: typeNo, A: x, B: y})
+			}
 		}
 	}
 	return out

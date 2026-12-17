@@ -17,6 +17,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // The data of these tests is made up: the tokens, the passwords, the hosts (example.test and the loopback) and the
@@ -38,6 +39,7 @@ type srkAPI struct {
 
 func srkNewAPI(t *testing.T, want string) *srkAPI {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	a := &srkAPI{want: want}
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

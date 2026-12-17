@@ -1,8 +1,9 @@
 # CI is the merge gate (ADR-0002). The `gate` job is the one required check.
 # A pull request whose changed files are all documents takes the light path: `changes` decides, the test job is skipped
 # and `docs` runs the structure checks instead. Anything else, and every push to main, takes the full path.
-# Tests run once, with coverage, and the structure checks read that coverage in the same job. The structure checks
-# also run the Go backend's gofmt, go vet and go test (ADR-0019): the setup action installs Go for every job.
+# The Go tests run once, with coverage, in shard jobs at the same time (`go-test`, ADR-0258); the `test` job merges their
+# results and the structure checks read that coverage there. The structure checks also run the Go backend's gofmt and
+# go vet (ADR-0019): the setup action installs Go for every job.
 name: ci
 on:
   pull_request:
@@ -25,6 +26,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      # The shards of the Go tests: the names in backend/ci-shards.json, which the matrix of `go-test` runs (ADR-0258).
+      shards: ${{ steps.shards.outputs.shards }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -70,6 +73,10 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: The shards of the Go tests
+        id: shards
+        run: echo "shards=$(jq -c .shards backend/ci-shards.json)" >> "$GITHUB_OUTPUT"
+
   lint-types:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -81,15 +88,21 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
 
-  # Tests once, with coverage; then every structure check, which reads that coverage. The tests of the PostgreSQL
-  # adapter and of the server on it run against a real PostgreSQL 18 (ADR-0082). The job installs the server programs
-  # and runs the commands through scripts/with-postgres.sh, as a developer does: the script starts a throwaway server
-  # on a socket and sets PRAXIUM_TEST_PG_DSN; without a server those tests fail (they are never skipped, ADR-0032).
-  test:
+  # The Go tests, one job per shard at the same time (ADR-0258): the packages of a shard are those of backend/ci-shards.json
+  # (balanced by their measured time; a package the file does not name runs in its default shard, so none is skipped). A
+  # shard runs its packages with coverage against its own throwaway PostgreSQL 18 (scripts/with-postgres.sh, as a developer
+  # does, ADR-0082) and leaves its `go test -json` events, its coverage profile and a record of the run as an artifact.
+  # The limits are those of one run of the harness, for each shard: 900 s for the shard and 840 s for a package.
+  go-test:
+    name: go-test (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     env:
       PG_BIN: /usr/lib/postgresql/18/bin
       # The Go tests are CPU-bound and allocate a lot (the schema generator, JSON of the run counts): collect garbage
@@ -97,8 +110,6 @@ jobs:
       GOGC: "400"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/setup
       # The release-build test of cmd/praxium compiles the program the way a release does (no cgo, -trimpath), which
       # shares nothing with the cache the setup step warmed. Compiling it here once, before the timed test run, leaves
@@ -107,11 +118,55 @@ jobs:
         run: cd backend && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o /dev/null ./cmd/praxium
       - name: Install PostgreSQL 18 (the server programs, for scripts/with-postgres.sh)
         run: scripts/ci-install-postgres.sh
+      - name: The Go tests of this shard
+        run: scripts/with-postgres.sh pnpm tsx harness/src/checks/go-shards.ts run ${{ matrix.shard }} --out "$RUNNER_TEMP/go-results"
+      - name: Keep the results of this shard
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: go-test-${{ matrix.shard }}
+          path: ${{ runner.temp }}/go-results
+          if-no-files-found: error
+          retention-days: 7
+
+  # The merge: the results of the shard jobs are read where the coverage check would run `go test` itself (ADR-0258), then
+  # every structure check, which reads that coverage. The tests of the PostgreSQL adapter and of the server on it ran in
+  # the shards against a real PostgreSQL 18 (ADR-0082). This job installs the server programs too and runs its commands
+  # through scripts/with-postgres.sh, as a developer does: the script starts a throwaway server on a socket and sets
+  # PRAXIUM_TEST_PG_DSN; without a server those tests fail (they are never skipped, ADR-0032).
+  test:
+    needs: [changes, go-test]
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PG_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Install PostgreSQL 18 (the server programs, for scripts/with-postgres.sh)
+        run: scripts/ci-install-postgres.sh
+      - name: The results of the Go tests of every shard
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: go-test-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/go-results
       - run: scripts/with-postgres.sh pnpm test
       - if: github.event_name == 'pull_request'
+        env:
+          # The coverage check reads the shard results where it would run `go test` itself (ADR-0258).
+          PRAXIUM_GO_RESULTS: ${{ runner.temp }}/go-results
         run: scripts/with-postgres.sh pnpm tsx harness/src/run-all.ts --with-coverage --base origin/${{ github.base_ref }}
       - if: github.event_name != 'pull_request'
+        env:
+          # The coverage check reads the shard results where it would run `go test` itself (ADR-0258).
+          PRAXIUM_GO_RESULTS: ${{ runner.temp }}/go-results
         run: scripts/with-postgres.sh pnpm tsx harness/src/run-all.ts --with-coverage
+      - name: Go coverage per unit, from the merged results
+        run: jq -S '.units' coverage/go-coverage-summary.json
       # The web UI (ADR-0035): the typed API layer must be what the contract generates, and the web build and the
       # program with the build inside must succeed. The tests and structure checks above ran without the web build.
       - name: Web API layer matches the contract
@@ -162,7 +217,7 @@ jobs:
       - run: pnpm tsx harness/src/run-all.ts --base origin/${{ github.base_ref }}
 
   gate:
-    needs: [changes, lint-types, test, go-sum, docs]
+    needs: [changes, lint-types, go-test, test, go-sum, docs]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -172,6 +227,7 @@ jobs:
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           CHANGES: ${{ needs.changes.result }}
           LINT: ${{ needs.lint-types.result }}
+          GO_TEST: ${{ needs.go-test.result }}
           TEST: ${{ needs.test.result }}
           GO_SUM: ${{ needs.go-sum.result }}
           DOCS: ${{ needs.docs.result }}
@@ -185,6 +241,7 @@ jobs:
           else
             echo "full path"
             check lint-types "$LINT"
+            check go-test "$GO_TEST"
             check test "$TEST"
             check go-sum "$GO_SUM"
           fi

@@ -64,7 +64,7 @@ follows:
 | 기대와 대조 | `POST /v1/kgs/{kg}/value-checks` |
 | MCP 읽기 인터페이스(재수집과 값 확인은 `/mcp` 밖) | MCP 툴(rest-api.md 5-6, kg-mcp.md) |
 | 중복 후보의 목록과 한 건, 훑기 상태, 한 타입 다시 훑기(`operator`, `admin`. ADR-0242) | `GET /v1/kgs/{kg}/duplicate-candidates`, `GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`, `GET /v1/kgs/{kg}/duplicate-scans`, `POST /v1/kgs/{kg}/duplicate-scans:rescan` |
-| 이 병합을 리버트와 식별 이력(ADR-0242) | `GET /v1/kgs/{kg}/identity-events`, `GET /v1/kgs/{kg}/identity-events/{event_id}`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert` |
+| 이 병합을 리버트와 식별 이력(ADR-0242) | `GET /v1/kgs/{kg}/identity-events`, `GET /v1/kgs/{kg}/identity-events/{event_id}`, `POST /v1/kgs/{kg}/identity-events/{event_id}:revert`(분리가 `key_origin_unclear`로 거절되면 `key_assignments`로 다시 제안한다. ADR-0255) |
 | 대량 읽기 | `POST /v1/kgs/{kg}/scopes/{scope_id}/bulk-reads`(결과를 읽는 경로는 이 기능과 함께 정해요. rest-api.md 3-7) |
 | 저장해 둔 범위 | `GET, POST /v1/kgs/{kg}/scopes`, `DELETE /v1/kgs/{kg}/scopes/{scope_id}` |
 

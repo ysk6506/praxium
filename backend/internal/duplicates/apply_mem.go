@@ -58,6 +58,17 @@ func (m *MemLedger) Split(_ context.Context, _ graph.KGID, absorbed string, seq 
 	return nil
 }
 
+// HeldLines implements Ledger: a memory KG has no index.
+func (m *MemLedger) HeldLines(context.Context, graph.KGID, MergeRecord, []string) ([]HeldLine, error) {
+	return nil, nil
+}
+
+// SetKeys implements Ledger: a memory KG has no index.
+func (m *MemLedger) SetKeys(context.Context, graph.KGID, MergeRecord, []LateLine) error { return nil }
+
+// MoveLinkRefs implements Ledger: a memory KG keeps no record of the records that stand under links.
+func (m *MemLedger) MoveLinkRefs(context.Context, graph.KGID, []LinkMove) error { return nil }
+
 // SetApply implements Ledger.
 func (m *MemLedger) SetApply(_ context.Context, _ graph.KGID, k ApplyKey, state string, problems []ApplyProblem) error {
 	m.mu.Lock()
