@@ -175,7 +175,7 @@ func printInitNext(out io.Writer, dir string, files []exampleFile) {
 	fmt.Fprintf(out, "\n4. To read an HTTP API (or a PostgreSQL database) instead of files, write its source definition (the format is in\n"+
 		"   docs/design-docs/sources-and-adapters.md) and a mapping, then put them on a server started with -source-ingestion and start a run;\n"+
 		"   praxium ingest run reads files only:\n"+
-		"   praxium ingest import -data-dir <the data folder of the server> -endpoint <address of the server> -source <source.json> -mapping <mapping.json>\n"+
+		"   praxium ingest import -endpoint <address of the server> -token <token> -source <source.json> -mapping <mapping.json>\n"+
 		"   curl -sS -X POST \"$BASE/v1/sync-runs\" -H \"Authorization: Bearer $TOKEN\" -H \"Content-Type: application/json\" \\\n"+
 		"     -d '{\"kg\":\"main\",\"source_id\":\"<id of the source>\",\"accept\":[\"first_apply\"]}'\n")
 	fmt.Fprintf(out, "\nThe format of the two definitions, field by field, is in %s.\n", path.Join(dir, "ingest-definitions.md"))

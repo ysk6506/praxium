@@ -67,8 +67,8 @@ func openStoreWith(ctx context.Context, o serveOptions, d wiring, log *slog.Logg
 
 // checkDataDir checks -store-data-dir for the store (ADR-0133). With -store file it is the folder that keeps the KG, which
 // openFile makes and locks. With -store postgres it is the folder of the definitions and the secrets, which the server
-// only reads and never locks or makes, so it has to be there: praxium ingest import, secret put and model apply make it
-// and write to it while the server runs. The memory store has no folder.
+// reads, marks as served (servingmark.go) and does not make, so it has to be there: praxium ingest import, secret put and model apply make it
+// before the server starts, and no command writes the definitions in it while the server runs (ADR-0252). The memory store has no folder.
 func checkDataDir(o serveOptions) error {
 	switch {
 	case o.storeDataDir == "" || o.store == storeFile:

@@ -268,7 +268,8 @@ spec:
           configMap:
             name: praxium-ca
             optional: true
-        # The definition files that kubectl exec praxium ingest import reads: the image has no tar, so kubectl cp cannot
+        # The definition files a first install can read with kubectl exec praxium ingest import -data-dir (before any server runs on
+        # the folder; a server that runs sends definitions as proposals instead, ADR-0252): the image has no tar, so kubectl cp cannot
         # bring files in.
         - name: import
           configMap:

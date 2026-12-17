@@ -50,10 +50,8 @@ proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leave
 party; there is no command to approve it yet, so the import ends with exit code 1.
 
 ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files (a file source), and a
-source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A server on
-PostgreSQL reads the folder without a lock and follows its head while it runs, at once when -endpoint names it. The folder
-must not be open in another praxium that holds it (local, api serve -store file, an ingest run): stop it, import, and
-start it again.
+source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A folder
+that a running server serves (api serve, local) is not written: the command refuses and says to name the server instead, so the change is graded and approved.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
@@ -137,11 +135,12 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := disk.Lock()
+	hold, err := lockForDirectWrite(disk, w, out, directWriteOf{"ingest import", serverFix("ingest import", "-source <file> -mapping <file>"), f.fromRun,
+		func(err error) error { return importLocked(f.dataDir, err) }})
 	if err != nil {
-		return importLocked(f.dataDir, err)
+		return err
 	}
-	defer func() { _ = unlock() }()
+	defer hold.release()
 	st, err := openModelState(f.dataDir, false, w.deps)
 	if err != nil {
 		return err

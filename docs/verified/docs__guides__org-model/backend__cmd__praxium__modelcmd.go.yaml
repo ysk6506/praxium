@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelcmd.go"
-hash: "c4574029d1f62b47"
+hash: "b5f705054fce2b0b"
 date: "2026-12-16"
-note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
+note: "model apply over a server now removes the overlays the file leaves out and refuses a folder a server serves; the table rows and the sections on the lock and on the server were changed to say it (ADR-0252)"
 text_changed: true
-doc_hash: "9b267221f0a03dd7"
+doc_hash: "e631b2bc7929e536"

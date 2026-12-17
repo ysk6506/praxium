@@ -330,7 +330,7 @@ praxium secret put db_main -kind password -data-dir /var/lib/praxium -secrets-ke
 praxium ingest import -endpoint https://praxium.example.test -token $TOKEN -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
 ```
 
-**서버가 없을 때나 처음 설치할 때.** `-data-dir`을 주면 데이터 폴더의 정의 저장소(조직 속성을 두는 그 저장소)에 바로 써요. 승인할 사람도 서버도 없는 처음 설치와 오프라인 기계를 위한 길이라서 위험 등급과 승인을 거치지 않아요. 그래서 명령이 그렇게 말하고, 감사 기록(`audit: true` 로그 줄)에 남아요. 서버를 멈춘 뒤에 해요.
+**서버가 없을 때나 처음 설치할 때.** `-data-dir`을 주면 데이터 폴더의 정의 저장소(조직 속성을 두는 그 저장소)에 바로 써요. 승인할 사람도 서버도 없는 처음 설치와 오프라인 기계를 위한 길이라서 위험 등급과 승인을 거치지 않아요. 그래서 명령이 그렇게 말하고, 감사 기록(`audit: true` 로그 줄)에 남아요. 서버가 그 폴더를 맡고 있으면 이 길은 막혀요(아래 "서버가 맡은 폴더는 명령이 쓰지 않아요").
 
 ```
 praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
@@ -345,22 +345,35 @@ praxium ingest import -data-dir /var/lib/praxium -source ./cmdb-source.json -map
 
 ### PostgreSQL 서버가 정의와 시크릿을 읽기 (ADR-0133)
 
-PostgreSQL 저장소의 서버에 데이터 폴더를 주면 서버는 그 폴더를 **읽기만** 해요. 잠그지도 만들지도 않으므로 서버가 도는 동안 위의 `ingest import`, `secret put`, `secret rotate`, `model apply`를 그대로 할 수 있어요. 아래의 경로는 지어낸 것이에요.
+PostgreSQL 저장소의 서버에 데이터 폴더를 주면 서버는 그 폴더에서 정의와 시크릿을 **읽고**, 폴더를 서버가 맡았다는 표시(`SERVING` 파일의 잠금)를 걸어요. 폴더는 서버를 시작하기 전에 있어야 해요. 서버가 도는 동안 `secret put`, `secret rotate`는 그대로 할 수 있고, 정의(조직 속성, 소스, 매핑)는 서버를 통해 제안으로 바꿔요. 아래의 경로는 지어낸 것이에요.
 
 ```
 praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-dir /var/lib/praxium \
   -source-ingestion -secrets-key-file /etc/praxium/keys/master.key -source-plaintext-ranges 10.20.0.0/16
 ```
 
-- 정의(조직 속성, 소스, 매핑)는 서버가 시작할 때 반영해요. 도는 동안에도 `-definitions-poll`(기본 10초, 0이면 끔)마다 바뀌었는지 확인해서, 다시 시작하지 않고 최신 정의를 반영해요. `model apply`나 `ingest import`에 `-data-dir`과 함께 `-endpoint`와 `-token`을 주면 병합 뒤 바로 반영하라고 요청해요(`POST /v1/definitions:reload`, `operator` 역할). `-data-dir` 없이 `-endpoint`만 주면 정의를 폴더에 쓰지 않고 서버에 제안으로 보내요(위).
+- 정의(조직 속성, 소스, 매핑)는 서버가 시작할 때 반영해요. 도는 동안에도 `-definitions-poll`(기본 10초, 0이면 끔)마다 바뀌었는지 확인해서, 다시 시작하지 않고 최신 정의를 반영해요. 이 기계의 폴더에 서버의 표시가 없을 때(서버가 같은 폴더를 다른 기계에서 읽는 경우처럼) `model apply`나 `ingest import`에 `-data-dir`과 함께 `-endpoint`와 `-token`을 주면 폴더에 쓴 뒤 바로 반영하라고 요청해요(`POST /v1/definitions:reload`, `operator` 역할). `-data-dir` 없이 `-endpoint`만 주면 정의를 폴더에 쓰지 않고 서버에 제안으로 보내요(위).
 - `praxium definitions status --endpoint …`(`GET /v1/definitions-status`)는 서버가 쓰고 있는 정의 세트, KG마다 쓰는 정의 세트와 상태, 적용하지 못한 이유를 보여 줘요. `/v1/health/ready`의 `definitions`가 그 요약이에요. 정의가 깨져 있으면 서버는 이전 정의 세트로 계속 돌아요. 멈추지는 않아요(ADR-0162). 폴더가 없으면 시작하지 않아요(폴더는 위의 명령들이 만들어요).
 - `GET /v1/health/ready`는 서버가 일을 받을 수 있을 때만 200이에요. KG를 두는 데이터베이스가 답하지 않으면 503 `server.unavailable`이고 `params.reason`이 `store_unreachable`이에요(종료 중이면 `draining`, 시작 중이면 `/v1/health/started`가 `starting`). 호출이 몰려도 데이터베이스에는 1초에 한 번만 물어요(ADR-0252). 쿠버네티스의 readiness probe가 이 경로를 보면 데이터베이스가 내려가 있는 동안 서버가 트래픽에서 빠져요.
 - `-source-ingestion`은 기본이 꺼짐이에요. 켜면 `-store-data-dir`과 `-secrets-key-file`이 있어야 하고, 끄면 `-secrets-key-file`과 두 범위 플래그를 거절해요. 꺼져 있으면 시크릿 파일도 연결 문자열도 소스를 위해 읽지 않아요.
+- 서버가 맡은 폴더는 명령이 쓰지 않아요(ADR-0252). 아래 "서버가 맡은 폴더는 명령이 쓰지 않아요"를 보세요.
 - 실행은 시작할 때마다 정의와 시크릿을 그때의 내용으로 읽어요. 서버를 다시 시작하지 않아도 새로 넣은 정의와 바꾼 시크릿이 다음 실행에 쓰여요. 키 파일이 없거나 다른 키이면 그 실행만 설정 실패이고 서버는 그대로예요. 실행을 시작하고 보고 취소하는 REST 경로는 아래 절이에요.
 - 켜진 서버는 실행을 서버 전체에서 4개까지 동시에 돌려요. 넘친 실행은 앞의 실행이 끝날 때까지 기다려요. 서버를 멈추면(종료 신호) 돌던 실행은 끝나지 않고 그 상태로 남아요(ADR-0134).
 - 서버는 자기가 맡은 실행을 `-instance-name`의 이름으로 표시해요. 같은 이름으로 다시 뜬 서버는 남은 실행을 곧바로 이어받아요. 다른 이름의 서버는 그 실행의 임대(lease, 60초)가 끝난 뒤에 이어받아요. 실행을 이어받는 일은 서버가 요청 처리를 시작한 뒤 백그라운드에서 하므로 준비 상태(readiness)를 막지 않아요. 기본 이름은 이 기계의 호스트 이름과 리슨 포트예요. 쿠버네티스에서는 파드 이름을 넘겨요(예: `-instance-name=$(POD_NAME)`, 파드의 `metadata.name`을 환경 변수로). 한 기계에 서버 둘을 같은 포트로 띄우지는 않지만, 이름을 직접 줄 때는 서버마다 다르게 줘요. 같은 이름의 두 서버는 서로의 실행을 가져가요.
 - 어느 소스도 서버가 리슨하는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 접속하지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 항상 차단하는 주소는 어느 목록으로도 열리지 않아요.
 - 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요.
+
+
+### 서버가 맡은 폴더는 명령이 쓰지 않아요 (ADR-0252)
+
+정의를 `-data-dir`로 폴더에 바로 쓰면 위험 등급도 승인도 거치지 않아요. 그래서 서버가 도는 폴더에는 그 길을 막았어요.
+
+- 서버(`api serve`, `local`)는 시작하면 데이터 폴더의 `SERVING` 파일에 운영체제의 공유 잠금을 걸고, 끝날 때까지 쥐고 있어요. 서로 다른 데이터베이스의 서버 둘이 한 폴더를 맡을 수 있어서 서버끼리는 잠금을 나눠 쥐어요. 파일에는 서버의 프로세스 번호와 듣는 주소, 시작 시각이 적혀요.
+- 정의를 폴더에 바로 쓰는 명령 넷(`ingest import`, `ingest run`의 `-source`와 `-mapping`, `model apply`, `definitions revert`)은 쓰기 전에 같은 잠금을 걸어 봐요. 서버가 쥐고 있으면 쓰지 않고, 누가 쥐고 있는지(프로세스 번호, 주소)와 할 일을 말하고 끝나요. 할 일은 `-data-dir` 없이 서버를 지정해(`-endpoint` 주소 `-token` 토큰) 제안으로 보내는 거예요. `definitions revert`는 `POST /v1/definition-sets/{N}/restores`예요.
+- 서버가 없으면 쓰고, "폴더에 바로 썼다"고 말하고, 정의 감사 기록에 남겨요. 처음 설치와 서버 없는 기계를 위한 길이에요. 명령은 쓰는 동안 같은 파일에 배타 잠금을 쥐어서 그 사이에 서버가 시작하지 못해요(서버는 몇 초 기다려요).
+- 잠금은 운영체제가 쥐어 주는 거라서 서버가 죽거나 강제로 끝나도 곧 풀려요. 죽은 서버가 영영 폴더를 막지 않아요. 파일에 남은 기록은 안내일 뿐이고, 명령은 "끝난 서버의 기록이 있지만 아무것도 쥐고 있지 않아 계속한다"고 말하고 써요. 잠금을 프로세스가 끝나도 풀지 못하는 시스템(리눅스와 macOS가 아닌 곳)에서는 기록이 주장으로 남아서, 서버가 없는 것을 확인한 사람이 `SERVING` 파일을 지워야 해요.
+- 서버가 하나라도 폴더를 맡고 있으면 명령은 쓰지 못해요. 명령이 쓰는 동안 시작하는 서버는 10초쯤 기다린 뒤 누가 쓰고 있는지 말하고 시작하지 않아요.
+- `secret put` 같은 시크릿 명령은 정의가 아니라서 이 막이 없어요. 서버가 다른 기계에서 폴더를 복사해 읽는 경우처럼 이 기계에 서버의 표시가 없으면 막을 수 없어요. 그런 경우의 변경은 서버의 REST로 해요.
 
 ### 수집 실행을 REST로 시작하고 보고 취소하기, 주기 실행 (ADR-0135)
 

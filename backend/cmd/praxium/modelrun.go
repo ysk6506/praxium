@@ -155,11 +155,12 @@ func modelApply(f modelFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := disk.Lock()
+	hold, err := lockForDirectWrite(disk, w, out, directWriteOf{"model apply", serverFix("model apply", "-file <file>"), f.asJSON,
+		func(err error) error { return applyLocked(f.dataDir, err) }})
 	if err != nil {
-		return applyLocked(f.dataDir, err)
+		return err
 	}
-	defer func() { _ = unlock() }()
+	defer hold.release()
 	st, err := openModelState(f.dataDir, false, w.deps)
 	if err != nil {
 		return err

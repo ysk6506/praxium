@@ -21,6 +21,8 @@ type dsvServer struct {
 	calls []dsvCall
 	// held is the paths of the documents the server already holds, with their etag.
 	held map[string]string
+	// refuses makes the check of an overlay (:validate) answer that its document is not right.
+	refuses bool
 }
 
 func (s *dsvServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +37,19 @@ func (s *dsvServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	review := `{"proposal_id":"p-1","state":"in_review","risk":{"grade":"R3"},"approval_requirements":{"complete":false,"missing":[{"requirement":"role","count":1,"message":"one of the approvals has to be given by a person who holds the role admin as well as the role that approves"}]}}`
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/type-overlays":
+		var rows []string
+		for path, etag := range s.held {
+			if name, ok := strings.CutPrefix(path, "/v1/type-overlays/"); ok {
+				tag, _ := json.Marshal(etag)
+				rows = append(rows, `{"item_id":"ov.`+name+`","name":"A type","etag":`+string(tag)+`}`)
+			}
+		}
+		answer(200, "["+strings.Join(rows, ",")+"]")
+	case strings.HasSuffix(r.URL.Path, ":validate") && s.refuses:
+		answer(200, `{"valid":false,"problems":[{"pointer":"/properties/0","code":"type_overlay.breaking_change","message":"the type of a property changes"}]}`)
+	case strings.HasSuffix(r.URL.Path, ":validate"):
+		answer(200, `{"valid":true,"problems":[]}`)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/type-overlays/") || r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/source-definitions/") || r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/mapping-definitions/"):
 		if etag, ok := s.held[r.URL.Path]; ok {
 			tag, _ := json.Marshal(etag)
@@ -104,8 +119,8 @@ func TestDsvTheFolderIsWrittenDirectlyAndSaysSo(t *testing.T) {
 	}
 }
 
-// [REQ-1846] model apply with a server named and no data folder sends each overlay of the file to the server: a new one is created, one the server holds is replaced by its
-// tag, and the proposal is said.
+// [REQ-1846] [REQ-1847] model apply with a server named and no data folder has the server check every overlay of the file first, then sends them: a new one is created, one the
+// server holds is replaced by its tag, one the file leaves out is removed by its tag (before any other change), and each proposal is said.
 func TestDsvAModelApplyOverAServerSendsTheOverlaysAsProposals(t *testing.T) {
 	d := modelWiring(t)
 	srv := &dsvServer{held: map[string]string{}}
@@ -113,20 +128,45 @@ func TestDsvAModelApplyOverAServerSendsTheOverlaysAsProposals(t *testing.T) {
 	defer hs.Close()
 	file := writeModelFile(t, orgModel)
 	code, out, errOut := modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken)
-	if code != exitOK || len(srv.calls) != 2 || srv.calls[1].method != "POST" || srv.calls[1].path != "/v1/type-overlays" {
-		t.Fatalf("a new overlay is created: %d %v\n%s%s", code, srv.paths(), out, errOut)
+	if got, want := strings.Join(srv.paths(), "|"), "POST /v1/type-overlays:validate|GET /v1/type-overlays|GET /v1/type-overlays/ot.physical_server|POST /v1/type-overlays"; code != exitOK || got != want {
+		t.Fatalf("a new overlay is checked, then created: %d %s\n%s%s", code, got, out, errOut)
 	}
-	if !strings.Contains(out, "PhysicalServer: proposal p-1 is in review, risk grade R3") || !strings.Contains(out, "not removed through a server") {
+	if !strings.Contains(out, "PhysicalServer: proposal p-1 is in review, risk grade R3") || strings.Contains(out, "not removed through a server") {
 		t.Fatalf("the answer:\n%s", out)
 	}
 	srv.calls = nil
 	srv.held["/v1/type-overlays/ot.physical_server"] = `"r3"`
-	if code, out, errOut = modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken); code != exitOK || len(srv.calls) != 2 ||
-		srv.calls[1].method != "PUT" || srv.calls[1].path != "/v1/type-overlays/ot.physical_server" || srv.calls[1].ifMatch != `"r3"` {
+	if code, out, errOut = modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken); code != exitOK || len(srv.calls) != 4 ||
+		srv.calls[3].method != "PUT" || srv.calls[3].path != "/v1/type-overlays/ot.physical_server" || srv.calls[3].ifMatch != `"r3"` {
 		t.Fatalf("an overlay the server holds is replaced by its tag: %d %v\n%s%s", code, srv.calls, out, errOut)
 	}
-	if code, _, errOut = modelCmd(t, d, "apply", "-file", writeModelFile(t, `{"format":"praxium-org-model","version":1,"overlays":[{"type":"NoSuchType","properties":[]}]}`), "-endpoint", hs.URL); code == exitOK {
-		t.Fatalf("a file that is wrong sends nothing: %s", errOut)
+	srv.calls = nil
+	srv.held["/v1/type-overlays/ot.site"] = `"r7"`
+	if code, out, errOut = modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken); code != exitOK {
+		t.Fatalf("an overlay the file leaves out: %d\n%s%s", code, out, errOut)
+	}
+	want := "POST /v1/type-overlays:validate|GET /v1/type-overlays|DELETE /v1/type-overlays/ot.site|GET /v1/type-overlays/ot.physical_server|PUT /v1/type-overlays/ot.physical_server"
+	if got := strings.Join(srv.paths(), "|"); got != want || srv.calls[2].ifMatch != `"r7"` || !strings.Contains(out, "removal of the overlay of ot.site: proposal p-1 is in review, risk grade R3") {
+		t.Fatalf("an overlay the file leaves out is removed by its tag, first:\n%s\n%s", got, out)
+	}
+	srv.calls = nil
+	if code, _, errOut = modelCmd(t, d, "apply", "-file", writeModelFile(t, `{"format":"praxium-org-model","version":1,"overlays":[{"type":"NoSuchType","properties":[]}]}`), "-endpoint", hs.URL); code == exitOK || len(srv.calls) != 0 {
+		t.Fatalf("a file that is wrong sends nothing: %v %s", srv.calls, errOut)
+	}
+}
+
+// [REQ-1847] A file that the server refuses (it checks every overlay against what it holds) sends nothing: no removal and no change is proposed, and the reason is said.
+func TestDsvAFileTheServerRefusesSendsNothing(t *testing.T) {
+	d := modelWiring(t)
+	srv := &dsvServer{held: map[string]string{"/v1/type-overlays/ot.site": `"r7"`}, refuses: true}
+	hs := httptest.NewServer(srv)
+	defer hs.Close()
+	code, out, errOut := modelCmd(t, d, "apply", "-file", writeModelFile(t, orgModel), "-endpoint", hs.URL, "-token", fakeToken)
+	if code != exitFailure || !strings.Contains(out, "refused by the server: /properties/0 the type of a property changes") || !strings.Contains(errOut, "nothing was sent") {
+		t.Fatalf("a file the server refuses: %d\n%s%s", code, out, errOut)
+	}
+	if got := strings.Join(srv.paths(), "|"); got != "POST /v1/type-overlays:validate" {
+		t.Fatalf("nothing but the check is sent: %s", got)
 	}
 }
 

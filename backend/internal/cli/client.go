@@ -123,6 +123,22 @@ func (c *Client) Replace(ctx context.Context, path string, body any, ifMatch str
 	return &env, nil
 }
 
+// Remove sends DELETE to a route that removes a document, by the tag (If-Match) of the revision the caller read. It adds a new Idempotency-Key.
+func (c *Client) Remove(ctx context.Context, path, ifMatch string) (*Envelope, error) {
+	status, answer, err := c.do(ctx, http.MethodDelete, path, nil, nil, "If-Match", ifMatch, "Idempotency-Key", "cli-"+kernel.NewToken(16))
+	if err != nil {
+		return nil, err
+	}
+	if status >= 400 {
+		return nil, problemOf(status, answer)
+	}
+	var env Envelope
+	if err := json.Unmarshal(answer, &env); err != nil {
+		return nil, transportError{err: err}
+	}
+	return &env, nil
+}
+
 func (c *Client) raw(ctx context.Context, path string, query url.Values) (int, []byte, error) {
 	return c.do(ctx, http.MethodGet, path, query, nil)
 }

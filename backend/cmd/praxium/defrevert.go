@@ -79,11 +79,12 @@ func definitionsRevert(f definitionsFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := disk.Lock()
+	fix := fmt.Sprintf("Ask the server instead (POST /v1/definition-sets/%d/restores with a token that may edit the definitions, no -data-dir): the revert goes to it as a proposal.", f.setNo)
+	hold, err := lockForDirectWrite(disk, w, out, directWriteOf{"definitions revert", fix, f.asJSON, func(err error) error { return applyLocked(f.dataDir, err) }})
 	if err != nil {
-		return applyLocked(f.dataDir, err)
+		return err
 	}
-	defer func() { _ = unlock() }()
+	defer hold.release()
 	st, err := openModelState(f.dataDir, false, w.deps)
 	if err != nil {
 		return err
@@ -92,7 +93,13 @@ func definitionsRevert(f definitionsFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	return writeRevert(ctx, f, out, st, plan, w)
+	if err := writeRevert(ctx, f, out, st, plan, w); err != nil {
+		return err
+	}
+	if !f.asJSON {
+		fmt.Fprintln(out, directWriteNote)
+	}
+	return nil
 }
 
 func dryRunMessage(plan *revertPlan) string {

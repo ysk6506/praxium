@@ -1,7 +1,7 @@
 doc: "docs/guides/org-model.md"
 target: "backend/cmd/praxium/modelrun.go"
-hash: "6881948a1ba6ca2d"
+hash: "9a8f7ebe84f9b25b"
 date: "2026-12-16"
-note: "ADR-0252: read the guide against the changed code (health ready, approval requirements, apply_mode_reason, import and apply over a server, file sources, secrets, confirm and discard) and corrected the stale statements"
-text_changed: true
-doc_hash: "9b267221f0a03dd7"
+note: "same change: apply -data-dir takes the mark of the folder first (ADR-0252)"
+text_changed: false
+doc_hash: "e631b2bc7929e536"

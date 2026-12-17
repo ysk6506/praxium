@@ -118,8 +118,8 @@ covers:
 | 명령 | 하는 일 |
 |---|---|
 | `praxium model check -file f [-data-dir d]` | 저장하지 않고 검사한다. 오류는 전부 모아 한 번에, 그다음 경고와 저장된 것과의 차이(추가, 호환되는 변경, 삭제, 호환성을 깨는 변경)를 보인다 |
-| `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 폴더에 바로 저장한다(처음 설치와 서버 없는 기계). 바뀐 것이 없으면 아무것도 쓰지 않는다 |
-| `praxium model apply -file f -endpoint URL [-token T]` | 서버가 있으면 `-data-dir` 없이 이렇게 한다. 파일의 오버레이마다 서버에 제안 하나를 보내고, 서버가 위험 등급을 매겨 승인을 거친 뒤에 병합한다. 출력이 제안과 등급과 모자란 승인을 말한다. 파일에서 빠진 오버레이는 이 길로 지우지 않는다(`DELETE /v1/type-overlays/{target_id}`) |
+| `praxium model apply -file f -data-dir d [-m 메시지] [-solo-approval=false]` | 검사에 통과하면 제안 하나로 폴더에 바로 저장한다(처음 설치와 서버 없는 기계). 바뀐 것이 없으면 아무것도 쓰지 않는다. 서버가 그 폴더를 맡고 있으면(도는 서버가 있으면) 쓰지 않고 서버를 지정하라고 말한다 |
+| `praxium model apply -file f -endpoint URL [-token T]` | 서버가 있으면 `-data-dir` 없이 이렇게 한다. 파일의 오버레이마다 서버에 제안 하나를 보내고, 서버가 위험 등급을 매겨 승인을 거친 뒤에 병합한다. 출력이 제안과 등급과 모자란 승인을 말한다. 서버가 먼저 모든 오버레이를 검사하고(`:validate`) 하나라도 거절하면 아무것도 보내지 않는다. 파일에서 빠진 오버레이는 지우는 제안(`DELETE /v1/type-overlays/{target_id}`)으로 보낸다. 지우기 제안이 먼저 가고, 등급이 R3라서 승인을 기다린다. 새 속성의 번호는 폴더에 바로 쓸 때와 같게 대상 id 순으로 받는다 |
 | `praxium model show -data-dir d [-set N]` | 저장된 조직 속성을 본다 |
 | `praxium model export -data-dir d [-set N]` | 저장된 것을 `id`와 `attr_no`가 채워진 파일로 낸다. 다시 `apply`해도 바뀌는 것이 없다 |
 | `praxium model history -data-dir d [-limit N]` | 정의 세트(`D-N`)를 새것부터 본다: 시각, 해시 앞 8자, 추가와 바뀐 속성 수, 메시지 |
@@ -127,7 +127,7 @@ covers:
 - 모든 명령에 `--help`(사용 예가 있다)와 `--json`이 있다. `export`는 항상 JSON이다.
 - 종료 코드: 0은 끝남(`check`는 파일이 괜찮음), 1은 실패(`check`는 오류나 호환성을 깨는 변경이 있음, `apply`는 거절), 2는 명령줄 오류다.
 - `-store postgres`를 주면 "정의의 PostgreSQL 저장은 아직 없다"고 말하고 종료 코드 2로 끝난다.
-- `apply`는 데이터 폴더의 잠금을 잡는다. 서버(`local`, `api serve`)나 `ingest run`이 폴더를 열고 있으면 이유를 말하고 거절한다. 서버를 멈추고 `apply`한 뒤 다시 시작한다. `check`, `show`, `export`, `history`는 잠금을 잡지 않아 서버가 실행 중이어도 된다.
+- `apply -data-dir`은 데이터 폴더의 잠금을 잡는다. 서버(`local`, `api serve`)가 그 폴더를 맡고 있으면 누가 맡았는지 말하고 거절하며, 서버를 지정해(`-endpoint`, `-data-dir` 없이) 제안으로 보내라고 알려 준다. `ingest run`이 폴더를 열고 있으면 이유를 말하고 거절한다. `check`, `show`, `export`, `history`는 잠금을 잡지 않아 서버가 실행 중이어도 된다.
 - 번호는 저장소의 번호 원장에서 받는다. 번호 증가, 새 정의 세트 저장, 최신 정의 세트 갱신은 한 번의 쓰기로 처리한다. 도중에 멈춰도 이전 상태나 새 상태 하나만 보인다. 거절된 `apply`는 아무것도 쓰지 않는다.
 - `apply`는 정의 세트를 제안으로 만든다([ADR-0143](../design-docs/adr/0143-one-shot-proposals-and-the-check-of-the-merge.md)). 최신 정의 세트에서 브랜치를 만들고, 파일의 내용을 넣고, 단독 승인하고(기록에 `solo`가 남는다), 병합한다. 병합은 합친 세트 전체를 한 번 더 검사한다: 표준 모델과 문제없이 합쳐지는지, 호환성을 깨는 변경이 없는지, 저장된 모든 소스와 매핑이 그 모델로 컴파일되는지. 그래서 매핑이 쓰는 속성은 폐기 표시하지 못하고, 매핑에서 먼저 뺀 뒤 폐기 표시한다. 출력에 제안 ID가 나온다(`stored D-1 (…) by proposal P-…`). 어느 단계에서든 실패하면 제안을 닫고 이유(`rejected`, `abandoned`)를 남기며 아무것도 병합하지 않는다.
 - 도중에 멈춘 `apply`가 남긴 브랜치는 1시간이 지나면 다음 `apply`가 닫는다(`abandoned`). 1시간 안의 것은 다른 실행이 쓰는 중일 수 있어 두고, 열린 브랜치 수를 한 줄로 알린다. 열린 브랜치가 한도(100개)의 80%를 넘으면 경고한다.
@@ -366,7 +366,7 @@ KG main writes with D-4 from change 128: followed
 
 수집이 진행 중이면 그 실행은 시작할 때의 세트로 끝까지 실행하고, 그 KG는 실행이 끝난 뒤 다음 주기에 새 세트로 바뀐다(그동안 상태는 `follow_pending`). 저장된 정의를 적용할 수 없으면(깨진 파일 등) 서버는 이전 세트로 계속 동작하고, 상태와 헬스 상태가 이유를 알려 준다.
 
-`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 실행 중에는 바꾸지 않는다. 그래서 `apply`는 폴더를 연 프로세스가 있으면 거절한다. 서버를 멈추고(Ctrl+C) `praxium model apply`, `praxium ingest run -data-dir`로 새 속성의 값을 수집한 뒤 서버를 다시 시작한다.
+`praxium local`, `praxium api serve -store file`은 시작할 때 폴더의 조직 속성을 읽고 실행 중에는 바꾸지 않는다. 그래서 `apply -data-dir`은 폴더를 맡은 서버가 있으면 거절한다. 서버를 멈추고(Ctrl+C) `praxium model apply`, `praxium ingest run -data-dir`로 새 속성의 값을 수집한 뒤 서버를 다시 시작하거나, 서버를 지정해 `apply`를 제안으로 보낸다.
 
 서버가 이전 정의로 실행 중일 때 새 번호의 값이 폴더에 들어오는 일(정의를 바꾸기 전에 시작한 서버와 그 뒤의 수집이 겹칠 때)이 있어도 서버는 그 값을 건너뛴다. 이름 없는 속성이 나오거나 서버가 죽지 않는다. 다시 시작하면 값이 보인다.
 

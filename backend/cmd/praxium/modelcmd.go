@@ -58,14 +58,10 @@ there is no command to approve it yet, so apply ends with exit code 1.
 
 With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, apply sends each overlay of the file to the server as a proposal of its own
 (PUT or POST /v1/type-overlays), which the server grades and the people the grade asks for approve before it is merged (ADR-0252). The output
-says each proposal. An overlay the file leaves out is not removed this way (DELETE /v1/type-overlays/{target_id} proposes that). With
+says each proposal. An overlay the file leaves out is removed by a proposal too (DELETE /v1/type-overlays/{target_id}), as a direct apply removes it. With
 -data-dir the folder is written directly with no grade and no approval of another person: that is for the first install and for a machine with
-no server, the output says so, and the write is in the audit record.
-
-A server on PostgreSQL (api serve -store postgres -store-data-dir) reads the folder without a lock and follows its head while
-it runs: within its -definitions-poll, or at once when -endpoint names it (apply then says what the server holds). The
-folder must not be open in another praxium that holds it (local, api serve -store file, an ingest run): such a one reads
-the definitions only when it starts, so apply does not change them under it. Stop it, apply, and start it again.
+no server, the output says so, and the write is in the audit record. A folder that a running server serves (api serve, local) is not written: apply
+refuses and says to name the server instead. -endpoint with -data-dir, with no server on the folder, asks a server that reads it to follow (ADR-0162).
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:

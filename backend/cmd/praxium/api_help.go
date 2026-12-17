@@ -47,10 +47,11 @@ Linux only) set the TCP keepalive and TCP_USER_TIMEOUT of every connection; a ne
 server refuses to start on PostgreSQL older than 18, and while an environment variable of the driver (PGHOST, ...) is set.
 
 With -store postgres, -store-data-dir is the folder of the definitions and secrets (ADR-0133): the server reads the
-organization properties in it when it starts and never locks, changes or makes it, so praxium ingest import, praxium
-secret put and praxium model apply write to it while the server runs (organization properties are seen at the next start,
-or when a run of a source starts). With a server, name it instead of the folder (-endpoint): the two commands then send the change as a
-proposal that is graded and approved (ADR-0252); writing the folder is for the first install and for a machine with no server.
+organization properties in it when it starts and does not make it. The server marks the folder as served (the file SERVING, a lock of the
+system that goes when the server ends, however it ends), so praxium ingest import, praxium model apply and praxium definitions revert
+refuse to write it while the server runs and say to name the server instead (-endpoint, no -data-dir): the change then goes there as a
+proposal that is graded and approved (ADR-0252). Writing the folder is for the first install and for a machine with no server running.
+praxium secret put does write it while the server runs (the next run sees the secret).
 -source-ingestion (off by default) lets the server drive the runs of the sources defined there: the REST routes start, read,
 cancel, confirm and discard the runs (POST /v1/sync-runs, /v1/sync-runs/{id}:confirm, :discard), a source may run on a schedule, and
 the sources, their definitions and the secrets are written through REST as well (POST /v1/secrets, the routes of the definitions
