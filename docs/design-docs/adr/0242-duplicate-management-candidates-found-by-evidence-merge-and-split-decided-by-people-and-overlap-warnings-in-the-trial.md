@@ -34,6 +34,9 @@ updates_docs:
   - docs/product-specs/requirements-model-storage.md
   - ARCHITECTURE.md
 decision_hash: 41a4a868a4541e13
+amended_by:
+  - adr: "0255"
+    what: 결정 3의 연결 금지 간선과 결정 4의 분리가 되돌리는 것
 ---
 # ADR-0242 중복 관리
 

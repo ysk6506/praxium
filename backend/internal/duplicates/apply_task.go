@@ -20,7 +20,7 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 		return r.applySame(ctx, kg, w, d, sum)
 	}
 	if rec, merged := w.mergeOf(d.Row); merged {
-		return r.applySplit(ctx, kg, rec, d, sum)
+		return r.applySplit(ctx, kg, w, rec, d, sum)
 	}
 	return r.checkContradiction(ctx, kg, d, a, b, sum)
 }
@@ -166,7 +166,7 @@ func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision
 
 // applySplit gives the absorbed object of a merge back: it comes alive again (the identity history says split), the lines of the index and the identifiers the merge moved
 // go back to it, and its records are marked as starting records so that the next compute makes its values and links again.
-func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, rec MergeRecord, d Decision, sum *Summary) error {
+func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec MergeRecord, d Decision, sum *Summary) error {
 	rr, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
 	if err != nil {
 		return nil
@@ -189,7 +189,7 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, rec MergeRec
 		return err
 	}
 	defer func() { _ = r.Writer.Release(ctx, lease) }()
-	batch, err := r.splitBatch(ctx, kg, rec)
+	batch, err := r.splitBatch(ctx, kg, rec, w.chainOf(rec))
 	if err != nil {
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	}
@@ -228,35 +228,39 @@ func (r *Reconciler) finishSplit(ctx context.Context, kg graph.KGID, d Decision,
 	return r.splitDone(ctx, kg, d, rec, seq, sum)
 }
 
-// splitBatch is the batch of a split: the absorbed object comes back as it was before the merge (its values and links are made again by the next compute), the survivor
-// gives up the identifiers that came from it, and the identity history says split.
-func (r *Reconciler) splitBatch(ctx context.Context, kg graph.KGID, rec MergeRecord) (graph.Batch, error) {
-	rr, _ := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
-	s, _ := kernel.ParseID[graph.ObjectKind](rec.Survivor)
+// splitBatch is the batch of a split: the absorbed object comes back as it was before the merge, and what the merge moved out of it (values, references of records, links and
+// identifiers) is taken off the survivor (SplitJob). chain are the survivor and the objects it went into after that.
+func (r *Reconciler) splitBatch(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) (graph.Batch, error) {
 	before, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
 	if err != nil {
 		return graph.Batch{}, err
 	}
-	row, ok, err := before.Object(ctx, rr)
-	if err != nil || !ok {
-		return graph.Batch{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object %s is not in the state before the merge", rec.Absorbed)
+	now, err := r.snapshot(ctx, kg)
+	if err != nil {
+		return graph.Batch{}, err
 	}
-	ot, ok := r.Reg().ObjectTypeByNo(row.TypeNo)
-	if !ok {
-		return graph.Batch{}, kernel.Errorf(graph.CodeBatchInvalid, "the absorbed object has an unknown type number %d", row.TypeNo)
-	}
-	b := graph.Batch{Kind: graph.BatchMerge, EventRef: "duplicates/split/" + rec.Absorbed,
-		Objects: []graph.ObjectUpsert{{Type: ot.ID, Existing: rr, Revive: true, Name: row.Name, Attrs: row.Attrs, SourceRefs: row.SourceRefs, MinGrade: row.MinGrade}},
-		Events:  []graph.IdentityEvent{{Kind: graph.EventSplit, Retired: rr, Into: s}}}
-	for _, id := range rec.Identifiers {
-		scheme, err := kernel.ParseID[model.IdentifierSchemeKind](id.Scheme)
+	ids := make([]graph.ObjectID, 0, len(chain))
+	for _, c := range chain {
+		id, err := kernel.ParseID[graph.ObjectKind](c)
 		if err != nil {
-			return b, err
+			return graph.Batch{}, err
 		}
-		b.Identifiers = append(b.Identifiers, graph.IdentifierWrite{Object: s, Scheme: scheme, Value: id.Value, Scope: id.Scope, Close: true},
-			graph.IdentifierWrite{Object: rr, Scheme: scheme, Value: id.Value, Scope: id.Scope})
+		ids = append(ids, id)
 	}
-	return b, nil
+	return SplitJob{Reg: r.Reg(), Before: before, Now: now}.Plan(ctx, rec, ids)
+}
+
+// chainOf is the survivor of a merge and the objects it went into after that, in the order of the merges.
+func (w *work) chainOf(rec MergeRecord) []string {
+	out := []string{rec.Survivor}
+	for i := 0; i < 64; i++ {
+		next, ok := w.absorbed[out[len(out)-1]]
+		if !ok {
+			break
+		}
+		out = append(out, next.Survivor)
+	}
+	return out
 }
 
 // checkContradiction reports a pair that was decided to be different and has a strong key in common now (one of the two gained it): it is not raised as a candidate, it is a

@@ -26,7 +26,10 @@ func EditExceptions(cur []byte, exists bool, draft DuplicateDraft) (DecisionEdit
 	}
 	row := draft.Row
 	held, had := doc.Row(row.Pair[0], row.Pair[1])
-	if had {
+	switch {
+	case had && held.Verdict == duplicates.VerdictSame && row.Verdict == duplicates.VerdictDifferent:
+		row.Keys = duplicates.RevertKeys(row.Keys, held.Keys, row.Pair)
+	case had:
 		row.Keys = duplicates.KeepKeys(row.Keys, held.Keys, row.Pair)
 	}
 	raw, err := doc.With(row).Marshal()

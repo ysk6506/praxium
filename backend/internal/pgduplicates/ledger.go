@@ -153,10 +153,16 @@ func (s *Store) Split(ctx context.Context, kg graph.KGID, absorbed string, seq i
 		if e != nil {
 			return e
 		}
-		if e := returnKeys(ctx, tx, schema, keys, sNo, aNo); e != nil {
+		holders, top, e := holdersOf(ctx, tx, schema, kg, survivor, sNo)
+		if e != nil {
 			return e
 		}
-		if _, e := tx.ExecContext(ctx, `UPDATE `+pgschema.Qualified(schema, pgschema.TableRecordRef)+` SET state = $2 WHERE target_no = $1 AND role = $4 AND state = $3`, aNo, pgschema.RefUnresolved, pgschema.RefResolved, pgschema.RefRoleIdentity); e != nil {
+		for _, h := range holders {
+			if e := returnKeys(ctx, tx, schema, keys, h, aNo); e != nil {
+				return e
+			}
+		}
+		if e := markRecords(ctx, tx, schema, kg, top); e != nil {
 			return e
 		}
 		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, applied_at = now() WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed, seq)
@@ -164,6 +170,45 @@ func (s *Store) Split(ctx context.Context, kg graph.KGID, absorbed string, seq i
 	})
 	return pgconn.DBErr(err, "write the record of a split")
 }
+
+// holdersOf are the numbers of the objects that may hold what was merged into the survivor: the survivor and, when it was merged into another object after that, the one it
+// went into (and so on). The lines of the index of an absorbed object are with the last of them (ADR-0255 decision 4).
+func holdersOf(ctx context.Context, tx *sql.Tx, schema string, kg graph.KGID, survivor string, sNo int64) ([]int64, string, error) {
+	holders := []int64{sNo}
+	top := survivor
+	for cur, hops := survivor, 0; hops < maxChain; hops++ {
+		var next string
+		e := tx.QueryRowContext(ctx, `SELECT survivor FROM dup_merge WHERE kg_id = $1 AND absorbed = $2 AND state = 'merged'`, kg.String(), cur).Scan(&next)
+		if e == sql.ErrNoRows {
+			break
+		}
+		if e != nil {
+			return nil, "", e
+		}
+		var no int64
+		if e := tx.QueryRowContext(ctx, `SELECT obj_no FROM `+pgschema.Qualified(schema, pgschema.TableObject)+` WHERE ref = $1`, next).Scan(&no); e != nil {
+			break
+		}
+		holders = append(holders, no)
+		cur, top = next, next
+	}
+	return holders, top, nil
+}
+
+// markRecords makes the records of the objects the split touches starting records of the next compute: the references of the records to the object that holds what was
+// merged (the last of the chain) and to every object merged into it, directly or through others, are marked as not solved, which every run reads. The absorbed object takes its
+// values from its records again, and the survivor takes the ones it lost with them (ADR-0255 decision 3).
+func markRecords(ctx context.Context, tx *sql.Tx, schema string, kg graph.KGID, top string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE `+pgschema.Qualified(schema, pgschema.TableRecordRef)+` SET state = $4 WHERE role = $5 AND state = $3 AND target_no IN (
+		SELECT o.obj_no FROM `+pgschema.Qualified(schema, pgschema.TableObject)+` o WHERE o.ref IN (
+			WITH RECURSIVE held(ref) AS (SELECT $2::text COLLATE "C" UNION SELECT m.absorbed FROM dup_merge m JOIN held h ON m.survivor = h.ref WHERE m.kg_id = $1 AND m.state = 'merged')
+			SELECT ref FROM held))`,
+		kg.String(), top, pgschema.RefResolved, pgschema.RefUnresolved, pgschema.RefRoleIdentity)
+	return err
+}
+
+// maxChain is how many merges one follows from an object to the one that holds what was merged into it.
+const maxChain = 64
 
 // returnKeys gives the lines a merge moved back to the absorbed object; a line another object holds now is left where it is.
 func returnKeys(ctx context.Context, tx *sql.Tx, schema string, keys []keyLine, from, to int64) error {

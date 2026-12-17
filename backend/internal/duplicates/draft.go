@@ -112,3 +112,39 @@ func KeepKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
 	}
 	return out
 }
+
+// RevertKeys are the keys of the row that undoes a merge (the row of the verdict same becomes one of different): each object has the keys it had when the merge was decided,
+// and the objects now (fresh) add what they gained since. A key the survivor holds now that only the absorbed object held when the merge was decided came from the absorbed
+// object by the merge (the survivor took its values), so it is the absorbed object's alone: two keys that are the same keep nothing apart (ADR-0255 decision 2).
+func RevertKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
+	id := func(k ExceptionKey) string { return k.Scheme + "\x00" + k.Value }
+	heldOf := map[string]map[string]bool{}
+	for _, k := range held {
+		if heldOf[k.Object] == nil {
+			heldOf[k.Object] = map[string]bool{}
+		}
+		heldOf[k.Object][id(k)] = true
+	}
+	other := func(object string) string {
+		if len(pair) == 2 && pair[0] == object {
+			return pair[1]
+		}
+		return pair[0]
+	}
+	seen := map[string]bool{}
+	var out []ExceptionKey
+	for _, list := range [][]ExceptionKey{fresh, held} {
+		for _, k := range list {
+			key := k.Object + "\x00" + id(k)
+			if seen[key] || !slices.Contains(pair, k.Object) {
+				continue
+			}
+			seen[key] = true
+			if heldOf[other(k.Object)][id(k)] && !heldOf[k.Object][id(k)] {
+				continue // the key came from the other object
+			}
+			out = append(out, k)
+		}
+	}
+	return out
+}
