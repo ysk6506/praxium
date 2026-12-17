@@ -1,0 +1,158 @@
+{
+  "components": {
+    "schemas": {
+      "UserAnswer": {
+        "type": "object",
+        "description": "One user.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ActionsMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "UserChangedMeta": {
+        "type": "object",
+        "description": "The meta of the answer to a change of a user: the actions the caller may take next, and what the change did.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "allowed_actions": {
+            "type": "array",
+            "description": "What the caller may do with the user now, as {action, allowed, reason_code}.",
+            "items": {
+              "$ref": "#/components/schemas/AllowedAction"
+            }
+          },
+          "roles_before": {
+            "type": "array",
+            "description": "Only on a change of roles: the roles the user held before.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokens_ended": {
+            "type": "integer",
+            "description": "Only on the turning on: how many tokens of the user it ended."
+          }
+        },
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ]
+      },
+      "UserChangedAnswer": {
+        "type": "object",
+        "description": "The user after a change.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Principal"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/UserChangedMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "UserRolesPatch": {
+        "type": "object",
+        "description": "The new roles of a user.",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "description": "The roles the user is to hold; any but ingester (GET /v1/roles). An empty list takes every role away.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, at most 200 characters; kept in the audit record."
+          }
+        },
+        "required": [
+          "roles",
+          "reason"
+        ]
+      },
+      "RotateTokenRequest": {
+        "type": "object",
+        "description": "Which token of a service account to replace.",
+        "properties": {
+          "token_id": {
+            "type": "string",
+            "description": "The id of the token to replace; it must be an active token of the account that was not rotated before."
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "description": "How long the old token stays good, 0 to 604800 (7 days); 0 ends it at once. Left out: 86400 (one day).",
+            "minimum": 0,
+            "maximum": 604800
+          },
+          "expires_in_days": {
+            "type": "integer",
+            "description": "The life of the new token in days; left out, the default life of a token.",
+            "minimum": 0,
+            "maximum": 36500
+          },
+          "description": {
+            "type": "string",
+            "description": "What the new token is for; left out, the description of the old one."
+          }
+        },
+        "required": [
+          "token_id"
+        ]
+      },
+      "RotatedTokenMeta": {
+        "type": "object",
+        "description": "The meta of a rotation.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "replaced": {
+            "$ref": "#/components/schemas/TokenRecord"
+          },
+          "grace_seconds": {
+            "type": "integer",
+            "description": "How long the old token stays good from now."
+          }
+        },
+        "required": [
+          "trace_id",
+          "replaced",
+          "grace_seconds"
+        ]
+      },
+      "RotatedTokenAnswer": {
+        "type": "object",
+        "description": "The new token with its secret, and the old one.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/IssuedToken"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RotatedTokenMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      }
+    }
+  }
+}

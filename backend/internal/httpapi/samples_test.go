@@ -108,16 +108,20 @@ var requestSamples = map[string]sampleSpec{
 	// The management of users, service accounts and tokens (ADR-0044). The samples run as a viewer on a server with
 	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 503 server.feature_disabled
 	// (ADR-0214) as there is nothing to manage. Their answers with a directory are in identity_test.go.
-	"GET /v1/users":                                 {Status: http.StatusForbidden},
-	"POST /v1/users":                                {Status: http.StatusForbidden},
-	"POST /v1/users/{user_id}:disable":              {Status: http.StatusForbidden},
-	"GET /v1/system-accounts":                       {Status: http.StatusForbidden},
-	"POST /v1/system-accounts":                      {Status: http.StatusForbidden},
-	"POST /v1/system-accounts/{account_id}:disable": {Status: http.StatusForbidden},
-	"POST /v1/tokens":                               {Status: http.StatusForbidden},
-	"GET /v1/tokens":                                {Status: http.StatusServiceUnavailable},
-	"GET /v1/tokens/{token_id}":                     {Status: http.StatusServiceUnavailable},
-	"POST /v1/tokens/{token_id}:revoke":             {Status: http.StatusServiceUnavailable},
+	"GET /v1/users":                                      {Status: http.StatusForbidden},
+	"POST /v1/users":                                     {Status: http.StatusForbidden},
+	"POST /v1/users/{user_id}:disable":                   {Status: http.StatusForbidden},
+	"GET /v1/users/{user_id}":                            {Status: http.StatusForbidden},
+	"PATCH /v1/users/{user_id}":                          {Status: http.StatusForbidden},
+	"POST /v1/users/{user_id}:enable":                    {Status: http.StatusForbidden},
+	"GET /v1/system-accounts":                            {Status: http.StatusForbidden},
+	"POST /v1/system-accounts":                           {Status: http.StatusForbidden},
+	"POST /v1/system-accounts/{account_id}:disable":      {Status: http.StatusForbidden},
+	"POST /v1/system-accounts/{account_id}:rotate-token": {Status: http.StatusForbidden},
+	"POST /v1/tokens":                                    {Status: http.StatusForbidden},
+	"GET /v1/tokens":                                     {Status: http.StatusServiceUnavailable},
+	"GET /v1/tokens/{token_id}":                          {Status: http.StatusServiceUnavailable},
+	"POST /v1/tokens/{token_id}:revoke":                  {Status: http.StatusServiceUnavailable},
 	// The sources and the runs of the sources (ADR-0135). The samples run as a viewer on a server that was not started with
 	// -source-ingestion: the reads say so with their own code (a server without a service is not a route that is missing), and
 	// the start and the cancel are for operators. Their answers with a service are in ingestrest_test.go.

@@ -12,7 +12,10 @@
           "kind": {
             "type": "string",
             "description": "person for a user, system_account for a service account.",
-            "enum": ["person", "system_account"]
+            "enum": [
+              "person",
+              "system_account"
+            ]
           },
           "display_name": {
             "type": "string",
@@ -32,7 +35,10 @@
           "state": {
             "type": "string",
             "description": "active or disabled. A disabled principal's tokens are refused at once.",
-            "enum": ["active", "disabled"]
+            "enum": [
+              "active",
+              "disabled"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -44,9 +50,20 @@
             "description": "Who made it: a principal id, or (local operator) for the bootstrap."
           },
           "disabled_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When it was disabled, UTC; null while it is active.",
             "format": "date-time"
+          },
+          "external": {
+            "type": "boolean",
+            "description": "True for a user whose roles come from the identity provider at each sign-in; the roles of such a user are not changed here."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the user as it is now (the ETag header of its read); a change of its roles sends it back as If-Match."
           }
         },
         "required": [
@@ -58,7 +75,9 @@
           "state",
           "created_at",
           "created_by",
-          "disabled_at"
+          "disabled_at",
+          "external",
+          "etag"
         ]
       },
       "TokenRecord": {
@@ -76,7 +95,10 @@
           "owner_kind": {
             "type": "string",
             "description": "person or system_account.",
-            "enum": ["person", "system_account"]
+            "enum": [
+              "person",
+              "system_account"
+            ]
           },
           "roles": {
             "type": "array",
@@ -92,7 +114,11 @@
           "state": {
             "type": "string",
             "description": "active, expired or revoked. Only an active token is accepted.",
-            "enum": ["active", "expired", "revoked"]
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -109,18 +135,42 @@
             "format": "date-time"
           },
           "last_used_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When it was last used, to the minute, UTC; null for a token never used.",
             "format": "date-time"
           },
           "revoked_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When it was revoked, UTC.",
             "format": "date-time"
           },
           "revoked_by": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Who revoked it."
+          },
+          "replaced_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not."
+          },
+          "rotated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -135,7 +185,9 @@
           "expires_at",
           "last_used_at",
           "revoked_at",
-          "revoked_by"
+          "revoked_by",
+          "replaced_by",
+          "rotated_at"
         ]
       },
       "IssuedToken": {
@@ -153,7 +205,10 @@
           "owner_kind": {
             "type": "string",
             "description": "person or system_account.",
-            "enum": ["person", "system_account"]
+            "enum": [
+              "person",
+              "system_account"
+            ]
           },
           "roles": {
             "type": "array",
@@ -169,7 +224,11 @@
           "state": {
             "type": "string",
             "description": "active, expired or revoked. Only an active token is accepted.",
-            "enum": ["active", "expired", "revoked"]
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ]
           },
           "created_at": {
             "type": "string",
@@ -186,22 +245,46 @@
             "format": "date-time"
           },
           "last_used_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When it was last used, to the minute, UTC; null for a token never used.",
             "format": "date-time"
           },
           "revoked_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When it was revoked, UTC.",
             "format": "date-time"
           },
           "revoked_by": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Who revoked it."
           },
           "token": {
             "type": "string",
             "description": "The whole token, pxm_<id>_<secret>. It is in this answer and in no other: it cannot be read again. Keep it as you keep a password."
+          },
+          "replaced_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not."
+          },
+          "rotated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -217,7 +300,9 @@
           "last_used_at",
           "revoked_at",
           "revoked_by",
-          "token"
+          "token",
+          "replaced_by",
+          "rotated_at"
         ]
       },
       "PrincipalRequest": {
@@ -244,7 +329,10 @@
             }
           }
         },
-        "required": ["name", "roles"],
+        "required": [
+          "name",
+          "roles"
+        ],
         "additionalProperties": false
       },
       "TokenRequest": {
@@ -272,7 +360,9 @@
             "minimum": 0
           }
         },
-        "required": ["owner"],
+        "required": [
+          "owner"
+        ],
         "additionalProperties": false
       },
       "PrincipalAnswer": {
@@ -286,7 +376,10 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "PrincipalList": {
         "type": "object",
@@ -303,7 +396,10 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "TokenAnswer": {
         "type": "object",
@@ -316,7 +412,10 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "IssuedTokenAnswer": {
         "type": "object",
@@ -329,7 +428,10 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "TokenList": {
         "type": "object",
@@ -346,7 +448,10 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "CurrentSubject": {
         "type": "object",
@@ -359,7 +464,10 @@
           "kind": {
             "type": "string",
             "description": "person or system_account.",
-            "enum": ["person", "system_account"]
+            "enum": [
+              "person",
+              "system_account"
+            ]
           },
           "display_name": {
             "type": "string",
@@ -373,7 +481,12 @@
             }
           }
         },
-        "required": ["id", "kind", "display_name", "roles"]
+        "required": [
+          "id",
+          "kind",
+          "display_name",
+          "roles"
+        ]
       },
       "CurrentToken": {
         "type": "object",
@@ -383,11 +496,16 @@
             "$ref": "#/components/schemas/CurrentSubject"
           },
           "token": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "The token of this request, as a TokenRecord; null when the server has no token records (a development server)."
           }
         },
-        "required": ["token"]
+        "required": [
+          "token"
+        ]
       },
       "CurrentTokenAnswer": {
         "type": "object",
@@ -400,7 +518,10 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       }
     }
   }

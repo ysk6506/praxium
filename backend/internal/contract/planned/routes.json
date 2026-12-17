@@ -691,14 +691,6 @@
     },
     {
       "method": "POST",
-      "path": "/v1/system-accounts/{account_id}:rotate-token",
-      "feature": "서비스 계정(`ingester` 포함), 토큰 바꾸기, 끄기",
-      "adr": "ADR-0012",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
       "path": "/v1/type-similarity-checks",
       "feature": "비슷한 타입 찾기, 겹치는 짝의 목록, 타입의 쓰임",
       "adr": "ADR-0007",
