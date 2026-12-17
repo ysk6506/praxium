@@ -21,7 +21,7 @@ func (s *splServer) splLinks(t *testing.T, id string) string {
 		t.Fatalf("the links of %s: %d %s", id, a.status, a.text)
 	}
 	var out []string
-	list, _ := irwAt(a.doc, "data", "items").([]any)
+	list, _ := irwAt(a.doc, "data").([]any)
 	for _, x := range list {
 		m, _ := x.(map[string]any)
 		out = append(out, fmt.Sprint(m["direction"])+" "+fmt.Sprint(m["link_type"])+" "+fmt.Sprint(m["peer_object_id"]))
