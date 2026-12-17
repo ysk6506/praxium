@@ -4,9 +4,14 @@
       "get": {
         "operationId": "getServerInfo",
         "summary": "The version numbers of the running server",
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
-        "tags": ["health"],
-        "x-required-role": ["operator", "admin"],
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244). The section compat says for each release before this build whether the build can be taken back to it (the same report as `praxium version --compat`, ADR-0256).",
+        "tags": [
+          "health"
+        ],
+        "x-required-role": [
+          "operator",
+          "admin"
+        ],
         "x-safe": true,
         "x-long-running": false,
         "parameters": [],
@@ -53,7 +58,9 @@
                     "falkordb_schema": {
                       "build": 1
                     },
-                    "ingest_hash_key": { "legacy_kgs": [] },
+                    "ingest_hash_key": {
+                      "legacy_kgs": []
+                    },
                     "history_retention": {
                       "history_days": 365,
                       "light_change_days": 7,
@@ -73,6 +80,33 @@
                             "change_entry": 900
                           },
                           "removed_total": 2400
+                        }
+                      ]
+                    },
+                    "compat": {
+                      "formats": {
+                        "definitions_file": 1,
+                        "generator": 16,
+                        "identity_file": 1,
+                        "journal": 1,
+                        "secrets_file": 1,
+                        "storage": 2
+                      },
+                      "numbers": {
+                        "computation_rules": 5,
+                        "migrations": 22
+                      },
+                      "standard_model_hash": "sha256:0123456789abcdef",
+                      "releases": [
+                        {
+                          "version": "0.1.0-beta.2",
+                          "back": "needs_backup",
+                          "raised": [
+                            "generator 15 -> 16"
+                          ],
+                          "changed": [
+                            "migrations 21 -> 22"
+                          ]
                         }
                       ]
                     }

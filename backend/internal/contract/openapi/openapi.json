@@ -23422,9 +23422,87 @@
         ],
         "type": "object"
       },
+      "ServerCompat": {
+        "description": "Whether this build can be taken back to the releases before it. The same report as `praxium version --compat --json`, made by the same function.",
+        "properties": {
+          "formats": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The numbers of the formats this build writes, by name.",
+            "type": "object"
+          },
+          "numbers": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The computation rules and the migrations of the build.",
+            "type": "object"
+          },
+          "releases": {
+            "description": "One line for each release before this build that the build knows.",
+            "items": {
+              "$ref": "#/components/schemas/ServerCompatRelease"
+            },
+            "type": "array"
+          },
+          "standard_model_hash": {
+            "description": "The hash of the standard model of the build.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "formats",
+          "numbers",
+          "standard_model_hash",
+          "releases"
+        ],
+        "type": "object"
+      },
+      "ServerCompatRelease": {
+        "description": "What this build says of one release before it.",
+        "properties": {
+          "back": {
+            "description": "can_go_back: the release before opens what this build wrote, so the build can be taken back; needs_backup: it raised a format the release does not read, and the way back is the backup from before the upgrade.",
+            "enum": [
+              "can_go_back",
+              "needs_backup"
+            ],
+            "type": "string"
+          },
+          "changed": {
+            "description": "The numbers that are not the release's, as 'name from -> to': the computation rules and the migrations. They do not change back.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "raised": {
+            "description": "The formats this build has a higher number of than the release, as 'name from -> to', and standard_model when the standard model is more than an addition to the release's.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The version of the release.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "back",
+          "raised",
+          "changed"
+        ],
+        "type": "object"
+      },
       "ServerInfo": {
         "description": "The version numbers of the running server: the ones that decide what an upgrade or a way back costs (ADR-0214). Numbers and names only, no value of a source or a secret.",
         "properties": {
+          "compat": {
+            "$ref": "#/components/schemas/ServerCompat"
+          },
           "computation_rules": {
             "description": "The number of the rules by which the computation of the sources chooses between records. A source whose last run used another number stops its next run at the safeguard computation_rules_changed until a person accepts it.",
             "properties": {
@@ -23696,7 +23774,8 @@
           "computation_rules",
           "query_schema_generator",
           "falkordb_schema",
-          "ingest_hash_key"
+          "ingest_hash_key",
+          "compat"
         ],
         "type": "object"
       },
@@ -52677,7 +52756,7 @@
     },
     "/v1/server-info": {
       "get": {
-        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244).",
+        "description": "The numbers that decide what an upgrade or a way back costs, in the build and in the database: the version, the last migration, the storage format, the number of the computation rules, the generator of the query schema of the build and of each KG, and the version of the shape of the graph copied into FalkorDB. Read at each call. For operators and administrators; it holds numbers and names of KGs only. The KGs that are still hashed with the fixed key of the first generation are listed in ingest_hash_key (ADR-0244). The section compat says for each release before this build whether the build can be taken back to it (the same report as `praxium version --compat`, ADR-0256).",
         "operationId": "getServerInfo",
         "parameters": [],
         "responses": {
@@ -52686,6 +52765,33 @@
               "application/json": {
                 "example": {
                   "data": {
+                    "compat": {
+                      "formats": {
+                        "definitions_file": 1,
+                        "generator": 16,
+                        "identity_file": 1,
+                        "journal": 1,
+                        "secrets_file": 1,
+                        "storage": 2
+                      },
+                      "numbers": {
+                        "computation_rules": 5,
+                        "migrations": 22
+                      },
+                      "releases": [
+                        {
+                          "back": "needs_backup",
+                          "changed": [
+                            "migrations 21 -> 22"
+                          ],
+                          "raised": [
+                            "generator 15 -> 16"
+                          ],
+                          "version": "0.1.0-beta.2"
+                        }
+                      ],
+                      "standard_model_hash": "sha256:0123456789abcdef"
+                    },
                     "computation_rules": {
                       "build": 5
                     },

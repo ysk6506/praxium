@@ -11,7 +11,12 @@
           },
           "store": {
             "type": "string",
-            "enum": ["none", "memory", "file", "postgres"],
+            "enum": [
+              "none",
+              "memory",
+              "file",
+              "postgres"
+            ],
             "description": "The store of the server. Only postgres has a database to read the stored numbers from; for the others they are null."
           },
           "migrations": {
@@ -26,11 +31,17 @@
                 "description": "The number in this build of the server."
               },
               "stored": {
-                "type": ["integer", "null"],
+                "type": [
+                  "integer",
+                  "null"
+                ],
                 "description": "The number the database says it has; null without a database."
               }
             },
-            "required": ["build", "stored"]
+            "required": [
+              "build",
+              "stored"
+            ]
           },
           "computation_rules": {
             "type": "object",
@@ -41,7 +52,9 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": ["build"]
+            "required": [
+              "build"
+            ]
           },
           "query_schema_generator": {
             "type": "object",
@@ -61,7 +74,10 @@
                       "description": "The id of the KG."
                     },
                     "kg_alias": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
                     },
                     "name": {
@@ -77,12 +93,21 @@
                       "description": "The state of the query schema of this KG."
                     }
                   },
-                  "required": ["kg", "kg_alias", "name", "generator", "state"]
+                  "required": [
+                    "kg",
+                    "kg_alias",
+                    "name",
+                    "generator",
+                    "state"
+                  ]
                 },
                 "description": "The generator number of each KG the database holds."
               }
             },
-            "required": ["build", "kgs"]
+            "required": [
+              "build",
+              "kgs"
+            ]
           },
           "falkordb_schema": {
             "type": "object",
@@ -93,7 +118,9 @@
                 "description": "The number in this build of the server."
               }
             },
-            "required": ["build"]
+            "required": [
+              "build"
+            ]
           },
           "ingest_hash_key": {
             "type": "object",
@@ -106,18 +133,33 @@
                   "type": "object",
                   "description": "One KG that is not moved yet.",
                   "properties": {
-                    "kg": { "type": "string", "description": "The identifier of the KG." },
+                    "kg": {
+                      "type": "string",
+                      "description": "The identifier of the KG."
+                    },
                     "kg_alias": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
                     },
-                    "name": { "type": "string", "description": "The name of the KG." }
+                    "name": {
+                      "type": "string",
+                      "description": "The name of the KG."
+                    }
                   },
-                  "required": ["kg", "kg_alias", "name"]
+                  "required": [
+                    "kg",
+                    "kg_alias",
+                    "name"
+                  ]
                 }
               }
             },
-            "required": ["legacy_kgs"]
+            "required": [
+              "legacy_kgs"
+            ]
           },
           "history_retention": {
             "type": "object",
@@ -142,7 +184,10 @@
                       "description": "The id of the KG."
                     },
                     "kg_alias": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
                     },
                     "name": {
@@ -154,7 +199,10 @@
                       "description": "The oldest change number that can be read. An older one is refused with stale.history_expired."
                     },
                     "history_floor_at": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time",
                       "description": "The time of the change at the floor; null while nothing was deleted."
                     },
@@ -163,17 +211,26 @@
                       "description": "The oldest change number whose light changes are kept."
                     },
                     "last_run_at": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time",
                       "description": "When the last round on the KG ended; null if none ran."
                     },
                     "last_ok_at": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "format": "date-time",
                       "description": "When the last round that ended without an error ended; null if none did."
                     },
                     "last_error": {
-                      "type": ["string", "null"],
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data."
                     },
                     "removed": {
@@ -204,7 +261,14 @@
                 }
               }
             },
-            "required": ["history_days", "light_change_days", "kgs"]
+            "required": [
+              "history_days",
+              "light_change_days",
+              "kgs"
+            ]
+          },
+          "compat": {
+            "$ref": "#/components/schemas/ServerCompat"
           }
         },
         "required": [
@@ -215,7 +279,8 @@
           "computation_rules",
           "query_schema_generator",
           "falkordb_schema",
-          "ingest_hash_key"
+          "ingest_hash_key",
+          "compat"
         ]
       },
       "ServerNumberPair": {
@@ -227,11 +292,17 @@
             "description": "The number in this build of the server."
           },
           "applied": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "The number the database says it has applied; null without a database."
           }
         },
-        "required": ["build", "applied"]
+        "required": [
+          "build",
+          "applied"
+        ]
       },
       "ServerInfoAnswer": {
         "type": "object",
@@ -243,7 +314,85 @@
             "$ref": "#/components/schemas/Meta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "ServerCompatRelease": {
+        "type": "object",
+        "description": "What this build says of one release before it.",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The version of the release."
+          },
+          "back": {
+            "type": "string",
+            "description": "can_go_back: the release before opens what this build wrote, so the build can be taken back; needs_backup: it raised a format the release does not read, and the way back is the backup from before the upgrade.",
+            "enum": [
+              "can_go_back",
+              "needs_backup"
+            ]
+          },
+          "raised": {
+            "type": "array",
+            "description": "The formats this build has a higher number of than the release, as 'name from -> to', and standard_model when the standard model is more than an addition to the release's.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "description": "The numbers that are not the release's, as 'name from -> to': the computation rules and the migrations. They do not change back.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "version",
+          "back",
+          "raised",
+          "changed"
+        ]
+      },
+      "ServerCompat": {
+        "type": "object",
+        "description": "Whether this build can be taken back to the releases before it. The same report as `praxium version --compat --json`, made by the same function.",
+        "properties": {
+          "formats": {
+            "type": "object",
+            "description": "The numbers of the formats this build writes, by name.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "numbers": {
+            "type": "object",
+            "description": "The computation rules and the migrations of the build.",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "standard_model_hash": {
+            "type": "string",
+            "description": "The hash of the standard model of the build."
+          },
+          "releases": {
+            "type": "array",
+            "description": "One line for each release before this build that the build knows.",
+            "items": {
+              "$ref": "#/components/schemas/ServerCompatRelease"
+            }
+          }
+        },
+        "required": [
+          "formats",
+          "numbers",
+          "standard_model_hash",
+          "releases"
+        ]
       }
     }
   }
