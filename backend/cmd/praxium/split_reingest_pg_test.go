@@ -357,6 +357,14 @@ func (s *splServer) splList(t *testing.T, objectType string) map[string]string {
 	return out
 }
 
+// splCount is how many live objects of a type the KG has: unlike splList it counts two objects that show one name as two.
+func (s *splServer) splCount(t *testing.T, objectType string) int {
+	t.Helper()
+	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/objects?limit=100&filter%5Bobject_type%5D%5Bequals%5D="+objectType, "", "")
+	list, _ := irwAt(a.doc, "data", "items").([]any)
+	return len(list)
+}
+
 // splWait polls until the condition holds, as a client that waits for a worker does; every is called now and then while it waits.
 func splWait(t *testing.T, what string, every func(), done func() bool) {
 	t.Helper()

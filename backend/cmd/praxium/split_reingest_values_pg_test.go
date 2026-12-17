@@ -132,15 +132,15 @@ func TestSplAKeyThatChangedOnASingleKeyLeavesNoGhostAfterTheSplit(t *testing.T) 
 	s.splRevert(t, idR)
 	s.splApplied(t, "split", 1)
 	got := s.splServers(t)
-	if len(got) != 2 || got["a-1"] != idS || got["b-1"] == "" || got["b-1"] == idR {
-		t.Fatalf("the servers after the split: %v (the absorbed one was %s)", got, idR)
+	if n := s.splCount(t, "PhysicalServer"); n != 2 || len(got) != 2 || got["a-1"] != idS || got["b-1"] == "" || got["b-1"] == idR {
+		t.Fatalf("the servers after the split: %d live, %v (the absorbed one was %s)", n, got, idR)
 	}
 	s.splIs(t, "the split", idS, "src_a", "name=a-1", "hostname=", "system_uuid=")
 	s.splIs(t, "the split", got["b-1"], "src_b", "name=b-1", "system_uuid=uuid-2", "hostname=h1.example.test")
 
 	s.splRunClean(t, "src_b")
 	s.splRunClean(t, "src_a")
-	if again := s.splServers(t); len(again) != 2 || again["a-1"] != idS || again["b-1"] != got["b-1"] {
-		t.Errorf("the servers after the runs: %v, wanted %v", again, got)
+	if again, n := s.splServers(t), s.splCount(t, "PhysicalServer"); n != 2 || len(again) != 2 || again["a-1"] != idS || again["b-1"] != got["b-1"] {
+		t.Errorf("the servers after the runs: %d live, %v, wanted %v", n, again, got)
 	}
 }

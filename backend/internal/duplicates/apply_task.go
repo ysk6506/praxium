@@ -243,7 +243,14 @@ func (r *Reconciler) keyLines(rec MergeRecord, got Attribution, only bool) []Key
 		if only && l.Clear {
 			continue
 		}
-		k := KeyLine{Line: l.Ref(), Key: keyNameOf(reg, got.Names[l.SigHash]), Sides: []string{rec.Absorbed, rec.Survivor}, Sources: []string{}}
+		name := got.Names[l.SigHash]
+		if name == "" {
+			name = l.Shape
+		}
+		k := KeyLine{Line: l.Ref(), Key: keyNameOf(reg, name), Sides: []string{rec.Absorbed, rec.Survivor}, Sources: []string{}}
+		if k.Key == "" {
+			k.KeyReason = KeyValueGone
+		}
 		if l.Source != "" {
 			k.Sources = append(k.Sources, l.Source)
 		}
@@ -260,10 +267,10 @@ func (r *Reconciler) keyLines(rec MergeRecord, got Attribution, only bool) []Key
 }
 
 // keyNameOf is the name a person knows a key by: the identifier scheme (is.<id>) or the properties joined by + (pr.<id>) the key is made of, by their names in the model;
-// unknown when nothing says the key.
+// empty when nothing says the key.
 func keyNameOf(reg *model.Registry, key string) string {
 	if key == "" {
-		return "unknown"
+		return ""
 	}
 	parts := strings.Split(key, "+")
 	for i, p := range parts {

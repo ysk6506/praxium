@@ -578,7 +578,14 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 
 1. 두 객체를 다시 같다로 정해요(`POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose`로 `same` 제안, 승인, 병합). 레코드의 키가 한 객체로 모이고 충돌이 풀려요.
 2. 합친 쌍의 후보를 읽고 `key_lines`에서 틀리게 준 줄을 찾아요. 줄의 참조는 처음 정했을 때와 같아요.
-3. 그 합치기의 되돌리기를 제안하면서 맞는 객체를 `keeps`에 넣은 `key_assignments`를 줘요. 예를 들면 `{"line": "kl-0123456789abcdef", "keeps": "obj_..."}`예요. 승인해 병합하면 서버가 나누고 줄이 맞는 객체로 가요. 두 소스를 다시 읽으면 충돌 없이 각자 자기 레코드의 값을 가져요.
+3. 그 합치기의 되돌리기를 `key_assignments`와 함께 제안해요. **이 단계에서 `key_assignments`를 꼭 줘야 해요.** 다시 합친 뒤에는 모든 줄에 주인(`owner`)이 있어서 `key_assignments` 없이 되돌려도 서버가 받아들이고, 그러면 틀리게 정했던 주인이 그대로 되풀이돼요. 요청은 이렇게 보내요(`reason`은 필수이고, `line`과 `keeps`는 위에서 읽은 줄의 참조와 맞는 객체의 ID예요).
+
+```json
+POST /v1/kgs/{kg}/identity-events/{event_id}:revert
+{"reason": "줄을 잘못 정해서 바로잡는다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+```
+
+   승인해 병합하면 서버가 나누고 줄이 맞는 객체로 가요. 두 소스를 다시 읽으면 충돌 없이 각자 자기 레코드의 값을 가져요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 

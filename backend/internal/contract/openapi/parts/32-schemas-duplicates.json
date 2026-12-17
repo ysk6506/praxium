@@ -553,7 +553,12 @@
           },
           "key": {
             "type": "string",
-            "description": "The name of the key: the names of the properties and the identifier schemes it is made of, joined by +; unknown when the model does not name them."
+            "description": "The name of the key: the names of the properties and the identifier schemes it is made of, joined by +. It is read from the text the index kept of the line, and else from the keys the values of the two objects make, now and before the merge. Empty when nothing says it; key_reason then says why."
+          },
+          "key_reason": {
+            "type": "string",
+            "description": "Only when key is empty: value_gone means the index kept no text of the key and no value of the two objects, now or before the merge, makes it (the source changed the value since, or the line is older).",
+            "enum": ["value_gone"]
           },
           "sides": {
             "type": "array",

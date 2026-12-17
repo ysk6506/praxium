@@ -91,6 +91,9 @@ type Ledger interface {
 	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
 	// SetKeys makes the lines given the lines of the record, so that Split gives exactly them back to the absorbed object. It does the same again without harm.
 	SetKeys(ctx context.Context, kg graph.KGID, rec MergeRecord, lines []LateLine) error
+	// MoveLinkRefs makes the records that stand under links stand under the links that took their place (LinkMove), after a split gave links back. It does the same again without
+	// harm.
+	MoveLinkRefs(ctx context.Context, kg graph.KGID, moves []LinkMove) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.

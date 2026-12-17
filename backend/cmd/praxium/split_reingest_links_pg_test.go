@@ -168,3 +168,74 @@ func TestSplASplitInAChainOfMergesGivesBackOnlyThatMerge(t *testing.T) {
 		t.Errorf("the history of identity (newest first): %s", got)
 	}
 }
+
+// [REQ-1933] [REQ-1937]
+// A server of src_b stands in a rack and is merged with a server of src_a. While they are merged, the source says the server stands in another rack. The link of the merged
+// server follows the record during the merge (it ends at the other rack and the first rack has none), and when the merge is reverted the server of src_b has the link to the
+// other rack and the server of src_a has none, also after the sources are read again: the link is not left on the rack the record no longer names.
+func TestSplALinkThatChangesWhileMergedIsAppliedAndStaysOnTheRightServerAfterTheSplit(t *testing.T) {
+	splLinkChangedWhileMerged(t, true)
+}
+
+// [REQ-1933] [REQ-1937]
+// The same, when no run reads the source while the objects are merged: the split gives back the link the server had, and the first read after it makes the link to the other rack
+// and takes the first one out (the records stand under the links that were given back, so the link does not stay as one no ingestion made).
+func TestSplALinkThatChangesWhileMergedIsMadeByTheFirstReadAfterTheSplit(t *testing.T) {
+	splLinkChangedWhileMerged(t, false)
+}
+
+func splLinkChangedWhileMerged(t *testing.T, readWhileMerged bool) {
+	t.Helper()
+	s := splUp(t, true)
+	s.a.set("/servers", splServerA("a-1", "SN-1", "192.0.2.10"))
+	s.b.set("/servers", splServerBL("b-1", "uuid-1", "192.0.2.10", "h1.example.test", "RF-1", "TAG-1"))
+	s.b.set("/racks", `{"rack_id":"r-1","tag":"TAG-1"}`, `{"rack_id":"r-2","tag":"TAG-2"}`)
+	s.b.set("/bmcs", `{"bmc_id":"bmc-1","mfr":"Acme","serial":"BMC-1","mac":"AA:BB:CC:00:00:01","uuid":"uuid-1"}`)
+	s.splRunClean(t, "src_a")
+	s.splRunClean(t, "src_b")
+	ids := s.splServers(t)
+	idS, idR := ids["a-1"], ids["b-1"]
+	racks := s.splList(t, "Rack")
+	idRack1, idRack2 := racks["r-1"], racks["r-2"]
+	if idS == "" || idR == "" || idRack1 == "" || idRack2 == "" || idRack1 == idRack2 {
+		t.Fatalf("the objects: %v racks %v", ids, racks)
+	}
+	s.splDecide(t, s.splCandidate(t, idS, idR), "same", idS)
+	s.splApplied(t, "merge", 1)
+	if got := s.splLinks(t, idS); !strings.Contains(got, "MOUNTED_IN "+idRack1) {
+		t.Fatalf("after the merge the survivor has the links %q", got)
+	}
+
+	s.b.set("/servers", splServerBL("b-1", "uuid-1", "192.0.2.10", "h1.example.test", "RF-1", "TAG-2"))
+	if readWhileMerged {
+		s.splRunClean(t, "src_b", "source_conflict")
+		if got := s.splLinks(t, idS); !strings.Contains(got, "MOUNTED_IN "+idRack2) || strings.Contains(got, idRack1) {
+			t.Errorf("while merged the survivor has the links %q, wanted the rack %s and not %s", got, idRack2, idRack1)
+		}
+	}
+
+	s.splRevert(t, idR)
+	s.splApplied(t, "split", 1)
+	check := func(what string) {
+		t.Helper()
+		if got := s.splLinks(t, idR); !strings.Contains(got, "MOUNTED_IN "+idRack2) || strings.Contains(got, idRack1) {
+			t.Errorf("%s: the server of src_b has the links %q, wanted the rack %s and not %s", what, got, idRack2, idRack1)
+		}
+		if got := s.splLinks(t, idS); got != "" {
+			t.Errorf("%s: the server of src_a has the links %q, wanted none", what, got)
+		}
+		if got := s.splLinks(t, idRack1); got != "" {
+			t.Errorf("%s: the first rack has the links %q, wanted none", what, got)
+		}
+		if got := s.splLinks(t, idRack2); strings.Count(got, "MOUNTED_IN") != 1 || !strings.Contains(got, idR) {
+			t.Errorf("%s: the links of the other rack: %q", what, got)
+		}
+	}
+	if readWhileMerged {
+		check("after the split")
+	}
+	s.splRunClean(t, "src_b")
+	check("after the read of src_b")
+	s.splRunClean(t, "src_a")
+	check("after the read of both")
+}

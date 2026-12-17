@@ -56,6 +56,9 @@ func (r *Reconciler) splitUnderLease(ctx context.Context, lease graph.Lease, w *
 	if err != nil {
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	}
+	if err := r.Ledger.MoveLinkRefs(ctx, kg, planned.Moves); err != nil {
+		return err
+	}
 	if err := r.Ledger.Split(ctx, kg, rec.Absorbed, res.ToSeq); err != nil {
 		return err
 	}
@@ -123,7 +126,36 @@ func (r *Reconciler) splitJob(ctx context.Context, kg graph.KGID, rec MergeRecor
 	if err != nil {
 		return SplitJob{}, err
 	}
-	return SplitJob{Reg: r.Reg(), Before: before, Now: now, KG: kg, Values: r.Values}, nil
+	earlier, err := r.earlierStates(ctx, kg, rec, now)
+	if err != nil {
+		return SplitJob{}, err
+	}
+	return SplitJob{Reg: r.Reg(), Before: before, Now: now, KG: kg, Values: r.Values, Earlier: earlier}, nil
+}
+
+// maxEarlierMerges is how many of the earlier merges of a pair are looked at for the names of the keys of old lines.
+const maxEarlierMerges = 4
+
+// earlierStates are the states before the latest earlier merges of the absorbed object (not the one of rec): the lines it had then are in the index still, and the values that made
+// them may be gone from the objects now (the names of the key lines come from them).
+func (r *Reconciler) earlierStates(ctx context.Context, kg graph.KGID, rec MergeRecord, now graph.Snapshot) ([]graph.Snapshot, error) {
+	events, err := now.IdentityEvents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []graph.Snapshot
+	for i := len(events) - 1; i >= 0 && len(out) < maxEarlierMerges; i-- {
+		e := events[i]
+		if e.Kind != graph.EventMerge || e.Retired.String() != rec.Absorbed || e.Seq >= rec.MergeSeq {
+			continue
+		}
+		snap, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: e.Seq - 1})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, snap)
+	}
+	return out, nil
 }
 
 // splitBatch is the batch of a split: the absorbed object comes back as it was before the merge, and what the merge moved out of it (values, references of records, links and

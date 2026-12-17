@@ -258,7 +258,7 @@ func (o *dupDesk) setValues(f func(ctx context.Context, kg graph.KGID, under []s
 		}
 		out := make([]duplicates.GroupValues, 0, len(got))
 		for i, v := range got {
-			out = append(out, duplicates.GroupValues{Object: groups[i].Object, Made: v.Made, Name: v.Name, Attrs: v.Attrs, SourceRefs: v.SourceRefs, MinGrade: v.MinGrade})
+			out = append(out, duplicates.GroupValues{Object: groups[i].Object, Lines: v.Lines, Retirable: v.Retirable, Made: v.Made, Name: v.Name, Attrs: v.Attrs, SourceRefs: v.SourceRefs, MinGrade: v.MinGrade})
 		}
 		return out, nil
 	}

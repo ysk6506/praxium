@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -29,7 +30,7 @@ func (s *Store) HeldLines(ctx context.Context, kg graph.KGID, rec duplicates.Mer
 			return e
 		}
 		for _, l := range lines {
-			out = append(out, duplicates.HeldLine{LateLine: duplicates.LateLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash, Source: l.Source}, Moved: holds(have, l.keyLine), Late: l.late})
+			out = append(out, duplicates.HeldLine{LateLine: duplicates.LateLine{TypeNo: l.TypeNo, CtxNo: l.CtxNo, SigHash: l.SigHash, Source: l.Source, Shape: l.Shape}, Moved: holds(have, l.keyLine), Late: l.late})
 		}
 		return nil
 	})
@@ -66,12 +67,13 @@ func heldLines(ctx context.Context, tx *sql.Tx, kg graph.KGID, absorbed string) 
 type chainLine struct {
 	keyLine
 	Source string
+	Shape  string
 	late   bool
 }
 
 // chainLines are the lines the objects of the chain hold.
 func chainLines(ctx context.Context, tx *sql.Tx, schema string, chain []string, mergeSeq int64) ([]chainLine, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT k.type_no, k.ctx_no, encode(k.sig_hash, 'hex'), COALESCE(b.source_id, ''), k.bound_seq > $2
+	rows, err := tx.QueryContext(ctx, `SELECT k.type_no, k.ctx_no, encode(k.sig_hash, 'hex'), COALESCE(b.source_id, ''), k.bound_seq > $2, COALESCE(k.sig, '')
 		FROM `+pgschema.Qualified(schema, pgschema.TableObjectKey)+` k
 		JOIN `+pgschema.Qualified(schema, pgschema.TableObject)+` o ON o.obj_no = k.obj_no
 		LEFT JOIN `+pgschema.Qualified(schema, pgschema.TableChangeBatch)+` b ON b.change_seq = k.bound_seq
@@ -83,9 +85,11 @@ func chainLines(ctx context.Context, tx *sql.Tx, schema string, chain []string, 
 	var out []chainLine
 	for rows.Next() {
 		var l chainLine
-		if err := rows.Scan(&l.TypeNo, &l.CtxNo, &l.SigHash, &l.Source, &l.late); err != nil {
+		var sig string
+		if err := rows.Scan(&l.TypeNo, &l.CtxNo, &l.SigHash, &l.Source, &l.late, &sig); err != nil {
 			return nil, err
 		}
+		l.Shape = shapeOf(sig)
 		out = append(out, l)
 	}
 	return out, rows.Err()
@@ -98,4 +102,27 @@ func holds(lines []keyLine, l keyLine) bool {
 		}
 	}
 	return false
+}
+
+// shapeOf is the name of the key a line was kept with the text of: the references of its parts, joined by +, as the key names of the objects are made (a context part is not part of
+// the name). The text is [shape, values] and only the shape is read: a value is never taken from it. It is empty when the index kept no text or it is not of that form.
+func shapeOf(text string) string {
+	if text == "" {
+		return ""
+	}
+	var doc []json.RawMessage
+	if json.Unmarshal([]byte(text), &doc) != nil || len(doc) != 2 {
+		return ""
+	}
+	var shape [][2]string
+	if json.Unmarshal(doc[0], &shape) != nil {
+		return ""
+	}
+	var refs []string
+	for _, p := range shape {
+		if p[0] != string(graph.PartContext) {
+			refs = append(refs, p[1])
+		}
+	}
+	return strings.Join(refs, "+")
 }

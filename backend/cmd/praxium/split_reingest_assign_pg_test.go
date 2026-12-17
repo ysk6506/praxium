@@ -186,8 +186,14 @@ func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgainWithNothingC
 		if strings.Contains(fmt.Sprint(l), "uuid-2") || strings.Contains(fmt.Sprint(l), "RF-1") || strings.Contains(fmt.Sprint(l), "SNB-1") {
 			t.Errorf("a key line tells a value: %v", l)
 		}
+		if key, _ := l["key"].(string); key == "unknown" || (key == "" && l["key_reason"] != "value_gone") {
+			t.Errorf("a key line has no name and no reason: %v", l)
+		}
 		if l["line"] == line {
 			wrong = l
+			if l["key"] != "redfish_system_id" {
+				t.Errorf("the line given wrongly is the key %v, wanted redfish_system_id", l["key"])
+			}
 		}
 		owners[fmt.Sprint(l["owner"])]++
 	}

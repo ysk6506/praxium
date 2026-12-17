@@ -16,6 +16,8 @@ type LateLine struct {
 	SigHash string
 	// Source is the id of the source whose change made the line; empty when no ingest did.
 	Source string
+	// Shape is the name of the key (the references of its parts joined by +) when the index kept the shape of the key with the line; empty when it did not. It is never a value.
+	Shape string
 }
 
 // Ref is the reference of the line that a person names it by: stable (the same for the same line) and no value.
@@ -39,8 +41,10 @@ type HeldLine struct {
 type KeyLine struct {
 	// Line is the reference of the line (kl-...).
 	Line string `json:"line"`
-	// Key is the name of the key (the properties and the schemes it is made of, joined by +); "unknown" when the model does not name its parts.
+	// Key is the name of the key (the properties and the schemes it is made of, joined by +); empty when nothing says it (KeyReason says why).
 	Key string `json:"key"`
+	// KeyReason is why the name is empty: KeyValueGone when no value of the two objects, now or before the merge, makes the key (its value was changed at the source or is older).
+	KeyReason string `json:"key_reason,omitempty"`
 	// Sides are the two objects the line may belong to: the one that was absorbed and the one it was merged into.
 	Sides []string `json:"sides"`
 	// Sources are the sources whose runs made the line.
@@ -49,6 +53,9 @@ type KeyLine struct {
 	// nothing tells and nobody assigned.
 	Owner *string `json:"owner"`
 }
+
+// KeyValueGone is the reason a key line has no name: the index keeps no text of the key, and no value the two objects hold now or held before the merge makes it.
+const KeyValueGone = "value_gone"
 
 // SortedLine is a line of a chain and the side it goes to in a split: Mine is true for the absorbed side. Clear is false when nothing tells and nobody assigned.
 type SortedLine struct {

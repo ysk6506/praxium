@@ -80,6 +80,9 @@ func (s *Store) Merged(ctx context.Context, kg graph.KGID, rec duplicates.MergeR
 		if e != nil {
 			return e
 		}
+		if e := moveMergedRefs(ctx, tx, schema, rec.MergeSeq, absorbed); e != nil {
+			return e
+		}
 		ids := rec.Identifiers
 		if ids == nil {
 			ids = []graph.IdentifierRecord{}
