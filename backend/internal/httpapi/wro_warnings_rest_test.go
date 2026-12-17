@@ -17,10 +17,16 @@ import (
 
 func wroServer(t *testing.T, role access.Role, warnings []ingestsvc.Warning) *irEnv {
 	t.Helper()
+	return wroServerOf(t, role, func(r *ingestsvc.Run) { r.Warnings = warnings })
+}
+
+// wroServerOf is the server of a run that succeeded, with the run changed by edit.
+func wroServerOf(t *testing.T, role access.Role, edit func(r *ingestsvc.Run)) *irEnv {
+	t.Helper()
 	f := cfvNewFake(cfvProblems)
 	r := irRun(7, "src_inventory", "succeeded")
 	r.Report = irReport(cseReport)
-	r.Warnings = warnings
+	edit(&r)
 	f.irPut(r)
 	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	grants := []access.Grant{{ID: "g-1", SubjectID: "test-user", SubjectKind: access.SubjectPerson, Role: access.RoleViewer, GrantedAt: at, MaxGrade: access.GradeConfidential,

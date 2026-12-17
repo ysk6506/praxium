@@ -40,6 +40,8 @@ type Step struct {
 type From struct {
 	Values map[string]string `json:"values"`
 	Batch  *Batch            `json:"batch,omitempty"`
+	// Transform passes the value of a name of Values through the operations of a column's transform (ADR-0251) before a request uses it.
+	Transform map[string][]TransformStep `json:"transform,omitempty"`
 }
 
 // Read is a line of steps that a source names, so that several datasets read their records from it with the requests made once.
@@ -83,11 +85,16 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	if !d.UsesSteps() {
 		return d, nil, nil
 	}
-	steps, maxReq, maxSec, upto, probs := s.stepsOf(d)
+	line, probs := s.stepsOf(d)
+	steps, upto := line.steps, line.upto
 	if upto < 0 {
 		return d, nil, probs
 	}
-	probs = append(probs, checkStepList(steps, d)...)
+	if d.Read == "" { // the steps of a read are checked once, where the read is written (checkReads), not for each dataset that reads it
+		probs = append(probs, checkStepList(steps, d)...)
+	}
+	// A POST among the steps only reads where the dataset or the read it reads says post_reads: each step is read as a dataset that says it.
+	d.PostReads = line.post
 	helpers := make([]Dataset, upto)
 	for k := 0; k < upto; k++ {
 		helpers[k] = hiddenStep(d, steps[k], steps, k)
@@ -108,7 +115,7 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	leaf.Expand = ""
 	if upto > 0 {
 		leaf.Parent = stepParent(d, steps, upto)
-		leaf.Parent.MaxRequests, leaf.Parent.MaxSeconds = maxReq, maxSec
+		leaf.Parent.MaxRequests, leaf.Parent.MaxSeconds = line.maxReq, line.maxSec
 	}
 	if st.Request != nil {
 		leaf.OnNotFound = st.Request.OnNotFound
@@ -116,13 +123,21 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	return leaf, helpers, probs
 }
 
-// stepsOf gives the steps a dataset reads, its own or those of its read, the limits of the read, and the index of the step it reads (-1 when
-// it cannot be told, with the reason).
-func (s Source) stepsOf(d Dataset) (steps []Step, maxReq, maxSec, upto int, probs []stepProblem) {
-	bad := func(code *errCode, field, reason string) ([]Step, int, int, int, []stepProblem) {
-		return nil, 0, 0, -1, append(probs, stepProblem{code: code, at: []any{field}, field: field, reason: reason})
+// stepLine is the steps a dataset reads: its own or those of its read, the limits of the read, whether a POST among them only reads, and the index
+// of the step the dataset reads (-1 when it cannot be told).
+type stepLine struct {
+	steps          []Step
+	maxReq, maxSec int
+	post           bool
+	upto           int
+}
+
+// stepsOf gives the steps a dataset reads and where it reads them, or the reason it cannot be told.
+func (s Source) stepsOf(d Dataset) (line stepLine, probs []stepProblem) {
+	bad := func(code *errCode, field, reason string) (stepLine, []stepProblem) {
+		return stepLine{upto: -1}, append(probs, stepProblem{code: code, at: []any{field}, field: field, reason: reason})
 	}
-	steps = d.Steps
+	line = stepLine{steps: d.Steps, post: d.PostReads}
 	switch {
 	case len(d.Steps) > 0 && d.Read != "":
 		return bad(ecAdStepsInvalid, "read", "is given with steps; a dataset has its own steps or reads those of a read")
@@ -131,18 +146,18 @@ func (s Source) stepsOf(d Dataset) (steps []Step, maxReq, maxSec, upto int, prob
 		if !ok {
 			return bad(ecAdReadInvalid, "read", "names no read of the source")
 		}
-		steps, maxReq, maxSec = rd.Steps, rd.MaxRequests, rd.MaxSeconds
+		line.steps, line.maxReq, line.maxSec, line.post = rd.Steps, rd.MaxRequests, rd.MaxSeconds, d.PostReads || rd.PostReads
 	}
-	upto = len(steps) - 1
+	line.upto = len(line.steps) - 1
 	if d.Step != "" {
-		if upto = slices.IndexFunc(steps, func(st Step) bool { return st.ID == d.Step }); upto < 0 {
+		if line.upto = slices.IndexFunc(line.steps, func(st Step) bool { return st.ID == d.Step }); line.upto < 0 {
 			return bad(ecAdStepsInvalid, "step", "names no step of the read")
 		}
 	}
-	if upto < 0 {
+	if line.upto < 0 {
 		return bad(ecAdStepsInvalid, "steps", "has no step")
 	}
-	return steps, maxReq, maxSec, upto, probs
+	return line, probs
 }
 
 // withStepFields puts the fields of a step that a dataset has too on the dataset, where the dataset does not read them in its own words.
@@ -170,14 +185,16 @@ func stepParent(d Dataset, steps []Step, k int) *Parent {
 			b := *f.Batch
 			p.Batch = &b
 		}
+		p.Transform = f.Transform
 	}
 	return p
 }
 
-// stepDataset is the hidden dataset that reads the step k of a dataset, only for the values the next step takes.
+// hiddenStep is the hidden dataset that reads the step k of a dataset, only for the values the next step takes. It reads with what the dataset
+// says of the request (post_reads), so a POST among the steps is checked and sent as the POST of a dataset is.
 func hiddenStep(d Dataset, st Step, steps []Step, k int) Dataset {
 	no := false
-	h := Dataset{ID: StepID(d.ID, st.ID), Kind: "raw", ReceiveMode: ReceiveSnapshot, Collect: &no,
+	h := Dataset{ID: StepID(d.ID, st.ID), Kind: "raw", ReceiveMode: ReceiveSnapshot, Collect: &no, PostReads: d.PostReads,
 		Request: st.Request, RecordsPath: st.Items, Pagination: st.Pagination}
 	h = h.withStepFields(st)
 	if k > 0 {
@@ -240,6 +257,15 @@ func checkFrom(st Step, k int) []stepProblem {
 			add("steps.from.values."+clip(n, idClipAt), reason, "steps", k, "from", "values", n)
 		}
 	}
+	return append(probs, fromTransformProblems(st, k)...)
+}
+
+// fromTransformProblems is what is wrong with the transforms of the values a step takes.
+func fromTransformProblems(st Step, k int) []stepProblem {
+	var probs []stepProblem
+	for _, pr := range valueTransformProblems(st.From.Values, st.From.Transform) {
+		probs = append(probs, stepProblem{code: ecAdFromInvalid, at: pr.at("steps", k, "from", "transform"), field: "steps.from.transform." + clip(pr.name, idClipAt), reason: pr.reason})
+	}
 	return probs
 }
 
@@ -286,10 +312,10 @@ func (s Source) checkReads(c *collector) {
 			c.add(ecAdReadInvalid, at+ptr("steps"), Params{"source": s.ID, "dataset": "", "read": rd.ID, "field": "steps", "reason": "has no step"}, "source %s, read %s: has no step", s.ID, rd.ID)
 		}
 		for _, p := range checkStepList(rd.Steps, Dataset{}) {
-			c.add(p.code, at+ptr(p.at...), Params{"source": s.ID, "dataset": rd.ID, "field": p.field, "reason": p.reason},
+			c.add(p.code, at+ptr(p.at...), Params{"source": s.ID, "dataset": "", "read": rd.ID, "field": p.field, "reason": p.reason},
 				"source %s, read %s: %s %s", s.ID, rd.ID, p.field, p.reason)
 		}
-		s.checkStepRequests(c, rd.Steps, rd.PostReads, at+ptr("steps"))
+		s.checkStepRequests(c, rd.Steps, rd.PostReads, at+ptr("steps"), stepOwner{read: rd.ID})
 	}
 }
 
@@ -313,7 +339,7 @@ func (s Source) normalizeDataset(c *collector, d Dataset, adapter string, i int)
 			"source %s, dataset %s: %s is given with steps; the steps say it", s.ID, d.ID, field)
 	}
 	if len(d.Steps) > 0 {
-		s.checkStepRequests(c, d.Steps, d.PostReads, at+ptr("steps"))
+		s.checkStepRequests(c, d.Steps, d.PostReads, at+ptr("steps"), stepOwner{dataset: d.ID})
 	}
 	// The dataset itself: its columns, its key and the rest. What its last step says is checked where the step is written.
 	sub := &collector{doc: c.doc, adapterFlow: c.adapterFlow}
@@ -324,7 +350,7 @@ func (s Source) normalizeDataset(c *collector, d Dataset, adapter string, i int)
 		}
 	}
 	nd.Steps, nd.Read, nd.Step, nd.Expand = d.Steps, d.Read, d.Step, d.Expand
-	nd.Request, nd.Pagination, nd.RecordsPath, nd.Parent = d.Request, d.Pagination, d.RecordsPath, d.Parent
+	nd.Request, nd.Pagination, nd.RecordsPath, nd.Parent, nd.PostReads = d.Request, d.Pagination, d.RecordsPath, d.Parent, d.PostReads
 	nd.ResponseFormat, nd.OnNotFound = d.ResponseFormat, d.OnNotFound
 	if d.Expand == "" {
 		nd.MissingArray, nd.MaxElements = d.MissingArray, d.MaxElements
@@ -343,14 +369,57 @@ func isStepPointer(pointer, at string) bool {
 	return false
 }
 
-// checkStepRequests checks each step as the hidden dataset that reads it, at the place where the step is written.
-func (s Source) checkStepRequests(c *collector, steps []Step, post bool, at string) {
-	owner := Dataset{ID: "step", PostReads: post}
+// stepOwner is whose steps are checked: a dataset's own, or a read's.
+type stepOwner struct{ dataset, read string }
+
+// checkStepRequests checks each step as the hidden dataset that reads it, at the place where the step is written. The errors say whose step it is
+// (the dataset, or the read) and which step, not the name the hidden dataset has.
+func (s Source) checkStepRequests(c *collector, steps []Step, post bool, at string, owner stepOwner) {
+	hidden := Dataset{ID: "step", PostReads: post}
 	for k, st := range steps {
-		h := hiddenStep(owner, st, steps, k)
+		h := hiddenStep(hidden, st, steps, k)
 		h.ID = "step"
-		h.normalizeAt(c, s.ID, AdapterHTTP, at+ptr(k))
+		sub := &collector{doc: c.doc, adapterFlow: c.adapterFlow}
+		h.normalizeAt(sub, s.ID, AdapterHTTP, at+ptr(k))
+		for _, e := range sub.list {
+			c.list = append(c.list, owner.relabel(e, st.ID))
+		}
+		c.omitted += sub.omitted
 	}
+}
+
+// relabel puts the owner of the step in the place of the hidden dataset in an error: the dataset in the dataset's param and in the message, or the
+// read in the read's param where the code has one (and an empty dataset where it has not).
+func (o stepOwner) relabel(e DefinitionError, step string) DefinitionError {
+	params := Params{}
+	for k, v := range e.Params {
+		params[k] = v
+	}
+	label := "dataset " + o.dataset
+	if o.read != "" {
+		label = "read " + o.read
+		if _, has := params["dataset"]; has {
+			params["dataset"] = ""
+		}
+		if codeHasParam(e.Code, "read") {
+			params["read"] = o.read
+		}
+	} else if _, has := params["dataset"]; has {
+		params["dataset"] = o.dataset
+	}
+	e.Params = params
+	e.Message = strings.Replace(e.Message, "dataset step", label+", step "+step, 1)
+	return e
+}
+
+// codeHasParam says whether the table of the codes gives the param to the code.
+func codeHasParam(code, param string) bool {
+	for _, ec := range ErrorCodes() {
+		if ec.Code == code {
+			return slices.Contains(ec.Params, param)
+		}
+	}
+	return false
 }
 
 // ResolvedSteps are the datasets the reader reads for a dataset that uses steps: the dataset, and the hidden ones before it.

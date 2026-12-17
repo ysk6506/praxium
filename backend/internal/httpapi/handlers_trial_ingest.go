@@ -239,8 +239,9 @@ func trialView(t TrialIngest, samples bool, ov overlapsShown) map[string]any {
 	if samples {
 		sm = raw(t.Samples)
 	}
+	report, warnings := trialReport(t.Report, samples)
 	return map[string]any{"id": t.ID, "kg": t.KG, "source_id": t.SourceID, "stage": t.Stage, "read": t.Read, "created_by": t.CreatedBy,
-		"candidate": raw(t.Candidate), "limits": raw(t.Limits), "used": raw(t.Used), "report": raw(t.Report), "guard": raw(t.Guard), "reads": raw(t.Reads), "end": raw(t.End), "warnings": ingestsvc.OutcomeOf(ingestsvc.OutcomeInput{}).Warnings, "times": raw(t.Times),
+		"candidate": raw(t.Candidate), "limits": raw(t.Limits), "used": raw(t.Used), "report": report, "guard": raw(t.Guard), "reads": raw(t.Reads), "end": raw(t.End), "warnings": warnings, "times": raw(t.Times),
 		"samples": sm, "possible_overlaps": ov.items, "possible_overlaps_total": ov.total, "possible_overlaps_truncated": ov.truncated, "possible_overlaps_hidden_total": ov.hidden,
 		"cancel_asked": t.CancelAsked,
 		"started_at":   timeText(t.StartedAt), "ended_at": ended, "expires_at": timeText(t.ExpiresAt)}

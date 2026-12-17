@@ -42,3 +42,18 @@ func TestDscCapabilitiesAreWorkedOutFromTheAdapterAndTheSettingsOfTheDataset(t *
 		t.Fatal("a capability to read is named by what it reads")
 	}
 }
+
+// [REQ-1820]
+// A dataset that reads a step of a read of the source reads with POST when a step of that read is a POST or the read says post_reads, and a dataset of a
+// read that has only GETs does not (ADR-0251).
+func TestDscADatasetOfAReadWithAPostStepCanReadWithPost(t *testing.T) {
+	get := ingest.Step{ID: "list", Request: &ingest.Request{Path: "/a"}}
+	post := ingest.Step{ID: "detail", Request: &ingest.Request{Method: ingest.MethodPost, Path: "/b"}}
+	src := ingest.Source{Adapter: ingest.AdapterHTTP, Reads: []ingest.Read{{ID: "rd_get", Steps: []ingest.Step{get}}, {ID: "rd_post", Steps: []ingest.Step{get, post}},
+		{ID: "rd_said", PostReads: true, Steps: []ingest.Step{get}}}}
+	for read, want := range map[string][]string{"rd_get": {"full_read"}, "rd_post": {"full_read", "post_read"}, "rd_said": {"full_read", "post_read"}, "": {"full_read"}} {
+		if got := SourceDatasetCapabilities(src, ingest.Dataset{Read: read}); !reflect.DeepEqual(got, want) {
+			t.Errorf("a dataset of the read %q: %v, want %v", read, got, want)
+		}
+	}
+}

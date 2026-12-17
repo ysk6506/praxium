@@ -42,6 +42,9 @@ type kid struct {
 	// answered with a 200 has none), which are values of the parent that were not read, as a 404 passed over is.
 	total, invalid, skipped, unmatched, unread int
 	parentNote                                 string
+	// why is what was wrong with the first value of the parent that was not sent, and whys how many were not sent for each reason.
+	why  string
+	whys whyCount
 }
 
 // read notes an answer that is one object and made no row.
@@ -103,7 +106,7 @@ func (k *kid) end(l *loop) ingest.Completeness {
 	}
 	over := k.invalid + k.skipped + k.unread
 	if over > 3 && over*20 > k.total {
-		return ingest.Completeness{Reason: strconv.Itoa(over) + " of " + strconv.Itoa(k.total) + " distinct values of the parent were not read (a 404 with on_not_found skip, a value that is not sent: source.parent_value_invalid, or an answer with no natural key), which is more than 5% and more than 3, so the path or the rights may be wrong"}
+		return ingest.Completeness{Reason: strconv.Itoa(over) + " of " + strconv.Itoa(k.total) + " distinct values of the parent were not read (a 404 with on_not_found skip, a value that is not sent: source.parent_value_invalid, or an answer with no natural key), which is more than 5% and more than 3, so the path or the rights may be wrong" + whyNote(k.why)}
 	}
 	notes := k.notes(l, end, over)
 	if len(notes) == 0 {
@@ -126,7 +129,7 @@ func (k *kid) notes(l *loop, end ingest.Completeness, over int) []string {
 		notes = append(notes, "the answers to all "+strconv.Itoa(k.total-k.invalid)+" values of the parent were empty: check the rights or the path of the request")
 	}
 	if over > 0 {
-		notes = append(notes, strconv.Itoa(over)+" values of the parent were not read (a 404 with on_not_found skip, source.parent_value_invalid, or an answer with no natural key), so what they have was not seen")
+		notes = append(notes, strconv.Itoa(over)+" values of the parent were not read (a 404 with on_not_found skip, source.parent_value_invalid, or an answer with no natural key), so what they have was not seen"+whyNote(k.why))
 	}
 	if k.unmatched > 0 {
 		notes = append(notes, strconv.Itoa(k.unmatched)+" values of a batch had no record in the answer, so what they have was not seen")
@@ -171,16 +174,16 @@ func (rn *run) readChild(ctx context.Context, ds ingest.Dataset, opts ingest.Pag
 		l.fail(err)
 		return
 	}
-	k.invalid, k.total, k.parentNote = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote
+	k.invalid, k.total, k.parentNote, k.why, k.whys = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote, sc.why, sc.whys
 	if notes := sc.notes; len(notes) > 0 || sc.over > 0 {
 		if sc.over > 0 {
-			notes = append(notes, strconv.Itoa(sc.over)+" values of the steps before were not read, so what they have was not seen")
+			notes = append(notes, strconv.Itoa(sc.over)+" values of the steps before were not read, so what they have was not seen"+whyNote(sc.why))
 		}
 		k.parentNote = strings.Join(append(notes, firstOf(sc.seenNote, "")), "; ")
 		k.parentNote = strings.TrimSuffix(k.parentNote, "; ")
 	}
 	if sc.invalid > 0 {
-		rn.emit(ingest.Event{Kind: ingest.EventSkipped, Rows: sc.invalid, Reason: strconv.Itoa(sc.invalid) + " values of the parent were not used (source.parent_value_invalid)"})
+		rn.emit(ingest.Event{Kind: ingest.EventSkipped, Rows: sc.invalid, Reason: strconv.Itoa(sc.invalid) + " values of the parent were not used (source.parent_value_invalid)" + whyNote(sc.why)})
 	}
 	if sc.reason != "" {
 		l.finish(ingest.Completeness{Reason: sc.reason})
