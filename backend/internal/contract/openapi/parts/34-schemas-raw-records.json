@@ -1,0 +1,244 @@
+{
+  "components": {
+    "schemas": {
+      "RawField": {
+        "type": "object",
+        "description": "One value of a raw record as the caller may read it.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the column."
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "True when the value is not shown to the caller."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The value as it was received; null when masked."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the value is not shown: sensitivity_above_limit, undeclared_column, secret_name or redacted_at_intake; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              "redacted_at_intake",
+              null
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "masked",
+          "value",
+          "reason"
+        ]
+      },
+      "RawRecord": {
+        "type": "object",
+        "description": "A raw record of a dataset as the KG keeps it, with its values judged for the caller.",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The natural key of the record, its parts joined with |."
+          },
+          "fate": {
+            "type": "string",
+            "description": "What the last run that saw the record made of it.",
+            "enum": [
+              "used",
+              "problem",
+              "filtered",
+              "unused"
+            ]
+          },
+          "declaration": {
+            "type": "string",
+            "description": "current: received with the declaration of the dataset that is current; earlier: with another, so its cells are not named and fields is empty.",
+            "enum": [
+              "current",
+              "earlier"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "present, or removed when the cells of the record were taken out (REQ-238).",
+            "enum": [
+              "present",
+              "removed"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "description": "One entry for each column of the dataset, in the order of its declaration.",
+            "items": {
+              "$ref": "#/components/schemas/RawField"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "fate",
+          "declaration",
+          "content",
+          "fields"
+        ]
+      },
+      "RawListMeta": {
+        "type": "object",
+        "description": "The meta of a page of raw records.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG the records are in."
+          },
+          "kg_alias": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/PageComplete"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
+        ]
+      },
+      "RawRecordList": {
+        "type": "object",
+        "description": "Raw records of a dataset, in the order of their keys.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The records of this page.",
+            "items": {
+              "$ref": "#/components/schemas/RawRecord"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RawListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "FieldMask": {
+        "type": "object",
+        "description": "A column of a dataset and whether the caller reads its values.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the column."
+          },
+          "position": {
+            "type": "integer",
+            "description": "Its place among the columns of the declaration, from 1."
+          },
+          "sensitivity": {
+            "type": "string",
+            "description": "The sensitivity the declaration gives the column; open when it gives none.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ]
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "True when the caller does not read its values."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why: sensitivity_above_limit, undeclared_column or secret_name; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              null
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "position",
+          "sensitivity",
+          "masked",
+          "reason"
+        ]
+      },
+      "FieldMaskMeta": {
+        "type": "object",
+        "description": "The meta of the list of the masked columns.",
+        "properties": {
+          "trace_id": {
+            "type": "string",
+            "description": "The trace id, the same as the X-Trace-Id header."
+          },
+          "kg": {
+            "type": "string",
+            "description": "The id of the KG."
+          },
+          "kg_alias": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The alias the KG answers to, or null for a KG that has none."
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
+        ]
+      },
+      "FieldMaskList": {
+        "type": "object",
+        "description": "The columns of a dataset and which of them are masked for the caller.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The columns.",
+            "items": {
+              "$ref": "#/components/schemas/FieldMask"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FieldMaskMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      }
+    }
+  }
+}

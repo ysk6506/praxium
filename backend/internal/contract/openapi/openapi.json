@@ -12335,6 +12335,103 @@
         ],
         "type": "object"
       },
+      "FieldMask": {
+        "description": "A column of a dataset and whether the caller reads its values.",
+        "properties": {
+          "masked": {
+            "description": "True when the caller does not read its values.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Its place among the columns of the declaration, from 1.",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why: sensitivity_above_limit, undeclared_column or secret_name; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sensitivity": {
+            "description": "The sensitivity the declaration gives the column; open when it gives none.",
+            "enum": [
+              "open",
+              "restricted",
+              "confidential"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "position",
+          "sensitivity",
+          "masked",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "FieldMaskList": {
+        "description": "The columns of a dataset and which of them are masked for the caller.",
+        "properties": {
+          "data": {
+            "description": "The columns.",
+            "items": {
+              "$ref": "#/components/schemas/FieldMask"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FieldMaskMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "FieldMaskMeta": {
+        "description": "The meta of the list of the masked columns.",
+        "properties": {
+          "kg": {
+            "description": "The id of the KG.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to, or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/ResultComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
+        ],
+        "type": "object"
+      },
       "FieldProblem": {
         "description": "One wrong field of a request.",
         "properties": {
@@ -21349,6 +21446,147 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "RawField": {
+        "description": "One value of a raw record as the caller may read it.",
+        "properties": {
+          "masked": {
+            "description": "True when the value is not shown to the caller.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of the column.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the value is not shown: sensitivity_above_limit, undeclared_column, secret_name or redacted_at_intake; null when it is shown.",
+            "enum": [
+              "sensitivity_above_limit",
+              "undeclared_column",
+              "secret_name",
+              "redacted_at_intake",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "description": "The value as it was received; null when masked.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "masked",
+          "value",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RawListMeta": {
+        "description": "The meta of a page of raw records.",
+        "properties": {
+          "kg": {
+            "description": "The id of the KG the records are in.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result_complete": {
+            "$ref": "#/components/schemas/PageComplete"
+          },
+          "trace_id": {
+            "description": "The trace id, the same as the X-Trace-Id header.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trace_id",
+          "kg",
+          "kg_alias",
+          "result_complete"
+        ],
+        "type": "object"
+      },
+      "RawRecord": {
+        "description": "A raw record of a dataset as the KG keeps it, with its values judged for the caller.",
+        "properties": {
+          "content": {
+            "description": "present, or removed when the cells of the record were taken out (REQ-238).",
+            "enum": [
+              "present",
+              "removed"
+            ],
+            "type": "string"
+          },
+          "declaration": {
+            "description": "current: received with the declaration of the dataset that is current; earlier: with another, so its cells are not named and fields is empty.",
+            "enum": [
+              "current",
+              "earlier"
+            ],
+            "type": "string"
+          },
+          "fate": {
+            "description": "What the last run that saw the record made of it.",
+            "enum": [
+              "used",
+              "problem",
+              "filtered",
+              "unused"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "description": "One entry for each column of the dataset, in the order of its declaration.",
+            "items": {
+              "$ref": "#/components/schemas/RawField"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "The natural key of the record, its parts joined with |.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "fate",
+          "declaration",
+          "content",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "RawRecordList": {
+        "description": "Raw records of a dataset, in the order of their keys.",
+        "properties": {
+          "data": {
+            "description": "The records of this page.",
+            "items": {
+              "$ref": "#/components/schemas/RawRecord"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/RawListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
         "type": "object"
       },
       "RawRecordMask": {
@@ -43650,6 +43888,366 @@
         "summary": "Describe the model of a KG",
         "tags": [
           "kg"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": {
+      "get": {
+        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked.",
+        "operationId": "listFieldMasks",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "masked": {
+                  "description": "Filter on masked.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "reason": {
+                  "description": "Filter on reason.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "sensitivity": {
+                  "description": "Filter on sensitivity.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, position.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: masked, name, position, reason, sensitivity.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "masked": true,
+                      "name": "owner_email",
+                      "position": 2,
+                      "reason": "sensitivity_above_limit",
+                      "sensitivity": "confidential"
+                    }
+                  ],
+                  "meta": {
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FieldMaskList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "List which columns of a dataset are masked",
+        "tags": [
+          "ingest"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": {
+      "get": {
+        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
+        "operationId": "listRawRecords",
+        "parameters": [
+          {
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "in": "path",
+            "name": "kg",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the source.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the dataset of the source.",
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: content, declaration, fate, fields, key.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "true counts the records on this page too; the first page (no cursor) always does.",
+            "in": "query",
+            "name": "total",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "content": "present",
+                      "declaration": "current",
+                      "fate": "used",
+                      "fields": [
+                        {
+                          "masked": false,
+                          "name": "hostname",
+                          "reason": null,
+                          "value": "web-01"
+                        },
+                        {
+                          "masked": true,
+                          "name": "owner_email",
+                          "reason": "sensitivity_above_limit",
+                          "value": null
+                        },
+                        {
+                          "masked": true,
+                          "name": "api_token",
+                          "reason": "secret_name",
+                          "value": null
+                        }
+                      ],
+                      "key": "SV-0001"
+                    }
+                  ],
+                  "meta": {
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RawRecordList"
+                }
+              }
+            },
+            "description": "A page of the raw records.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "summary": "Read the raw records of a dataset",
+        "tags": [
+          "ingest"
         ],
         "x-long-running": false,
         "x-required-role": [

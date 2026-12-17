@@ -27,6 +27,7 @@ type Store interface {
 	ingest.GuardKeeper
 	ingest.ReviewKeeper
 	ReadSourceProblems(ctx context.Context, kg graph.KGID, source string, q ingest.ProblemQuery) (ingest.ProblemPage, error)
+	ReadRawRecords(ctx context.Context, kg graph.KGID, source string, q ingest.RawRecordQuery) (ingest.RawRecordPage, error)
 	OpenRunAsked(ctx context.Context, open ingest.RunOpen, accept []string) (ingest.RunLease, error)
 	AskCancel(ctx context.Context, no int64) error
 	CancelAsked(ctx context.Context, no int64) (bool, error)

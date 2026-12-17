@@ -49,6 +49,8 @@ func ingestRoutes() []routeSpec {
 		{method: "POST", path: "/v1/sync-runs/{run_id}:confirm", roles: operators, handle: (*call).confirmSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		{method: "POST", path: "/v1/sync-runs/{run_id}:discard", roles: operators, handle: (*call).discardSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records", reader, (*call).listRawRecords),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks", reader, (*call).listFieldMasks),
 	}
 	return append(specs, pushRoutes()...)
 }
