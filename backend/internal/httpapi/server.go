@@ -121,6 +121,8 @@ type Config struct {
 	TrialIngests TrialIngests
 	// Secrets is the administration of the secrets of the sources (REQ-475). Nil means the server was not started with -source-ingestion.
 	Secrets SecretAdmin
+	// WebhookKeys is the administration of the keys of the receiving webhooks (ADR-0256). Nil means the server was not started with -source-ingestion.
+	WebhookKeys WebhookKeys
 	// Changes is what the routes that change the definitions need (ADR-0175). Nil means the server serves none: they answer server.unavailable.
 	Changes DefinitionChangesSource
 	// SoloApproval is the public setting solo_approval (REQ-236): an author may approve their own proposal. Off by default; when on, every
@@ -215,6 +217,7 @@ type Server struct {
 	sourceOps    SourceOps
 	trials       TrialIngests
 	secrets      SecretAdmin
+	webhookKeys  WebhookKeys
 	samples      *sampleStore
 	streamAudit  streamAudits
 	soloApproval bool
@@ -276,6 +279,7 @@ func New(cfg Config) (*Server, error) {
 	s.calls = newCallLimits(cfg.Limits)
 	s.readLimits = cfg.ReadLimits
 	s.oidc, s.eventSettings = cfg.OIDC, cfg.EventSettings
+	s.webhookKeys = cfg.WebhookKeys
 	if err := s.setEvents(cfg); err != nil {
 		return nil, err
 	}

@@ -331,7 +331,7 @@ func (s *Service) pushSource(ctx context.Context, env ingest.Envelope, viaWebhoo
 // unwatchedTrigger says whether a run was started by something no person watches (a schedule, a push, a stream): a safeguard that stops it holds it
 // for its review instead of ending it.
 func unwatchedTrigger(trigger string) bool {
-	return trigger == ingest.TriggerSchedule || trigger == ingest.TriggerPush || trigger == ingest.TriggerStream
+	return trigger == ingest.TriggerSchedule || trigger == ingest.TriggerPush || trigger == ingest.TriggerStream || trigger == ingest.TriggerWebhookSignal
 }
 
 // keepVia keeps what a run of an envelope or of a refresh reads by, for as long as the run is not over, and lets go of what runs that are

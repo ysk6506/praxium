@@ -173,6 +173,95 @@ func readHookKey(path string) (*secrets.MasterKey, error) {
 	return secrets.ParseWebhookKey(raw)
 }
 
+// hookOps are the operations on the keys of the receiving webhooks. `praxium secret webhook-*` and the routes under /v1/sources/{id}/webhook-keys (ADR-0256) both
+// run these, so a key made by the one is the other's: the same store, the same key file, the same rules. Each call opens the store for its own length.
+type hookOps struct {
+	w   wiring
+	loc secretLocation
+}
+
+// hookIssue is a new version with its value, and the path of the webhook key file when this call made it.
+type hookIssue struct {
+	Meta    secrets.Meta
+	Value   string
+	KeyMade string
+}
+
+func (o hookOps) open(access secretAccess) (*hookStore, error) {
+	return openHookStore(o.w, o.loc, access)
+}
+
+// Issue makes the first key of a webhook.
+func (o hookOps) Issue(ctx context.Context, source, webhook, proof string) (hookIssue, error) {
+	st, err := o.open(secretCreate)
+	if err != nil {
+		return hookIssue{}, err
+	}
+	defer func() { _ = st.Close() }()
+	issued, err := st.svc.IssueWebhookSecret(ctx, source, webhook, proof)
+	return st.issued(issued, err)
+}
+
+// Rotate adds a version to the key of a webhook.
+func (o hookOps) Rotate(ctx context.Context, source, webhook string) (hookIssue, error) {
+	st, err := o.open(secretChange)
+	if err != nil {
+		return hookIssue{}, err
+	}
+	defer func() { _ = st.Close() }()
+	issued, err := st.svc.RotateWebhookSecret(ctx, source, webhook)
+	return st.issued(issued, err)
+}
+
+// Retire retires one version.
+func (o hookOps) Retire(ctx context.Context, source, webhook string, version int) (secrets.Meta, error) {
+	st, err := o.open(secretChange)
+	if err != nil {
+		return secrets.Meta{}, err
+	}
+	defer func() { _ = st.Close() }()
+	return st.svc.RetireWebhookVersion(ctx, source, webhook, version)
+}
+
+// Delete removes the key with its versions. It needs no key file.
+func (o hookOps) Delete(ctx context.Context, source, webhook string) error {
+	st, err := o.open(secretDelete)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	return st.svc.DeleteWebhookSecret(ctx, source, webhook)
+}
+
+// Metas are the keys of all webhooks without their values, by the id the store keeps them under (secrets.SecretIDFor).
+func (o hookOps) Metas(ctx context.Context) (map[string]secrets.Meta, error) {
+	st, err := o.open(secretRead)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = st.Close() }()
+	all, err := st.svc.ListWebhookSecrets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]secrets.Meta, len(all))
+	for _, m := range all {
+		out[m.ID] = m
+	}
+	return out, nil
+}
+
+func (s *hookStore) issued(i secrets.Issued, err error) (hookIssue, error) {
+	if err != nil {
+		return hookIssue{}, err
+	}
+	out := hookIssue{Meta: i.Meta, Value: i.Value}
+	if s.keys != nil {
+		out.KeyMade = s.keys.made
+	}
+	return out, nil
+}
+
 func runSecretHookCommand(name string, f secretFlags, out io.Writer, w wiring) error {
 	source, webhook, err := hookIDs(f.id)
 	if err != nil {
@@ -183,29 +272,24 @@ func runSecretHookCommand(name string, f secretFlags, out io.Writer, w wiring) e
 			return kernel.Errorf(kernel.CodeInvalidValue, "-kind is the type of the proof: hmac, header_token, basic or url_token")
 		}
 	}
-	spec := secretCommands[name]
-	st, err := openHookStore(w, secretLocation{dataDir: f.dataDir, keyFile: f.keyFile}, spec.access)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = st.Close() }()
+	ops := hookOps{w: w, loc: secretLocation{dataDir: f.dataDir, keyFile: f.keyFile}}
 	ctx := context.Background()
 	switch name {
 	case "webhook-issue":
-		issued, err := st.svc.IssueWebhookSecret(ctx, source, webhook, f.kind)
-		return printHookIssued(out, st, f, "issued", issued, err)
+		issued, err := ops.Issue(ctx, source, webhook, f.kind)
+		return printHookIssued(out, f, "issued", issued, err)
 	case "webhook-rotate":
-		issued, err := st.svc.RotateWebhookSecret(ctx, source, webhook)
-		return printHookIssued(out, st, f, "rotated", issued, err)
+		issued, err := ops.Rotate(ctx, source, webhook)
+		return printHookIssued(out, f, "rotated", issued, err)
 	case "webhook-retire":
-		meta, err := st.svc.RetireWebhookVersion(ctx, source, webhook, f.version)
+		meta, err := ops.Retire(ctx, source, webhook, f.version)
 		if err != nil {
 			return err
 		}
 		return printSecretDone(out, f.asJSON, map[string]any{"secret_id": meta.ID, "retired_version": f.version, "version_in_use": meta.Version},
 			fmt.Sprintf("retired version %d of the secret of the webhook %s of the source %s", f.version, webhook, source))
 	}
-	if err := st.svc.DeleteWebhookSecret(ctx, source, webhook); err != nil {
+	if err := ops.Delete(ctx, source, webhook); err != nil {
 		return err
 	}
 	return printSecretDone(out, f.asJSON, map[string]any{"secret_id": secrets.SecretIDFor(source, webhook), "deleted": true},
@@ -213,14 +297,11 @@ func runSecretHookCommand(name string, f secretFlags, out io.Writer, w wiring) e
 }
 
 // printHookIssued prints the value of a new version: the one time it is shown.
-func printHookIssued(out io.Writer, st *hookStore, f secretFlags, verb string, issued secrets.Issued, err error) error {
+func printHookIssued(out io.Writer, f secretFlags, verb string, issued hookIssue, err error) error {
 	if err != nil {
 		return err
 	}
-	made := ""
-	if st.keys != nil {
-		made = st.keys.made
-	}
+	made := issued.KeyMade
 	if f.asJSON {
 		view := map[string]any{"secret_id": issued.Meta.ID, "kind": issued.Meta.Kind, "version": issued.Meta.Version, "value": issued.Value}
 		if made != "" {

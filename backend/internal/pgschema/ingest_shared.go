@@ -36,6 +36,12 @@ const (
 	ColEndReason  = "end_reason"
 	// ColSignalPending is the time of the first signal of a receiving webhook that has not been taken (migration 0007).
 	ColSignalPending = "signal_pending_at"
+	// ColSignalRef is the webhook and the Webhook-Id of that signal ("<webhook>/<message>"), and ColSignalRefusedCode, ColSignalRefusedReason and ColSignalRefusedAt the last cause that
+	// refused the run of the signal (migration 0037).
+	ColSignalRef           = "signal_ref"
+	ColSignalRefusedCode   = "signal_refused_code"
+	ColSignalRefusedReason = "signal_refused_reason"
+	ColSignalRefusedAt     = "signal_refused_at"
 	// ColAccept and ColCancelAsked are the safeguards a run accepted and the time a person asked to cancel it (migration 0011,
 	// TableSyncRunRequest).
 	ColAccept      = "accept"
@@ -70,7 +76,8 @@ func SyncRunColumns() []string {
 
 // SourceStateColumns lists the columns of source_state.
 func SourceStateColumns() []string {
-	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending, ColAppliedRules}
+	return []string{ColSrcNo, ColKGID, ColSourceID, "full_receive", "full_compute", "applied_definition_set", "created_at", ColSignalPending, ColAppliedRules,
+		ColSignalRef, ColSignalRefusedCode, ColSignalRefusedReason, ColSignalRefusedAt}
 }
 
 // RunSourceSetSQL is the expression of the definition set of the source of a run (ADR-0235): what the run kept in its counts when it was opened

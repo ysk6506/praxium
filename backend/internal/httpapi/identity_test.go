@@ -289,7 +289,7 @@ func TestBadRequestsToTheManagementRoutesAreRefusedWithAProblem(t *testing.T) {
 		{"a lifetime out of range", "POST", "/v1/tokens", `{"owner":"ada","expires_in_days":-1}`, 422},
 		{"an owner that does not exist", "POST", "/v1/tokens", `{"owner":"nobody"}`, 404},
 		{"a token that does not exist", "POST", "/v1/tokens/zzzz000000000000:revoke", ``, 404},
-		{"a disable without its verb", "POST", "/v1/users/ada:enable", ``, 404},
+		{"a verb the users do not have", "POST", "/v1/users/ada:unlock", ``, 404},
 		{"a disable of an empty id", "POST", "/v1/users/:disable", ``, 404},
 	}
 	for _, c := range cases {

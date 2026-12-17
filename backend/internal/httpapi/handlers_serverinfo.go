@@ -45,6 +45,21 @@ type Retention struct {
 	KGs                          []KGRetention
 }
 
+// CompatRelease says whether this build can be taken back to one release before it (Back is can_go_back or needs_backup), which formats it raised since the
+// release (Raised) and which of its numbers are not the release's (Changed).
+type CompatRelease struct {
+	Version, Back   string
+	Raised, Changed []string
+}
+
+// Compat is the report of compatibility of the build: the numbers of the formats it writes, its numbers, the hash of the standard model and a line for each
+// release it knows (ADR-0256). It is what `praxium version --compat` prints; both are made by the same function.
+type Compat struct {
+	Formats, Numbers  map[string]int
+	StandardModelHash string
+	Releases          []CompatRelease
+}
+
 // ServerNumbers is the answer of ServerInfo.
 type ServerNumbers struct {
 	// Store is memory, file or postgres.
@@ -59,6 +74,8 @@ type ServerNumbers struct {
 	KGs       []KGGenerator
 	// Retention is the retention of the history; nil for a store that deletes none (memory, file).
 	Retention *Retention
+	// Compat is the report of compatibility of the build.
+	Compat Compat
 }
 
 // ServerInfo gives the numbers of the server. The database is read at each call.
@@ -108,6 +125,7 @@ func (c *call) serverInfo() {
 		"falkordb_schema":        map[string]any{"build": n.FalkorSchema},
 		"ingest_hash_key":        map[string]any{"legacy_kgs": legacy},
 	}
+	out["compat"] = compatView(n.Compat)
 	if n.Retention != nil {
 		out["history_retention"] = c.retentionView(*n.Retention)
 	}
@@ -139,4 +157,19 @@ func (c *call) retentionView(r Retention) map[string]any {
 		kgs = append(kgs, m)
 	}
 	return map[string]any{"history_days": r.HistoryDays, "light_change_days": r.LightChangeDays, "kgs": kgs}
+}
+
+// compatView is the section compat of the answer: the same words and numbers as `praxium version --compat --json`, in the same order.
+func compatView(c Compat) map[string]any {
+	nums := func(m map[string]int) map[string]int {
+		if m == nil {
+			return map[string]int{}
+		}
+		return m
+	}
+	rels := make([]map[string]any, 0, len(c.Releases))
+	for _, r := range c.Releases {
+		rels = append(rels, map[string]any{"version": r.Version, "back": r.Back, "raised": nonNilStrings(r.Raised), "changed": nonNilStrings(r.Changed)})
+	}
+	return map[string]any{"formats": nums(c.Formats), "numbers": nums(c.Numbers), "standard_model_hash": c.StandardModelHash, "releases": rels}
 }

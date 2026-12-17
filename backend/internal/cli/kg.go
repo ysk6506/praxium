@@ -88,31 +88,15 @@ func kgPath(kg string) string { return "/v1/kgs/" + url.PathEscape(kg) }
 
 func runKG(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	if len(opts.rest) < 2 {
-		return usageError{msg: "kg needs list or get"}
+		return usageError{msg: "kg needs list, get or raw-records"}
 	}
 	switch opts.rest[1] {
 	case "definitions":
 		return runKGDefinitions(ctx, c, opts, w)
+	case "raw-records":
+		return runKGRawRecords(ctx, c, opts, w)
 	case "list":
-		fs := flag.NewFlagSet("kg list", flag.ContinueOnError)
-		fs.SetOutput(io.Discard)
-		role, state := fs.String("role", "", ""), fs.String("state", "", "")
-		limit, all := fs.Int("limit", 0, ""), fs.Bool("all", false, "")
-		if _, err := parseMixed(fs, opts.rest[2:]); err != nil {
-			return err
-		}
-		query := url.Values{}
-		if *role != "" {
-			query.Set("filter[role][equals]", *role)
-		}
-		if *state != "" {
-			query.Set("filter[state][equals]", *state)
-		}
-		if *limit > 0 {
-			query.Set("limit", strconv.Itoa(*limit))
-		}
-		columns := []string{"id", "alias", "name", "role", "state", "generation", "head_change_seq", "readable_through"}
-		return listAll(ctx, c, listRequest{path: "/v1/kgs", query: query, all: *all, asJSON: opts.asJSON, columns: columns}, w)
+		return runKGList(ctx, c, opts, w)
 	case "get":
 		if len(opts.rest) > 3 {
 			return usageError{msg: "kg get takes one KG"}
@@ -128,6 +112,29 @@ func runKG(ctx context.Context, c *Client, opts options, w io.Writer) error {
 		return printOne(w, env, opts.asJSON)
 	}
 	return usageError{msg: fmt.Sprintf("kg has no %q", opts.rest[1])}
+}
+
+// runKGList handles `kg list [--role R] [--state S] [--limit N] [--all]`.
+func runKGList(ctx context.Context, c *Client, opts options, w io.Writer) error {
+	fs := flag.NewFlagSet("kg list", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	role, state := fs.String("role", "", ""), fs.String("state", "", "")
+	limit, all := fs.Int("limit", 0, ""), fs.Bool("all", false, "")
+	if _, err := parseMixed(fs, opts.rest[2:]); err != nil {
+		return err
+	}
+	query := url.Values{}
+	if *role != "" {
+		query.Set("filter[role][equals]", *role)
+	}
+	if *state != "" {
+		query.Set("filter[state][equals]", *state)
+	}
+	if *limit > 0 {
+		query.Set("limit", strconv.Itoa(*limit))
+	}
+	columns := []string{"id", "alias", "name", "role", "state", "generation", "head_change_seq", "readable_through"}
+	return listAll(ctx, c, listRequest{path: "/v1/kgs", query: query, all: *all, asJSON: opts.asJSON, columns: columns}, w)
 }
 
 func runObject(ctx context.Context, c *Client, opts options, w io.Writer) error {

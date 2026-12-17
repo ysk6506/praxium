@@ -61,6 +61,7 @@
           "stale.history_expired",
           "stale.min_seq_not_reached",
           "stale.projection_not_ready",
+          "stale.run_open",
           "stale.since_too_old",
           "stale.source_not_receiving"
         ],
@@ -286,6 +287,10 @@
             "status": 503
           },
           "stale.projection_not_ready": {
+            "group": "stale",
+            "status": 503
+          },
+          "stale.run_open": {
             "group": "stale",
             "status": 503
           },

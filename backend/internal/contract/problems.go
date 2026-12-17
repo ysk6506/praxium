@@ -88,6 +88,7 @@ var problemCodes = []problemRow{
 	// proof of the sender has the one code and the one body.
 	{"auth.webhook_invalid", "auth", 401, "The call of a receiving webhook is not proven: the webhook, the secret or the signature is not accepted."},
 	{"stale.source_not_receiving", "stale", 503, "The source is stopped or does not receive now; send the call again later."},
+	{"stale.run_open", "stale", 503, "The source has a run that is not over (it reads records, or waits for a person to confirm it), so a call that brings records took nothing; send it again after Retry-After."},
 	{"rate_limited.webhook_rate", "rate_limited", 429, "The webhook gets more calls than its limit allows; see Retry-After."},
 	{"invalid_input.webhook_body", "invalid_input", 400, "The body of a webhook call is not JSON, or it is deeper or longer than the limits of the entrance."},
 	// The runs of the sources (ADR-0135): what a start or a cancel of a run says besides the codes above.
@@ -217,6 +218,7 @@ var problemParams = map[string][]string{
 	"stale.projection_not_ready":             {},
 	"stale.min_seq_not_reached":              {"detail"},
 	"stale.source_not_receiving":             {},
+	"stale.run_open":                         {},
 	"server.feature_disabled":                {"feature", "flag", "store"},
 	"server.ingest_service_closed":           {},
 	"server.internal":                        {},

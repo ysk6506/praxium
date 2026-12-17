@@ -46,6 +46,9 @@ type tokenRec struct {
 	LastUsedAt  time.Time `json:"last_used_at,omitzero"`
 	RevokedAt   time.Time `json:"revoked_at,omitzero"`
 	RevokedBy   string    `json:"revoked_by,omitempty"`
+	// ReplacedBy and RotatedAt are written by a rotation (manage_rotate.go): the token that took the place of this one, and when.
+	ReplacedBy string    `json:"replaced_by,omitempty"`
+	RotatedAt  time.Time `json:"rotated_at,omitzero"`
 }
 
 // metaRec is the record that the bootstrap writes to claim the right to make the first administrator.
@@ -161,7 +164,15 @@ func (r subjectRec) principal(name string) access.Principal {
 	return access.Principal{
 		Kind: access.SubjectKind(r.Kind), ID: name, DisplayName: r.DisplayName, Description: r.Description,
 		Roles: rolesOf(r.Roles), Disabled: r.Disabled, CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, DisabledAt: r.DisabledAt,
+		External: r.External != "",
 	}
+}
+
+// principalAt is principal with the version of the record it was read at.
+func (r subjectRec) principalAt(name string, version int64) access.Principal {
+	p := r.principal(name)
+	p.Version = version
+	return p
 }
 
 func (r subjectRec) isAdmin() bool {
@@ -182,6 +193,6 @@ func (r tokenRec) info(id string, owner access.SubjectKind, now time.Time) acces
 	return access.TokenInfo{
 		ID: id, Owner: r.Owner, OwnerKind: owner, Roles: rolesOf(r.Roles), Description: r.Description,
 		State: r.state(now), CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy, ExpiresAt: r.ExpiresAt,
-		LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt, RevokedBy: r.RevokedBy,
+		LastUsedAt: r.LastUsedAt, RevokedAt: r.RevokedAt, RevokedBy: r.RevokedBy, ReplacedBy: r.ReplacedBy, RotatedAt: r.RotatedAt,
 	}
 }

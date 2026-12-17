@@ -207,6 +207,13 @@ func TestEveryRouteDeclares429(t *testing.T) {
 	}
 }
 
+// noStoreLists are the two lists that show values of a source as they were received: they are sent with Cache-Control: no-store, so a cache keeps no copy
+// of them, and they have no ETag to ask again with (ADR-0256, decision 4). No other list is let off the tag.
+var noStoreLists = map[string]bool{
+	"/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": true,
+	"/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": true,
+}
+
 // [REQ-1862]
 func TestEveryListGetDeclaresItsETag(t *testing.T) {
 	for _, op := range derivedOperations(t) {
@@ -224,6 +231,18 @@ func TestEveryListGetDeclaresItsETag(t *testing.T) {
 		responses, _ := cachedOperation(op)["responses"].(map[string]any)
 		ok200 := deref(t, responses["200"].(map[string]any))
 		headers, _ := ok200["headers"].(map[string]any)
+		if noStoreLists[op.Path] { // the raw records are never kept by a cache, so they have no tag to ask again with (ADR-0256)
+			if _, has := headers["ETag"]; has {
+				t.Errorf("GET %s is sent with no-store and declares an ETag", op.Path)
+			}
+			if _, has := responses["304"]; has {
+				t.Errorf("GET %s is sent with no-store and declares a 304", op.Path)
+			}
+			if _, has := headers["Cache-Control"]; !has {
+				t.Errorf("GET %s is sent with no-store and does not declare the Cache-Control header", op.Path)
+			}
+			continue
+		}
 		if _, has := headers["ETag"]; !has {
 			t.Errorf("GET %s is a list and its 200 does not declare the ETag header", op.Path)
 		}

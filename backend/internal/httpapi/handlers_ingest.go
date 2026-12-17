@@ -53,6 +53,8 @@ func ingestRoutes() []routeSpec {
 		{method: "POST", path: "/v1/sources/{source_id}:resume", roles: operators, handle: (*call).resumeSource, mux: "/v1/sources/{source_action}"},
 		{method: "POST", path: "/v1/sources/{source_id}:reset-breaker", roles: operators, handle: (*call).resetSourceBreaker, mux: "/v1/sources/{source_action}"},
 		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records", reader, (*call).listRawRecords),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks", reader, (*call).listFieldMasks),
 	}
 	return append(specs, pushRoutes()...)
 }

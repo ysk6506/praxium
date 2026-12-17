@@ -473,13 +473,10 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants, on.dups), p.opts.autoMerge
 	kinds := kindsFor(p.opts, d)
-	if runs != nil { // never a typed nil in the interface: a server without the service must say so
-		cfg.Ingest = runs
-		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources, on)
-			kinds.items = cfg.DefinitionItems
-		}
+	if err := wireIngest(&cfg, p, d, on, runs, sources); err != nil {
+		return nil, err
 	}
+	kinds.items = cfg.DefinitionItems // nil on a server that does not hold the items
 	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)

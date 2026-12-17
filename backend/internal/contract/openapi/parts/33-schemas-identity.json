@@ -47,6 +47,14 @@
             "type": ["string", "null"],
             "description": "When it was disabled, UTC; null while it is active.",
             "format": "date-time"
+          },
+          "external": {
+            "type": "boolean",
+            "description": "True for a user whose roles come from the identity provider at each sign-in; the roles of such a user are not changed here."
+          },
+          "etag": {
+            "type": "string",
+            "description": "The tag of the user as it is now (the ETag header of its read); a change of its roles sends it back as If-Match."
           }
         },
         "required": [
@@ -58,7 +66,9 @@
           "state",
           "created_at",
           "created_by",
-          "disabled_at"
+          "disabled_at",
+          "external",
+          "etag"
         ]
       },
       "TokenRecord": {
@@ -121,6 +131,15 @@
           "revoked_by": {
             "type": ["string", "null"],
             "description": "Who revoked it."
+          },
+          "replaced_by": {
+            "type": ["string", "null"],
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not."
+          },
+          "rotated_at": {
+            "type": ["string", "null"],
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -135,7 +154,9 @@
           "expires_at",
           "last_used_at",
           "revoked_at",
-          "revoked_by"
+          "revoked_by",
+          "replaced_by",
+          "rotated_at"
         ]
       },
       "IssuedToken": {
@@ -202,6 +223,15 @@
           "token": {
             "type": "string",
             "description": "The whole token, pxm_<id>_<secret>. It is in this answer and in no other: it cannot be read again. Keep it as you keep a password."
+          },
+          "replaced_by": {
+            "type": ["string", "null"],
+            "description": "The id of the token that took its place when it was rotated; null for a token that was not."
+          },
+          "rotated_at": {
+            "type": ["string", "null"],
+            "description": "When it was replaced by a rotation, UTC; null for a token that was not.",
+            "format": "date-time"
           }
         },
         "required": [
@@ -217,7 +247,9 @@
           "last_used_at",
           "revoked_at",
           "revoked_by",
-          "token"
+          "token",
+          "replaced_by",
+          "rotated_at"
         ]
       },
       "PrincipalRequest": {

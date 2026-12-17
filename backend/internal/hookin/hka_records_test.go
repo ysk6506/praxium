@@ -112,8 +112,11 @@ func TestHkaARunThatIsOpenAsksTheSenderToSendAgain(t *testing.T) {
 	sink := &hkaRecords{err: kernel.Errorf(ingest.CodeRunOpen, "a run is open")}
 	rig := hkaWithRecords(t, sink)
 	r := rig.serve(rig.signed("rec", "msg_1", rig.clock.Now(), hkaEnvelope))
-	if r.status != 503 || r.header.Get("Retry-After") != "30" {
-		t.Errorf("an open run: %d %v %s", r.status, r.header, r.body)
+	if r.status != 503 || r.header.Get("Retry-After") != "30" || r.code() != "stale.run_open" || r.header.Get("Content-Type") == "" {
+		t.Errorf("an open run is told with its own code and Retry-After: %d %v %s", r.status, r.header, r.body)
+	}
+	if !strings.Contains(r.body, "run that is not over") || strings.Contains(r.body, "server.unavailable") {
+		t.Errorf("the answer says why the records were not taken: %s", r.body)
 	}
 	sink.err = kernel.Errorf(kernel.CodeInvalidValue, "no such dataset")
 	if r := rig.serve(rig.signed("rec", "msg_2", rig.clock.Now(), hkaEnvelope)); r.status != 400 || !strings.Contains(r.body, "envelope_refused") {

@@ -46,7 +46,8 @@ func TestASafePostNeedsNoKey(t *testing.T) {
 
 // [REQ-1521]
 // A push of an envelope or of changes asks for no Idempotency-Key: its body carries the id it is kept once by (capture_id, event_id). The route says so in the
-// routes list, and the call with no key gets past the key check (here it is refused for another reason, the service that is not there).
+// routes list, and the call with no key gets past the key check (here it is refused for another reason, the service that is not there). The entrance of
+// the webhooks received (ADR-0256) is the third: the message of a webhook is kept once by the Webhook-Id of its headers.
 func TestAPushKeptOnceByItsOwnIDNeedsNoKey(t *testing.T) {
 	own := map[string]bool{}
 	for _, r := range httpapi.Routes() {
@@ -54,11 +55,11 @@ func TestAPushKeptOnceByItsOwnIDNeedsNoKey(t *testing.T) {
 			own[r.Path] = true
 		}
 	}
-	if len(own) != 2 || !own["/v1/ingest/envelopes"] || !own["/v1/sources/{source_id}/datasets/{dataset_id}/change-events"] {
+	if len(own) != 3 || !own["/v1/ingest/envelopes"] || !own["/v1/sources/{source_id}/datasets/{dataset_id}/change-events"] || !own["/v1/sources/{source_id}/webhooks/{webhook_id}:receive"] {
 		t.Fatalf("the POSTs kept once by their own id: %v", own)
 	}
 	h := newSampleHarness(t, access.RoleIngester)
-	for _, target := range []string{"/v1/ingest/envelopes", "/v1/sources/crm/datasets/people/change-events"} {
+	for _, target := range []string{"/v1/ingest/envelopes", "/v1/sources/crm/datasets/people/change-events", "/v1/sources/crm/webhooks/alerts:receive"} {
 		r := h.send(sample{method: http.MethodPost, target: target, body: `{}`}, true, "Idempotency-Key", "")
 		if r.code(t) == "invalid_input.idempotency_key_required" {
 			t.Fatalf("%s asked for a key: %d %s", target, r.status, r.body)

@@ -40,7 +40,7 @@ func runView(r ingestsvc.Run) map[string]any {
 		end = o.End
 	}
 	return map[string]any{
-		"id": kernel.RunRef(r.ID), "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
+		"id": kernel.RunRef(r.ID), "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "trigger_ref": textOrNil(r.TriggerRef), "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": reportView(r.Report), "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
@@ -136,10 +136,26 @@ func sourceView(s ingestsvc.SourceInfo) map[string]any {
 	if k := s.Kafka; k != nil {
 		out["kafka"] = kafkaView(*k)
 	}
+	if sg := s.Signal; sg != nil {
+		out["signal"] = signalView(*sg)
+	}
 	if sc := s.Schedule; sc != nil {
 		out["schedule"] = map[string]any{"every_seconds": int64(sc.Every.Seconds()), "apply": sc.Apply, "next_at": timeText(sc.NextAt), "paused": sc.Paused}
 	}
 	return out
+}
+
+// signalView is what a source says of the signals of its receiving webhooks: whether one waits for a run and since when, from where, and the cause that refused the run the
+// last time (the words are the ones of the refusal, which hold no value of the source).
+func signalView(g ingestsvc.SourceSignal) map[string]any {
+	var since, ref, refused any
+	if g.Pending {
+		since, ref = timeText(g.Since), textOrNil(g.Ref)
+	}
+	if r := g.Refused; r != nil {
+		refused = map[string]any{"code": r.Code, "message": r.Reason, "at": timeText(r.At)}
+	}
+	return map[string]any{"pending": g.Pending, "pending_since": since, "pending_ref": ref, "last_refusal": refused}
 }
 
 // kafkaView is the consumer of a Kafka source as the contract says it: where it is and how far behind. It holds codes, counts and positions, never a message, an
