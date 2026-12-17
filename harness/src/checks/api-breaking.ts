@@ -110,7 +110,7 @@ function parentPointer(pointer: string): string | null {
 }
 
 /**
- * True when a new required body field sits under a field that is itself new and optional: a client built on the
+ * True when a new required body field sits under a named property that is itself new and optional: a client built on the
  * base never sends that optional field, so the keys its new elements require cannot reach it (ADR-0251).
  */
 function underNewOptional(before: Surface, after: Surface, key: string): boolean {
@@ -120,6 +120,8 @@ function underNewOptional(before: Surface, after: Surface, key: string): boolean
   for (let p = parentPointer(key.slice(at + 1)); p !== null; p = parentPointer(p)) {
     const up = `${base} ${p}`;
     if (before.has(up)) return false;
+    // only a named property is a new optional field: a value schema of a map (`/*`) or of an array (`[]`) is not one a client may leave out
+    if (p.endsWith("/*") || p.endsWith("[]")) continue;
     const fact = after.get(up);
     if (fact !== undefined && !fact.required) return true;
   }

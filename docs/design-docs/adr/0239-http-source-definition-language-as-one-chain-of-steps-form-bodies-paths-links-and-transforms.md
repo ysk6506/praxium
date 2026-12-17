@@ -355,21 +355,21 @@ HAL이면 같은 모양으로 첫 단계의 레코드에서 `from.values: {"href
                  "requests_per_second": 2, "max_concurrent_requests": 1},
   "reads": [{"id": "rd_tree", "max_requests": 3000, "steps": [
     {"id": "systems", "request": {"path": "/Systems"}, "items": "Members", "pagination": {"kind": "none"}},
-    {"id": "system",  "request": {"follow": "{from.href}"}, "items": "",
-     "from": {"values": {"href": ["[\"@odata.id\"]"]}}},
-    {"id": "chassis", "request": {"follow": "{from.href}", "on_not_found": "skip"}, "items": "",
+    {"id": "system",  "request": {"follow": "{from.href}"},
+     "from": {"values": {"href": "[\"@odata.id\"]"}}},
+    {"id": "chassis", "request": {"follow": "{from.href}", "on_not_found": "skip"},
      "from": {"values": {"href": "Links.Chassis[*][\"@odata.id\"]", "sys": "Id"}}}]}],
   "datasets": [
     {"id": "ds_system",  "read": "rd_tree", "step": "system",  "natural_key": ["id"],
      "columns": [{"name": "id", "paths": ["Id"]}, {"name": "model", "paths": ["Model"]}]},
-    {"id": "ds_nic",     "read": "rd_tree", "step": "system",  "expand": "NetworkAdapters", "natural_key": ["system", "mac"],
+    {"id": "ds_nic",     "read": "rd_tree", "step": "systems", "expand": "NetworkAdapters", "natural_key": ["system", "mac"],
      "columns": [{"name": "system", "paths": ["^.Id"]}, {"name": "mac", "paths": ["Mac"], "transform": ["lower"]}]},
     {"id": "ds_chassis", "read": "rd_tree", "step": "chassis", "natural_key": ["system", "id"],
      "columns": [{"name": "system", "paths": ["^.sys"]}, {"name": "id", "paths": ["Id"]}]}]
 }
 ```
 
-(`ds_chassis`는 `expand`가 없어서 `^.sys`로 받은 값을 읽고, `ds_nic`은 `expand`가 있어서 `^`가 그 단계의 레코드다.)
+(`ds_chassis`는 `expand`가 없어서 `^.sys`로 받은 값을 읽고, `ds_nic`은 `expand`가 있어서 `^`가 그 단계의 레코드다.) (`expand`는 단계의 `items`가 가리키는 배열의 원소 안에 있는 배열을 펼친다. 그래서 `ds_nic`은 시스템 목록의 `Members`가 어댑터 배열을 품고 오는 단계(`systems`)를 읽는다. 레코드가 루트 객체 하나뿐이어서 `items`가 빈 단계(`system`, `chassis`)에는 `expand`를 쓰지 않는다. 이 점은 ADR-0251에서 바로잡았고, 예를 끝에서 끝까지 도는 시험이 지킨다.)
 
 ### 11. 나가는 연결의 검사와 `follow`의 같은 출처 규칙을 하나로
 

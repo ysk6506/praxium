@@ -6,7 +6,8 @@
 # data and no user database. So:
 #   - it runs as a number (65532), which a cluster can check with runAsNonRoot;
 #   - it writes only to the volumes that are mounted into it: the data folder, a memory volume for the master key, and a volume for
-#     temporary files at /tmp, where a run of a source with a join refinement sorts its rows (the server will not start without one);
+#     temporary files at /tmp, where a run of a source with a join refinement sorts its rows (a server started with -source-ingestion
+#     will not start without one);
 #   - a CA that is not public is mounted as a file and named by SSL_CERT_FILE, and never put in the image;
 #   - the secrets of an install are never in the image: the cluster mounts them.
 FROM scratch

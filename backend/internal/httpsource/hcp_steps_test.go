@@ -213,6 +213,26 @@ func TestHcpALinkWithASlashIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {
 }
 
 // [REQ-1821]
+// A value that still has an encoded slash, dot or backslash after its transform is not sent either, and the reason says how to mend it (decode it,
+// or take the part that is needed) without the value in it.
+func TestHcpAnEncodedSeparatorLeftAfterTheTransformIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {
+	ds := strings.Replace(hcpTakeDS(`{"path":"/detail/{from.id}"}`, ``), `["last_segment"]`, `["last_segment",{"op":"suffix","text":"%2Fsecret-tail"}]`, 1)
+	g := hsNew(t, hcpDoc("", "", ds), hcpLinkServer)
+	pages, err := g.hsRead(ingest.PageOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.hsSrv.hsSeen) != 1 || len(hcpRows(pages, "id")) != 0 {
+		t.Errorf("%d requests, rows %v: a value with an encoded slash is sent", len(g.hsSrv.hsSeen), hcpRows(pages, "id"))
+	}
+	last := pages[len(pages)-1].End
+	if last.Complete || !strings.Contains(last.Reason, "encoded") || !strings.Contains(last.Reason, "last_segment") || !strings.Contains(last.Reason, "match") ||
+		strings.Contains(last.Reason, "secret-tail") || strings.Contains(last.Reason, "S1") {
+		t.Errorf("the reason: %+v", last)
+	}
+}
+
+// [REQ-1821]
 // A value that the transform gives no value for is not sent and counts as not read: a pattern that does not match makes every value of the step
 // before one that is passed over, and the read is not complete.
 func TestHcpAValueTheTransformGivesNothingForIsPassedOver(t *testing.T) {

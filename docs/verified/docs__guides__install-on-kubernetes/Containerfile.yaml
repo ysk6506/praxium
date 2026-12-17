@@ -1,7 +1,7 @@
 doc: "docs/guides/install-on-kubernetes.md"
 target: "Containerfile"
-hash: "d60b920fc72c4e26"
+hash: "7bac66aaea81eabe"
 date: "2026-12-16"
-note: "Containerfile 머리 주석에 임시 폴더용 볼륨(/tmp)을 더했고, 안내서 7절과 문제 해결 표가 이미 같은 내용을 말해 고칠 것이 없음을 대조했다"
+note: "Containerfile 머리 주석의 임시 볼륨 설명에 소스 수집을 켠 서버만 시작하지 않는다는 조건을 더했고, 안내서 7절이 이미 같은 조건을 말해 고칠 것이 없음을 대조했다"
 text_changed: false
 doc_hash: "0d4cd3b8ecfdb45c"

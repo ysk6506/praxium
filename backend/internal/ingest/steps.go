@@ -90,7 +90,9 @@ func (s Source) ExpandSteps(d Dataset) (Dataset, []Dataset, []stepProblem) {
 	if upto < 0 {
 		return d, nil, probs
 	}
-	probs = append(probs, checkStepList(steps, d)...)
+	if d.Read == "" { // the steps of a read are checked once, where the read is written (checkReads), not for each dataset that reads it
+		probs = append(probs, checkStepList(steps, d)...)
+	}
 	// A POST among the steps only reads where the dataset or the read it reads says post_reads: each step is read as a dataset that says it.
 	d.PostReads = line.post
 	helpers := make([]Dataset, upto)
@@ -310,10 +312,10 @@ func (s Source) checkReads(c *collector) {
 			c.add(ecAdReadInvalid, at+ptr("steps"), Params{"source": s.ID, "dataset": "", "read": rd.ID, "field": "steps", "reason": "has no step"}, "source %s, read %s: has no step", s.ID, rd.ID)
 		}
 		for _, p := range checkStepList(rd.Steps, Dataset{}) {
-			c.add(p.code, at+ptr(p.at...), Params{"source": s.ID, "dataset": rd.ID, "field": p.field, "reason": p.reason},
+			c.add(p.code, at+ptr(p.at...), Params{"source": s.ID, "dataset": "", "read": rd.ID, "field": p.field, "reason": p.reason},
 				"source %s, read %s: %s %s", s.ID, rd.ID, p.field, p.reason)
 		}
-		s.checkStepRequests(c, rd.Steps, rd.PostReads, at+ptr("steps"))
+		s.checkStepRequests(c, rd.Steps, rd.PostReads, at+ptr("steps"), stepOwner{read: rd.ID})
 	}
 }
 
@@ -337,7 +339,7 @@ func (s Source) normalizeDataset(c *collector, d Dataset, adapter string, i int)
 			"source %s, dataset %s: %s is given with steps; the steps say it", s.ID, d.ID, field)
 	}
 	if len(d.Steps) > 0 {
-		s.checkStepRequests(c, d.Steps, d.PostReads, at+ptr("steps"))
+		s.checkStepRequests(c, d.Steps, d.PostReads, at+ptr("steps"), stepOwner{dataset: d.ID})
 	}
 	// The dataset itself: its columns, its key and the rest. What its last step says is checked where the step is written.
 	sub := &collector{doc: c.doc, adapterFlow: c.adapterFlow}
@@ -367,14 +369,57 @@ func isStepPointer(pointer, at string) bool {
 	return false
 }
 
-// checkStepRequests checks each step as the hidden dataset that reads it, at the place where the step is written.
-func (s Source) checkStepRequests(c *collector, steps []Step, post bool, at string) {
-	owner := Dataset{ID: "step", PostReads: post}
+// stepOwner is whose steps are checked: a dataset's own, or a read's.
+type stepOwner struct{ dataset, read string }
+
+// checkStepRequests checks each step as the hidden dataset that reads it, at the place where the step is written. The errors say whose step it is
+// (the dataset, or the read) and which step, not the name the hidden dataset has.
+func (s Source) checkStepRequests(c *collector, steps []Step, post bool, at string, owner stepOwner) {
+	hidden := Dataset{ID: "step", PostReads: post}
 	for k, st := range steps {
-		h := hiddenStep(owner, st, steps, k)
+		h := hiddenStep(hidden, st, steps, k)
 		h.ID = "step"
-		h.normalizeAt(c, s.ID, AdapterHTTP, at+ptr(k))
+		sub := &collector{doc: c.doc, adapterFlow: c.adapterFlow}
+		h.normalizeAt(sub, s.ID, AdapterHTTP, at+ptr(k))
+		for _, e := range sub.list {
+			c.list = append(c.list, owner.relabel(e, st.ID))
+		}
+		c.omitted += sub.omitted
 	}
+}
+
+// relabel puts the owner of the step in the place of the hidden dataset in an error: the dataset in the dataset's param and in the message, or the
+// read in the read's param where the code has one (and an empty dataset where it has not).
+func (o stepOwner) relabel(e DefinitionError, step string) DefinitionError {
+	params := Params{}
+	for k, v := range e.Params {
+		params[k] = v
+	}
+	label := "dataset " + o.dataset
+	if o.read != "" {
+		label = "read " + o.read
+		if _, has := params["dataset"]; has {
+			params["dataset"] = ""
+		}
+		if codeHasParam(e.Code, "read") {
+			params["read"] = o.read
+		}
+	} else if _, has := params["dataset"]; has {
+		params["dataset"] = o.dataset
+	}
+	e.Params = params
+	e.Message = strings.Replace(e.Message, "dataset step", label+", step "+step, 1)
+	return e
+}
+
+// codeHasParam says whether the table of the codes gives the param to the code.
+func codeHasParam(code, param string) bool {
+	for _, ec := range ErrorCodes() {
+		if ec.Code == code {
+			return slices.Contains(ec.Params, param)
+		}
+	}
+	return false
 }
 
 // ResolvedSteps are the datasets the reader reads for a dataset that uses steps: the dataset, and the hidden ones before it.

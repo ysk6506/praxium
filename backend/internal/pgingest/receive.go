@@ -146,7 +146,9 @@ func (s *Store) loadSource(ctx context.Context, tx *sql.Tx, sink *Sink, kgID str
 		return err
 	}
 	sink.datasets = ref.Datasets
+	sink.unread = map[string]bool{}
 	for _, d := range plan.Source.Datasets {
+		sink.unread[d.ID] = !plan.Consumes(d.ID)
 		if _, ok := sink.datasets[d.ID]; !ok {
 			return kernel.Errorf(kernel.CodeInvalidValue, "the dataset %q is not one the source was put to the KG with: put the source again", d.ID)
 		}

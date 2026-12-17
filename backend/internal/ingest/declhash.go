@@ -64,7 +64,8 @@ func newCellFrom(values map[string]string, transform map[string][]TransformStep)
 
 // readsTaken says whether the cells of a dataset hold the values taken from the step or the parent before: a column that reads a path that
 // begins with ^, or a transform of the values taken (which makes the values another). Where it does not, the values taken decide no cell, and
-// they are left out of the declaration so that a source that was kept before keeps its revision.
+// they are left out of the declaration, so that a change of them alone does not raise the revision. (A dataset that reads steps gets another
+// fingerprint all the same, as the items of its read step are in it now: one full read on its first run after the upgrade, ADR-0251.)
 func readsTaken(d Dataset, transforms bool) bool {
 	if transforms {
 		return true

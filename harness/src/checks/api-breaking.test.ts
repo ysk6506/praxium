@@ -200,6 +200,21 @@ describe("breaking changes against the base [REQ-143]", () => {
     expect(keys(nested(emptySteps, []), nested(steps, []))).toEqual([
       "GET /v1/things body application/json /steps[]/op",
     ]);
+    // a value schema of a map that already existed is not a new optional field: a client that sends the map can meet the new required key
+    const withMap = (valueSchema: JsonObject | undefined): JsonObject => {
+      const map: JsonObject = { type: "object", description: "x" };
+      if (valueSchema !== undefined) map.additionalProperties = valueSchema;
+      return nested(map, []);
+    };
+    const mapValue: JsonObject = {
+      type: "object",
+      description: "x",
+      required: ["k"],
+      properties: { k: { type: "string", description: "x" } },
+    };
+    expect(keys(withMap(undefined), withMap(mapValue))).toContain(
+      "GET /v1/things body application/json /steps/*/k",
+    );
   });
 
   test("oneOf: the fields of the branches are on the surface, and a field of one branch is optional", () => {
