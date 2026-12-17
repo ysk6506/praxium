@@ -62,6 +62,7 @@ const (
 	AbilityReadGrants       Ability = "read_grants"
 	AbilityManageGrants     Ability = "manage_grants"
 	AbilityManageSettings   Ability = "manage_settings"
+	AbilityManageKGs        Ability = "manage_kgs"
 	AbilityApproveLoosening Ability = "approve_loosening"
 )
 
@@ -90,6 +91,7 @@ var abilityTable = []struct {
 	{AbilityReadGrants, []Role{RoleAuditor, RoleAdmin}},
 	{AbilityManageGrants, []Role{RoleAdmin}},
 	{AbilityManageSettings, []Role{RoleAdmin}},
+	{AbilityManageKGs, []Role{RoleAdmin}},
 	{AbilityApproveLoosening, []Role{RoleAdmin}},
 }
 

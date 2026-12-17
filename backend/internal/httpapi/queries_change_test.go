@@ -139,6 +139,8 @@ func TestQcASaveWaitsInReviewForAnotherPerson(t *testing.T) {
 	}
 	if need := d["approvals_needed"].(map[string]any); need["count"] != 1.0 || d["approvals_given"] != 0.0 {
 		t.Fatalf("the approvals: %v", d)
+	} else if roles, _ := need["roles"].([]any); len(roles) == 0 {
+		t.Fatalf("the approvals name no role that may give them: %v", d)
 	}
 	if len(qcHead(t, e)) != 0 || len(f.saved) != 0 {
 		t.Fatalf("nothing is stored before the merge: %v %v", qcHead(t, e), f.saved)

@@ -11,6 +11,7 @@ export type {
   IdentifierItem,
   IngestSource,
   KG,
+  KGDeletion,
   NeighborItem,
   ObjectRef,
   ObjectType,
@@ -94,6 +95,16 @@ export {
   setAt,
   writeValue,
 } from "./json-doc";
+export {
+  type AdminPermission,
+  KG_NAME_RULE,
+  type KgDeletionAsk,
+  type KgWriteOptions,
+  TOPIC_KGS,
+  useAdminPermission,
+  useCreateKg,
+  useRequestKgDeletion,
+} from "./kgAdmin";
 export { josa, type Particle, withJosa } from "./korean";
 export { type LeaveGuard, type PendingLeave, useLeaveGuard } from "./leaveGuard";
 export {
@@ -231,6 +242,7 @@ export {
   type StartPermission,
   TOPIC_RUNS,
   useCancelRun,
+  useRerunRun,
   useReviewRun,
   useRun,
   useRunList,

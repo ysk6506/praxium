@@ -464,7 +464,7 @@
                   },
                   "roles": {
                     "type": "array",
-                    "description": "One approval must be given with one of these roles; none means any.",
+                    "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                     "items": {
                       "type": "string"
                     }
@@ -1392,7 +1392,7 @@
                       },
                       "roles": {
                         "type": "array",
-                        "description": "One approval must be given with one of these roles; none means any.",
+                        "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                         "items": {
                           "type": "string"
                         }
@@ -1979,7 +1979,7 @@
               },
               "roles": {
                 "type": "array",
-                "description": "One approval must be given with one of these roles; none means any.",
+                "description": "The roles of which one has to be held by whoever gives an approval for it to count: the same roles as the people requirement of approval_requirements (only the model steward for a change of the organization standard). What else the grade asks, such as one approval from an admin at R3, is in approval_requirements.",
                 "items": {
                   "type": "string"
                 }

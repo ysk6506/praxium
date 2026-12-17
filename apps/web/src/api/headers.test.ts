@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Requester, type RequestSpec, requestHeaders } from "./client";
-import { createUser, disableUser, listKGs } from "./generated/operations";
+import { createUser, disableUser } from "./generated/operations";
+import { listKGs } from "./generated/operations-names-02";
 import { generateOperations } from "./generator/operations";
 import type { OpenApiDocument } from "./generator/spec";
 

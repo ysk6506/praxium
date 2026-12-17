@@ -33,6 +33,7 @@ func definitionItemRoutes() []routeSpec {
 		get("/v1/definition-items", reader, (*call).listDefinitionItems),
 		get("/v1/definition-items/{item_id}", reader, (*call).getDefinitionItem),
 		post("/v1/definition-items:preview", reader, (*call).previewDefinitionItems),
+		definitionSetRoutes()[0],
 	}
 }
 

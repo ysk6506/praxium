@@ -22,6 +22,7 @@ export {
   batchGetObjects,
   cancelSyncRun,
   confirmSyncRun,
+  createKG,
   createUser,
   disableUser,
   discardSyncRun,
@@ -30,6 +31,8 @@ export {
   getObjectType,
   getSyncRun,
   getToken,
+} from "./generated/operations";
+export {
   listKGs,
   listLayers,
   listLinkTypeBindings,
@@ -39,9 +42,11 @@ export {
   listRecordProblems,
   listSources,
   listSyncRuns,
+  requestKGDeletion,
+  rerunSyncRun,
   searchObjects,
   startSyncRun,
-} from "./generated/operations";
+} from "./generated/operations-names-02";
 export type {
   AllowedAction,
   AttributeValue,
@@ -58,6 +63,8 @@ export type {
 export type {
   IngestSource,
   KG,
+  KGCreateRequest,
+  KGDeletion,
   LinkCounts,
   LinkTypeSummary,
   NeighborGroup,
@@ -83,6 +90,5 @@ export type {
   SyncRunStage,
   SyncRunStart,
   SyncRunWarning,
-  TypeCount,
-  Valid,
 } from "./generated/types-names-02";
+export type { TypeCount, Valid } from "./generated/types-names-03";

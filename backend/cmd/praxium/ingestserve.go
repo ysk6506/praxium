@@ -38,6 +38,8 @@ type servedStore struct {
 	events *events.Log
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
+	// kgAdmin is the desk of the life of a KG (ADR-0254); nil for a store that is not PostgreSQL.
+	kgAdmin *kgDesk
 	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
 	queries *queryDesk
 	// records is where the dry run of a proposal reads the stored records from (ADR-0195); the service of the runs fills it when it has the record of runs.
@@ -68,6 +70,26 @@ func ownerAfterChecks(p serverPlan, d wiring, addr net.Addr) (string, error) {
 	return instanceName(p.opts.sources.instance, d, addr)
 }
 
+// kgsOf is the store of the KGs the runs write to: the served store, which has the staged apply the runs need, or what a test put in its place.
+func kgsOf(on servedStore, d wiring) (ingestsvc.KGs, error) {
+	kgs, ok := on.store.(ingestsvc.KGs)
+	if !ok {
+		return nil, kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
+	}
+	if d.wrapKGs != nil {
+		kgs = d.wrapKGs(kgs)
+	}
+	return kgs, nil
+}
+
+// kgBusyOf is the check of a start for the work of an administrator on its KG; a server with no life of the KGs has none.
+func kgBusyOf(on servedStore) func(context.Context, graph.KGID) (string, error) {
+	if on.kgAdmin == nil {
+		return nil
+	}
+	return on.kgAdmin.KGBusy
+}
+
 // serveSources puts the reading of sources together (assembleSources) and, with -source-ingestion, starts the service of the runs over
 // it and takes the runs over in the background. The function it gives closes the service and then the record of runs; it does nothing
 // without -source-ingestion.
@@ -80,9 +102,9 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	if err != nil {
 		return func() {}, err
 	}
-	kgs, ok := on.store.(ingestsvc.KGs)
-	if !ok {
-		return func() {}, kernel.Errorf(kernel.CodeInternal, "the store of the KGs has no staged apply, which the runs of the sources need")
+	kgs, err := kgsOf(on, d)
+	if err != nil {
+		return func() {}, err
 	}
 	runs, closeRuns, err := openIngestStore(ctx, p.opts.pgLink(), d, partRuns)
 	if err != nil {
@@ -98,6 +120,8 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 	on.dups.setKeys(keys.For)
 	cfg := ingestsvc.Config{Store: runs, KGs: kgs, Sources: kit, Registry: on.reg, KeysFor: keys.For,
 		Clock: d.clock, IDs: d.ids, Owner: owner, Log: on.log, Guards: serviceGuards(runs), FirstApply: runs, ScheduleTick: ingestsvc.DefaultScheduleTick, RetakeTick: ingestsvc.DefaultRetakeTick, Spool: diskSpools(d.tmpDir), Hold: on.holdFunc(), StreamTick: ingestsvc.DefaultStreamTick, StreamWait: p.opts.sources.streamEvery}
+	cfg.SignalTick, cfg.Signaled = ingestsvc.DefaultSignalTick, signalAudit(on.audit, d.clock, on.log)
+	cfg.KGBusy = kgBusyOf(on)
 	sink := newEventSink(on, p.opts.events, d.clock)
 	cfg.Changed = changedHook(on, sink)
 	cfg.Chunk, cfg.StreamStats = chunkHook(sink), streamStatsHook(on)
@@ -224,6 +248,12 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.graphs = graphs
+	kgAdmin, closeKGAdmin, err := serveKGAdmin(ctx, p, d, addr, *on)
+	if err != nil {
+		closeGraphs()
+		return func() {}, err
+	}
+	on.kgAdmin = kgAdmin
 	queries, closeQueries, err := serveQueries(ctx, p, d, *on)
 	if err != nil {
 		closeGraphs()
@@ -255,6 +285,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		closeDups()
 		closeObserve()
 		closeQueries()
+		closeKGAdmin()
 		closeGraphs()
 	}, nil
 }

@@ -82,6 +82,12 @@ type wiring struct {
 	pid func() int
 	// pools counts the sets of pools the server opens (dbconns.go); runServer makes it when there is none.
 	pools *poolCount
+	// rekeyTune cuts the move of a KG to the hash key of the installation into small steps; zero is what a deployment runs. The tests give a small chunk and a function
+	// that is told of each chunk written, to stop a move between two chunks.
+	rekeyTune rekeyTune
+	// wrapKGs gives the store of the KGs the runs of the sources write to in the place of itself; nil is the store. The tests give one that fails the write of a chunk,
+	// to see that a run whose apply breaks ends.
+	wrapKGs func(ingestsvc.KGs) ingestsvc.KGs
 }
 
 // systemWiring is the wiring of the real process.
@@ -467,17 +473,15 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants, on.dups), p.opts.autoMerge
 	kinds := kindsFor(p.opts, d)
-	if runs != nil { // never a typed nil in the interface: a server without the service must say so
-		cfg.Ingest = runs
-		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources, on)
-			kinds.items = cfg.DefinitionItems
-		}
+	if err := wireIngest(&cfg, p, d, on, runs, sources); err != nil {
+		return nil, err
 	}
+	kinds.items = cfg.DefinitionItems // nil on a server that does not hold the items
 	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
 	on.queries.offer(&cfg)
+	on.kgAdmin.offer(&cfg)
 	on.graphs.offer(&cfg, src.limits)              // the same: a store that keeps no graph stores must say so
 	if accept := acceptFor(on, d); accept != nil { // the same: a store without the record of definitions must say so (ADR-0164)
 		cfg.Accept = accept

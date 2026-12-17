@@ -60,16 +60,16 @@ func TestFlwTheRunnerRefusesWhatItIsNotGivenAndLeavesARunWhoseRecordItCannotRead
 		{"the KG to abandon", func(k *flwKit, _ chan struct{}) {
 			k.f.stage, k.f.applied, k.f.defSet, k.f.fail["GetKG"] = RunApplying, 1, other, []error{broken}
 		},
-			RunApplying, "", true},
+			RunFailed, "", false}, // an error that does not pass does not keep the run applying: it ends, since else it could neither be canceled nor give its KG back
 		{"the progress to abandon", func(k *flwKit, _ chan struct{}) {
 			k.f.stage, k.f.applied, k.f.defSet, k.f.fail["StagedProgress"] = RunApplying, 1, other, []error{broken}
-		}, RunApplying, "", true},
+		}, RunFailed, "", false},
 		{"the record of a canceled run", func(k *flwKit, c chan struct{}) {
 			k.f.hook["Begin:expand"] = flwCloseNow(c, func() { k.f.fail["RunState"] = []error{broken} })
 		}, RunComputing, "", true},
 		{"the abandon of a canceled run", func(k *flwKit, c chan struct{}) {
 			k.f.hook["Chunk"] = flwCloseNow(c, func() { k.f.fail["Abandon"] = []error{broken} })
-		}, RunApplying, "", true},
+		}, RunCanceled, "", false},
 		{"a canceled run ended by another server", func(k *flwKit, c chan struct{}) {
 			k.f.hook["Begin:expand"] = flwCloseNow(c, func() { k.f.stage = RunFailed })
 		}, RunFailed, LeftOver, false},

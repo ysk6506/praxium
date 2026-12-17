@@ -58,18 +58,29 @@ var adminResources = map[string]struct{ path, noun string }{
 
 func runAdmin(ctx context.Context, c *Client, opts options, w io.Writer) error {
 	if len(opts.rest) < 3 {
-		return usageError{msg: "admin needs a resource (user, account or token) and an action"}
+		return usageError{msg: "admin needs a resource (user, account, token or webhook-key) and an action"}
 	}
 	resource, action := opts.rest[1], opts.rest[2]
 	args := opts.rest[3:]
 	if resource == "token" {
 		return runAdminToken(ctx, c, adminCall{action: action, args: args, asJSON: opts.asJSON}, w)
 	}
+	if resource == "webhook-key" {
+		return runAdminWebhookKey(ctx, c, adminCall{action: action, args: args, asJSON: opts.asJSON}, w)
+	}
 	res, ok := adminResources[resource]
 	if !ok {
-		return usageError{msg: fmt.Sprintf("unknown resource %q: user, account or token", resource)}
+		return usageError{msg: fmt.Sprintf("unknown resource %q: user, account, token or webhook-key", resource)}
 	}
 	call := adminCall{action: action, args: args, asJSON: opts.asJSON}
+	if resource == "user" {
+		if done, err := adminUser(ctx, c, call, w); done {
+			return err
+		}
+	}
+	if resource == "account" && action == "rotate-token" {
+		return adminRotateToken(ctx, c, call, w)
+	}
 	switch action {
 	case "list":
 		return adminList(ctx, c, call, adminListSpec{path: res.path, columns: principalColumns, filters: []string{"state"}}, w)

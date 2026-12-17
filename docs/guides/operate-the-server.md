@@ -79,7 +79,29 @@ praxium whoami
 - 모든 토큰은 만료해요. 기본 90일이고 1일~365일(API는 1시간부터)이에요.
 - 서비스 계정(수집기 같은 프로그램)은 `praxium admin account create`예요. `admin`은 가질 수 없고 `ingester`는 서비스 계정만 가져요.
 - 토큰이 가진 역할은 토큰의 역할과 소유자의 현재 역할의 교집합이에요.
-- 폐기는 `praxium admin token revoke <토큰 ID>`이고(ID는 `token list`에 있어요) 다음 요청부터 거부해요. 사용자를 비활성화하면 그 사용자의 모든 토큰이 거부되고 되돌릴 수 없어요. 마지막 활성 관리자는 비활성화할 수 없어요.
+- 폐기는 `praxium admin token revoke <토큰 ID>`이고(ID는 `token list`에 있어요) 다음 요청부터 거부해요. 사용자를 비활성화하면 그 사용자의 모든 토큰이 거부돼요. 마지막 활성 관리자는 비활성화할 수 없어요. 다시 켜려면 `praxium admin user enable <이름>`이에요(REST는 `POST /v1/users/{user_id}:enable`). 켤 때 그 사용자의 옛 토큰은 모두 폐기하므로 새 토큰을 만들어야 해요.
+
+### 사용자와 서비스 계정을 REST로 다루기 (ADR-0256)
+
+관리자 토큰으로 사용자 한 명을 읽고 역할을 바꾸고 서비스 계정의 토큰을 교체할 수 있어요. 아래 주소와 이름은 지어낸 것이에요.
+
+```
+# 한 명 읽기(ETag가 와요). 명령줄: praxium admin user show ada
+curl -sSi -H "Authorization: Bearer $TOKEN" "$BASE/v1/users/ada"
+
+# 역할 바꾸기: 읽을 때 받은 ETag를 If-Match로 보내고 이유를 꼭 적어요. 명령줄: praxium admin user set-roles ada --role viewer --role editor --reason "편집 팀에 합류"
+curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Content-Type: application/json" \
+  -d '{"roles":["viewer","editor"],"reason":"편집 팀에 합류"}' "$BASE/v1/users/ada"
+
+# 서비스 계정의 토큰 교체: 새 토큰이 응답에 한 번만 보이고, 옛 토큰은 grace_seconds(기본 86400, 최대 604800) 동안만 더 써요
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: rotate-feed-0001" -H "Content-Type: application/json" \
+  -d '{"token_id":"<옛 토큰 ID>","grace_seconds":3600}' "$BASE/v1/system-accounts/feed:rotate-token"
+```
+
+- 자기 역할은 자기가 바꾸지 못해요(`-solo-approval`로 띄운 서버만 달라요). 마지막 관리자에게서 `admin`을 빼는 변경과, 로그인 제공자(SSO)가 역할을 정하는 사람의 변경은 409예요. 역할이 줄면 그 사용자의 토큰도 같은 순간 줄어요.
+- 교체한 토큰을 쓰는 프로그램에는 새 토큰을 전하고, 옛 토큰이 멈추기 전에 바꿔요. 유예가 0이면 옛 토큰은 바로 멈춰요. 교체한 옛 토큰에는 `replaced_by`와 `rotated_at`이 남아 `GET /v1/tokens`에서 보여요. 새 토큰의 값은 로그와 감사에 남지 않아요.
+- 없는 계정은 404이고 `params.id`가 계정 이름이에요. 없는 토큰과 다른 계정의 토큰은 같은 404이고 `params.id`가 요청한 토큰 ID예요. 이미 교체했거나 폐기했거나 만료한 토큰은 409예요.
+- 명령줄은 `praxium admin account rotate-token <계정> --token-id <옛 토큰 ID> --grace-seconds 3600`이에요.
 
 ## 4. 토큰을 잃었을 때
 
@@ -90,6 +112,10 @@ praxium admin issue-token -owner root -store file -store-data-dir /var/lib/praxi
 ```
 
 감사 로그에 로컬 운영자가 만든 것으로 남아요.
+
+### 되돌릴 수 있는지 서버에게 묻기 (ADR-0256)
+
+이 빌드를 앞 릴리스로 되돌릴 수 있는지는 도는 서버에게도 물어요. `GET /v1/server-info`(`operator`, `admin`)의 `compat` 구역이 `praxium version --compat --json`과 같은 값이에요(`releases[]`마다 되돌릴 수 있는지와 백업이 필요한지, 올라간 번호와 바뀐 것). 명령줄은 빌드만 읽고 REST는 같은 계산을 서버가 해요.
 
 ## 5. 지켜볼 것
 
@@ -362,7 +388,7 @@ praxium api serve -store postgres -store-dsn-file /etc/praxium/dsn -store-data-d
 - 켜진 서버는 실행을 서버 전체에서 4개까지 동시에 돌려요. 넘친 실행은 앞의 실행이 끝날 때까지 기다려요. 서버를 멈추면(종료 신호) 돌던 실행은 끝나지 않고 그 상태로 남아요(ADR-0134).
 - 서버는 자기가 맡은 실행을 `-instance-name`의 이름으로 표시해요. 같은 이름으로 다시 뜬 서버는 남은 실행을 곧바로 이어받아요. 다른 이름의 서버는 그 실행의 임대(lease, 60초)가 끝난 뒤에 이어받아요. 실행을 이어받는 일은 서버가 요청 처리를 시작한 뒤 백그라운드에서 하므로 준비 상태(readiness)를 막지 않아요. 기본 이름은 이 기계의 호스트 이름과 리슨 포트예요. 쿠버네티스에서는 파드 이름을 넘겨요(예: `-instance-name=$(POD_NAME)`, 파드의 `metadata.name`을 환경 변수로). 한 기계에 서버 둘을 같은 포트로 띄우지는 않지만, 이름을 직접 줄 때는 서버마다 다르게 줘요. 같은 이름의 두 서버는 서로의 실행을 가져가요.
 - 어느 소스도 서버가 리슨하는 주소와 서버 자신의 PostgreSQL(같은 서버의 다른 데이터베이스도)에 접속하지 못해요. 암호화 없는 연결(`http`, `sslmode=disable`)은 루프백과 `-source-plaintext-ranges`의 주소(IP와 CIDR, 쉼표로 구분, 이름은 받지 않아요)에만 가고, `-source-deny-ranges`의 주소는 거절해요. 클라우드 메타데이터 같은 항상 차단하는 주소는 어느 목록으로도 열리지 않아요.
-- 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요.
+- 파일 소스(`adapter: file`)는 서버가 `-source-inbox`로 정한 입력 폴더에서 읽어요(정의에는 경로가 아니라 파일 이름만 적어요). 입력 폴더 없이 뜬 서버는 파일 소스를 읽지 않아요. 그때는 `praxium ingest run`으로 읽어요. 입력 폴더에 직접 복사하지 않아도 `POST /v1/sources/{source_id}/uploads`로 파일을 올릴 수 있어요(아래 11절).
 
 
 ### 서버가 맡은 폴더는 명령이 쓰지 않아요 (ADR-0252)
@@ -541,6 +567,17 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempote
 curl -X POST -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" -H "Idempotency-Key: uns-0001-abcd" "https://praxium.example.test/v1/alerts/$ISSUE_ID:unsilence"
 ```
 
+### 수집해 둔 원본 레코드 읽기 (ADR-0256)
+
+소스에서 받아 둔 줄을 그대로 읽는 길이에요. 소스를 살펴볼 수 있는 역할(`editor`, `operator`, `admin`)이고 그 KG를 통째로 읽을 수 있는 호출자만 읽어요. 칸마다 값을 보여도 되는지는 소스 정의가 칸에 적은 민감 등급과 호출자의 부여 한도(`max_grade`)가 정해요. 한도가 `open`이면 `open`으로 적은 칸만, `confidential`까지 받았으면 `restricted`와 `confidential`로 적은 칸도 보여요(KG의 다른 읽기와 같아요). 소스를 살펴볼 때 쓰는 샘플(`:introspect`)은 미리 보기라서 부여와 상관없이 가장 낮은 등급에 고정이라, 같은 호출자에게 샘플은 `***`인 칸이 원본 레코드에서는 값으로 보일 수 있어요. 칸의 목록(`field-masks`)은 값이 없어서 `inspect_sources`가 없어도(`viewer`도) 읽고, 등급을 적지 않은 칸은 `sensitivity`가 `null`이에요(`open`이 아니에요). 가려진 칸은 값이 `null`이고 `reason`이 이유예요: `sensitivity_above_limit`(등급이 호출자의 한도보다 높아요), `undeclared_column`(다른 칸은 등급을 적었는데 이 칸은 적지 않았어요), `secret_name`(이름이 비밀번호나 토큰 모양이라 누구에게나 가려요), `redacted_at_intake`(받을 때 내용을 지웠어요). 타입이나 행 조건으로 좁은 부여만 가진 호출자는 일부 줄이 아니라 아무 줄도 받지 못하고 403 `permission.not_in_scope`(`no_whole_read`)예요. 읽을 때마다 감사 기록에 `read_raw_data`가 남고 값은 없어요. 주소와 id는 지어낸 것이에요.
+
+```
+# 칸마다 가려지는지와 이유(값은 없어요). 명령줄: praxium kg raw-records src_inventory ds_servers --masks
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/datasets/ds_servers/field-masks"
+# 원본 줄(키 순서, 쪽마다 최대 200). 명령줄: praxium kg raw-records src_inventory ds_servers --limit 50
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_inventory/datasets/ds_servers/raw-records?limit=50"
+```
+
 ### 트라이얼 수집과 정의 쓰기의 짧은 길 (ADR-0245)
 
 **직접 적용이 없어졌어요.** 이전 버전의 `/v1/definition-items:apply`(소스와 매핑을 검토 없이 바로 저장)와 `:validate`는 없어요. 소스와 매핑도 다른 정의와 같은 흐름(초안, 검사, 제안, 승인, 적용)으로 써요. 하나는 `/v1/source-definitions`와 `/v1/mapping-definitions`(만들기는 `POST`, 항목마다 `PUT`과 `DELETE`)이고, 여러 항목은 `POST /v1/proposals`예요. 한 사람이 운영하는 배포에서 예전처럼 바로 반영하려면 서버를 `-solo-approval`로 띄워요. 그러면 `approver`나 `model_steward` 역할을 가진 사람이 제안을 내는 즉시 병합돼요. 위험 등급이 높은 변경(소스와 매핑의 연결 변경)은 두 사람의 승인이 필요하다는 규칙은 그대로예요. 그 두 승인 가운데 하나는 `admin` 역할이 있는 사람이 해야 하는데, `admin`만으로는 승인할 수 없어요(역할은 서로를 포함하지 않아요). 그래서 그 사람은 `approver`도 가져야 해요(`POST /v1/grants`로 줘요). 제안의 응답에 있는 `approval_requirements`가 요건(`required`)과 아직 모자란 것(`missing`)을 문장으로 말하고, 승인할 수 없는 사람이 승인을 보내면 403이 무엇이 모자란지 말해요(ADR-0252). 승인을 거치는 제안을 병합까지 자동으로 하려면 `-auto-merge`를 켜요. 에이전트 계정에는 두 정책이 모두 적용되지 않아요. **같은 변경을 다시 보내도 제안이 늘지 않아요.** 같은 사람이 같은 변경(같은 항목, 같은 기준 위의 같은 내용)을 이미 검토 중이거나 승인된 제안으로 열어 두었다면, 단일 호출(`POST /v1/proposals`, 항목별 `PUT`/`POST`, 저장된 질의, 조직 속성)과 브랜치의 `:request-review`는 새 제안을 열지 않고 그 제안을 돌려주며 응답에 `already_proposed: true`가 붙어요. 새 항목의 번호는 보낼 때마다 달라서 비교에 쓰지 않아요. 다른 사람이 보내거나 내용이 다르거나 그 제안이 이미 닫히고 병합된 뒤라면 새 제안이 열려요.
@@ -613,8 +650,28 @@ praxium secret webhook-delete crm/changed -data-dir /var/lib/praxium
 - id는 `<소스 id>/<웹훅 id>`이고 `-kind`는 증명의 종류(`hmac`, `header_token`, `basic`, `url_token`)예요. 값은 `hmac`이면 `whsec_…`, 아니면 토큰이에요. Basic의 사용자 이름은 웹훅 id예요.
 - `webhook-rotate`는 새 버전을 더하고 옛 버전도 `webhook-retire`로 폐기할 때까지 확인해서, 보내는 쪽을 바꾸는 동안 끊기지 않아요.
 - **웹훅 키 파일**은 처음 만들 때 사용자 설정 폴더 아래 `praxium/keys/<데이터 폴더의 식별자>.webhook.key`로 만들어요. `-secrets-key-file`로 위치를 정해요. 마스터 키와 별개이고 서로 대신하지 못해요. 따로 백업해 둬요. 잃으면 웹훅의 키를 다시 만들어요. 데이터 폴더 안에는 둘 수 없어요.
-- 서버가 데이터 폴더를 사용하는 동안은 이 명령도 못 써요(마스터 키 명령과 같아요).
+- 서버가 데이터 폴더를 사용하는 동안에도 이 명령을 쓸 수 있어요. 명령과 서버(REST)는 같은 코드와 같은 파일 잠금으로 웹훅의 비밀 파일을 써서 한쪽이 쓰는 동안 다른 쪽은 기다리고, 한쪽이 만든 키를 다른 쪽이 바로 읽어요. 서버가 다음 호출부터 새 키로 확인해요. 시험(`TestWfbTheKeysOfTheWebhooksAreMadeAndReadOverRestAndByTheSameCommands`)이 서버가 도는 동안 이 명령으로 키를 바꾸고 REST로 읽어요.
 - 웹훅의 비밀은 데이터 폴더의 `webhook-secrets.json`에 있어요. 접속 시크릿의 `secrets.json`에는 들어가지 않아서, 이 기능이 없는 옛 프로그램으로 되돌려도 `secrets.json`은 그대로 열려요. 두 파일과 두 키 파일을 함께 백업해요. `praxium secret list`와 `show`는 접속 시크릿만 보여 줘요.
+
+**REST로 하기 (ADR-0256).** 서버가 `-source-ingestion`으로 떠 있으면 같은 일을 소스 밑의 경로로 해요. `operator`와 `admin`이 바꾸고 `auditor`도 읽어요. 키의 값은 발급과 교체의 응답에 한 번만 있고 목록과 한 건 읽기에는 없어요. 서버는 `-webhook-key-file`로 웹훅 키 파일의 위치를 받아요(주지 않으면 위의 기본 자리). 파일이 없으면 처음 발급할 때 서버가 만들고 응답의 `key_file_created`가 true이니 그때 백업해요. 아래의 소스와 웹훅 id는 지어낸 것이에요.
+
+```
+# 소스 정의에 선언한 웹훅마다 한 줄(키가 없는 웹훅은 state가 not_issued)
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/sources/crm/webhook-keys"
+# 발급(값이 secret에 한 번 보여요). 명령줄: praxium admin webhook-key issue crm changed
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-issue-0001" -H "Content-Type: application/json" -d '{"webhook_id":"changed"}' "$BASE/v1/sources/crm/webhook-keys"
+# 새 버전 더하기와 옛 버전 폐기와 없애기(없애기는 읽을 때 받은 ETag를 If-Match로 보내요)
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-rotate-0001" "$BASE/v1/sources/crm/webhook-keys/changed:rotate"
+curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-retire-0001" "$BASE/v1/sources/crm/webhook-keys/changed/versions/1:retire"
+curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" "$BASE/v1/sources/crm/webhook-keys/changed"
+```
+
+명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 답해요. 레코드 웹훅은 처음 결과를 돌려주고, 신호 웹훅은 서버가 하루 동안 기억해서 표시를 다시 하지 않아요(서버를 다시 시작하면 잊지만 신호가 두 번 받혀도 기다리는 신호는 하나라서 실행이 더 열리지 않아요). 레코드 웹훅의 소스에 끝나지 않은 실행이 있으면(레코드를 읽는 중이거나 사람의 확인을 기다리는 중) 아무것도 받지 않고 503 `stale.run_open`과 `Retry-After: 30`으로 답해요. 같은 메시지를 다시 보내요. `signal` 종류는 "소스가 바뀌었으니 다시 읽어라"는 뜻이고, 서버가 `POST /v1/sync-runs`와 같은 시작으로 그 소스의 실행을 열어요(ADR-0256). 그래서 소스가 받는 거절이 그대로 걸려요: 정의에서 끈 소스, 보류한 소스, 창 밖, 차단기가 열린 소스, 열린 실행이 있는 소스, 첫 실행의 검토. 신호에 대한 답 202는 신호를 받았다는 확인일 뿐이에요. 실행이 열렸는지는 실행 목록(`trigger`가 `webhook_signal`, `trigger_ref`가 `<웹훅 id>/<Webhook-Id>`)과 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal`)로 봐요.
+
+- **합쳐요.** 소스에 열린 실행이 있거나 마지막 실행이 시작된 지 10초가 지나지 않았으면 신호는 기다려요. 기다리는 동안 온 신호는 모두 하나예요. 실행이 끝나고 10초가 지나면 실행이 하나만 더 열려요. 신호가 몇 번 와도 실행이 쌓이지 않아요.
+- **거절 원인이 소스에 보여요.** 창 밖, 차단기, 정의에서 끔 같은 이유로 실행이 열리지 못하면 신호는 기다리고 `signal.last_refusal`에 원인과 시각이 남아요. 원인이 사라지면 실행이 열려요. 기다리는 동안 `signal.pending`은 계속 true예요. 같은 원인으로 거절된 소스는 서버가 2초, 4초로 늘려 30초까지 기다렸다가 다시 보고(실행이 하나 끝나면 바로 다시 봐요), 원인이 바뀔 때만 로그와 감사에 한 줄을 남겨요. 열린 실행 때문에 기다리는 것은 거절이 아니에요. 원인이 바뀔 때 감사에 `webhook_signal_refused` 한 줄이 남고, 실행이 열릴 때마다 `webhook_signal_run`이 남아요.
+- **보류한 소스는 신호를 받지 않아요.** 사람이 보류한 소스(비밀이 샌 경우와 일시 정지)와 정의에서 끈 소스에는 입구가 503 `stale.source_not_receiving`과 `Retry-After: 60`으로 답해요. 보낸 쪽이 받지 않았음을 알고 나중에 다시 보내라는 뜻이에요. 보류하기 전에 이미 받은 신호는 남아 있다가 보류가 풀리면 실행이 열려요.
+- **서버를 다시 시작해도 남아요.** 기다리는 신호의 시각과 출처(`signal.pending_ref`)와 마지막 거절 원인(`signal.last_refusal`)은 데이터베이스의 소스 행에 있어서 서버를 다시 시작하거나 다른 서버가 읽어도 같아요. 실행이 시작되면 거절 원인은 지워져요. 다른 서버가 연 실행도 `trigger_ref`를 말해요. 10초는 고정값이고 플래그가 없어요.
 
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 
@@ -875,3 +932,32 @@ curl -sS -X POST $API/v1/grants/g-0123abcd:revoke -H "Authorization: Bearer $ADM
 - **누가 무엇을 읽나(소비 이력)**: KG를 읽는 호출(MCP와 REST의 찾기·객체·이웃)은 성공할 때마다 감사 기록에 한 줄이 남아요(`mcp_read`, `rest_read`. 읽은 타입과 속성의 이름만 있고 값은 없어요). `GET /v1/usage-records`(관리자, 감사자)가 기간(`days`, 기본 30)마다 누가 어느 타입·속성·저장한 질의를 몇 번, 언제 읽었는지 합산해요. `GET /v1/unread-items`는 기간 안에 아무도 읽지 않은 타입·속성·피드를, `GET /v1/kgs/{kg}/flapping-states`는 상태가 자주 뒤집힌 것을 보여 줘요. 소비 이력은 감사 기록의 보존 기간(`-audit-retention-days`)까지만 거슬러 가고, 읽기가 많은 서버는 읽기 줄만큼 기록이 늘어요. 데이터를 돌려주는 읽기(찾기, 객체, 이웃, 도달 집합, 값 검사, 두 버전의 차이)는 성공할 때마다 한 줄이에요. 질의 실행기가 내장 읽기마다 만드는 문장의 기록은 로그에만 남아요. 보존 기간이 지난 줄은 하루에 한 번 1만 줄씩 나눠 지우고, 쌓인 양이 많으면 그날 안에 이어서 지워요(`audit_purged` 줄이 지운 줄 수를 말해요). 줄 종류(`mcp_read`, `rest_read`, `query_audit`)마다 20만 줄까지 읽고, 넘으면 응답의 `truncated_records`가 어느 종류가 잘렸는지 말해요. 잘렸을 때 `unread-items`는 "안 읽힘"으로 판정하지 않고 `undetermined`에 담아요. 기간(`days`)을 줄이면 다시 판정할 수 있어요. 자유 형식 문장은 타입을 가리키지 않아서 개수로만 잡혀요. 영향 분석(`POST /v1/definitions-lineage/what-depends`)은 같은 이력으로 영향받는 소비 주체와 저장한 질의를 함께 답해요(관리자와 감사자에게만).
 - **시크릿 교체 알림**: 쓰고 있는 버전이 `-secret-rotation-days`(기본 90, 0은 보지 않음)에 가까워지면 시크릿 읽기의 `rotation.state`가 `due_soon`, 지나면 `overdue`가 되고 감사 기록에 하루 한 줄 `secret_rotation_due`가 남아요.
 - **질의 끄기**: `POST /v1/query-switches`(`saved_query_id` 또는 감사에 나온 `statement_hash`)로 질의를 끄면 다음 호출부터 거절하고 돌고 있는 호출은 끝내요. 켜기는 `POST /v1/query-switches/{id}:restore`예요. 끈 목록은 재시작해도 남아요. 서버는 5초마다 저장소의 목록을 다시 읽어 저장소에 쓴 끄기와 켜기를 재시작 없이 반영해요(서버 한 대에서는 서버 자신의 경로로 끈 것이 바로 적용되고, 이 읽기는 다른 곳에서 쓴 것을 따라와요). 읽지 못하면 끈 것은 계속 꺼져 있어요. `-mode development`는 목록이 메모리라서 재시작하면 사라져요.
+
+## 11. REST만으로 KG와 파일 소스를 다루기 (ADR-0254)
+
+서버를 띄우는 일(플래그, 서버가 읽는 데이터 폴더와 입력 폴더와 키 파일), 첫 관리자 만들기, 토큰 복구는 서버 기계에서 하는 일이에요. 그 밖의 KG와 실행에 관한 일은 REST로 끝까지 돼요.
+
+```
+# 빈 KG 만들기(관리자). 만들자마자 트라이얼에 쓸 수 있어요
+curl -sS -X POST $API/v1/kgs -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"name":"scratch","role":"test"}'
+# 파일 소스의 파일 올리기(편집자, 운영자). 이름은 소스 정의의 connection.files가 정해요. 20 MB까지예요
+curl -sS -X POST $API/v1/sources/src_files/uploads -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -F dataset=ds_servers -F file=@servers.csv
+# 저장된 소스를 정의를 싣지 않고 시험해 보기
+curl -sS -X POST $API/v1/trial-ingests -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"kg":"scratch","source_id":"src_files"}'
+# 끝난 실행을 같은 설정으로 다시 하기, 소스 멈추기와 켜기, 열린 차단기 풀기(운영자)
+curl -sS -X POST $API/v1/sync-runs/R-000007:rerun -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS -X POST $API/v1/sources/src_files:pause -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' -d '{"reason":"점검"}'
+curl -sS -X POST $API/v1/sources/src_files:resume -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS -X POST $API/v1/sources/src_files:reset-breaker -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+# 그래프 저장소의 복사본을 못 지워 멈춘 KG 삭제를 다시 하기(관리자). 복사본을 두고 KG만 지우려면 본문에 {"leave_graph_copy":true}
+curl -sS -X POST $API/v1/kg-deletions/KD-000001:retry -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+# 해시 키 옮기기는 작업이에요: 만들고 읽고 취소해요(관리자)
+curl -sS -X POST $API/v1/kgs/main/rekeys -H "Authorization: Bearer $ADMIN_TOKEN" -H "Idempotency-Key: $(uuidgen)"
+curl -sS $API/v1/kgs/main/rekeys/RK-000001 -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+- **KG 지우기는 요청과 승인이에요.** `DELETE /v1/kgs/{kg}`는 아무것도 지우지 않고 요청(`KD-000001`)만 만들어요. 읽은 ETag를 `If-Match`로, KG의 이름을 질의 `confirm`으로 보내야 해요(없으면 428, 이름이 다르면 400). 요청은 위험 등급 R3라서 사람 둘의 승인이 필요하고 그 가운데 하나는 `admin`과 `approver`를 함께 가진 사람이에요. 요청한 사람은 승인하지 못해요(`-solo-approval`로 띄운 시험 서버만 한 번의 승인으로 충분해요). `POST /v1/kg-deletions/{id}:approve`가 요건을 채우면 곧바로 지워요. 보존 기간은 없고, 보존이 필요하면 데이터베이스의 백업과 시점 복구가 해요. 승인 전에는 `:cancel`로 거둘 수 있어요. 열린 실행이 있는 KG는 요청이 거절돼요. 승인한 뒤에는 그 KG에 새 실행을 시작하지 않아요. 복사본을 지우는 동안은 `409`(`params.reason: deleting`)이고, 삭제가 KG를 가린 뒤에는 KG를 읽는 호출도 실행을 시작하는 호출도 `404`예요. 그래프 저장소에 복사본이 있으면 KG보다 먼저 지워요. 복사본을 못 지우면 KG는 그대로 두고 요청이 `failed`(`graph_store.copy_not_removed`)가 되고, 요청의 `error.message`와 `graph_store_copy`(`not_removed`와 복사본의 이름)와 감사 기록의 `kg_deletion_ended`가 같은 사실을 비밀 없이 말해요. 저장소가 다시 답하면 `POST /v1/kg-deletions/{id}:retry`가 받은 승인으로 이어 하고, 기다릴 수 없으면 본문 `{"leave_graph_copy": true}`로 복사본을 두고 KG만 지워요. 그러면 `graph_store_copy.state`가 `left`이고 복사본의 이름이 있으니 그래프 저장소에서 그 이름의 그래프를 직접 지우세요.
+- **파일 올리기의 규칙**: 크기는 20 MB까지(넘으면 413), 데이터셋의 파서가 읽는 형식인지를 내용으로 확인해요(CSV와 JSON 줄은 글, `.xlsx`는 통합 문서이고 아니면 415). 파일 이름은 올린 이름이 아니라 정의의 `connection.files`가 정해요. 같은 이름이 있으면 덮어쓰고 `replaced: true`로 말해요. 입력 폴더 없이 뜬 서버는 `server.feature_disabled`로 답해요. 올린 파일은 소스 탐색(`:introspect`)이 표본으로 보이고, 트라이얼과 실행이 읽어요.
+- **해시 키 옮기기**: 한 KG에 작업은 하나만 돌고 열린 실행이 있으면 거절해요. 이미 설치의 키인 KG는 `result.already: true`로 끝나요. 취소는 작업을 돌리는 서버에서 조각 사이에 멈춰요. 명령줄 `praxium ingest rekey`는 같은 함수를 부르고 서버가 없을 때의 길이에요. 중간에 취소하거나 실패한 작업 뒤에는 KG의 `hash_key.needs_rekey`가 `true`이고, 작업을 다시 만들면 반쯤 쓴 적용을 이어서 나머지 행만 옮겨요. 옮기기가 도는 동안과 멈춘 채인 동안에는 그 KG에 새 실행을 시작하지 못해요(`409`, `params.reason`이 `rekey_running` 또는 `graph_apply_in_progress`이고 `fix`가 길을 말해요). 그러니 `needs_rekey`가 `true`이면 작업을 바로 다시 만들고 `succeeded`까지 따라가세요. 적용 중에 오류가 난 실행은 `applying`에 남지 않고 원인과 함께 `failed`로 끝나요. 지우기 요청을 승인할 때 그 KG에 끝나지 않은 실행이 있으면 `409`이니 실행을 취소하고 다시 승인하세요.
+- **서버를 다시 띄우면**: 열린 차단기는 모두 닫혀요(차단기는 서버의 메모리에 있어요. 소스가 계속 실패하면 다섯 번 뒤에 다시 열려요. 서버가 여럿이면 서버마다 따로예요). 직접 멈춘 소스(`:pause`)는 저장되어 있어 멈춘 채이고, 도는 해시 키 옮기기는 `failed`(`server_stopped`)로 끝나요. 소스의 읽기(`GET /v1/sources/{id}`)는 지금 서버가 아는 상태만 말해요: `breaker_open_until`은 차단기가 지금 열려 있을 때만 시각이 있어요. 실행의 `meta.allowed_actions`는 지금 할 수 있는 동작(`rerun`, `pause`, `resume`, `reset-breaker`)을 서버가 받는 조건과 같은 검사로 말해요: 멈췄거나 차단기가 열린 소스의 `start`는 허용이 아니에요. 이미 멈춘 소스를 멈추거나 멈추지 않은 소스를 풀거나 닫힌 차단기를 닫으라고 하면 `409`예요.
+- **그래프 저장소 다시 적재를 멈추기**: `POST /v1/kgs/{kg}/graph-store:cancel`(관리자, 운영자)이 도는 전체 복사를 멈춰요. 돌지 않으면 409이고, 멈춘 복사는 `falkordb_canceled`로 남아 다음 적재가 처음부터 해요.

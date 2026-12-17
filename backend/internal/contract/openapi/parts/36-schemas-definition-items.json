@@ -906,6 +906,71 @@
           }
         },
         "required": ["items"]
+      },
+      "DefinitionSetInfo": {
+        "type": "object",
+        "description": "One set of the definitions the server has held: the number, the hash of its content, how it came about and who made it. It holds none of its items.",
+        "properties": {
+          "set_no": {
+            "type": "integer",
+            "description": "The number of the set (D-n)."
+          },
+          "hash": {
+            "type": "string",
+            "description": "The hash of the content of the set."
+          },
+          "origin": {
+            "type": "string",
+            "description": "How the set came about: merge, restore or another origin the server names."
+          },
+          "proposal_id": {
+            "type": ["string", "null"],
+            "description": "The proposal that made the set, when one did."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Who made it."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "When, in RFC 3339 (UTC)."
+          },
+          "message": {
+            "type": "string",
+            "description": "The message of the set."
+          },
+          "restores": {
+            "type": ["integer", "null"],
+            "description": "The set a restore brought back; null for a set of another origin."
+          }
+        },
+        "required": [
+          "set_no",
+          "hash",
+          "origin",
+          "proposal_id",
+          "created_by",
+          "created_at",
+          "message",
+          "restores"
+        ]
+      },
+      "DefinitionSetList": {
+        "type": "object",
+        "description": "The newest sets of the definitions.",
+        "properties": {
+          "data": {
+            "type": "array",
+            "description": "The sets of this page, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionSetInfo"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": ["data", "meta"]
       }
     }
   }

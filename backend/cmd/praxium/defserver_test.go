@@ -127,7 +127,7 @@ func TestDsvACommandRunAgainSaysTheProposalIsOpenAlready(t *testing.T) {
 		t.Fatalf("ingest import run again: %d\n%s%s", code, out, errOut)
 	}
 	code, out, errOut = modelCmd(t, d, "apply", "-file", writeModelFile(t, orgModel), "-endpoint", hs.URL, "-token", fakeToken)
-	if code != exitOK || !strings.Contains(out, "PhysicalServer: already proposed: p-0 is in review, risk grade R3") || !strings.Contains(out, "still needed: one of the approvals") {
+	if code != exitOK || !strings.Contains(out, "the overlays of the file (one proposal): already proposed: p-0 is in review, risk grade R3") || !strings.Contains(out, "still needed: one of the approvals") {
 		t.Fatalf("model apply run again: %d\n%s%s", code, out, errOut)
 	}
 }
@@ -147,8 +147,9 @@ func TestDsvTheFolderIsWrittenDirectlyAndSaysSo(t *testing.T) {
 	}
 }
 
-// [REQ-1846] [REQ-1847] model apply with a server named and no data folder has the server check every overlay of the file first, then sends them: a new one is created, one the
-// server holds is replaced by its tag, one the file leaves out is removed by its tag (before any other change), and each proposal is said.
+// [REQ-1846] [REQ-1847] [REQ-1903] model apply with a server named and no data folder has the server check every overlay of the file first, then sends them as one batch
+// proposal: a new one is created, one the server holds is replaced by its tag, one the file leaves out is removed by its tag (before any other change), and the one proposal
+// is said.
 func TestDsvAModelApplyOverAServerSendsTheOverlaysAsProposals(t *testing.T) {
 	d := modelWiring(t)
 	srv := &dsvServer{held: map[string]string{}}
@@ -156,16 +157,16 @@ func TestDsvAModelApplyOverAServerSendsTheOverlaysAsProposals(t *testing.T) {
 	defer hs.Close()
 	file := writeModelFile(t, orgModel)
 	code, out, errOut := modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken)
-	if got, want := strings.Join(srv.paths(), "|"), "POST /v1/type-overlays:validate|GET /v1/type-overlays|GET /v1/type-overlays/ot.physical_server|POST /v1/type-overlays"; code != exitOK || got != want {
+	if got, want := strings.Join(srv.paths(), "|"), "POST /v1/type-overlays:validate|GET /v1/type-overlays|GET /v1/type-overlays/ot.physical_server|POST /v1/type-overlays:batch"; code != exitOK || got != want {
 		t.Fatalf("a new overlay is checked, then created: %d %s\n%s%s", code, got, out, errOut)
 	}
-	if !strings.Contains(out, "PhysicalServer: proposal p-1 is in review, risk grade R3") || strings.Contains(out, "not removed through a server") {
+	if !strings.Contains(out, "the overlays of the file (one proposal): proposal p-1 is in review, risk grade R3") || strings.Contains(out, "not removed through a server") {
 		t.Fatalf("the answer:\n%s", out)
 	}
 	srv.calls = nil
 	srv.held["/v1/type-overlays/ot.physical_server"] = `"r3"`
 	if code, out, errOut = modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken); code != exitOK || len(srv.calls) != 4 ||
-		srv.calls[3].method != "PUT" || srv.calls[3].path != "/v1/type-overlays/ot.physical_server" || srv.calls[3].ifMatch != `"r3"` {
+		srv.calls[3].method != "POST" || srv.calls[3].path != "/v1/type-overlays:batch" || !strings.Contains(srv.calls[3].body, `"target":"ot.physical_server"`) || !strings.Contains(srv.calls[3].body, `"if_match":"\"r3\""`) {
 		t.Fatalf("an overlay the server holds is replaced by its tag: %d %v\n%s%s", code, srv.calls, out, errOut)
 	}
 	srv.calls = nil
@@ -173,9 +174,12 @@ func TestDsvAModelApplyOverAServerSendsTheOverlaysAsProposals(t *testing.T) {
 	if code, out, errOut = modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", fakeToken); code != exitOK {
 		t.Fatalf("an overlay the file leaves out: %d\n%s%s", code, out, errOut)
 	}
-	want := "POST /v1/type-overlays:validate|GET /v1/type-overlays|DELETE /v1/type-overlays/ot.site|GET /v1/type-overlays/ot.physical_server|PUT /v1/type-overlays/ot.physical_server"
-	if got := strings.Join(srv.paths(), "|"); got != want || srv.calls[2].ifMatch != `"r7"` || !strings.Contains(out, "removal of the overlay of ot.site: proposal p-1 is in review, risk grade R3") {
-		t.Fatalf("an overlay the file leaves out is removed by its tag, first:\n%s\n%s", got, out)
+	want := "POST /v1/type-overlays:validate|GET /v1/type-overlays|GET /v1/type-overlays/ot.physical_server|POST /v1/type-overlays:batch"
+	body := srv.calls[len(srv.calls)-1].body
+	remove, put := strings.Index(body, `"op":"remove"`), strings.Index(body, `"op":"put"`)
+	if got := strings.Join(srv.paths(), "|"); got != want || remove < 0 || put < remove || !strings.Contains(body, `"target":"ot.site"`) || !strings.Contains(body, `"if_match":"\"r7\""`) ||
+		!strings.Contains(out, "(one proposal): proposal p-1 is in review, risk grade R3") {
+		t.Fatalf("an overlay the file leaves out is removed by its tag, first, in the one batch:\n%s\n%s\n%s", got, body, out)
 	}
 	srv.calls = nil
 	if code, _, errOut = modelCmd(t, d, "apply", "-file", writeModelFile(t, `{"format":"praxium-org-model","version":1,"overlays":[{"type":"NoSuchType","properties":[]}]}`), "-endpoint", hs.URL); code == exitOK || len(srv.calls) != 0 {

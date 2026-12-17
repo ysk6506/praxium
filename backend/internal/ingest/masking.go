@@ -80,8 +80,25 @@ func MaskPage(p Page) (Page, bool) {
 // to say which columns may be read, and a column left out of that is one nobody judged, so it is left out of the sample as well. A definition that says
 // nothing of any column is a draft, and its columns are shown so that a person can read them to sort them.
 func (d Dataset) ColumnShown(name string) bool {
+	return d.ColumnMask(name, model.SensitivityOpen) == ""
+}
+
+// The reasons a column is left out of what is shown (ColumnMask).
+const (
+	// MaskSecretName is a column whose name says its values are secrets (SensitiveName): never shown, whoever reads.
+	MaskSecretName = "secret_name"
+	// MaskAboveLimit is a column whose declared sensitivity is above what the reader may read.
+	MaskAboveLimit = "sensitivity_above_limit"
+	// MaskUndeclared is a column no declaration judged, in a dataset that judges some: it is left out until its sensitivity is said.
+	MaskUndeclared = "undeclared_column"
+)
+
+// ColumnMask says why the values of a column are left out for a reader who may read up to the sensitivity ceiling, or "" when they are shown. It is the rule
+// of ColumnShown for the reader of the lowest level: the sample of a source is shown to the caller of that level, the raw records to the one whose grants
+// say more (ADR-0256).
+func (d Dataset) ColumnMask(name string, ceiling model.Sensitivity) string {
 	if SensitiveName(name) {
-		return false
+		return MaskSecretName
 	}
 	sorted := false
 	for _, c := range d.Columns {
@@ -89,10 +106,26 @@ func (d Dataset) ColumnShown(name string) bool {
 			sorted = true
 		}
 		if c.Name == name && c.Sensitivity != "" {
-			return model.Sensitivity(c.Sensitivity) == model.SensitivityOpen
+			if sensitivityRank(model.Sensitivity(c.Sensitivity)) <= sensitivityRank(ceiling) {
+				return ""
+			}
+			return MaskAboveLimit
 		}
 	}
-	return !sorted
+	if sorted {
+		return MaskUndeclared
+	}
+	return ""
+}
+
+func sensitivityRank(s model.Sensitivity) int {
+	switch s {
+	case model.SensitivityConfidential:
+		return 2
+	case model.SensitivityRestricted:
+		return 1
+	}
+	return 0
 }
 
 // MaskDeclared leaves out, in the rows of a sample, the value of every column that ColumnShown does not show, and tells whether any was. The rows are

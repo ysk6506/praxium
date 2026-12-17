@@ -9,6 +9,7 @@ import {
   type ObjectTypeSummary,
   searchObjects,
 } from "../api";
+import { TOPIC_KGS } from "./kgAdmin";
 import { type AsyncResult, useAsync } from "./useAsync";
 
 /** The largest page the API gives (the contract's limit), enough for every KG and every type of the model. */
@@ -20,7 +21,7 @@ export function useKgs(): AsyncResult<readonly KG[]> {
       (await listKGs(client, { query: { limit: MAX_PAGE } })).data,
     [],
   );
-  return useAsync(load);
+  return useAsync(load, true, { refreshOn: [TOPIC_KGS] });
 }
 
 export interface TypeEntry {

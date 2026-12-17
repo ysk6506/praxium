@@ -48,7 +48,13 @@ func ingestRoutes() []routeSpec {
 		{method: "POST", path: "/v1/sync-runs/{run_id}:cancel", roles: operators, handle: (*call).cancelSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		{method: "POST", path: "/v1/sync-runs/{run_id}:confirm", roles: operators, handle: (*call).confirmSyncRun, mux: "/v1/sync-runs/{run_action}"},
 		{method: "POST", path: "/v1/sync-runs/{run_id}:discard", roles: operators, handle: (*call).discardSyncRun, mux: "/v1/sync-runs/{run_action}"},
+		{method: "POST", path: "/v1/sync-runs/{run_id}:rerun", roles: operators, handle: (*call).rerunSyncRun, mux: "/v1/sync-runs/{run_action}"},
+		{method: "POST", path: "/v1/sources/{source_id}:pause", roles: operators, handle: (*call).pauseSource, mux: "/v1/sources/{source_action}"},
+		{method: "POST", path: "/v1/sources/{source_id}:resume", roles: operators, handle: (*call).resumeSource, mux: "/v1/sources/{source_action}"},
+		{method: "POST", path: "/v1/sources/{source_id}:reset-breaker", roles: operators, handle: (*call).resetSourceBreaker, mux: "/v1/sources/{source_action}"},
 		get("/v1/kgs/{kg}/sources/{source_id}/record-problems", reader, (*call).listRecordProblems),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records", reader, (*call).listRawRecords),
+		get("/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks", reader, (*call).listFieldMasks),
 	}
 	return append(specs, pushRoutes()...)
 }
@@ -98,7 +104,8 @@ func (c *call) runNumber(text string) (ingestsvc.RunID, bool) {
 // runAnswer is the data and the meta of one run, as the caller may act on it.
 func (c *call) runAnswer(run ingestsvc.Run) (map[string]any, map[string]any) {
 	id := kernel.RunRef(run.ID)
-	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !ingestsvc.StageOver(run.Stage))}
+	over := ingestsvc.StageOver(run.Stage)
+	actions := []allowedAction{c.ingestAction("cancel", "sync-run", id, !over), c.ingestAction("rerun", "sync-run", id, over && c.rerunnable(run.Source, run.KG))}
 	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
 		// only a run that is applied after its review has a confirm and a discard to offer
 		waiting := run.Stage == ingestsvc.StageAwaitingConfirmation
@@ -176,13 +183,38 @@ func (c *call) startSyncRun() {
 		c.fail("invalid_input.field", nil, errs...)
 		return
 	}
+	no, ok := c.beginRun(svc, body)
+	if !ok {
+		return
+	}
+	c.audit("sync_run_started", "run_id", kernel.RunRef(no), "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply], "read", body.Read)
+	c.answerStarted(svc, no, nil)
+}
+
+// answerStarted says a run that was started: 202 with the run and its Location. meta is added to the meta of the answer.
+func (c *call) answerStarted(svc IngestService, no ingestsvc.RunID, meta map[string]any) {
+	run, err := svc.Get(c.r.Context(), no)
+	if err != nil {
+		c.ingestError(err, ingestRef{run: kernel.RunRef(no)})
+		return
+	}
+	c.w.Header().Set("Location", "/v1/sync-runs/"+kernel.RunRef(no))
+	data, m := c.runAnswer(run)
+	for k, v := range meta {
+		m[k] = v
+	}
+	c.accepted(data, m)
+}
+
+// beginRun starts the run a start body asks for. It answers the problem itself and says false when the run is not started.
+func (c *call) beginRun(svc IngestService, body syncRunStartBody) (ingestsvc.RunID, bool) {
 	var no ingestsvc.RunID
 	var err error
 	if body.Read == "full" {
 		rs, ok := svc.(RunReadService)
 		if !ok {
 			c.featureOff(featureIngest)
-			return
+			return 0, false
 		}
 		no, err = rs.StartRead(c.r.Context(), body.KG, body.Source, body.Accept, applyModes[body.Apply], true)
 	} else if mode := applyModes[body.Apply]; mode == ingestsvc.ApplyAutomatic {
@@ -190,21 +222,13 @@ func (c *call) startSyncRun() {
 	} else if rs, ok := c.reviewService(svc); ok {
 		no, err = rs.StartApply(c.r.Context(), body.KG, body.Source, body.Accept, mode)
 	} else {
-		return
+		return 0, false
 	}
 	if err != nil {
 		c.ingestError(err, ingestRef{kg: body.KG, source: body.Source})
-		return
+		return 0, false
 	}
-	c.audit("sync_run_started", "run_id", kernel.RunRef(no), "kg", body.KG, "source_id", body.Source, "accept", body.Accept, "apply", applyModes[body.Apply], "read", body.Read)
-	run, err := svc.Get(c.r.Context(), no)
-	if err != nil {
-		c.ingestError(err, ingestRef{run: kernel.RunRef(no)})
-		return
-	}
-	c.w.Header().Set("Location", "/v1/sync-runs/"+kernel.RunRef(no))
-	data, meta := c.runAnswer(run)
-	c.accepted(data, meta)
+	return no, true
 }
 
 // getSyncRun serves GET /v1/sync-runs/{run_id}.

@@ -113,9 +113,13 @@ func withIntent(d proposalcheck.DryRun, p definitions.Proposal) dryRunAnswer {
 	return dryRunAnswer{DryRun: d, Intent: proposalcheck.CompareIntent(in, d), Migration: proposalcheck.CheckMigration(d.Risk, p.Rationale, d.Candidate)}
 }
 
-// migrationGate refuses a proposal whose change breaks compatibility and has no migration written (REQ-109). It answers the call and says false when it refuses.
-func (c *call) migrationGate(ans dryRunAnswer) bool {
+// migrationGate refuses a proposal whose change breaks compatibility and has no migration written (REQ-109), unless the cause is a base that is stale (staleBase). It answers the
+// call and says false when it refuses.
+func (c *call) migrationGate(ch *DefinitionChanges, p definitions.Proposal, ans dryRunAnswer) bool {
 	if ans.Migration.Required && !ans.Migration.Declared {
+		if c.staleBase(ch, p) {
+			return false // the change looks as if it breaks something because the base it was written on is old: it is told so, not blamed on the change
+		}
 		c.fail("blocked.proposal", map[string]any{"blockers": []string{"migration_required"}, "breaking": ans.Migration.Breaking,
 			"message": "the change breaks compatibility: write the migration with :record-rationale"})
 		return false
@@ -129,10 +133,7 @@ func riskView(r proposalcheck.Risk, p definitions.Proposal) map[string]any {
 		reasons[i] = map[string]any{"item_id": rs.ItemID, "kind": textOrNil(rs.Kind), "name": textOrNil(rs.Name), "op": rs.Op, "code": rs.Code,
 			"grade": string(rs.Grade), "message": rs.Message, "floor": rs.Floor}
 	}
-	roles := r.Need.Roles
-	if roles == nil {
-		roles = []string{}
-	}
+	roles := approverRolesFor(r.Need) // the roles whose approval counts for this proposal: the same ones approval_requirements names for the people
 	given := 0
 	for _, a := range p.Approvals {
 		if a.ContentHash == p.ContentHash {

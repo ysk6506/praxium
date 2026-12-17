@@ -19,6 +19,7 @@ import {
   titleOf,
   triggerName,
   useCancelRun,
+  useRerunRun,
   useReviewRun,
   useRun,
   useScreenTitle,
@@ -44,6 +45,38 @@ import { Report } from "./RunReport";
 
 const reasonName = (code: string): string =>
   ACCEPT_REASONS.find((reason) => reason.code === code)?.name ?? code;
+
+/**
+ * A run that is over, run again with the same KG, source and way of applying (ADR-0254). The safeguards that were accepted are not
+ * carried over: a run that stopped at one stops again until a person accepts it in a new start. The new run opens when it starts.
+ */
+function RerunRun(props: { readonly id: string; readonly newKey?: () => string }) {
+  const { id, newKey } = props;
+  const again = useRerunRun({
+    newKey,
+    onStarted: (run) => {
+      globalThis.location.hash = routeHash({ page: "run", id: run.id });
+    },
+  });
+  const failed = again.state.status === "error" ? again.state.error : undefined;
+  const view = failed ? describeRunError(failed, "start") : undefined;
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <Button onClick={() => again.submit(id)} disabled={again.isPending}>
+          같은 설정으로 다시 실행
+        </Button>
+      </div>
+      <ResultNotice
+        result={
+          view
+            ? { tone: "error", title: view.title, message: view.message, hint: view.hint }
+            : undefined
+        }
+      />
+    </div>
+  );
+}
 
 /** The cancel button, the question before it is sent, and what the server answered. */
 function CancelRun(props: {
@@ -294,12 +327,14 @@ function RunWarnings({ run }: { readonly run: SyncRun }) {
 function RunBody(props: {
   readonly run: SyncRun;
   readonly cancelAllowed: boolean;
+  readonly rerunAllowed: boolean;
   readonly confirmAllowed: boolean;
   readonly discardAllowed: boolean;
   readonly permission: StartPermission;
   readonly newKey?: () => string;
 }) {
-  const { run, cancelAllowed, confirmAllowed, discardAllowed, permission, newKey } = props;
+  const { run, cancelAllowed, rerunAllowed, confirmAllowed, discardAllowed, permission, newKey } =
+    props;
   const over = isRunOver(run.stage);
   return (
     <>
@@ -337,6 +372,11 @@ function RunBody(props: {
               discardAllowed={discardAllowed}
               newKey={newKey}
             />
+          </div>
+        ) : null}
+        {rerunAllowed ? (
+          <div className="mt-4">
+            <RerunRun id={run.id} newKey={newKey} />
           </div>
         ) : null}
         {cancelAllowed ? (
@@ -389,6 +429,7 @@ export function RunScreen({ id, newKey }: RunScreenProps) {
           <RunBody
             run={detail.run}
             cancelAllowed={actionAllowed(detail.actions, "cancel")}
+            rerunAllowed={actionAllowed(detail.actions, "rerun")}
             confirmAllowed={actionAllowed(detail.actions, "confirm")}
             discardAllowed={actionAllowed(detail.actions, "discard")}
             permission={permission}

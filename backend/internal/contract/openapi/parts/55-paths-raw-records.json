@@ -1,0 +1,356 @@
+{
+  "paths": {
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": {
+      "get": {
+        "operationId": "listRawRecords",
+        "summary": "Read the raw records of a dataset",
+        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "x-list-exempt": {
+          "filter": "The records are read in the order of their keys a page at a time; the keys are the natural keys of the source, and a person who looks for one reads the page that holds it.",
+          "sort": "The list has one fixed order, the order of the keys (bytes), which is what the cursor goes on from."
+        },
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the dataset of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: content, declaration, fate, fields, key.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "total",
+            "in": "query",
+            "required": false,
+            "description": "true counts the records on this page too; the first page (no cursor) always does.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the raw records.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawRecordList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "key": "SV-0001",
+                      "fate": "used",
+                      "declaration": "current",
+                      "content": "present",
+                      "fields": [
+                        {
+                          "name": "hostname",
+                          "masked": false,
+                          "value": "web-01",
+                          "reason": null
+                        },
+                        {
+                          "name": "owner_email",
+                          "masked": true,
+                          "value": null,
+                          "reason": "sensitivity_above_limit"
+                        },
+                        {
+                          "name": "api_token",
+                          "masked": true,
+                          "value": null,
+                          "reason": "secret_name"
+                        }
+                      ]
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
+                    "result_complete": {
+                      "total": 1,
+                      "total_relation": "eq",
+                      "returned": 1,
+                      "truncated": false,
+                      "reason": null,
+                      "next_cursor": null,
+                      "has_more": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": {
+      "get": {
+        "operationId": "listFieldMasks",
+        "summary": "List which columns of a dataset are masked",
+        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
+        "tags": ["ingest"],
+        "x-required-role": ["read"],
+        "x-safe": true,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "kg",
+            "in": "path",
+            "required": true,
+            "description": "A KG id, a KG name, or main for the production KG.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the dataset of the source.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "style": "deepObject",
+            "explode": true,
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "masked": {
+                  "type": "object",
+                  "description": "Filter on masked.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "reason": {
+                  "type": "object",
+                  "description": "Filter on reason.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                },
+                "sensitivity": {
+                  "type": "object",
+                  "description": "Filter on sensitivity.",
+                  "properties": {
+                    "equals": {
+                      "type": "string",
+                      "description": "Exactly this value."
+                    },
+                    "in": {
+                      "type": "string",
+                      "description": "Any of these values, separated by commas."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: name, position.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated fields to keep in each item. Selectable: masked, name, position, reason, sensitivity.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the list.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldMaskList"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "name": "owner_email",
+                      "position": 2,
+                      "sensitivity": "confidential",
+                      "masked": true,
+                      "reason": "sensitivity_above_limit"
+                    }
+                  ],
+                  "meta": {
+                    "trace_id": "tr-0123456789abcdef",
+                    "result_complete": {
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false,
+                      "has_more": false
+                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  }
+}

@@ -184,7 +184,7 @@ func openErrorFor(secretID string, err error) error {
 	target := secretTarget(secretID)
 	switch kernel.CodeOf(err) {
 	case kernel.CodeNotFound:
-		return sourceErr(ingest.SrcSecretUnusable, "the secret the source refers to is not put in yet: put its value in (praxium secret put) and try again; the source and its address stay as they are", err).
+		return sourceErr(ingest.SrcSecretUnusable, "the secret the source refers to is not put in yet: put its value in (POST /v1/secrets makes the secret, POST /v1/secrets/{secret_id}/versions gives it a value; or praxium secret put) and try again; the source and its address stay as they are", err).
 			WithCause(ingest.SubSecretNotFound, target, 0, "")
 	case secrets.CodeVersionRetired:
 		return sourceErr(ingest.SrcSecretUnusable, "the secret of the source is not there, or is not allowed for this source and this address", err).

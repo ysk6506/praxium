@@ -13,7 +13,7 @@ follows:
 | 항목 | 규칙 |
 |---|---|
 | 종류 | `hmac_key`(서명 키 그대로), `webhook_token`(토큰의 SHA-256 해시만). 둘 다 **수신 전용**이에요 |
-| 만드는 곳 | 서버만 만들어요. 사람이 값을 고르지 않아서(Basic의 비밀번호도 서버가 만든 값이에요) 흔한 비밀번호를 맞히는 공격이 통하지 않아요. 값은 만들 때 한 번만 보여 줘요. 이번 변경은 명령줄(`praxium secret webhook-issue`, `webhook-rotate`, `webhook-retire`, `webhook-delete`)만 있고, REST(`:issue-secret`, `:rotate-secret`)는 소스 REST가 생긴 뒤의 변경이에요 |
+| 만드는 곳 | 서버만 만들어요. 사람이 값을 고르지 않아서(Basic의 비밀번호도 서버가 만든 값이에요) 흔한 비밀번호를 맞히는 공격이 통하지 않아요. 값은 만들 때 한 번만 보여 줘요. 명령줄(`praxium secret webhook-issue`, `webhook-rotate`, `webhook-retire`, `webhook-delete`)과 REST(`/v1/sources/{source_id}/webhook-keys`, ADR-0256)가 같은 코드를 불러요. 서버는 `-webhook-key-file`로 웹훅 키 파일의 위치를 받아요(주지 않으면 기본 자리). REST 응답에는 키 파일의 위치도 값도 없어요(값은 발급과 교체의 응답에 한 번만) |
 | 시크릿 id | 웹훅마다 하나이고 (소스, 웹훅)에서 정해져요. 정의에는 시크릿도 시크릿 참조도 없어요. 두 웹훅이 한 키를 쓰는 경우는 없어요. `Scope`는 그 소스 하나예요 |
 | 저장 | 데이터 폴더의 **`webhook-secrets.json`**(형식 이름 `praxium-webhook-secrets`)이에요. 소스 접속 시크릿의 `secrets.json`에는 수신 전용 종류가 들어가지 않아서, 이 기능이 없는 옛 프로그램으로 되돌려도 `secrets.json`은 그대로 열려요(웹훅 파일은 옛 프로그램이 보지 않아요). 서비스는 두 저장소를 따로 받아요. 소스 저장소는 수신 전용 종류를, 웹훅 저장소는 그 밖의 종류를 거절해요. 웹훅 시크릿 id는 `wh_`로 시작하고 일반 시크릿(`put`)은 이 접두사의 id를 만들지 못해요 |
 | 감싸는 키 | **웹훅 키**(`purpose: webhook_verify`, 키 id가 `wk-`로 시작하고 파일 형식 이름이 달라요). 소스 접속 시크릿의 마스터 키와 다른 파일이고 서로를 대신하지 못해요. API 프로세스는 웹훅 파일과 웹훅 키만 열면 되고, 그러면 접속 시크릿은 여전히 풀 수 없어요. 웹훅 키가 새면 웹훅의 서명 키가 새요(수신함(`webhook_inbox`)에 직접 쓸 수 있어요). 소스에 접속하는 자격은 새지 않아요 |

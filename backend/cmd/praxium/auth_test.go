@@ -112,7 +112,16 @@ func athServe(t *testing.T, dir string, files map[string]string, client *http.Cl
 // athServeWith is athServe for any store flags. Files the map does not hold are read from the disk (a DSN file).
 func athServeWith(t *testing.T, store []string, files map[string]string, client *http.Client, extra ...string) *athServer {
 	t.Helper()
+	return athServeTuned(t, store, files, client, nil, extra...)
+}
+
+// athServeTuned is athServeWith with the wiring changed by tune before the server starts.
+func athServeTuned(t *testing.T, store []string, files map[string]string, client *http.Client, tune func(*wiring), extra ...string) *athServer {
+	t.Helper()
 	d, listeners, stop := apiDeps(files, nil)
+	if tune != nil {
+		tune(&d)
+	}
 	mapped := d.env.ReadFile
 	d.env.ReadFile = func(path string) ([]byte, error) {
 		if data, err := mapped(path); err == nil {

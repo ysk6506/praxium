@@ -16,7 +16,7 @@ import (
 var runListDef = &listDef{
 	filters: map[string][]string{"kg": {"equals"}, "source_id": {"equals"}, "stage": opsEqIn},
 	sorts:   []string{"id", "started_at", "updated_at", "stage", "kg", "source_id"},
-	outFields: []string{"id", "kg", "kg_alias", "source_id", "kind", "trigger", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
+	outFields: []string{"id", "kg", "kg_alias", "source_id", "kind", "trigger", "trigger_ref", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
 		"guard", "warnings", "times", "review"},
 }
 
@@ -253,7 +253,7 @@ func (c *call) sourceList(sources []ingestsvc.SourceInfo) *listDef {
 	d := &listDef{
 		filters:   map[string][]string{"adapter": opsEqIn},
 		sorts:     []string{"name"},
-		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "id", "kafka", "last_run", "name", "revision", "windows"},
+		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "held", "id", "kafka", "last_run", "name", "paused", "revision", "windows"},
 	}
 	for _, s := range sources {
 		d.rows = append(d.rows, row{id: s.ID, out: c.sourceOut(s), vals: map[string]any{"adapter": s.Adapter, "name": s.Name}})
@@ -280,7 +280,11 @@ func (c *call) listSources() {
 			kept = append(kept, s)
 		}
 	}
-	c.serveList(c.sourceList(kept), "sources", bodyETag, nil)
+	def := c.sourceList(kept)
+	for _, r := range def.rows {
+		c.addSourceControl(r.out, r.id)
+	}
+	c.serveList(def, "sources", bodyETag, nil)
 }
 
 // getSource serves GET /v1/sources/{source_id}.
@@ -303,8 +307,9 @@ func (c *call) getSource() {
 		return
 	}
 	view := c.sourceOut(source)
+	c.addSourceControl(view, id)
 	if c.notModified(tagOf(view)) {
 		return
 	}
-	c.ok(view, map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}})
+	c.ok(view, map[string]any{"allowed_actions": c.sourceActions(id, view, source)})
 }

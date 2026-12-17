@@ -101,6 +101,9 @@ func (s *Server) routeSpecs() []routeSpec {
 	}
 	specs = append(specs, registryRoutes()...)
 	specs = append(specs, kgRoutes()...)
+	specs = append(specs, kgAdminRoutes()...)
+	specs = append(specs, uploadRoutes()...)
+	specs = append(specs, overlayBatchRoutes()...)
 	specs = append(specs, versionRoutes()...)
 	specs = append(specs, duplicateRoutes()...)
 	specs = append(specs, identityEventRoutes()...)
@@ -117,6 +120,7 @@ func (s *Server) routeSpecs() []routeSpec {
 	specs = append(specs, sourceOpRoutes()...)
 	specs = append(specs, trialRoutes()...)
 	specs = append(specs, secretRoutes()...)
+	specs = append(specs, webhookKeyRoutes()...)
 	specs = append(specs, secretHoldRoutes()...)
 	specs = append(specs, lineageRoutes()...)
 	specs = append(specs, changeRoutes()...)

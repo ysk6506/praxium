@@ -117,7 +117,7 @@ GET /v1/kgs/main/objects/obj_7f3a/links?max_steps=1&filter[direction][equals]=ou
 ### 3-6. 쓰기: 브랜치 안에서만, 멱등성 보장, 낙관적 동시성 제어
 **규칙.**
 - 정의를 수정하는 모든 작업은 브랜치 안에서 해요. 메인 브랜치를 직접 수정하는 경로는 없어요(ADR-0245: 소스와 매핑도 다른 정의와 같은 흐름으로 써요. 종류마다 `POST|PUT|DELETE /v1/<모음>`이고 여러 개는 `POST /v1/proposals`예요. 검토를 줄이는 길은 서버 정책 `solo_approval`뿐이에요. [정의의 쓰기, 시크릿, 경로, 화면](source-editing.md) 1절). 생성은 POST, 부분 수정은 PATCH(`application/merge-patch+json`, 보낸 필드만 바꿔요), 삭제는 DELETE예요. 여러 항목을 한 번에 쓰는 경로는 `POST /v1/branches/{branch_id}/items:batch`예요(한 `Idempotency-Key`, 항목마다 `If-Match`. 전부 성공하거나 전부 실패해요. 가정).
-- **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. **키는 안전하지 않은 모든 POST에서 필수예요**(계약에서 `required: true`). 서버는 한 곳에서 인증과 능력 확인 뒤, 본문을 읽기 전에 확인하고 키 없는 호출을 거절해요(`invalid_input.idempotency_key_required`, ADR-0241). 안전한 POST는 계약의 허용 목록(`safe_posts`)에 있는 것뿐이에요. 본문의 id로 중복을 거르는 수집 입구 둘(봉투 받기는 `capture_id`, 변경 이벤트 받기는 변경마다 `event_id`가 필수)은 키를 받지 않아요(`own_id_posts`). `x-safe`는 연산이 스스로 선언하지 않고 이 목록에서 정해져요. 알려진 한계: 키 저장소는 프로세스마다 따로라 서버가 여러 대이면 재생이 공유되지 않아요.
+- **멱등성 보장.** 생성과 액션의 POST는 `Idempotency-Key`를 받아요. 클라이언트가 만든 고유한 문자열이에요. 같은 키와 같은 본문이면 처음 응답을 그대로 다시 줘요(`Idempotent-Replayed: true`). 같은 키에 다른 본문이면 거절해요(`conflict.idempotency_key_reused`). 같은 키의 요청이 아직 처리 중이면 `conflict.request_in_progress`예요(이 코드는 이때만 쓰고, 다른 본문은 `conflict.idempotency_key_reused`예요). 키는 정해진 기간(가정) 보관해요. 예정(ADR-0058): 점검, 소스 탐색, 미리 보기의 응답은 소스의 값이 들어 있어 이 저장소에 보관하지 않아요. **키는 안전하지 않은 모든 POST에서 필수예요**(계약에서 `required: true`). 서버는 한 곳에서 인증과 능력 확인 뒤, 본문을 읽기 전에 확인하고 키 없는 호출을 거절해요(`invalid_input.idempotency_key_required`, ADR-0241). 안전한 POST는 계약의 허용 목록(`safe_posts`)에 있는 것뿐이에요. 본문의 id로 중복을 거르는 수집 입구 둘(봉투 받기는 `capture_id`, 변경 이벤트 받기는 변경마다 `event_id`가 필수)과, 머리글의 `Webhook-Id`로 중복을 거르는 받는 웹훅의 입구(`:receive`, ADR-0256)는 키를 받지 않아요(`own_id_posts`). `x-safe`는 연산이 스스로 선언하지 않고 이 목록에서 정해져요. 알려진 한계: 키 저장소는 프로세스마다 따로라 서버가 여러 대이면 재생이 공유되지 않아요.
 - **낙관적 동시성 제어.** 항목을 읽으면 `ETag`(그 버전의 식별자, 항목의 버전 해시에서 만들어요)가 와요. PATCH, DELETE, 항목을 바꾸는 액션은 `If-Match`를 보내야 해요. 없으면 428(`invalid_input.precondition_required`), 일치하지 않으면 412(`conflict.version_mismatch`)예요. 412의 본문에 `current_etag`와 바뀐 필드가 있어 화면이 다시 읽고 병합한 결과를 보여 줄 수 있어요.
 동시 수정을 막는 값은 네 가지이고 각각 맡은 자리가 달라요(ADR-0245).
 
@@ -147,6 +147,8 @@ Content-Type: application/merge-patch+json
 |---|---|
 | 소스의 수집, 지정 재수집 | 실행 `/v1/sync-runs/{run_id}` (진행, 확인 `:confirm`, 폐기 `:discard`, 취소 `:cancel`) |
 | 트라이얼 수집(저장하지 않고 해 보기) | `/v1/trial-ingests/{trial_id}` (ADR-0245) |
+| KG의 해시 키 옮기기 | `/v1/kgs/{kg}/rekeys/{rekey_id}` (ADR-0254) |
+| KG 지우기(승인을 기다리는 요청이고, 승인되면 곧바로 지워요) | `/v1/kg-deletions/{deletion_id}` (ADR-0254) |
 | 제안의 드라이 런 | `POST /v1/proposals/{proposal_id}:dry-run`의 응답 |
 | 대량 읽기, 내보내기 | 그 기능을 설계할 때 자기 자원과 결과를 받는 경로를 함께 정해요 |
 
@@ -185,7 +187,7 @@ Content-Type: application/merge-patch+json
 | `conflict` | 409, 412 | 현재 상태와 일치하지 않아요 | `conflict.version_mismatch`, `conflict.state_not_allowed`, `conflict.request_in_progress`, `conflict.generation_changed`, `conflict.ingest_run_open`, `conflict.ingest_config_error`, `conflict.kg_schema_mismatch` |
 | `rate_limited` | 429 | 한도를 초과했어요 | `rate_limited.requests`, `rate_limited.concurrency`, `rate_limited.compute_budget`, `rate_limited.webhook_rate`, `rate_limited.ingest_stream_full` |
 | `blocked` | 409 | 차단 사유가 있어요(`blockers`에 사유 목록) | `blocked.proposal` |
-| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.history_expired`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving` |
+| `stale` | 409, 410, 503 | 기준 데이터가 오래됐거나 아직 준비되지 않았어요 | `stale.branch_behind_trunk`, `stale.since_too_old`, `stale.history_expired`, `stale.projection_not_ready`, `stale.min_seq_not_reached`, `stale.source_not_receiving`, `stale.run_open` |
 | `server` | 500, 503 | 서버 내부 문제 | `server.internal`, `server.unavailable`, `server.feature_disabled`, `server.ingest_service_closed` |
 
 **켜지 않은 기능.** 이 서버의 구성에 없는 기능(플래그를 주지 않았거나 저장소가 맞지 않음)은 어느 경로든 503 `server.feature_disabled`로 답해요(ADR-0214). `params.feature`가 기능, `params.flag`가 켜는 플래그, `params.store`가 필요한 저장소예요. 서버를 다시 띄워야 바뀌니 다시 시도하지 않아요.
@@ -407,6 +409,7 @@ MCP 서버는 같은 유스케이스 위의 얇은 계층이에요. **KG의 MCP 
 
 ## 7. 알려진 한계와 미결 사항
 **한계(가정).**
+- **계획 목록의 남은 경로는 모두 분류했어요(ADR-0256).** 다른 경로로 이미 되는 것과 예외와 알려진 한계가 그 결정의 표에 하나씩 있고, 알려진 한계마다 지금 쓸 수 있는 길을 적었어요. 받는 웹훅의 입구(`:receive`)는 이번에 열었어요. 알려진 한계는 제품에 아직 없는 기능만 남겨요. REST 밖에 남는 것은 첫 관리자(`praxium admin bootstrap`), 관리자 토큰을 모두 잃었을 때의 복구(ADR-0044), 서버를 시작하는 플래그와 설정, 마스터 키와 해시 키 파일을 만드는 `secret keygen`, 서버 머신에서 쓰는 도구뿐이에요(ADR-0256 결정 7).
 - 페이지 크기(기본 100, 상한 1,000은 기본값 표의 값), 멱등성 보장 키를 보관하는 기간, 작업과 이벤트를 보관하는 기간, 한도 수치는 가정이고 측정해서 정해요. 푸시 수집의 중복 제거 기간은 계약에 적고 기본이 7일이에요.
 - 이 문서의 경로와 필드는 OpenAPI 문서에서 확정돼요. 그때까지는 경로 이름과 필드 수가 바뀔 수 있어요.
 - 추가만 하는 규칙은 검사가 지켜요. 검사가 모든 호환성을 깨는 변경을 잡는다는 보장은 없어요.

@@ -145,29 +145,35 @@ func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
 func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := &call{s: s, w: w, r: r, trace: traceOf(r.Context())}
-		limit, tooLarge := s.maxBody, "invalid_input.body_too_large"
-		if r.URL.Path == envelopePath {
-			// an envelope may be larger than the other bodies (REQ-123); what it may not be is larger than its own limit
-			limit, tooLarge = max(limit, ingestsvc.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
-		}
-		streamed := isStreamPush(r)
-		if streamed {
-			// the changes of a stream may be larger than the other bodies, up to the limit of the entrance
-			limit, tooLarge = max(limit, MaxStreamBytes+1), "invalid_input.envelope_too_large"
-		}
+		limit, tooLarge, other := s.bodyRule(r)
 		if r.ContentLength > limit {
 			c.fail(tooLarge, map[string]any{"max_bytes": limit})
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) && !(streamed && ndjsonBody(r.Header.Get("Content-Type"))) {
-				c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": r.Header.Get("Content-Type")})
+			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) && !(other != nil && other(r.Header.Get("Content-Type"))) {
+				c.fail("invalid_input.unsupported_media_type", mediaParams(r))
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bodyRule is how large the body of a request may be, the problem that says it is larger, and the media type, other than JSON, the body may have (nil: none). An
+// envelope, the changes of a stream and a file may be larger than the other bodies, each up to a limit of its own.
+func (s *Server) bodyRule(r *http.Request) (limit int64, tooLarge string, other func(string) bool) {
+	limit, tooLarge = s.maxBody, "invalid_input.body_too_large"
+	switch {
+	case r.URL.Path == envelopePath: // REQ-123: what an envelope may not be is larger than its own limit
+		limit, tooLarge = max(limit, ingestsvc.MaxEnvelopeBytes+1), "invalid_input.envelope_too_large"
+	case isStreamPush(r):
+		limit, tooLarge, other = max(limit, MaxStreamBytes+1), "invalid_input.envelope_too_large", ndjsonBody
+	case isUploadPost(r):
+		limit, other = max(limit, UploadMaxBytes+uploadSlack), multipartBody
+	}
+	return limit, tooLarge, other
 }
 
 func carriesBody(method string) bool {
@@ -226,4 +232,18 @@ func isStreamPush(r *http.Request) bool {
 
 func ndjsonBody(contentType string) bool {
 	return strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0])) == "application/x-ndjson"
+}
+
+// mediaParams are the params of a body in a media type the route does not take: the type that came, and the type to send when the route takes a file or a stream.
+func mediaParams(r *http.Request) map[string]any {
+	params := map[string]any{"content_type": r.Header.Get("Content-Type")}
+	switch {
+	case isUploadPost(r):
+		params["message"] = "The upload takes a body of the media type multipart/form-data, and this one is " + r.Header.Get("Content-Type") + "."
+		params["fix"] = "Send the file as multipart/form-data: the part named file holds the file, and the dataset is named by the query ?dataset= or by a part named dataset."
+	case isStreamPush(r):
+		params["message"] = "The push of a stream takes a body of the media type application/x-ndjson, and this one is " + r.Header.Get("Content-Type") + "."
+		params["fix"] = "Send one JSON object a line as application/x-ndjson."
+	}
+	return params
 }

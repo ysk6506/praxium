@@ -14,6 +14,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgingest"
 	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
 
@@ -39,6 +40,8 @@ type graphDesk struct {
 	log *slog.Logger
 	// audit is the durable audit record, where each open of the password of a store is written (ADR-0194 7).
 	audit access.AuditLog
+	// rec is the record of the runs on the pool of the graph stores, which the desk of the KGs keeps its jobs and requests in (ADR-0254).
+	rec *pgingest.Store
 }
 
 var _ httpapi.GraphStoreService = (*graphDesk)(nil)
@@ -68,7 +71,7 @@ func serveGraphStores(ctx context.Context, p serverPlan, d wiring, on servedStor
 		return servedRegistry(on).Hash()
 	}
 	g := &graphDesk{stores: keeper, cp: cp, cat: on.store, loc: secretLocation{dataDir: p.opts.storeDataDir, keyFile: p.opts.sources.keyFile}, w: d, audit: on.audit,
-		clock: d.clock, ids: d.ids, set: set, log: on.log}
+		clock: d.clock, ids: d.ids, set: set, log: on.log, rec: keeper}
 	cp.login = g.login
 	// the graphs are brought to the set of the definitions the server holds when it changes, with no run of a source, and once at the start (ADR-0217)
 	if on.follow != nil {
@@ -370,9 +373,15 @@ func (c *falkorCopy) rebuild(kg graph.KGID, again bool) {
 }
 
 func (c *falkorCopy) rebuildOnce(kg graph.KGID) {
+	ctx, done := c.cancelable(kg)
+	defer done()
 	row, err := c.kgs.GetKG(c.base, kg.String())
 	if err == nil {
-		_, _, err = c.sync(c.base, row, true)
+		_, _, err = c.sync(ctx, row, true)
+	}
+	if err != nil && ctx.Err() != nil && c.base.Err() == nil {
+		c.keepCanceled(row)
+		return
 	}
 	if err != nil && c.log != nil {
 		c.log.Warn("praxium could not copy the KG into FalkorDB again", slog.String("kg", kg.String()), slog.String("code", string(kernel.CodeOf(err))), slog.String("cause", ingest.CauseText(err)))

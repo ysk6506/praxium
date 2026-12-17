@@ -448,7 +448,7 @@ func (c *call) requestReview() {
 		if p, err := ch.Svc.Proposal(c.r.Context(), id); err == nil {
 			if ans, has, ok := c.dryRun(ch, p, false); !ok {
 				return nil, errAnswered
-			} else if has && !c.migrationGate(ans) {
+			} else if has && !c.migrationGate(ch, p, ans) {
 				return nil, errAnswered
 			}
 		}

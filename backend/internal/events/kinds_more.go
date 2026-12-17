@@ -15,7 +15,7 @@ var runStages = []string{"receiving", "computing", "awaiting_confirmation", "app
 var (
 	closeReasons   = []string{"abandoned", "rejected", "superseded"}
 	setOrigins     = []string{"change", "import", "bootstrap", "restore"}
-	runTriggers    = []string{"manual", "schedule", "push", "refresh"}
+	runTriggers    = []string{"manual", "schedule", "push", "refresh", "webhook_signal"}
 	sealKinds      = []string{"sync", "merge", "periodic"}
 	healthStates   = []string{"healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"}
 	progressUnits  = []string{"rows"}

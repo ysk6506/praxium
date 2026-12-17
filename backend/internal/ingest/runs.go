@@ -109,6 +109,9 @@ const (
 	// objects of a source again. Their rows are in the memory of the server that started them.
 	TriggerPush    = "push"
 	TriggerRefresh = "refresh"
+	// TriggerWebhookSignal is a run that a signal of a receiving webhook of the kind signal started: the source said it changed (ADR-0256 decision 3). The run keeps where the signal
+	// came from (RunOpen.TriggerRef).
+	TriggerWebhookSignal = "webhook_signal"
 )
 
 // The reasons a run is applied after confirmation although it was started to be applied at once (RunOpen.ApplyReason).
@@ -134,7 +137,9 @@ type RunOpen struct {
 	ApplyMode string
 	// ApplyReason says why the run is applied after confirmation when it was not asked to be (ApplyReasonFirstRun, ApplyReasonSchedule); empty for a run that is applied
 	// as it was asked (ADR-0252).
-	ApplyReason   string
+	ApplyReason string
+	// TriggerRef says what started the run when the trigger has more to say: the webhook and the id of the message of the signal (TriggerWebhookSignal); empty otherwise.
+	TriggerRef    string
 	DefinitionSet kernel.Hash
 	SourceSet     kernel.Hash
 	SetNo         int64

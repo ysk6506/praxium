@@ -135,6 +135,7 @@ func graphStoreRoutes() []routeSpec {
 		{method: http.MethodPost, path: "/v1/graph-stores/{store_id}:test", roles: graphAdmins, handle: (*call).testGraphStore, mux: "/v1/graph-stores/{store_action}"},
 		{method: http.MethodPatch, path: "/v1/kgs/{kg}", roles: graphAdmins, handle: (*call).changeKG},
 		post("/v1/kgs/{kg}/graph-store:rebuild", graphAdmins, (*call).rebuildKGGraph),
+		post("/v1/kgs/{kg}/graph-store:cancel", graphAdmins, (*call).cancelKGGraph),
 	}
 }
 
@@ -388,4 +389,35 @@ func (c *call) testGraphStore() {
 		return
 	}
 	c.ok(map[string]any{"ok": res.OK, "code": textOrNil(res.Code), "message": textOrNil(res.Message), "checked_at": res.CheckedAt.UTC().Format(time.RFC3339)}, nil)
+}
+
+// RebuildCanceler is what the desk of the graph stores may also do: stop the whole copy of a KG that runs now (ADR-0254).
+type RebuildCanceler interface {
+	// CancelRebuild stops the copy and says the KG; a KG that is not copied now is a conflict.
+	CancelRebuild(ctx context.Context, ref string) (graph.KG, error)
+}
+
+// cancelKGGraph serves POST /v1/kgs/{kg}/graph-store:cancel: the whole copy that runs is stopped, and the copy keeps what the last try says: not ok, with the code falkordb_canceled.
+func (c *call) cancelKGGraph() {
+	svc, ok := c.graphService()
+	if !ok || !c.graphReady() || !c.readIdempotent(&struct{}{}) {
+		return
+	}
+	canceler, can := svc.(RebuildCanceler)
+	if !can {
+		c.featureOff(featureGraphStores)
+		return
+	}
+	ref := c.r.PathValue("kg")
+	kg, err := canceler.CancelRebuild(c.r.Context(), ref)
+	if err != nil {
+		c.graphError(err, "kg", ref)
+		return
+	}
+	c.audit("kg_graph_store_rebuild_canceled", "kg", kg.ID.String())
+	view, ok := c.kgAnswer(kg)
+	if !ok {
+		return
+	}
+	c.ok(view, map[string]any{"allowed_actions": c.kgActions(kg)})
 }
