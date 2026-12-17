@@ -58,6 +58,14 @@ func (d serverInfoDesk) Numbers(ctx context.Context) (httpapi.ServerNumbers, err
 		Generator:        pgschema.GeneratorVersion,
 		KGs:              []httpapi.KGGenerator{},
 	}
+	rep, err := compatNow()
+	if err != nil {
+		return httpapi.ServerNumbers{}, err
+	}
+	out.Compat = httpapi.Compat{Formats: rep.Formats, Numbers: rep.Numbers, StandardModelHash: rep.Standard}
+	for _, l := range rep.Releases {
+		out.Compat.Releases = append(out.Compat.Releases, httpapi.CompatRelease{Version: l.Version, Back: l.Back, Raised: l.Raised, Changed: l.Changed})
+	}
 	if d.db == nil {
 		return out, nil
 	}

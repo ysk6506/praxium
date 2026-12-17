@@ -122,6 +122,23 @@ type compatReport struct {
 	Releases []compatLine   `json:"releases"`
 }
 
+// compatNow is the report of this build: the one `praxium version --compat` prints and GET /v1/server-info gives as its section compat (ADR-0256), made by
+// this one function so that the two cannot differ.
+func compatNow() (compatReport, error) {
+	now, err := pgschema.StandardManifest()
+	if err != nil {
+		return compatReport{}, err
+	}
+	releases, err := pgschema.Releases()
+	if err != nil {
+		return compatReport{}, err
+	}
+	rep := compatReport{Version: version, Formats: buildFormats(), Numbers: buildNumbers(), Standard: now.RegistryHash}
+	rep.Releases = compatOf(releases, version, rep.Formats, now)
+	withNumbers(rep.Releases, releases, rep.Numbers)
+	return rep, nil
+}
+
 // versionOf handles `praxium version`: what the build is, or with flags runVersionCommand.
 func versionOf(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -141,21 +158,19 @@ func runVersionCommand(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || (!*compat && *record == "") {
 		return usageFail(stderr, kernel.Errorf(kernel.CodeInvalidValue, "version takes --compat [--json] or --record NAME"), "version")
 	}
-	now, err := pgschema.StandardManifest()
-	if err == nil && *record != "" {
+	if *record != "" {
+		now, err := pgschema.StandardManifest()
+		if err != nil {
+			fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
+			return exitFailure
+		}
 		return printRecord(stdout, stderr, *record, now)
 	}
-	var releases []pgschema.Release
-	if err == nil {
-		releases, err = pgschema.Releases()
-	}
+	rep, err := compatNow()
 	if err != nil {
 		fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
 		return exitFailure
 	}
-	rep := compatReport{Version: version, Formats: buildFormats(), Numbers: buildNumbers(), Standard: now.RegistryHash}
-	rep.Releases = compatOf(releases, version, rep.Formats, now)
-	withNumbers(rep.Releases, releases, rep.Numbers)
 	if *asJSON {
 		return writeJSON(stdout, stderr, rep)
 	}

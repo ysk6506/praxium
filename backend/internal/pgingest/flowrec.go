@@ -194,6 +194,7 @@ func (s *Store) emptyStaged(ctx context.Context, tx *sql.Tx, kgID string, srcNo,
 type runTotalsCounts struct {
 	EndCause    string `json:"end_cause"`
 	ApplyReason string `json:"apply_reason"`
+	TriggerRef  string `json:"trigger_ref"`
 	// Warnings is what was told of the run after it ended (AddRunWarning).
 	Warnings []ingest.RunWarning `json:"outcome_warnings"`
 	Run      struct {
@@ -252,7 +253,7 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 		return ingest.RunTotals{}, kernel.Wrap(kernel.CodeInternal, err, "read the counts of the run")
 	}
 	out := ingest.RunTotals{Identify: in.Identify.Counts, Expand: in.Expand.Counts, Recompute: in.Recompute.Counts, Links: in.Links.Counts,
-		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision, EndCause: in.EndCause, ApplyReason: in.ApplyReason, Warnings: in.Warnings}
+		Isolate: in.Isolate.Counts, Problems: in.Problems, OtherProblems: in.ProblemsOther, Waiting: in.Waiting, WaitingRefs: in.WaitingRefs, Dormant: in.Identify.DormantCounts, Times: in.Time, RawDiff: ingest.RawDiffReport{Counts: in.RawDiff.Totals}, Guard: ingest.GuardReasonsOf(in.Guard), SourceRevision: in.Receive.SourceRevision, EndCause: in.EndCause, ApplyReason: in.ApplyReason, TriggerRef: in.TriggerRef, Warnings: in.Warnings}
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}

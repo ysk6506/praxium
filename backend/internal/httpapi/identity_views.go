@@ -33,7 +33,7 @@ func principalView(p access.Principal) map[string]any {
 	return map[string]any{
 		"id": p.ID, "kind": string(p.Kind), "display_name": p.DisplayName, "description": p.Description,
 		"roles": roleNames(p.Roles), "state": state, "created_at": timeText(p.CreatedAt), "created_by": p.CreatedBy,
-		"disabled_at": timeText(p.DisabledAt),
+		"disabled_at": timeText(p.DisabledAt), "external": p.External, "etag": principalETag(p),
 	}
 }
 
@@ -42,11 +42,16 @@ func tokenView(t access.TokenInfo) map[string]any {
 	if t.RevokedBy != "" {
 		revokedBy = t.RevokedBy
 	}
+	var replacedBy any
+	if t.ReplacedBy != "" {
+		replacedBy = t.ReplacedBy
+	}
 	return map[string]any{
 		"id": t.ID, "owner": t.Owner, "owner_kind": string(t.OwnerKind), "roles": roleNames(t.Roles),
 		"description": t.Description, "state": string(t.State), "created_at": timeText(t.CreatedAt),
 		"created_by": t.CreatedBy, "expires_at": timeText(t.ExpiresAt), "last_used_at": timeText(t.LastUsedAt),
 		"revoked_at": timeText(t.RevokedAt), "revoked_by": revokedBy,
+		"replaced_by": replacedBy, "rotated_at": timeText(t.RotatedAt),
 	}
 }
 
@@ -62,7 +67,7 @@ func principalList(items []access.Principal) *listDef {
 			"created_at": p.CreatedAt.UTC().Format(time.RFC3339),
 		}})
 	}
-	return finishFields(d, "id", "kind", "display_name", "description", "roles", "state", "created_at", "created_by", "disabled_at")
+	return finishFields(d, "id", "kind", "display_name", "description", "roles", "state", "created_at", "created_by", "disabled_at", "external", "etag")
 }
 
 func tokenList(items []access.TokenInfo) *listDef {
@@ -77,7 +82,7 @@ func tokenList(items []access.TokenInfo) *listDef {
 		}})
 	}
 	return finishFields(d, "id", "owner", "owner_kind", "roles", "description", "state", "created_at", "created_by",
-		"expires_at", "last_used_at", "revoked_at", "revoked_by")
+		"expires_at", "last_used_at", "revoked_at", "revoked_by", "replaced_by", "rotated_at")
 }
 
 // finishFields fixes the closed list of selectable fields, which must not depend on whether the list has rows.

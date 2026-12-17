@@ -90,6 +90,5 @@ export type {
   SyncRunStage,
   SyncRunStart,
   SyncRunWarning,
-  TypeCount,
 } from "./generated/types-names-02";
-export type { Valid } from "./generated/types-names-03";
+export type { TypeCount, Valid } from "./generated/types-names-03";

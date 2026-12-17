@@ -28,6 +28,8 @@ import (
 type sourceKit struct {
 	w   wiring
 	loc secretLocation
+	// hookLoc is where the keys of the receiving webhooks are: the data folder and the webhook key file (-webhook-key-file; empty is the default place).
+	hookLoc secretLocation
 	// self is the address the server listens on; no source may reach it (ADR-0091, the twelfth risk).
 	self netip.AddrPort
 	// plain and deny are the operator's lists (-source-plaintext-ranges, -source-deny-ranges).
@@ -75,7 +77,7 @@ func newSourceKit(o serveOptions, w wiring, addr net.Addr) (*sourceKit, error) {
 	if err != nil {
 		return nil, err
 	}
-	kit := &sourceKit{trial: trial, w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, self: self, plain: plain, deny: deny,
+	kit := &sourceKit{trial: trial, w: w, loc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.keyFile}, hookLoc: secretLocation{dataDir: o.storeDataDir, keyFile: o.sources.webhookKeyFile}, self: self, plain: plain, deny: deny,
 		ownDB: own, resolve: systemLookup, rng: kernel.NewSystemRng()}
 	if o.sources.inbox != "" {
 		if kit.inbox, err = openInboxFolder(o.sources.inbox); err != nil {

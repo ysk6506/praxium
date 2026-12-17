@@ -41,22 +41,26 @@ example:
   praxium whoami
 `},
 	"admin": {
-		usage: "usage: praxium admin bootstrap|issue-token|user|account|token ...",
+		usage: "usage: praxium admin bootstrap|issue-token|user|account|token|webhook-key ...",
 		body: `Manages who may call the server. Every answer says who; passwords do not exist, access tokens do.
   bootstrap     (at the server, offline) make the first administrator and print its token once
   issue-token   (at the server, offline) print a new token for an existing user, to get back in
   user          list, create and disable users (people)
   account       list, create and disable service accounts (programs, such as an ingester)
   token         list, create and revoke access tokens
-The last three call the server and need the token of an administrator.
+  webhook-key   list, issue, rotate, retire and revoke the keys of the receiving webhooks of a source
+The last four call the server and need the token of an administrator (webhook-key: of an operator or an administrator).
 Run "praxium admin bootstrap --help", "praxium admin user --help" and so on.
 `},
 	"admin user": {
-		usage: "usage: praxium admin user list|create|disable ...",
+		usage: "usage: praxium admin user list|show|create|set-roles|disable|enable ...",
 		body: `Users: people who sign in with an access token.
   list                                 list users (--state active|disabled, --limit, --all)
+  show NAME                            one user with its roles and tag
   create NAME --role R [--role R] [--display-name X] [--description X]
-  disable NAME                         refuse every token of the user from now on; it cannot be undone
+  set-roles NAME --role R [--role R] --reason TEXT   the roles the user holds from now on, exactly these (kept in the audit record)
+  disable NAME                         refuse every token of the user from now on
+  enable NAME                          turn a disabled user on again; every token it held before is ended, make new ones
 
 A name is lower-case letters, digits and . _ @ - (at most 64). A user cannot hold the ingester role.
 
@@ -64,11 +68,14 @@ example:
   praxium admin user create ada --role viewer --display-name "Ada Example"
 `},
 	"admin account": {
-		usage: "usage: praxium admin account list|create|disable ...",
+		usage: "usage: praxium admin account list|create|disable|rotate-token ...",
 		body: `Service accounts: programs that call the server, such as an ingester.
   list                                 list service accounts (--state, --limit, --all)
   create NAME --role R [--role R] [--description X]
   disable NAME                         refuse every token of the account from now on
+  rotate-token NAME --token-id ID [--grace-seconds N] [--expires-in-days N] [--description X]
+                                       make a new token for the account, shown once; the old one (an id from "admin token list")
+                                       works for the grace period (default 86400, at most 604800, 0 ends it at once)
 
 A service account cannot hold the admin role.
 
@@ -88,6 +95,20 @@ any token; any other caller only its own.
 
 example:
   praxium admin token create --owner ada --role viewer --expires-in-days 30 --description "dashboard"
+`},
+	"admin webhook-key": {
+		usage: "usage: praxium admin webhook-key list|issue|rotate|retire|revoke SOURCE [WEBHOOK] ...",
+		body: `The keys the products that call the receiving webhooks of a source prove themselves with. The webhooks are the ones the definition of the source declares.
+  list SOURCE                          the webhooks of the source and whether each has a key (never a value)
+  issue SOURCE WEBHOOK                 make the first key; the secret is shown once
+  rotate SOURCE WEBHOOK                make a new version; the older ones stay good until retired; the secret is shown once
+  retire SOURCE WEBHOOK --version N    retire one version
+  revoke SOURCE WEBHOOK                delete the key with all its versions
+
+The same keys are made by "praxium secret webhook-issue" at the server; both run the same code.
+
+example:
+  praxium admin webhook-key issue crm alerts
 `},
 	"health": {
 		usage: "usage: praxium health",
@@ -135,11 +156,12 @@ example:
   praxium catalog layers
 `},
 	"kg": {
-		usage: "usage: praxium kg list|get|definitions ...",
+		usage: "usage: praxium kg list|get|definitions|raw-records ...",
 		body: `The knowledge graphs of the server.
   list                 list KGs (--role, --state, --limit, --all)
   get                  show one KG (default main)
   definitions accept   take a KG back to the definitions of the server, after a program was taken back to a release before
+  raw-records          read the raw records of a dataset of a source, with the values you may not read masked (--masks lists which columns are)
 Run "praxium kg list --help", "praxium kg get --help" or "praxium kg definitions accept --help".
 `},
 	"kg definitions": {
@@ -148,6 +170,21 @@ Run "praxium kg list --help", "praxium kg get --help" or "praxium kg definitions
 	"kg definitions accept": {
 		usage: "usage: praxium kg definitions accept [--kg main] [--dry-run]",
 		body:  kgAcceptHelp},
+	"kg raw-records": {
+		usage: "usage: praxium kg raw-records SOURCE DATASET [--kg main] [--masks] [--limit N] [--all]",
+		body: `Reads the records the KG keeps of a dataset of a source as they were received, before the mapping: the key, the fate (used, problem, filtered, unused),
+whether the record was received with the current declaration of the dataset, and each value, or the reason it is masked in brackets. It needs the role
+that inspects sources and a grant that reads the whole KG; every read is in the audit record.
+
+flags:
+  --kg KG      the KG (default main)
+  --masks      list the columns instead, with whether you read their values and why not
+  --limit N    records per page
+  --all        follow every page
+
+example:
+  praxium kg raw-records crm servers --masks
+`},
 	"kg list": {
 		usage: "usage: praxium kg list [--role R] [--state S] [--limit N] [--all]",
 		body: `Lists the KGs of the server.

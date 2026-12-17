@@ -53,6 +53,32 @@ type RunFilter struct {
 	Limit  int
 }
 
+// PendingSignal is the mark that a source changed, which a receiving webhook of the kind signal put on it in a KG and no run has answered yet (ADR-0256 decision 3): the time of
+// the first signal.
+type PendingSignal struct {
+	KG     graph.KGID
+	Source string
+	Since  time.Time
+	// Ref is where the first signal came from: the webhook and the Webhook-Id of its message ("<webhook>/<message>", the webhook alone for a message with no id).
+	Ref string
+}
+
+// SignalRefusal is why the run of a signal was not started the last time: the code of the refusal and its words (taken out of the shapes of a secret), and when.
+type SignalRefusal struct {
+	Code   string
+	Reason string
+	At     time.Time
+}
+
+// SignalState is what the record keeps of the signals of a source in one KG: whether a mark waits, since when and from where, and the cause that refused its run the last time.
+type SignalState struct {
+	KG      graph.KGID
+	Pending bool
+	Since   time.Time
+	Ref     string
+	Refused *SignalRefusal
+}
+
 // MaxRunListLimit is the most runs one page of a list holds; a larger or smaller limit is this one.
 const MaxRunListLimit = 100
 

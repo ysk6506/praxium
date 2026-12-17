@@ -87,7 +87,7 @@ func (c *call) listOK(etag string, items any, meta map[string]any) {
 		raw, _ := json.Marshal(map[string]any{"data": items, "meta": meta})
 		etag = digestETag(raw)
 	}
-	if etag != "" && c.notModified(etag) {
+	if etag != "" && c.storable() && c.notModified(etag) {
 		return
 	}
 	c.ok(items, meta)
