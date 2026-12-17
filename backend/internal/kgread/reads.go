@@ -204,5 +204,5 @@ func (s *Service) Flapping(ctx context.Context, req Request, in query.FlappingIn
 	if err != nil {
 		return none, s.Refuse(req, err)
 	}
-	return Result[query.FlappingData]{Data: data, Meta: map[string]any{"kg": in.KG}}, nil
+	return Result[query.FlappingData]{Data: data, Meta: ResolveKG(ctx, s.KGs, in.KG).Fields()}, nil
 }

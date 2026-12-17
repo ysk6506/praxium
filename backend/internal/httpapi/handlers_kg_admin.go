@@ -137,13 +137,15 @@ func deletionProposal(d KGDeletion) definitions.Proposal {
 	return definitions.Proposal{ContentHash: d.ContentHash, Approvals: d.Approvals}
 }
 
-func deletionView(d KGDeletion) map[string]any {
+// deletionView names the KG as every answer does (kg and kg_alias), and keeps its name, which the record holds after the KG is gone.
+func (c *call) deletionView(d KGDeletion) map[string]any {
 	view := map[string]any{
-		"id": kernel.DeletionRef(d.No), "kg": map[string]any{"id": d.KG, "name": d.KGName}, "state": d.State, "risk": string(proposalcheck.R3),
+		"id": kernel.DeletionRef(d.No), "kg": d.KG, "kg_name": d.KGName, "state": d.State, "risk": string(proposalcheck.R3),
 		"requested_by": d.RequestedBy, "reason": textOrNil(d.Reason), "requested_at": d.RequestedAt.UTC().Format(time.RFC3339),
 		"content_hash": d.ContentHash, "ended_at": nil, "error": nil,
 		"approvals": approvalViews(d.Approvals),
 	}
+	c.putKG(view, "kg")
 	if d.EndedAt != nil {
 		view["ended_at"] = d.EndedAt.UTC().Format(time.RFC3339)
 	}
@@ -198,7 +200,7 @@ func (c *call) requestKGDeletion() {
 	}
 	c.audit("kg_deletion_requested", "deletion_id", kernel.DeletionRef(d.No), "kg", kg.ID.String(), "risk", string(proposalcheck.R3))
 	c.w.Header().Set("Location", "/v1/kg-deletions/"+kernel.DeletionRef(d.No))
-	c.accepted(deletionView(d), c.deletionMeta(d))
+	c.accepted(c.deletionView(d), c.deletionMeta(d))
 }
 
 func (c *call) deletionNumber(text string) (int64, bool) {
@@ -221,9 +223,9 @@ func (c *call) listKGDeletions() {
 	}
 	def := &listDef{filters: map[string][]string{"state": opsText}, sorts: []string{"requested_at"}, defSort: []string{"-requested_at"}}
 	for _, d := range items {
-		def.rows = append(def.rows, row{id: kernel.DeletionRef(d.No), out: deletionView(d), vals: map[string]any{"state": d.State, "requested_at": d.RequestedAt.UTC().Format(time.RFC3339)}})
+		def.rows = append(def.rows, row{id: kernel.DeletionRef(d.No), out: c.deletionView(d), vals: map[string]any{"state": d.State, "requested_at": d.RequestedAt.UTC().Format(time.RFC3339)}})
 	}
-	c.serveList(finishFields(def, "id", "kg", "state", "risk", "requested_by", "reason", "requested_at", "content_hash", "ended_at", "error", "approvals", "approval_requirements"), "kg-deletions", bodyETag, nil)
+	c.serveList(finishFields(def, "id", "kg", "kg_alias", "kg_name", "state", "risk", "requested_by", "reason", "requested_at", "content_hash", "ended_at", "error", "approvals", "approval_requirements"), "kg-deletions", bodyETag, nil)
 }
 
 func (c *call) getKGDeletion() {
@@ -241,7 +243,7 @@ func (c *call) getKGDeletion() {
 		c.kgAdminError(err, "kg-deletion", id)
 		return
 	}
-	c.kgOK(deletionView(d), c.deletionMeta(d))
+	c.kgOK(c.deletionView(d), c.deletionMeta(d))
 }
 
 // approvalRefused answers a deletion that this caller may not approve: the one who asked for it does not (unless the deployment allows the single approval), and nobody approves twice.
@@ -299,10 +301,10 @@ func (c *call) approveKGDeletion() {
 	}
 	c.audit("kg_deletion_approved", "deletion_id", id, "kg", d.KG, "solo", solo, "met", met)
 	if met {
-		c.accepted(deletionView(d), c.deletionMeta(d))
+		c.accepted(c.deletionView(d), c.deletionMeta(d))
 		return
 	}
-	c.ok(deletionView(d), c.deletionMeta(d))
+	c.ok(c.deletionView(d), c.deletionMeta(d))
 }
 
 func (c *call) cancelKGDeletion() {
@@ -324,14 +326,15 @@ func (c *call) cancelKGDeletion() {
 		return
 	}
 	c.audit("kg_deletion_canceled", "deletion_id", id, "kg", d.KG)
-	c.ok(deletionView(d), c.deletionMeta(d))
+	c.ok(c.deletionView(d), c.deletionMeta(d))
 }
 
-func rekeyView(r KGRekey) map[string]any {
+func (c *call) rekeyView(r KGRekey) map[string]any {
 	view := map[string]any{
 		"id": kernel.RekeyRef(r.No), "kg": r.KG, "state": r.State, "requested_by": r.RequestedBy, "requested_at": r.RequestedAt.UTC().Format(time.RFC3339),
 		"ended_at": nil, "cancel_asked": r.CancelAsked, "result": nil, "error": nil,
 	}
+	c.putKG(view, "kg")
 	if r.EndedAt != nil {
 		view["ended_at"] = r.EndedAt.UTC().Format(time.RFC3339)
 	}
@@ -379,7 +382,7 @@ func (c *call) startKGRekey() {
 	}
 	c.audit("kg_rekey_started", "rekey_id", kernel.RekeyRef(r.No), "kg", kg.ID.String())
 	c.w.Header().Set("Location", "/v1/kgs/"+kg.ID.String()+"/rekeys/"+kernel.RekeyRef(r.No))
-	c.accepted(rekeyView(r), c.rekeyMeta(r))
+	c.accepted(c.rekeyView(r), c.rekeyMeta(r))
 }
 
 func (c *call) listKGRekeys() {
@@ -394,9 +397,9 @@ func (c *call) listKGRekeys() {
 	}
 	def := &listDef{filters: map[string][]string{"state": opsText}, sorts: []string{"requested_at"}, defSort: []string{"-requested_at"}}
 	for _, r := range items {
-		def.rows = append(def.rows, row{id: kernel.RekeyRef(r.No), out: rekeyView(r), vals: map[string]any{"state": r.State, "requested_at": r.RequestedAt.UTC().Format(time.RFC3339)}})
+		def.rows = append(def.rows, row{id: kernel.RekeyRef(r.No), out: c.rekeyView(r), vals: map[string]any{"state": r.State, "requested_at": r.RequestedAt.UTC().Format(time.RFC3339)}})
 	}
-	c.serveList(finishFields(def, "id", "kg", "state", "requested_by", "requested_at", "ended_at", "cancel_asked", "result", "error"), "kg-rekeys", bodyETag, nil)
+	c.serveList(finishFields(def, "id", "kg", "kg_alias", "state", "requested_by", "requested_at", "ended_at", "cancel_asked", "result", "error"), "kg-rekeys", bodyETag, nil)
 }
 
 func (c *call) rekeyNumber(text string) (int64, bool) {
@@ -422,7 +425,7 @@ func (c *call) getKGRekey() {
 		c.kgAdminError(err, "kg-rekey", id)
 		return
 	}
-	c.kgOK(rekeyView(r), c.rekeyMeta(r))
+	c.kgOK(c.rekeyView(r), c.rekeyMeta(r))
 }
 
 func (c *call) cancelKGRekey() {
@@ -444,5 +447,5 @@ func (c *call) cancelKGRekey() {
 		return
 	}
 	c.audit("kg_rekey_cancel_asked", "rekey_id", id, "kg", kg.ID.String())
-	c.accepted(rekeyView(r), c.rekeyMeta(r))
+	c.accepted(c.rekeyView(r), c.rekeyMeta(r))
 }

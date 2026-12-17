@@ -1032,6 +1032,13 @@
             "description": "The KG the root cause is in.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "members": {
             "description": "The resources under it that the caller sees; empty when it is resolved.",
             "items": {
@@ -1105,6 +1112,7 @@
         "required": [
           "issue_id",
           "kg",
+          "kg_alias",
           "state",
           "root_kind",
           "root_id",
@@ -1375,6 +1383,13 @@
             "description": "The KG the root cause is in.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "members": {
             "description": "The resources under it that the caller sees; empty when it is resolved.",
             "items": {
@@ -1462,6 +1477,7 @@
         "required": [
           "issue_id",
           "kg",
+          "kg_alias",
           "state",
           "root_kind",
           "root_id",
@@ -1615,6 +1631,13 @@
                 "description": "The KG the alerts are about.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "result_complete": {
                 "$ref": "#/components/schemas/ResultComplete"
               },
@@ -1631,6 +1654,7 @@
               "trace_id",
               "result_complete",
               "kg",
+              "kg_alias",
               "some_hidden"
             ],
             "type": "object"
@@ -2446,6 +2470,13 @@
           },
           "kg": {
             "description": "The knowledge graph it concerns.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
             "type": [
               "string",
               "null"
@@ -6243,47 +6274,49 @@
         ],
         "type": "object"
       },
-      "DefinitionConflictReport": {
-        "description": "Every conflict of a branch with the main line now.",
+      "DefinitionConflictList": {
+        "description": "The conflicts of a branch with the main line now, as a list; the sets it was judged between and whether anything stops the merge are in meta.",
         "properties": {
-          "base_set_no": {
-            "description": "The base of the branch.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "clear": {
-            "description": "True when nothing stops the merge.",
-            "type": "boolean"
-          },
-          "conflicts": {
-            "description": "The conflicts.",
+          "data": {
+            "description": "The conflicts of this page; none when nothing stops the merge.",
             "items": {
               "$ref": "#/components/schemas/DefinitionConflict"
             },
             "type": "array"
           },
-          "head_set_no": {
-            "description": "The head of the main line.",
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "base_set_no",
-          "head_set_no",
-          "clear",
-          "conflicts"
-        ],
-        "type": "object"
-      },
-      "DefinitionConflictReportAnswer": {
-        "description": "The conflicts of a branch.",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/DefinitionConflictReport"
-          },
           "meta": {
-            "$ref": "#/components/schemas/Meta"
+            "description": "What is known about the answer itself.",
+            "properties": {
+              "base_set_no": {
+                "description": "The base of the branch.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "clear": {
+                "description": "True when nothing stops the merge.",
+                "type": "boolean"
+              },
+              "head_set_no": {
+                "description": "The head of the main line.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
+              },
+              "trace_id": {
+                "description": "The id of this call, for the audit record and the logs.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "trace_id",
+              "result_complete",
+              "base_set_no",
+              "head_set_no",
+              "clear"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -11548,6 +11581,13 @@
             "description": "The name of the KG.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "min_grade": {
             "description": "The lowest grade whose query schema holds the view; null when unusable.",
             "type": [
@@ -11573,6 +11613,7 @@
         },
         "required": [
           "kg",
+          "kg_alias",
           "state",
           "min_grade",
           "reason",
@@ -11781,6 +11822,13 @@
           "kg": {
             "description": "The KG the event is about; missing for an event of no KG.",
             "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kind": {
             "description": "The kind of the event, one of the codes of GET /v1/catalog/event-codes.",
@@ -12535,6 +12583,13 @@
             "description": "The KG the answer is about, as the caller named it.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "lines_read": {
             "description": "How many lines of the change feed were read to answer.",
             "type": "integer"
@@ -12558,6 +12613,7 @@
         "required": [
           "trace_id",
           "kg",
+          "kg_alias",
           "result_complete",
           "from_change_seq",
           "to_change_seq",
@@ -14034,6 +14090,13 @@
                 "description": "The id of the KG.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "trace_id": {
                 "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
@@ -14041,7 +14104,8 @@
             },
             "required": [
               "trace_id",
-              "kg"
+              "kg",
+              "kg_alias"
             ],
             "type": "object"
           }
@@ -14204,6 +14268,13 @@
                 "description": "The id of the KG.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "result_complete": {
                 "$ref": "#/components/schemas/ResultComplete"
               },
@@ -14223,6 +14294,7 @@
               "trace_id",
               "result_complete",
               "kg",
+              "kg_alias",
               "summary",
               "some_hidden"
             ],
@@ -14523,6 +14595,14 @@
       "HealthSummary": {
         "description": "How many resources the caller sees, by state.",
         "properties": {
+          "by_kind": {
+            "additionalProperties": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "description": "How many of the matching resources there are of each kind of resource (source, dataset, feed, ...), only the kinds that have one.",
+            "type": "object"
+          },
           "by_state": {
             "description": "How many are in each state.",
             "properties": {
@@ -14567,6 +14647,11 @@
             ],
             "type": "object"
           },
+          "matching": {
+            "description": "How many of them the filters of the list (or the question of the tool kg_health) matched.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "total": {
             "description": "How many resources.",
             "minimum": 0,
@@ -14575,7 +14660,9 @@
         },
         "required": [
           "total",
-          "by_state"
+          "by_state",
+          "matching",
+          "by_kind"
         ],
         "type": "object"
       },
@@ -15521,6 +15608,13 @@
                 "description": "The id of the KG the run writes.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "stage": {
                 "$ref": "#/components/schemas/SyncRunStage"
               },
@@ -15533,6 +15627,7 @@
             "required": [
               "id",
               "kg",
+              "kg_alias",
               "stage",
               "started_at",
               "ended_at"
@@ -16406,6 +16501,13 @@
             "description": "The id of the KG.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "The name of the KG.",
             "type": "string"
@@ -16433,6 +16535,7 @@
         },
         "required": [
           "kg",
+          "kg_alias",
           "name",
           "applied_set_no",
           "applied_set_hash",
@@ -16489,6 +16592,13 @@
             "description": "The id of the KG.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "leaving": {
             "description": "What the next run leaves out of the rows of now, type by type; empty when there is nothing to do. The first run after an acceptance computes the whole KG again (the definitions changed).",
             "items": {
@@ -16511,6 +16621,7 @@
         },
         "required": [
           "kg",
+          "kg_alias",
           "dry_run",
           "outcome",
           "from",
@@ -16648,23 +16759,19 @@
             "type": "string"
           },
           "kg": {
-            "additionalProperties": false,
-            "description": "The KG the request is about.",
-            "properties": {
-              "id": {
-                "description": "The id of the KG.",
-                "type": "string"
-              },
-              "name": {
-                "description": "The name of the KG.",
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "name"
-            ],
-            "type": "object"
+            "description": "The id of the KG the request is about.",
+            "type": "string"
+          },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kg_name": {
+            "description": "The name the KG had when the request was made. The request keeps it after the KG is gone.",
+            "type": "string"
           },
           "reason": {
             "description": "The reason the person gave, or null.",
@@ -16700,6 +16807,8 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
+          "kg_name",
           "state",
           "risk",
           "requested_by",
@@ -16883,6 +16992,13 @@
             "description": "The id of the KG.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "requested_at": {
             "description": "When, UTC.",
             "type": "string"
@@ -16939,6 +17055,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "state",
           "requested_by",
           "requested_at",
@@ -20086,6 +20203,13 @@
                 "description": "The KG the standing is about.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "result_complete": {
                 "$ref": "#/components/schemas/ResultComplete"
               },
@@ -20097,7 +20221,8 @@
             "required": [
               "trace_id",
               "result_complete",
-              "kg"
+              "kg",
+              "kg_alias"
             ],
             "type": "object"
           }
@@ -22550,6 +22675,13 @@
             "description": "The KG the last check prepared the query against.",
             "type": "string"
           },
+          "checked_kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "columns": {
             "description": "The columns the database gave the query when it was prepared.",
             "items": {
@@ -23899,6 +24031,13 @@
                       "description": "The id of the KG.",
                       "type": "string"
                     },
+                    "kg_alias": {
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "last_error": {
                       "description": "A code and a fixed text for the error that ended the last round; null if it ended well. It holds no value of the data.",
                       "type": [
@@ -23944,6 +24083,7 @@
                   },
                   "required": [
                     "kg",
+                    "kg_alias",
                     "name",
                     "history_floor",
                     "history_floor_at",
@@ -23982,6 +24122,13 @@
                       "description": "The identifier of the KG.",
                       "type": "string"
                     },
+                    "kg_alias": {
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "name": {
                       "description": "The name of the KG.",
                       "type": "string"
@@ -23989,6 +24136,7 @@
                   },
                   "required": [
                     "kg",
+                    "kg_alias",
                     "name"
                   ],
                   "type": "object"
@@ -24023,6 +24171,13 @@
                       "description": "The id of the KG.",
                       "type": "string"
                     },
+                    "kg_alias": {
+                      "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "name": {
                       "description": "The name of the KG.",
                       "type": "string"
@@ -24034,6 +24189,7 @@
                   },
                   "required": [
                     "kg",
+                    "kg_alias",
                     "name",
                     "generator",
                     "state"
@@ -24252,6 +24408,13 @@
                 "description": "The KG as the caller named it.",
                 "type": "string"
               },
+              "kg_alias": {
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "result_complete": {
                 "$ref": "#/components/schemas/PageComplete"
               },
@@ -24267,6 +24430,7 @@
             "required": [
               "trace_id",
               "kg",
+              "kg_alias",
               "truncated",
               "result_complete"
             ],
@@ -25163,6 +25327,13 @@
             "description": "The id of the KG the run writes.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "description": "What the run does; full is the whole read of a source. The list may grow: a client keeps a value it does not know.",
             "enum": [
@@ -25225,6 +25396,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "kind",
           "trigger",
@@ -26968,6 +27140,13 @@
             "description": "The id of the KG.",
             "type": "string"
           },
+          "kg_alias": {
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "limits": {
             "$ref": "#/components/schemas/TrialLimit"
           },
@@ -27076,6 +27255,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "stage",
           "read",
@@ -27632,147 +27812,105 @@
         ],
         "type": "object"
       },
-      "UnreadItems": {
-        "description": "What the definitions make and no caller read in the window. When the history was cut (meta.truncated) nothing is judged unread: what no kept line read is in undetermined, and these lists are empty.",
+      "UnreadItem": {
+        "description": "One thing the definitions make that nobody read in the window: an object type, an attribute of a type, or a feed. status says whether it is known that nobody read it.",
         "properties": {
-          "attributes": {
-            "description": "Attributes of the types that were read and that nobody read.",
-            "items": {
-              "properties": {
-                "attribute": {
-                  "description": "The attribute name.",
-                  "type": "string"
-                },
-                "object_type": {
-                  "description": "The object type name.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "object_type",
-                "attribute"
-              ],
-              "type": "object"
-            },
-            "type": "array"
+          "attribute": {
+            "description": "The attribute name of a row of kind attribute; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
-          "feeds": {
-            "description": "Feeds whose type and attributes were all unread.",
-            "items": {
-              "properties": {
-                "attributes": {
-                  "description": "The attribute names.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "id": {
-                  "description": "The id of the account or of the saved query.",
-                  "type": "string"
-                },
-                "item_id": {
-                  "description": "The id of the definition item.",
-                  "type": "string"
-                },
-                "object_type": {
-                  "description": "The object type name.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "object_type",
-                "attributes"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "object_types": {
-            "description": "Types nobody read.",
+          "feed_attributes": {
+            "description": "The attributes a feed fills; null for a row of another kind.",
             "items": {
               "type": "string"
             },
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           },
-          "undetermined": {
-            "$ref": "#/components/schemas/UnreadUndetermined"
+          "feed_id": {
+            "description": "The id of the account or of the saved query, for a row of kind feed; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "description": "The id of the definition item of a feed, when it has one; null for the others.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "What the row is.",
+            "enum": [
+              "object_type",
+              "attribute",
+              "feed"
+            ],
+            "type": "string"
+          },
+          "object_type": {
+            "description": "The object type name; for a feed, the type it makes.",
+            "type": "string"
+          },
+          "status": {
+            "description": "unread: no use of the window read it. undetermined: the history lost lines (meta.window.truncated), so that nobody read it is not known; what a kept line read is in neither.",
+            "enum": [
+              "unread",
+              "undetermined"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "object_types",
-          "attributes",
-          "feeds",
-          "undetermined"
+          "kind",
+          "status",
+          "object_type",
+          "attribute",
+          "feed_id",
+          "item_id",
+          "feed_attributes"
         ],
         "type": "object"
       },
-      "UnreadItemsAnswer": {
+      "UnreadItemList": {
+        "description": "A page of what nobody read in the window: a row for each type, attribute or feed. A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. When the history was cut (meta.window.truncated) nothing is judged unread: what no kept line read has status undetermined.",
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/UnreadItems"
+            "description": "The rows of this page.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadItem"
+            },
+            "type": "array"
           },
           "meta": {
-            "description": "What is known about the answer itself: the trace id and the facts the caller needs to read it.",
+            "description": "What is known about the answer itself: the trace id, the window and the definition set the question was asked of.",
             "properties": {
-              "ad_hoc_statements": {
-                "description": "How many free-form statements ran in the window. A statement names no type, so it is in no use.",
-                "type": "integer"
-              },
               "definition_set": {
                 "$ref": "#/components/schemas/DefinitionSetRef"
               },
-              "lines_read": {
-                "description": "How many lines of the audit record were read.",
-                "type": "integer"
-              },
-              "since": {
-                "description": "The first moment of the window.",
-                "format": "date-time",
-                "type": [
-                  "string",
-                  "null"
-                ]
+              "result_complete": {
+                "$ref": "#/components/schemas/ResultComplete"
               },
               "trace_id": {
                 "description": "The id of this call, for the audit record and the logs.",
                 "type": "string"
               },
-              "truncated": {
-                "description": "True when a kind of line had more lines in the window than a history reads (each kind has its own bound), so its oldest are not in it.",
-                "type": "boolean"
-              },
-              "truncated_records": {
-                "description": "Which kinds of line of the audit record were cut, each at its own bound. A use that is in no kept line may still have happened.",
-                "items": {
-                  "enum": [
-                    "mcp_read",
-                    "rest_read",
-                    "query_audit"
-                  ],
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "until": {
-                "description": "The end of the window; null is up to now.",
-                "format": "date-time",
-                "type": [
-                  "string",
-                  "null"
-                ]
+              "window": {
+                "$ref": "#/components/schemas/UsageWindow"
               }
             },
             "required": [
               "trace_id",
-              "definition_set",
-              "since",
-              "until",
-              "lines_read",
-              "truncated",
-              "truncated_records",
-              "ad_hoc_statements"
+              "result_complete",
+              "window",
+              "definition_set"
             ],
             "type": "object"
           }
@@ -27780,78 +27918,6 @@
         "required": [
           "data",
           "meta"
-        ],
-        "type": "object"
-      },
-      "UnreadUndetermined": {
-        "description": "What no kept line of the history read when the history was cut (meta.truncated). That nobody read it is not known; the lists are empty when the history was not cut.",
-        "properties": {
-          "attributes": {
-            "description": "Attributes of the types that were read, that no kept line read.",
-            "items": {
-              "properties": {
-                "attribute": {
-                  "description": "The attribute name.",
-                  "type": "string"
-                },
-                "object_type": {
-                  "description": "The object type name.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "object_type",
-                "attribute"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "feeds": {
-            "description": "Feeds whose type and attributes no kept line read.",
-            "items": {
-              "properties": {
-                "attributes": {
-                  "description": "The attribute names.",
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "id": {
-                  "description": "The id of the account or of the saved query.",
-                  "type": "string"
-                },
-                "item_id": {
-                  "description": "The id of the definition item.",
-                  "type": "string"
-                },
-                "object_type": {
-                  "description": "The object type name.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "object_type",
-                "attributes"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "object_types": {
-            "description": "Types no kept line read.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "object_types",
-          "attributes",
-          "feeds"
         ],
         "type": "object"
       },
@@ -27891,9 +27957,27 @@
             "type": "string"
           },
           "kgs": {
-            "description": "The KGs it was read in, as the caller named them.",
+            "description": "The KGs it was read in, each once, named by its id and its alias however the caller named it.",
             "items": {
-              "type": "string"
+              "description": "One KG it was read in.",
+              "properties": {
+                "kg": {
+                  "description": "The id of the KG.",
+                  "type": "string"
+                },
+                "kg_alias": {
+                  "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kg",
+                "kg_alias"
+              ],
+              "type": "object"
             },
             "type": "array"
           },
@@ -29800,6 +29884,7 @@
                       "hidden_members": 0,
                       "issue_id": "iss_0123456789abcdef",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "members": [
                         {
                           "health_state": "failing",
@@ -29833,6 +29918,7 @@
                     },
                     "hidden_count": 0,
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "result_complete": {
                       "has_more": false,
                       "next_cursor": null,
@@ -29952,6 +30038,7 @@
                     "hidden_members": 0,
                     "issue_id": "iss_0123456789abcdef",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "members": [
                       {
                         "health_state": "failing",
@@ -31209,6 +31296,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
           }
         ],
         "responses": {
@@ -31216,34 +31312,47 @@
             "content": {
               "application/json": {
                 "example": {
-                  "data": {
+                  "data": [
+                    {
+                      "class": "same_item",
+                      "code": "changed_on_main",
+                      "item_id": "item-000001",
+                      "message": "the item item-000001 was changed on the main line (D-4) after the base of the branch (D-3)"
+                    }
+                  ],
+                  "meta": {
                     "base_set_no": 3,
                     "clear": false,
-                    "conflicts": [
-                      {
-                        "class": "same_item",
-                        "code": "changed_on_main",
-                        "item_id": "item-000001",
-                        "message": "the item item-000001 was changed on the main line (D-4) after the base of the branch (D-3)"
-                      }
-                    ],
-                    "head_set_no": 4
-                  },
-                  "meta": {
+                    "head_set_no": 4,
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/DefinitionConflictReportAnswer"
+                  "$ref": "#/components/schemas/DefinitionConflictList"
                 }
               }
             },
             "description": "The conflicts.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -31274,6 +31383,11 @@
         "tags": [
           "definitions"
         ],
+        "x-list-exempt": {
+          "fields": "A conflict is a few small fields; there is nothing to leave out.",
+          "filter": "The answer is the whole set of conflicts of one branch, read once.",
+          "sort": "The conflicts come in the one fixed order the merge check finds them."
+        },
         "x-long-running": false,
         "x-required-role": [
           "read"
@@ -34142,6 +34256,7 @@
                         "applied_set_no": 12,
                         "from_seq": 41,
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "name": "main",
                         "reason": null,
                         "state": "followed"
@@ -34151,6 +34266,7 @@
                         "applied_set_no": 11,
                         "from_seq": 7,
                         "kg": "kg-0000000000000d52",
+                        "kg_alias": null,
                         "name": "lab",
                         "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is",
                         "state": "follow_pending"
@@ -34238,6 +34354,7 @@
                         "applied_set_no": 12,
                         "from_seq": 41,
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "name": "main",
                         "reason": null,
                         "state": "followed"
@@ -34247,6 +34364,7 @@
                         "applied_set_no": 11,
                         "from_seq": 7,
                         "kg": "kg-0000000000000d52",
+                        "kg_alias": null,
                         "name": "lab",
                         "reason": "follow_pending: the run 31 of the KG reads by other definitions and is not over; the KG moves to D-12 once it is",
                         "state": "follow_pending"
@@ -34389,6 +34507,7 @@
                         {
                           "checked_at": "2030-01-02T03:04:05Z",
                           "kg": "main",
+                          "kg_alias": "main",
                           "min_grade": "open",
                           "reason": null,
                           "state": "ok"
@@ -34396,6 +34515,7 @@
                         {
                           "checked_at": "2030-01-02T03:04:05Z",
                           "kg": "trial",
+                          "kg_alias": null,
                           "min_grade": null,
                           "reason": "column \"rack\" does not exist",
                           "state": "unusable"
@@ -34817,6 +34937,7 @@
                       {
                         "checked_at": "2030-01-02T03:04:05Z",
                         "kg": "main",
+                        "kg_alias": "main",
                         "min_grade": "open",
                         "reason": null,
                         "state": "ok"
@@ -34824,6 +34945,7 @@
                       {
                         "checked_at": "2030-01-02T03:04:05Z",
                         "kg": "trial",
+                        "kg_alias": null,
                         "min_grade": null,
                         "reason": "column \"rack\" does not exist",
                         "state": "unusable"
@@ -35249,12 +35371,14 @@
                       "at": "2030-01-02T03:04:05Z",
                       "data": {
                         "kg": "kg_main",
+                        "kg_alias": "main",
                         "run_id": "R-000007",
                         "source_id": "src_inventory",
                         "state": "succeeded"
                       },
                       "event_id": "ev_6f1c0a3e9d2b47a58c1e0b7d3a9f2c41",
                       "kg": "kg_main",
+                      "kg_alias": "main",
                       "kind": "sync_run_succeeded",
                       "resource": {
                         "id": "R-000007",
@@ -38303,10 +38427,9 @@
                       "ended_at": null,
                       "error": null,
                       "id": "KD-000001",
-                      "kg": {
-                        "id": "kg-63033b0ca389c35a",
-                        "name": "trial-kg"
-                      },
+                      "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
+                      "kg_name": "trial-kg",
                       "reason": "no longer used",
                       "requested_at": "2030-01-02T03:04:05Z",
                       "requested_by": "u-alice",
@@ -38415,10 +38538,9 @@
                     "ended_at": null,
                     "error": null,
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "reason": "no longer used",
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
@@ -38543,10 +38665,9 @@
                     "ended_at": null,
                     "error": null,
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "reason": "no longer used",
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
@@ -38599,10 +38720,9 @@
                     "ended_at": null,
                     "error": null,
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "reason": "no longer used",
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
@@ -38735,10 +38855,9 @@
                     "ended_at": "2030-01-02T03:05:05Z",
                     "error": null,
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "reason": "no longer used",
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
@@ -39174,10 +39293,9 @@
                     "ended_at": null,
                     "error": null,
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "reason": "no longer used",
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
@@ -39571,6 +39689,7 @@
                     },
                     "from_change_seq": null,
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "leaving": [
                       {
                         "attribute_nos": [
@@ -39835,6 +39954,7 @@
                       "change_seq": 41,
                       "generation": 1,
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -40018,6 +40138,7 @@
                       "change_seq": 41,
                       "generation": 1,
                       "kg": "kg-0123456789abcdef",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -40667,6 +40788,7 @@
                     "flapping_states": 3,
                     "from_change_seq": 4100,
                     "kg": "main",
+                    "kg_alias": "main",
                     "lines_read": 812,
                     "result_complete": {
                       "has_more": false,
@@ -41447,6 +41569,7 @@
                       "change_seq": 5,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": "kv_fedcba9876543210fedcba9876543210",
                       "volatile_as_of": "omitted"
                     },
@@ -41583,7 +41706,7 @@
     },
     "/v1/kgs/{kg}/health": {
       "get": {
-        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden. This is the one route for the health of a KG; filter with filter[health_state][in]=failing,degraded. It replaces the removed POST queries:health.",
+        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden. This is the one route for the health of a KG; filter with filter[health_state][in]=failing,degraded.",
         "operationId": "listHealth",
         "parameters": [
           {
@@ -41732,6 +41855,7 @@
                     },
                     "hidden_count": 0,
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "result_complete": {
                       "has_more": false,
                       "next_cursor": null,
@@ -41743,6 +41867,11 @@
                     },
                     "some_hidden": false,
                     "summary": {
+                      "by_kind": {
+                        "dataset": 4,
+                        "feed": 4,
+                        "source": 2
+                      },
                       "by_state": {
                         "affected_upstream": 2,
                         "degraded": 0,
@@ -41751,6 +41880,7 @@
                         "paused": 0,
                         "unknown": 1
                       },
+                      "matching": 10,
                       "total": 10
                     },
                     "trace_id": "tr-0123456789abcdef"
@@ -41896,6 +42026,7 @@
                   },
                   "meta": {
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "trace_id": "tr-0123456789abcdef"
                   }
                 },
@@ -42706,6 +42837,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -43054,6 +43186,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -43265,6 +43398,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -43866,6 +44000,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "pinned": false,
                       "sealed_version": null,
                       "volatile_as_of": "current"
@@ -44287,6 +44422,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -44519,6 +44655,7 @@
                       "error": null,
                       "id": "RK-000001",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
                       "requested_at": "2030-01-02T03:04:05Z",
                       "requested_by": "u-alice",
                       "result": null,
@@ -44633,6 +44770,7 @@
                     "error": null,
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
                     "result": null,
@@ -44754,6 +44892,7 @@
                     "error": null,
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
                     "result": null,
@@ -44876,6 +45015,7 @@
                     "error": null,
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "requested_at": "2030-01-02T03:04:05Z",
                     "requested_by": "u-alice",
                     "result": null,
@@ -45281,7 +45421,8 @@
                   "meta": {
                     "as_of": {
                       "generation": 1,
-                      "kg": "kg-63033b0ca389c35a"
+                      "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main"
                     },
                     "model_hash": "sha256:0",
                     "model_version": 1,
@@ -45590,6 +45731,7 @@
                       "change_seq": 1,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": null,
                       "volatile_as_of": "current"
                     },
@@ -47906,6 +48048,7 @@
                   ],
                   "meta": {
                     "kg": "main",
+                    "kg_alias": "main",
                     "result_complete": {
                       "has_more": false,
                       "next_cursor": null,
@@ -48677,6 +48820,7 @@
                   ],
                   "meta": {
                     "kg": "main",
+                    "kg_alias": "main",
                     "result_complete": {
                       "has_more": false,
                       "next_cursor": null,
@@ -52512,6 +52656,7 @@
                     {
                       "checked_at": "2030-01-02T03:04:05Z",
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "columns": [
                         {
                           "name": "serial",
@@ -52682,6 +52827,7 @@
                     "saved_query": {
                       "checked_at": "2030-01-02T03:04:05Z",
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "columns": [
                         {
                           "name": "serial",
@@ -53007,6 +53153,7 @@
                   "data": {
                     "checked_at": "2030-01-02T03:04:05Z",
                     "checked_kg": "main",
+                    "checked_kg_alias": "main",
                     "columns": [
                       {
                         "name": "serial",
@@ -53173,6 +53320,7 @@
                     "saved_query": {
                       "checked_at": "2030-01-02T03:04:05Z",
                       "checked_kg": "main",
+                      "checked_kg_alias": "main",
                       "columns": [
                         {
                           "name": "serial",
@@ -54724,6 +54872,7 @@
                           "history_floor": 1200,
                           "history_floor_at": "2026-01-02T03:04:05Z",
                           "kg": "kg-63033b0ca389c35a",
+                          "kg_alias": "main",
                           "last_error": null,
                           "last_ok_at": "2026-12-15T10:00:00Z",
                           "last_run_at": "2026-12-15T10:00:00Z",
@@ -54751,6 +54900,7 @@
                         {
                           "generator": 16,
                           "kg": "kg-63033b0ca389c35a",
+                          "kg_alias": "main",
                           "name": "main",
                           "state": "ready"
                         }
@@ -55876,6 +56026,7 @@
                         "ended_at": "2030-01-02T03:06:10Z",
                         "id": "R-000007",
                         "kg": "kg-63033b0ca389c35a",
+                        "kg_alias": "main",
                         "stage": "succeeded",
                         "started_at": "2030-01-02T03:04:05Z"
                       },
@@ -57735,6 +57886,7 @@
                       "guard": [],
                       "id": "R-000007",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "kind": "full",
                       "report": {
                         "at": "",
@@ -57923,6 +58075,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -58125,6 +58278,7 @@
                     ],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "2030-01-02T03:06:09.5Z",
@@ -58320,6 +58474,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -58504,6 +58659,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -58692,6 +58848,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -58907,6 +59064,7 @@
                     "guard": [],
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "kind": "full",
                     "report": {
                       "at": "",
@@ -60435,6 +60593,7 @@
                       "guard": [],
                       "id": "T-000003",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "limits": {
                         "max_records": 1000,
                         "max_requests": 300,
@@ -60693,6 +60852,7 @@
                     "guard": null,
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "limits": {
                       "max_records": 1000,
                       "max_requests": 300,
@@ -60849,6 +61009,7 @@
                     "guard": [],
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "limits": {
                       "max_records": 1000,
                       "max_requests": 300,
@@ -61081,6 +61242,7 @@
                     "guard": null,
                     "id": "T-000003",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "limits": {
                       "max_records": 1000,
                       "max_requests": 300,
@@ -62247,9 +62409,18 @@
     },
     "/v1/unread-items": {
       "get": {
-        "description": "The object types, attributes and feeds of the definitions that no caller read in the window (REQ-189). A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
+        "description": "A list with a row for each object type, attribute or feed of the definitions that no caller read in the window (REQ-189); kind says which and status whether it is known that nobody read it. A type is read when a caller read it or an attribute of it; an attribute of a type that was read is listed when nobody read it; a feed is listed when its type and all its attributes went unread. A saved query that was called counts as reading what its text names; a free-form statement names nothing and is only counted in meta. Only on a server started with -source-ingestion, which has the definitions. For administrators and auditors.",
         "operationId": "listUnreadItems",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
           {
             "description": "The window is the last so many days (30 when left out), from 1 to 3650. since and until win over it.",
             "in": "query",
@@ -62287,57 +62458,79 @@
             "content": {
               "application/json": {
                 "example": {
-                  "data": {
-                    "attributes": [
-                      {
-                        "attribute": "serial",
-                        "object_type": "PhysicalServer"
-                      }
-                    ],
-                    "feeds": [
-                      {
-                        "attributes": [
-                          "name"
-                        ],
-                        "id": "f_switches",
-                        "item_id": "item-0123456789abcdee",
-                        "object_type": "Switch"
-                      }
-                    ],
-                    "object_types": [
-                      "Switch"
-                    ],
-                    "undetermined": {
-                      "attributes": [],
-                      "feeds": [],
-                      "object_types": []
+                  "data": [
+                    {
+                      "attribute": null,
+                      "feed_attributes": null,
+                      "feed_id": null,
+                      "item_id": null,
+                      "kind": "object_type",
+                      "object_type": "Switch",
+                      "status": "unread"
+                    },
+                    {
+                      "attribute": "serial",
+                      "feed_attributes": null,
+                      "feed_id": null,
+                      "item_id": null,
+                      "kind": "attribute",
+                      "object_type": "PhysicalServer",
+                      "status": "unread"
+                    },
+                    {
+                      "attribute": null,
+                      "feed_attributes": [
+                        "name"
+                      ],
+                      "feed_id": "f_switches",
+                      "item_id": "item-0123456789abcdee",
+                      "kind": "feed",
+                      "object_type": "Switch",
+                      "status": "unread"
                     }
-                  },
+                  ],
                   "meta": {
-                    "ad_hoc_statements": 0,
                     "definition_set": {
                       "set_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                       "set_no": 13
                     },
-                    "lines_read": 40,
-                    "since": "2029-12-03T03:04:05Z",
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 3,
+                      "total": 3,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
                     "trace_id": "tr-0123456789abcdef",
-                    "truncated": false,
-                    "truncated_records": [],
-                    "until": null
+                    "window": {
+                      "ad_hoc_statements": 0,
+                      "lines_read": 40,
+                      "since": "2029-12-03T03:04:05Z",
+                      "truncated": false,
+                      "truncated_records": [],
+                      "until": null
+                    }
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/UnreadItemsAnswer"
+                  "$ref": "#/components/schemas/UnreadItemList"
                 }
               }
             },
             "description": "What nobody read.",
             "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
             }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -62368,6 +62561,11 @@
         "tags": [
           "definitions"
         ],
+        "x-list-exempt": {
+          "fields": "A row is a few small fields; there is nothing to leave out.",
+          "filter": "days already narrows the window; the answer is that window read whole.",
+          "sort": "The rows come in one fixed order: what nobody read first, then what is undetermined."
+        },
         "x-long-running": false,
         "x-required-role": [
           "admin",
@@ -62550,7 +62748,10 @@
                       "channel": "mcp",
                       "first_read_at": "2030-01-01T09:00:00Z",
                       "kgs": [
-                        "main"
+                        {
+                          "kg": "kg-63033b0ca389c35a",
+                          "kg_alias": "main"
+                        }
                       ],
                       "kind": "attribute",
                       "last_read_at": "2030-01-02T03:04:05Z",

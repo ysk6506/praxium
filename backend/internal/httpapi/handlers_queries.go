@@ -260,7 +260,7 @@ func (c *call) listSavedQueries() {
 		c.queryError(err, "saved-query", "")
 		return
 	}
-	c.serveList(savedQueryList(items), "saved-queries", "", nil)
+	c.serveList(c.savedQueryList(items), "saved-queries", "", nil)
 }
 
 // getSavedQuery serves GET /v1/saved-queries/{query_id}.
@@ -276,7 +276,7 @@ func (c *call) getSavedQuery() {
 		return
 	}
 	c.w.Header().Set("ETag", s.ETag())
-	c.ok(savedQueryView(s), nil)
+	c.ok(c.savedQueryView(s), nil)
 }
 
 // definitionBody reads the body of a definition: the document as it came and the KG to check against (check_kg, a name the document has not).
@@ -329,7 +329,7 @@ func (c *call) createSavedQuery() {
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("Location", "/v1/saved-queries/"+s.ID)
 	c.w.Header().Set("ETag", s.ETag())
-	c.created(proposedChange{state: changeMerged}.view(savedQueryView(s)))
+	c.created(proposedChange{state: changeMerged}.view(c.savedQueryView(s)))
 }
 
 // replaceSavedQuery serves PUT /v1/saved-queries/{query_id}: the whole definition, with the revision that was read as If-Match.
@@ -362,7 +362,7 @@ func (c *call) replaceSavedQuery() {
 	}
 	c.audit("saved_query_saved", "query_id", s.ID, "revision", s.Revision)
 	c.w.Header().Set("ETag", s.ETag())
-	c.ok(proposedChange{state: changeMerged}.view(savedQueryView(s)), nil)
+	c.ok(proposedChange{state: changeMerged}.view(c.savedQueryView(s)), nil)
 }
 
 // deleteSavedQuery serves DELETE /v1/saved-queries/{query_id}.
@@ -461,7 +461,7 @@ func (c *call) listEdgeDefinitions() {
 		c.queryError(err, "edge-definition", "")
 		return
 	}
-	c.serveList(edgeDefinitionList(items), "edge-definitions", "", nil)
+	c.serveList(c.edgeDefinitionList(items), "edge-definitions", "", nil)
 }
 
 // getEdgeDefinition serves GET /v1/edge-definitions/{edge_id}.
@@ -477,5 +477,5 @@ func (c *call) getEdgeDefinition() {
 		return
 	}
 	c.w.Header().Set("ETag", ItemETag(e.Revision))
-	c.ok(edgeDefinitionView(e), nil)
+	c.ok(c.edgeDefinitionView(e), nil)
 }

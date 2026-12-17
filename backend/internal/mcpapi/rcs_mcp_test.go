@@ -74,7 +74,7 @@ func TestRcsMCPObserveDuplicateAndQueryToolsAnswerAsRESTDoes(t *testing.T) {
 		t.Errorf("the summary of health is in meta: %v", sc["meta"])
 	}
 	sc, _, _ = callTool(t, rg, "q_servers_in_rack", lists["q_servers_in_rack"])
-	if m := sc["meta"].(map[string]any); m["generation"] != 2.0 || m["change_seq"] != 9.0 || len(m["columns"].([]any)) != 2 || m["kg"] != "main" {
+	if m := sc["meta"].(map[string]any); m["generation"] != 2.0 || m["change_seq"] != 9.0 || len(m["columns"].([]any)) != 2 || m["kg"] == "main" || m["kg_alias"] != "main" {
 		t.Errorf("a saved query gives the point it was read at and its columns in meta: %v", m)
 	}
 	// one thing is the data itself
@@ -85,5 +85,60 @@ func TestRcsMCPObserveDuplicateAndQueryToolsAnswerAsRESTDoes(t *testing.T) {
 	sc, _, _ = callTool(t, rg, "kg_health", map[string]any{"kg": "main-kg", "resource_kind": "source", "resource_id": "src_servers"})
 	if one, ok := sc["data"].(map[string]any); !ok || one["resource_id"] != "src_servers" {
 		t.Errorf("one resource is the data: %v", sc["data"])
+	}
+}
+
+// [REQ-1863] Every tool that reads a KG names it in meta as REST does: `kg` is the id and `kg_alias` the alias, whether the call named the KG by its alias, by its name or
+// by its id; no tool gives back the word of the request.
+func TestRcsMCPToolsNameTheKGByIDAndAliasWhateverTheCallCalledIt(t *testing.T) {
+	w := newReadWorld(t)
+	w.withObserve(t)
+	first, _ := w.withDuplicates(t)
+	desk := &cyphDesk{ans: cyphAnswer(2)}
+	fq := &fakeQueries{tools: []QueryTool{rackQuery()}, ans: QueryAnswer{Columns: []QueryColumn{{Name: "name", Type: "text"}}, Rows: [][]any{{"srv-1"}}, Generation: 2, ChangeSeq: 9}}
+	rg := readRig(t, w, func(c *Config) { c.Cypher, c.Queries = desk, fq })
+	calls := map[string]map[string]any{
+		"kg_find":           {"object_type": "Rack"},
+		"kg_get":            {"object_id": w.rackID()},
+		"kg_neighbors":      {"object_id": w.rackID()},
+		"kg_schema":         {},
+		"kg_health":         {},
+		"kg_quality":        {},
+		"kg_duplicates":     {},
+		"kg_cypher":         {"query": "MATCH (n) RETURN n.praxium_name"},
+		"q_servers_in_rack": {"rack_name": "rack-a-01"},
+	}
+	_ = first
+	var id string
+	for name, args := range calls {
+		sc, isErr, text := callTool(t, rg, name, args) // the KG is named by its alias (the default)
+		if isErr {
+			t.Errorf("%s: %s", name, text)
+			continue
+		}
+		meta, _ := sc["meta"].(map[string]any)
+		got, _ := meta["kg"].(string)
+		if got == "" || got == "main" || meta["kg_alias"] != "main" {
+			t.Errorf("%s names the KG %v with the alias %v, want its id and main: %v", name, meta["kg"], meta["kg_alias"], meta)
+			continue
+		}
+		if id == "" {
+			id = got
+		} else if got != id {
+			t.Errorf("%s names the KG %q, another tool %q", name, got, id)
+		}
+		byID := map[string]any{"kg": id}
+		for k, v := range args {
+			byID[k] = v
+		}
+		again, isErr, text := callTool(t, rg, name, byID)
+		if isErr {
+			t.Errorf("%s by the id: %s", name, text)
+			continue
+		}
+		m2, _ := again["meta"].(map[string]any)
+		if m2["kg"] != id || m2["kg_alias"] != "main" {
+			t.Errorf("%s by the id names the KG %v / %v, want %s / main", name, m2["kg"], m2["kg_alias"], id)
+		}
 	}
 }

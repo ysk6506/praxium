@@ -192,10 +192,9 @@
                 "example": {
                   "data": {
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "state": "awaiting_approval",
                     "risk": "R3",
                     "requested_by": "u-alice",
@@ -351,10 +350,9 @@
                   "data": [
                     {
                       "id": "KD-000001",
-                      "kg": {
-                        "id": "kg-63033b0ca389c35a",
-                        "name": "trial-kg"
-                      },
+                      "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
+                      "kg_name": "trial-kg",
                       "state": "awaiting_approval",
                       "risk": "R3",
                       "requested_by": "u-alice",
@@ -459,10 +457,9 @@
                 "example": {
                   "data": {
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "state": "awaiting_approval",
                     "risk": "R3",
                     "requested_by": "u-alice",
@@ -583,10 +580,9 @@
                 "example": {
                   "data": {
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "state": "awaiting_approval",
                     "risk": "R3",
                     "requested_by": "u-alice",
@@ -639,10 +635,9 @@
                 "example": {
                   "data": {
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "state": "deleting",
                     "risk": "R3",
                     "requested_by": "u-alice",
@@ -769,10 +764,9 @@
                 "example": {
                   "data": {
                     "id": "KD-000001",
-                    "kg": {
-                      "id": "kg-63033b0ca389c35a",
-                      "name": "trial-kg"
-                    },
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
+                    "kg_name": "trial-kg",
                     "state": "canceled",
                     "risk": "R3",
                     "requested_by": "u-alice",
@@ -907,6 +901,7 @@
                   "data": {
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "state": "running",
                     "requested_by": "u-alice",
                     "requested_at": "2030-01-02T03:04:05Z",
@@ -1058,6 +1053,7 @@
                     {
                       "id": "RK-000001",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": null,
                       "state": "running",
                       "requested_by": "u-alice",
                       "requested_at": "2030-01-02T03:04:05Z",
@@ -1165,6 +1161,7 @@
                   "data": {
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "state": "running",
                     "requested_by": "u-alice",
                     "requested_at": "2030-01-02T03:04:05Z",
@@ -1283,6 +1280,7 @@
                   "data": {
                     "id": "RK-000001",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "state": "running",
                     "requested_by": "u-alice",
                     "requested_at": "2030-01-02T03:04:05Z",
@@ -1827,6 +1825,7 @@
                   "data": {
                     "id": "R-000007",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": null,
                     "source_id": "src_inventory",
                     "kind": "full",
                     "trigger": "manual",

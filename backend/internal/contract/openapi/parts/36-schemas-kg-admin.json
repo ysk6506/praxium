@@ -27,20 +27,16 @@
             "description": "The id of the request: KD- and six digits."
           },
           "kg": {
-            "type": "object",
-            "description": "The KG the request is about.",
-            "properties": {
-              "id": {
-                "type": "string",
-                "description": "The id of the KG."
-              },
-              "name": {
-                "type": "string",
-                "description": "The name of the KG."
-              }
-            },
-            "required": ["id", "name"],
-            "additionalProperties": false
+            "type": "string",
+            "description": "The id of the KG the request is about."
+          },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
+          "kg_name": {
+            "type": "string",
+            "description": "The name the KG had when the request was made. The request keeps it after the KG is gone."
           },
           "state": {
             "type": "string",
@@ -127,6 +123,8 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
+          "kg_name",
           "state",
           "risk",
           "requested_by",
@@ -199,6 +197,10 @@
             "type": "string",
             "description": "The id of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "state": {
             "type": "string",
             "description": "running, succeeded, failed or canceled.",
@@ -262,6 +264,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "state",
           "requested_by",
           "requested_at",

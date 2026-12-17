@@ -36,14 +36,14 @@ const duplicatesInput = `{"type":"object","properties":{` + kgProps + `,` +
 	`"cursor":{"type":"string","description":"The cursor of meta.next_cursor of the page before."}` +
 	`},"additionalProperties":false}`
 
-const duplicatesMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"returned":{"type":"integer"},"total":{"type":"integer"},"total_relation":{"type":"string","enum":["eq","gte"]},` +
-	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"next_cursor":{"type":["string","null"]},"values_truncated":{"type":"boolean"}},"required":["kg","returned","result_complete","truncated","values_truncated"],"additionalProperties":false}`
+const duplicatesMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"returned":{"type":"integer"},"total":{"type":"integer"},"total_relation":{"type":"string","enum":["eq","gte"]},` +
+	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"next_cursor":{"type":["string","null"]},"values_truncated":{"type":"boolean"}},"required":["kg","kg_alias","returned","result_complete","truncated","values_truncated"],"additionalProperties":false}`
 
 // The data of kg_duplicates is what REST gives (ADR-0253): the candidates as a list, or the one candidate asked for as one object.
 const duplicatesOutput = `{"type":"object","properties":{"meta":` + duplicatesMetaSchema + `,"next":{"type":"string"},"data":{"type":["array","object"],"items":{"type":"object"}}},"required":["meta","next","data"],"additionalProperties":false}`
 
 type duplicatesMeta struct {
-	KG             string  `json:"kg"`
+	kgName
 	Returned       int     `json:"returned"`
 	Total          int     `json:"total,omitempty"`
 	TotalRelation  string  `json:"total_relation,omitempty"`
@@ -76,7 +76,7 @@ func runDuplicates(ctx context.Context, deps ToolDeps, c Call) Result {
 	}
 	req := request(c, kg, "")
 	if id := stringArg(obj, "candidate_id"); id != "" {
-		return duplicateOne(ctx, svc, req, id, read)
+		return duplicateOne(ctx, svc, req, id, read, deps.kgName(ctx, kg))
 	}
 	in, p := duplicateInput(obj)
 	if p != nil {
@@ -94,7 +94,7 @@ func runDuplicates(ctx context.Context, deps ToolDeps, c Call) Result {
 	if err != nil {
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
-	m := duplicatesMeta{KG: kg, Returned: len(items), Total: res.Data.Total, TotalRelation: res.Data.TotalRelation, ResultComplete: res.Data.Next == nil, Truncated: res.Data.Truncated,
+	m := duplicatesMeta{kgName: deps.kgName(ctx, kg), Returned: len(items), Total: res.Data.Total, TotalRelation: res.Data.TotalRelation, ResultComplete: res.Data.Next == nil, Truncated: res.Data.Truncated,
 		ValuesTruncated: valuesCut}
 	next := duplicatesNextList
 	if n := res.Data.Next; n != nil {
@@ -116,7 +116,7 @@ func duplicatePage(ctx context.Context, deps ToolDeps, svc *kgread.Service, req 
 	}
 }
 
-func duplicateOne(ctx context.Context, svc *kgread.Service, req kgread.Request, id string, read ReadNote) Result {
+func duplicateOne(ctx context.Context, svc *kgread.Service, req kgread.Request, id string, read ReadNote, kgn kgName) Result {
 	res, p := svc.DuplicateGet(ctx, req, id)
 	if p != nil {
 		return Result{Problem: p, Read: read}
@@ -126,7 +126,7 @@ func duplicateOne(ctx context.Context, svc *kgread.Service, req kgread.Request, 
 		return Result{Problem: &kgread.Problem{Code: "server.internal"}, Read: read}
 	}
 	read.Reads, read.Count = res.Reads, 1
-	return Result{Structured: envelope{Meta: duplicatesMeta{KG: read.KG, Returned: 1, ResultComplete: true, ValuesTruncated: valuesCut}, Next: duplicatesNextOne, Data: safe}, Read: read}
+	return Result{Structured: envelope{Meta: duplicatesMeta{kgName: kgn, Returned: 1, ResultComplete: true, ValuesTruncated: valuesCut}, Next: duplicatesNextOne, Data: safe}, Read: read}
 }
 
 // duplicateInput reads the filters of the arguments.

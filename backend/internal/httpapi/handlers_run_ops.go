@@ -189,7 +189,7 @@ func (c *call) answerSource(svc IngestService, id string, extra map[string]any) 
 		c.ingestError(err, ingestRef{source: id})
 		return
 	}
-	view := sourceView(source)
+	view := c.sourceOut(source)
 	c.addSourceControl(view, id)
 	meta := map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}}
 	for k, v := range extra {

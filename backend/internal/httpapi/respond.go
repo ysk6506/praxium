@@ -11,6 +11,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/contract"
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 )
 
 const jsonMediaType = "application/json"
@@ -29,6 +30,8 @@ type call struct {
 	m *modelView
 	// release lets go of what the call opened (the definitions of a request that change them); it runs when the handler ends.
 	release func()
+	// kgRefs holds the KGs the call has named, by what was written (kgRef).
+	kgRefs map[string]kgread.KGRef
 }
 
 // v is the view of the model the call reads with: the one it took when it started, or, for a call made outside a route, the one the

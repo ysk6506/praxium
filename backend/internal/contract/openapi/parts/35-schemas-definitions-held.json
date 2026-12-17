@@ -41,6 +41,10 @@
             "type": "string",
             "description": "The id of the KG."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "name": {
             "type": "string",
             "description": "The name of the KG."
@@ -79,6 +83,7 @@
         },
         "required": [
           "kg",
+          "kg_alias",
           "name",
           "applied_set_no",
           "applied_set_hash",

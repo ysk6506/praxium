@@ -391,6 +391,7 @@
                     {
                       "issue_id": "iss_0123456789abcdef",
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "state": "open",
                       "root_kind": "source",
                       "root_id": "src_inventory",
@@ -434,6 +435,7 @@
                       "has_more": false
                     },
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "some_hidden": false,
                     "hidden_count": 0,
                     "hidden": {
@@ -524,6 +526,7 @@
                   "data": {
                     "issue_id": "iss_0123456789abcdef",
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "state": "open",
                     "root_kind": "source",
                     "root_id": "src_inventory",

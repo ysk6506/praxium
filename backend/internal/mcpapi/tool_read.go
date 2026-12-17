@@ -86,14 +86,14 @@ const getDataSchema = `{"type":"object","properties":{"object":` + objectRefSche
 const neighborsDataSchema = `{"type":"array","items":{"type":"object"}}`
 
 // readMetaSchema is the schema of meta of the tools that read.
-const readMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
+const readMetaSchema = `{"type":"object","properties":{"kg":{"type":"string"},"kg_alias":{"type":["string","null"]},"generation":{"type":"integer"},"change_seq":{"type":"integer"},` +
 	`"evidence":{"type":"object","properties":{"fact":{"type":"integer"},"assumed":{"type":"integer"},"unknown":{"type":"integer"}},"required":["fact","assumed","unknown"],"additionalProperties":false},` +
 	`"result_complete":{"type":"boolean"},"truncated":{"type":"boolean"},"returned":{"type":"integer"},"next_cursor":{"type":["string","null"]},` +
 	`"values_truncated":{"type":"boolean"},"pinned":{"type":"boolean"},"kg_version_id":{"type":"string"},` +
 	`"counts_by_type":{"type":"array","items":{"type":"object"}},"object":` + objectRefSchema + `,"object_id":{"type":"string"},"groups":{"type":"array","items":{"type":"object"}},` +
 	`"resolved_from":{"type":"string"},"not_found":{"type":"array","items":{"type":"string"}},"from":{"type":"object"},"to":{"type":"object"},"counts":{"type":"object"},` +
 	`"health_hint":{"type":"object","properties":{"has_unhealthy_inputs":{"type":"boolean"},"worst_state":{"type":"string"},"total":{"type":"integer"},"items":{"type":"array","items":{"type":"object"}}},"required":["has_unhealthy_inputs","worst_state","total","items"],"additionalProperties":false}},` +
-	`"required":["kg","generation","change_seq","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
+	`"required":["kg","kg_alias","generation","change_seq","result_complete","truncated","returned","next_cursor","values_truncated"],"additionalProperties":false}`
 
 // outputOf is the schema of the answer of a tool that reads, around the schema of its data.
 func outputOf(data string) json.RawMessage {

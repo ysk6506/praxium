@@ -295,6 +295,7 @@
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
                     "kg": "main",
+                    "kg_alias": "main",
                     "truncated": false,
                     "result_complete": {
                       "total": null,
@@ -526,7 +527,8 @@
                       "truncated": false,
                       "has_more": false
                     },
-                    "kg": "main"
+                    "kg": "main",
+                    "kg_alias": "main"
                   }
                 }
               }
@@ -550,7 +552,7 @@
       "get": {
         "operationId": "listHealth",
         "summary": "List the health of the data",
-        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden. This is the one route for the health of a KG; filter with filter[health_state][in]=failing,degraded. It replaces the removed POST queries:health.",
+        "description": "The health of the sources, datasets, feeds, types, attributes and link types of a KG: the state (healthy, degraded, failing, paused, unknown, or affected_upstream when something it depends on in the lineage is bad), the state its own checks give, the checks, the root causes and since when it is so. The state goes down the lineage: what depends on a bad resource is affected, and the cause points at the resource that is bad itself. It gives what the caller may see, judged by the grants as the reads of the KG are; meta says whether some was hidden. This is the one route for the health of a KG; filter with filter[health_state][in]=failing,degraded.",
         "tags": ["observability"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -742,6 +744,7 @@
                       "has_more": false
                     },
                     "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main",
                     "summary": {
                       "total": 10,
                       "by_state": {
@@ -751,6 +754,12 @@
                         "paused": 0,
                         "unknown": 1,
                         "affected_upstream": 2
+                      },
+                      "matching": 10,
+                      "by_kind": {
+                        "source": 2,
+                        "dataset": 4,
+                        "feed": 4
                       }
                     },
                     "some_hidden": false,
@@ -895,7 +904,8 @@
                   },
                   "meta": {
                     "trace_id": "tr-0123456789abcdef",
-                    "kg": "kg-63033b0ca389c35a"
+                    "kg": "kg-63033b0ca389c35a",
+                    "kg_alias": "main"
                   }
                 }
               }

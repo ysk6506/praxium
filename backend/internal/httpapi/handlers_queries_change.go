@@ -335,7 +335,7 @@ func (c *call) answerWithoutProposal(svc QueryService, plan SavedQueryPlan) bool
 		return true
 	}
 	c.w.Header().Set("ETag", cur.ETag())
-	c.ok(proposedChange{state: changeUnchanged}.view(savedQueryView(cur)), nil)
+	c.ok(proposedChange{state: changeUnchanged}.view(c.savedQueryView(cur)), nil)
 	return true
 }
 
@@ -356,5 +356,5 @@ func (c *call) answerMerged(svc QueryService, plan SavedQueryPlan, out proposedC
 	if plan.New {
 		status = http.StatusCreated
 	}
-	c.writeJSON(status, jsonMediaType, envelope{Data: out.view(savedQueryView(cur)), Meta: map[string]any{"trace_id": c.trace}})
+	c.writeJSON(status, jsonMediaType, envelope{Data: out.view(c.savedQueryView(cur)), Meta: map[string]any{"trace_id": c.trace}})
 }

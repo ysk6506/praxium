@@ -112,7 +112,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if trace == "" {
 		trace = h.cfg.IDs.Next("tr")
 	}
-	a := answer{w: w, trace: trace}
+	a := answer{w: w, trace: trace, path: r.URL.Path}
 	if r.URL.Path != Path || !h.cfg.Enabled {
 		a.problem("not_found.resource", map[string]any{"resource": "route"})
 		return

@@ -316,6 +316,15 @@ func summaryOf(v observe.HealthView, matching int, byKind map[string]int) map[st
 	return map[string]any{"total": len(v.Rows), "by_state": states, "matching": matching, "by_kind": byKind}
 }
 
+// HealthSummary is the summary of the health the caller sees, in the form the question health gives it (total, by_state, matching, by_kind): REST and the tool
+// kg_health say the same words. matching is how many resources the question or the filters of the list matched and byKind counts them by kind.
+func HealthSummary(v observe.HealthView, matching int, byKind map[string]int) map[string]any {
+	if byKind == nil {
+		byKind = map[string]int{}
+	}
+	return summaryOf(v, matching, byKind)
+}
+
 // healthMeta is what rides beside the health: whether something was left out of it because the caller does not see it (the number only for a caller whose
 // scope may be told), and whether the list was cut at its limit.
 func healthMeta(v observe.HealthView, truncated bool) map[string]any {

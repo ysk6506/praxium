@@ -197,7 +197,8 @@ func (c *call) trialError(err error, kg, source string) {
 func (c *call) trialNumber(text string) (int64, bool) {
 	no, ok := kernel.ParseTrialRef(text)
 	if !ok {
-		c.notFound("trial-ingest", text)
+		c.fail("not_found.resource", map[string]any{"resource": "trial-ingest", "id": text,
+			"fix": "A trial is named by its id, T- and six digits (for example T-000003), as GET /v1/trial-ingests gives it; a bare number or any other form names no trial."})
 		return 0, false
 	}
 	return no, true
@@ -215,7 +216,7 @@ func (c *call) trialAnswer(t TrialIngest) (map[string]any, map[string]any) {
 	_, samples := c.mayReadTrial(t)
 	id := strconv.FormatInt(t.ID, 10)
 	cancel := c.abilityHint("cancel", access.AbilityEditDefinitions, "trial-ingest", id, !slicesOver(t.Stage))
-	return trialView(t, samples, c.trialOverlaps(t)), map[string]any{"allowed_actions": []allowedAction{cancel}}
+	return c.trialOut(t, samples, c.trialOverlaps(t)), map[string]any{"allowed_actions": []allowedAction{cancel}}
 }
 
 func slicesOver(stage string) bool {
@@ -292,7 +293,7 @@ var trialListDef = &listDef{
 	filters:   map[string][]string{"source_id": {"equals"}, "stage": opsEqIn},
 	sorts:     []string{"id", "started_at", "stage", "source_id"},
 	defSort:   []string{"-id"},
-	outFields: []string{"id", "kg", "source_id", "stage", "read", "created_by", "candidate", "limits", "used", "report", "guard", "reads", "end", "warnings", "times", "possible_overlaps", "possible_overlaps_total", "possible_overlaps_truncated", "possible_overlaps_hidden_total", "cancel_asked", "started_at", "ended_at", "expires_at"},
+	outFields: []string{"id", "kg", "kg_alias", "source_id", "stage", "read", "created_by", "candidate", "limits", "used", "report", "guard", "reads", "end", "warnings", "times", "possible_overlaps", "possible_overlaps_total", "possible_overlaps_truncated", "possible_overlaps_hidden_total", "cancel_asked", "started_at", "ended_at", "expires_at"},
 }
 
 // trialCursorGeneration is the generation the cursor of the list of trials is issued at.
@@ -321,7 +322,7 @@ func (c *call) listTrialIngests() {
 	}
 	def := &listDef{filters: trialListDef.filters, sorts: trialListDef.sorts, defSort: trialListDef.defSort, outFields: trialListDef.outFields}
 	for _, t := range trials {
-		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", t.ID), out: trialView(t, false, countOnly(t)), vals: map[string]any{
+		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", t.ID), out: c.trialOut(t, false, countOnly(t)), vals: map[string]any{
 			"id": int(t.ID), "started_at": timeText(t.StartedAt), "stage": t.Stage, "source_id": t.SourceID}})
 	}
 	pg, fail, cerr := def.run(lq, trialCursorGeneration)

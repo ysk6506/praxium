@@ -286,9 +286,13 @@
               "kg": {
                 "type": "string",
                 "description": "The id of the KG."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               }
             },
-            "required": ["trace_id", "kg"]
+            "required": ["trace_id", "kg", "kg_alias"]
           }
         },
         "required": ["data", "meta"]
@@ -338,9 +342,22 @@
               }
             },
             "required": ["healthy", "degraded", "failing", "paused", "unknown", "affected_upstream"]
+          },
+          "matching": {
+            "type": "integer",
+            "description": "How many of them the filters of the list (or the question of the tool kg_health) matched.",
+            "minimum": 0
+          },
+          "by_kind": {
+            "type": "object",
+            "description": "How many of the matching resources there are of each kind of resource (source, dataset, feed, ...), only the kinds that have one.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
-        "required": ["total", "by_state"]
+        "required": ["total", "by_state", "matching", "by_kind"]
       },
       "HealthList": {
         "type": "object",
@@ -368,6 +385,10 @@
                 "type": "string",
                 "description": "The id of the KG."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "summary": {
                 "$ref": "#/components/schemas/HealthSummary"
               },
@@ -384,7 +405,7 @@
                 "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "result_complete", "kg", "summary", "some_hidden"]
+            "required": ["trace_id", "result_complete", "kg", "kg_alias", "summary", "some_hidden"]
           }
         },
         "required": ["data", "meta"]
@@ -834,6 +855,10 @@
                 "type": "string",
                 "description": "The KG as the caller named it."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "truncated": {
                 "type": "boolean",
                 "description": "Whether more points matched than the limit (the same as result_complete.has_more)."
@@ -845,7 +870,7 @@
                 "$ref": "#/components/schemas/Hidden"
               }
             },
-            "required": ["trace_id", "kg", "truncated", "result_complete"]
+            "required": ["trace_id", "kg", "kg_alias", "truncated", "result_complete"]
           }
         },
         "required": ["data", "meta"]
@@ -1008,9 +1033,13 @@
               "kg": {
                 "type": "string",
                 "description": "The KG the standing is about."
+              },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
               }
             },
-            "required": ["trace_id", "result_complete", "kg"]
+            "required": ["trace_id", "result_complete", "kg", "kg_alias"]
           }
         },
         "required": ["data", "meta"]

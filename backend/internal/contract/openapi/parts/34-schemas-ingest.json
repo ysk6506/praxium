@@ -894,6 +894,10 @@
             "type": "string",
             "description": "The id of the KG the run writes."
           },
+          "kg_alias": {
+            "type": ["string", "null"],
+            "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+          },
           "source_id": {
             "type": "string",
             "description": "The id of the source the run reads."
@@ -997,6 +1001,7 @@
         "required": [
           "id",
           "kg",
+          "kg_alias",
           "source_id",
           "kind",
           "trigger",
@@ -1198,6 +1203,10 @@
                 "type": "string",
                 "description": "The id of the KG the run writes."
               },
+              "kg_alias": {
+                "type": ["string", "null"],
+                "description": "The alias the KG answers to (main for the production KG), or null for a KG that has none."
+              },
               "stage": {
                 "$ref": "#/components/schemas/SyncRunStage"
               },
@@ -1212,7 +1221,7 @@
                 "format": "date-time"
               }
             },
-            "required": ["id", "kg", "stage", "started_at", "ended_at"]
+            "required": ["id", "kg", "kg_alias", "stage", "started_at", "ended_at"]
           },
           "windows": {
             "type": "array",

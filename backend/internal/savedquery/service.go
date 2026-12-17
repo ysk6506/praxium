@@ -83,7 +83,12 @@ func (s *Service) Delete(ctx context.Context, id, actor string) error {
 	return s.remove(ctx, id)
 }
 
-// KGNo is the number of the KG a name, an id or "main" stands for; a KG that is not there is graph.CodeKGNotFound's kernel.CodeNotFound.
+// CodeKGNotFound is the code a KG that is not there carries. It is the value of graph.CodeKGNotFound (an adapter may not import the graph; a test
+// keeps the two equal), which the answer of every KG route reads as "the KG does not exist".
+const CodeKGNotFound kernel.Code = "graph_kg_not_found"
+
+// KGNo is the number of the KG a name, an id or "main" stands for; a KG that is not there is CodeKGNotFound (the answer then says the KG does not exist, not
+// that the saved query does not).
 func (s *Service) KGNo(ctx context.Context, ref string) (int64, error) {
 	var no int64
 	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
@@ -91,7 +96,7 @@ func (s *Service) KGNo(ctx context.Context, ref string) (int64, error) {
 			ORDER BY kg_no LIMIT 1`, ref).Scan(&no)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, kernel.Errorf(kernel.CodeNotFound, "no KG %q", ref)
+		return 0, kernel.Errorf(CodeKGNotFound, "no KG %q", ref)
 	}
 	return no, err
 }
@@ -123,7 +128,7 @@ func (s *Service) Check(ctx context.Context, doc Doc, kg, actor string) (*Verdic
 		kg = DefaultKG
 	}
 	no, err := s.KGNo(ctx, kg)
-	if kernel.CodeOf(err) == kernel.CodeNotFound {
+	if code := kernel.CodeOf(err); code == kernel.CodeNotFound || code == CodeKGNotFound {
 		v.Problems = append(v.Problems, problem("/sql", CodeNoKG, "there is no KG %q to prepare the query against", kg))
 		return v, nil
 	}

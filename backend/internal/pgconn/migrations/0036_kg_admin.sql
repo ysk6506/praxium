@@ -12,7 +12,7 @@
 -- KG with no foreign key, so that the request outlives the KG it deleted and still says what was deleted, by whom and with whose approval. The approvals are the
 -- records of the people who approved (who, the roles they approved with, when), never a value of the KG.
 --
--- This is an expand step: it only adds two tables.
+-- Each number sequence belongs to its table, so that it goes when the table goes. This is an expand step: it only adds two tables.
 CREATE SEQUENCE kg_rekey_job_no;
 CREATE TABLE kg_rekey_job (
     job_no           bigint      NOT NULL PRIMARY KEY,
@@ -32,6 +32,7 @@ CREATE TABLE kg_rekey_job (
 );
 CREATE UNIQUE INDEX kg_rekey_job_running ON kg_rekey_job (kg_id) WHERE state = 'running';
 CREATE INDEX kg_rekey_job_kg ON kg_rekey_job (kg_id, job_no DESC);
+ALTER SEQUENCE kg_rekey_job_no OWNED BY kg_rekey_job.job_no;
 
 CREATE SEQUENCE kg_deletion_request_no;
 CREATE TABLE kg_deletion_request (
@@ -52,3 +53,4 @@ CREATE TABLE kg_deletion_request (
 -- one open request for a KG: a second request for the same KG is the request that is there
 CREATE UNIQUE INDEX kg_deletion_request_open ON kg_deletion_request (kg_id) WHERE state IN ('awaiting_approval', 'deleting');
 CREATE INDEX kg_deletion_request_kg ON kg_deletion_request (kg_id, request_no DESC);
+ALTER SEQUENCE kg_deletion_request_no OWNED BY kg_deletion_request.request_no;

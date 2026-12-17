@@ -2,8 +2,6 @@ package httpapi
 
 import (
 	"strconv"
-
-	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
 // The rows of a query, in pages (ADR-0253 decision 5). A saved query that runs and a free-form query answer the same way: the rows are data, and meta has the
@@ -105,15 +103,7 @@ func (c *call) answerRows(a QueryAnswer, kg string, p queryPage, rows [][]any, n
 	if kg == "" {
 		kg = "main"
 	}
-	var alias any
-	if c.s.kgs != nil {
-		if rec, err := c.s.kgs.GetKG(c.r.Context(), kg); err == nil {
-			kg = rec.ID.String()
-			if rec.Role == graph.RoleProduction {
-				alias = graph.MainAlias
-			}
-		}
-	}
+	ref := c.kgRef(kg)
 	c.s.readLimits.Read(c.subject.ID, len(rows))
 	var sealed any
 	if p.pin.KGVersionID != "" {
@@ -127,11 +117,13 @@ func (c *call) answerRows(a QueryAnswer, kg string, p queryPage, rows [][]any, n
 	if next != "" {
 		cursor = next
 	}
+	// reason is the code (it is the same for every cut at the row limit) and the hint is the sentence that says what to do about it
 	var reason any
+	hint := textOrNil(a.Hint)
 	if truncated {
-		reason = textOrNil(a.Hint)
-		if reason == nil {
-			reason = "row_limit"
+		reason = "row_limit"
+		if hint == nil {
+			hint = "The answer stops at the most rows one query gives (the ceiling of the server, or the max_rows of the call); narrow the query, for example with a WHERE clause or a smaller column list."
 		}
 	}
 	total, relation := p.offset+len(rows), "eq"
@@ -139,11 +131,11 @@ func (c *call) answerRows(a QueryAnswer, kg string, p queryPage, rows [][]any, n
 		total, relation = len(a.Rows), "gte"
 	}
 	meta := map[string]any{
-		"as_of": map[string]any{"kg": kg, "kg_alias": alias, "generation": a.Generation, "change_seq": a.ChangeSeq, "sealed_version": sealed, "pinned": a.Pinned,
+		"as_of": map[string]any{"kg": ref.ID, "kg_alias": ref.AliasValue(), "generation": a.Generation, "change_seq": a.ChangeSeq, "sealed_version": sealed, "pinned": a.Pinned,
 			"volatile_as_of": volatile},
 		"result_complete": map[string]any{"total": total, "total_relation": relation, "returned": len(rows), "truncated": truncated, "reason": reason, "next_cursor": cursor,
 			"has_more": next != ""},
-		"columns": queryColumnViews(a.Columns), "elapsed_ms": a.ElapsedMS, "hint": textOrNil(a.Hint),
+		"columns": queryColumnViews(a.Columns), "elapsed_ms": a.ElapsedMS, "hint": hint,
 	}
 	c.ok(rows, meta)
 }

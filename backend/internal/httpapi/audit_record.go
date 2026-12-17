@@ -26,7 +26,7 @@ func (c *call) record(action, outcome string, attrs []any) {
 		text, isText := attrs[i+1].(string)
 		switch {
 		case key == "kg" && isText:
-			e.KG = text
+			e.KG = c.kgRef(text).ID // the record holds the id, whatever name the request used (ADR-0253 decision 4)
 		case e.TargetID == "" && isText && text != "" && contains(targetKeys, key):
 			e.TargetKind, e.TargetID = strings.TrimSuffix(key, "_id"), text
 		default:

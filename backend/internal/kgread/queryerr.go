@@ -111,12 +111,23 @@ func QueryProblemOf(err error, resource, id, kg string) (p *Problem, known bool)
 		if refused.Reason == "history_gone" && refused.Floor > 0 {
 			return HistoryExpired("", refused.Floor, refused.FloorAt, false), true
 		}
-		return refusedQuery(refused, kg), true
+		p := refusedQuery(refused, kg)
+		if resource == "saved-query" && len(p.Fields) > 0 {
+			p.Fields[0].Pointer = "" // the SQL is the one the saved query holds, not a field of this call
+		}
+		return p, true
 	}
+	return codedQueryProblem(err, resource, id, kg)
+}
+
+// codedQueryProblem is the rest of QueryProblemOf: the errors that are no type of this package and are known by the code the kernel puts on them.
+func codedQueryProblem(err error, resource, id, kg string) (p *Problem, known bool) {
 	if gone, ok := graph.HistoryGoneOf(err); ok {
 		return HistoryExpired(gone.Requested, gone.Floor, gone.FloorAt, false), true
 	}
 	switch kernel.CodeOf(err) {
+	case graph.CodeKGNotFound:
+		return NotFound("kg", kg), true
 	case kernel.CodeNotFound:
 		return NotFound(resource, id), true
 	case kernel.CodeConflict:
@@ -151,11 +162,60 @@ func refusedQuery(r *QueryRefused, kg string) *Problem {
 	case "unhardened", "internal", "cancelled":
 		return &Problem{Code: "server.unavailable", Params: why}
 	}
+	return failedQuery(r, why)
+}
+
+// failedQuery is the one code of a query that failed: the stable reason, the SQLSTATE, and what the caller wrote when that is all the database said.
+func failedQuery(r *QueryRefused, why map[string]any) *Problem {
 	if r.SQLState != "" {
 		why["sqlstate"] = r.SQLState
 	}
-	if r.Value != "" {
+	if r.Value != "" && sqlStateClass(r.SQLState) == "42" {
+		// the errors of this class (the text of the query does not fit the schema) name what the caller wrote; any other class may name a value of the data
 		why["value"] = r.Value
 	}
-	return &Problem{Code: "invalid_input.query_failed", Params: why}
+	if r.Reason == "database" {
+		why["message"] = r.Message + ": " + databaseWords(r.SQLState)
+	}
+	return &Problem{Code: "invalid_input.query_failed", Params: why, Fields: []FieldError{field("/sql", "invalid_input.field", map[string]any{"message": why["message"]})}}
+}
+
+func sqlStateClass(state string) string {
+	if len(state) < 2 {
+		return ""
+	}
+	return state[:2]
+}
+
+// databaseWords say in safe words why the database refused a query, from its SQLSTATE and no word of what it said (which may hold a value of the data).
+func databaseWords(state string) string {
+	if w, ok := databaseStateWords[state]; ok {
+		return w
+	}
+	if w, ok := databaseClassWords[sqlStateClass(state)]; ok {
+		return w
+	}
+	return "the database could not run it"
+}
+
+var databaseStateWords = map[string]string{
+	"42703": "a column the query names does not exist",
+	"42P01": "a table or view the query names does not exist",
+	"42883": "a function or operator the query uses does not exist for the types it is given",
+	"42601": "the SQL has a syntax error",
+	"42804": "the type of a value does not fit where the query uses it",
+	"42702": "a column name the query uses is ambiguous",
+	"22012": "the query divides by zero",
+	"22P02": "a value has the wrong form for its type",
+	"22003": "a number is out of the range of its type",
+}
+
+var databaseClassWords = map[string]string{
+	"42": "the SQL does not fit the schema of the KG",
+	"22": "a value of the data does not fit what the query does with it",
+	"21": "a subquery gave more rows than the query expects",
+	"23": "the query broke a rule of the data",
+	"40": "the database stopped the query because it conflicted with another",
+	"54": "the query is more complex than the database allows",
+	"0A": "the database does not support what the query asks",
 }

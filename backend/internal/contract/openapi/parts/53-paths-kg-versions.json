@@ -311,6 +311,7 @@
                       "change_seq": 5,
                       "generation": 1,
                       "kg": "kg-63033b0ca389c35a",
+                      "kg_alias": "main",
                       "sealed_version": "kv_fedcba9876543210fedcba9876543210",
                       "volatile_as_of": "omitted"
                     },

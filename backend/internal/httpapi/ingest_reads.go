@@ -16,7 +16,7 @@ import (
 var runListDef = &listDef{
 	filters: map[string][]string{"kg": {"equals"}, "source_id": {"equals"}, "stage": opsEqIn},
 	sorts:   []string{"id", "started_at", "updated_at", "stage", "kg", "source_id"},
-	outFields: []string{"id", "kg", "source_id", "kind", "trigger", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
+	outFields: []string{"id", "kg", "kg_alias", "source_id", "kind", "trigger", "apply_mode", "apply_mode_reason", "stage", "started_at", "updated_at", "ended_at", "end", "accept", "cancel_asked_at", "report",
 		"guard", "warnings", "times", "review"},
 }
 
@@ -68,7 +68,7 @@ func (c *call) listSyncRuns() {
 	}
 	items := make([]map[string]any, 0, len(kept))
 	for _, r := range kept {
-		items = append(items, project(runView(sees.shown(r)), lq.fields))
+		items = append(items, project(c.runOut(sees.shown(r)), lq.fields))
 	}
 	var total any
 	if lq.total {
@@ -127,7 +127,7 @@ func (c *call) sortedRuns(svc IngestService, sees *sight, f ingestsvc.Filter, lq
 	}
 	def := &listDef{sorts: runListDef.sorts, outFields: runListDef.outFields}
 	for _, r := range runs {
-		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", r.ID), out: runView(sees.shown(r)), vals: map[string]any{
+		def.rows = append(def.rows, row{id: fmt.Sprintf("%020d", r.ID), out: c.runOut(sees.shown(r)), vals: map[string]any{
 			"id": int(r.ID), "started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "stage": string(r.Stage), "kg": r.KG, "source_id": r.Source}})
 	}
 	lq.frozenFP, lq.filters = lq.fingerprint(), nil // the service has applied the filters, and the cursor still holds them
@@ -249,14 +249,14 @@ func runFilterValue(cond condition) bool {
 }
 
 // sourceList is the sources as a list the closed grammar reads: filtered by the adapter, sorted by the name (the id comes last).
-func sourceList(sources []ingestsvc.SourceInfo) *listDef {
+func (c *call) sourceList(sources []ingestsvc.SourceInfo) *listDef {
 	d := &listDef{
 		filters:   map[string][]string{"adapter": opsEqIn},
 		sorts:     []string{"name"},
 		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "held", "id", "kafka", "last_run", "name", "paused", "revision", "windows"},
 	}
 	for _, s := range sources {
-		d.rows = append(d.rows, row{id: s.ID, out: sourceView(s), vals: map[string]any{"adapter": s.Adapter, "name": s.Name}})
+		d.rows = append(d.rows, row{id: s.ID, out: c.sourceOut(s), vals: map[string]any{"adapter": s.Adapter, "name": s.Name}})
 	}
 	return d
 }
@@ -280,7 +280,7 @@ func (c *call) listSources() {
 			kept = append(kept, s)
 		}
 	}
-	def := sourceList(kept)
+	def := c.sourceList(kept)
 	for _, r := range def.rows {
 		c.addSourceControl(r.out, r.id)
 	}
@@ -306,7 +306,7 @@ func (c *call) getSource() {
 		c.notFound("source", id)
 		return
 	}
-	view := sourceView(source)
+	view := c.sourceOut(source)
 	c.addSourceControl(view, id)
 	if c.notModified(tagOf(view)) {
 		return

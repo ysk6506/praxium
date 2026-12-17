@@ -51,7 +51,7 @@ func TestCyphAnswersWithTheGraphItWasReadFrom(t *testing.T) {
 	// ADR-0253: the rows are the data, as REST gives them; the columns, the time and whether the rows were cut are in meta
 	rows, _ := sc["data"].([]any)
 	if meta["kg_version_id"] != "v-0123456789abcdef" || meta["applied_seq"] != 41.0 || meta["loaded_at"] != "2030-01-02T03:04:05Z" || meta["graph"] != "praxium_main" ||
-		meta["returned"] != 2.0 || meta["result_complete"] != true || meta["max_sensitivity"] != "open" || meta["kg"] != "main" {
+		meta["returned"] != 2.0 || meta["result_complete"] != true || meta["max_sensitivity"] != "open" || meta["kg"] == "main" || meta["kg_alias"] != "main" {
 		t.Errorf("meta %v", meta)
 	}
 	if cols, _ := meta["columns"].([]any); len(rows) != 2 || len(cols) != 1 || cols[0] != "n.praxium_name" || meta["elapsed_ms"] != 4.0 || meta["truncated"] != false ||
@@ -67,8 +67,9 @@ func TestCyphAnswersWithTheGraphItWasReadFrom(t *testing.T) {
 		t.Errorf("the call %+v", c)
 	}
 	_, _, brief := callTool(t, rg, "kg_cypher", map[string]any{"query": "RETURN 1"})
-	if strings.Contains(brief, "elapsed_ms") {
-		t.Error("brief has no time")
+	// ADR-0253: the time of the query is in meta whatever the detail is, as REST gives it
+	if !strings.Contains(brief, "elapsed_ms") {
+		t.Error("meta has the time of the query in brief too")
 	}
 }
 

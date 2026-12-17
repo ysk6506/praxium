@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/kgread"
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
@@ -134,7 +135,9 @@ func (c *call) queryMetrics() {
 		next = encodeCursor(cursorBody{Gen: metricsCursorGeneration, Query: fp, ID: at.At.Format(time.RFC3339Nano),
 			Keys: []string{strconv.FormatInt(at.Run, 10), at.Kind, at.ID, at.Metric, at.Detail}})
 	}
-	c.ok(items, map[string]any{"kg": req.KG, "truncated": truncated, "result_complete": c.pagedComplete(nil, len(items), next, false, nil)})
+	meta := c.kgRef(req.KG).Fields()
+	meta["truncated"], meta["result_complete"] = truncated, c.pagedComplete(nil, len(items), next, false, nil)
+	c.ok(items, meta)
 }
 
 // metricsCursorGeneration is the generation the cursor of the points is issued at: the points of the past do not change, so a cursor does not go stale.
@@ -181,7 +184,7 @@ func (c *call) listObjectives() {
 			"target_kind": o.Target.Kind, "target_id": o.Target.ID, "miss_ratio": st.MissRatio}})
 	}
 	d = finishFields(d, "objective_id", "target", "kind", "threshold", "severity", "period", "allowed_miss", "met", "missed", "unknown", "miss_ratio", "unknown_share", "budget_left", "state", "latest")
-	c.serveList(d, "", bodyETag, map[string]any{"kg": req.KG}, "kg")
+	c.serveList(d, "", bodyETag, c.kgRef(req.KG).Fields(), "kg")
 }
 
 // listHealth serves GET /v1/kgs/{kg}/health: the health of what the caller sees in the KG with the summary by state (REQ-181).
@@ -201,17 +204,22 @@ func (c *call) listHealth() {
 			"own_state": r.Own, "since": r.Since.UTC().Format(time.RFC3339)}})
 	}
 	d = finishFields(d, "resource_kind", "resource_id", "health_state", "own_state", "checks", "cause_refs", "since", "evaluated_at", "definition_set")
-	extra := healthExtra(v)
-	c.serveList(d, "", bodyETag, extra)
+	d.meta = func(matched []row) map[string]any {
+		kinds := map[string]int{}
+		for _, r := range matched {
+			if k, ok := r.vals["resource_kind"].(string); ok {
+				kinds[k]++
+			}
+		}
+		return map[string]any{"summary": kgread.HealthSummary(v, len(matched), kinds)}
+	}
+	c.serveList(d, "", bodyETag, c.healthExtra(v))
 }
 
-// healthExtra is what rides beside the health list: the summary by state and whether something is hidden from the caller.
-func healthExtra(v observe.HealthView) map[string]any {
-	states := map[string]int{}
-	for _, st := range []string{observe.Healthy, observe.Degraded, observe.Failing, observe.Paused, observe.Unknown, observe.AffectedUpstream} {
-		states[st] = v.ByState[st]
-	}
-	m := map[string]any{"kg": v.KG, "summary": map[string]any{"total": len(v.Rows), "by_state": states}, "some_hidden": v.AnyHid}
+// healthExtra is what rides beside the health list: the KG and whether something is hidden from the caller.
+func (c *call) healthExtra(v observe.HealthView) map[string]any {
+	m := c.kgRef(v.KG).Fields()
+	m["some_hidden"] = v.AnyHid
 	if v.Hidden != nil {
 		m["hidden_count"] = *v.Hidden
 	}
@@ -228,7 +236,7 @@ func (c *call) healthOne() {
 		c.failProblem(p)
 		return
 	}
-	c.ok(d.View(), map[string]any{"kg": d.Row.KG})
+	c.ok(d.View(), c.kgRef(d.Row.KG).Fields())
 }
 
 // askQuality serves POST /v1/kgs/{kg}/queries:quality.
