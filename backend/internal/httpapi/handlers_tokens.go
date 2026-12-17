@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -94,7 +96,7 @@ func (c *call) issueToken() {
 	for _, r := range body.Roles {
 		role, known := access.ParseRole(r)
 		if !known {
-			c.fail("invalid_input.field", nil, field("/roles", "invalid_input.field_format", map[string]any{"reason": "unknown role " + r}))
+			c.fail("invalid_input.field", nil, field("/roles", "invalid_input.field_format", map[string]any{"reason": "The role " + strconv.Quote(r) + " is not one of the eight roles: " + strings.Join(allRoleNames(), ", ") + "."}))
 			return
 		}
 		req.Roles = append(req.Roles, role)

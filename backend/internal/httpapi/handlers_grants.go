@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
@@ -138,7 +139,7 @@ func (c *call) createGrant() {
 	}
 	role, known := access.ParseRole(body.Role)
 	if !known {
-		c.fail("invalid_input.field", nil, field("/role", "invalid_input.field_format", map[string]any{"reason": "not one of the eight roles"}))
+		c.fail("invalid_input.field", nil, field("/role", "invalid_input.field_format", map[string]any{"reason": "The role must be one of the eight roles: " + strings.Join(allRoleNames(), ", ") + "."}))
 		return
 	}
 	req := access.GrantRequest{SubjectID: body.SubjectID, Role: role, Scope: access.Scope{KGs: body.Scope.KGs, Members: body.Scope.Members, Conditions: body.Scope.Conditions},
@@ -156,7 +157,7 @@ func (c *call) createGrant() {
 		for _, r := range body.Delegate.GrantableRoles {
 			gr, known := access.ParseRole(r)
 			if !known {
-				c.fail("invalid_input.field", nil, field("/delegate/grantable_roles", "invalid_input.field_format", map[string]any{"reason": "unknown role " + r}))
+				c.fail("invalid_input.field", nil, field("/delegate/grantable_roles", "invalid_input.field_format", map[string]any{"reason": "The role " + strconv.Quote(r) + " is not one of the eight roles: " + strings.Join(allRoleNames(), ", ") + "."}))
 				return
 			}
 			d.GrantableRoles = append(d.GrantableRoles, gr)
@@ -256,3 +257,6 @@ func (c *call) listAuditRecords() {
 func (c *call) grantActions(g access.Grant) map[string]any {
 	return actionsMeta(c.abilityHint("revoke", access.AbilityManageGrants, "grant", g.ID, g.Active(c.s.clock.Now())))
 }
+
+// allRoleNames are the eight roles, as a grant names them.
+func allRoleNames() []string { return roleNames(access.Roles()) }

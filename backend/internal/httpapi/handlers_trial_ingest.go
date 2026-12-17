@@ -195,6 +195,16 @@ func (c *call) trialError(err error, kg, source string) {
 	}
 }
 
+// trialByIDError answers an error of a call about one trial the path names: a trial that is not there is a trial that does not exist, said as such (and not as a
+// source, which is what the service of the runs says of a missing thing it knows no better of).
+func (c *call) trialByIDError(err error, id string) {
+	if kernel.CodeOf(err) == kernel.CodeNotFound {
+		c.notFound("trial-ingest", id)
+		return
+	}
+	c.trialError(err, "", "")
+}
+
 // trialNumber reads the number of a trial from its id in the path (T-000003, ADR-0253); a word that is no id of a trial names no trial.
 func (c *call) trialNumber(text string) (int64, bool) {
 	no, ok := kernel.ParseTrialRef(text)
@@ -276,7 +286,7 @@ func (c *call) getTrialIngest() {
 	}
 	t, err := svc.Get(c.r.Context(), no)
 	if err != nil {
-		c.trialError(err, "", "")
+		c.trialByIDError(err, c.r.PathValue("trial_id"))
 		return
 	}
 	if reads, _ := c.mayReadTrial(t); !reads {
@@ -362,7 +372,7 @@ func (c *call) cancelTrialIngest() {
 	}
 	t, err := svc.Get(c.r.Context(), no)
 	if err != nil {
-		c.trialError(err, "", "")
+		c.trialByIDError(err, text)
 		return
 	}
 	if reads, _ := c.mayReadTrial(t); !reads {
@@ -373,7 +383,7 @@ func (c *call) cancelTrialIngest() {
 		return
 	}
 	if t, err = svc.Cancel(c.r.Context(), no); err != nil {
-		c.trialError(err, "", "")
+		c.trialByIDError(err, text)
 		return
 	}
 	c.audit("trial_ingest_canceled", "trial_id", kernel.TrialRef(no), "source_id", t.SourceID)

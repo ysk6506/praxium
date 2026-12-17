@@ -112,6 +112,8 @@ func TestIrpWithJSONEachRunIsOneObjectWithTheReport(t *testing.T) {
 	}
 	var got struct {
 		Run      string           `json:"run"`
+		KG       string           `json:"kg"`
+		KGAlias  *string          `json:"kg_alias"`
 		Stage    string           `json:"stage"`
 		Report   ingest.RunReport `json:"report"`
 		Problems []any            `json:"problems"`
@@ -119,6 +121,10 @@ func TestIrpWithJSONEachRunIsOneObjectWithTheReport(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatal(err)
+	}
+	// the KG is named as the REST answers name it: by its id, with the alias beside it, and not by the word the flag used
+	if !strings.HasPrefix(got.KG, "kg-") || got.KGAlias == nil || *got.KGAlias != "main" {
+		t.Fatalf("the KG of the report: %q %v", got.KG, got.KGAlias)
 	}
 	if got.Run != "R-000001" || got.Stage != "succeeded" || got.Report.Recompute.Objects != 10 || got.Report.Links.Links != 8 || got.Problems == nil || got.Guard == nil {
 		t.Fatalf("%+v", got)

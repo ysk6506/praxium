@@ -37,6 +37,16 @@ func TestTokenRuleInProductionTakesServiceAccountsOnly(t *testing.T) {
 	if err := jsonUnmarshal(r.body, &p); err != nil || p.Params["reason"] != reasonAccount {
 		t.Errorf("the body says why: %s", r.body)
 	}
+	// like every other 403 it names the roles that would do and the roles the token holds
+	if req, _ := p.Params["required"].([]any); len(req) != 1 || req[0] != "viewer" {
+		t.Errorf("the roles that would do: %s", r.body)
+	}
+	if held, ok := p.Params["held_roles"].([]any); !ok || len(held) != 1 || held[0] != "viewer" {
+		t.Errorf("the roles the token holds: %s", r.body)
+	}
+	if _, ok := p.Params["missing"].([]any); !ok {
+		t.Errorf("what is missing: %s", r.body)
+	}
 	for _, token := range []string{tokAdmin, tokTwoRoles, tokSvcEdit} {
 		if r := rg.do(modernCall(t, token, "tools/list", nil)); r.status != http.StatusForbidden {
 			t.Errorf("%s in production: %d", token, r.status)

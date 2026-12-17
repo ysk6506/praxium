@@ -406,7 +406,7 @@
           "application/problem+json": {
             "example": {
               "code": "not_found.resource",
-              "detail": "No resource is visible to you.",
+              "detail": "The resource does not exist, or you may not read it.",
               "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.",
               "params": {
                 "resource": "object_type"

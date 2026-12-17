@@ -69,7 +69,7 @@ follows:
 
 ```json
 {"data": [{"object_id": "obj_7f3a", "object_type": "Server", "display_name": "srv-0417"}],
- "meta": {"as_of": {"kg": "kg_main_01", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
+ "meta": {"as_of": {"kg": "kg_main_01", "kg_alias": "main", "generation": 1, "change_seq": 88231, "sealed_version": "kv_0192", "pinned": null, "volatile_as_of": "current"},
           "served_by": {"role": "api_sql"}, "freshness": {"worst_source_id": "src_inventory", "oldest_age_seconds": 5400, "state": "fresh"},
           "evidence": {"min_grade": "assumed", "counts": {"fact": 11, "assumed": 1, "unknown": 0}},
           "result_complete": {"total": 12, "returned": 12, "truncated": false, "next_cursor": null, "has_more": false},
@@ -202,7 +202,7 @@ Content-Type: application/merge-patch+json
 ```
 예 2. 보이지 않는 대상(없는 대상과 같아요). `params.resource`는 무엇의 종류인지, `params.id`는 요청이 가리킨 값(KG 이름, 객체 ID, 타입 이름, 경로)이에요. 명령줄과 화면이 "무엇을 못 찾았는지" 말하는 데 써요(ADR-0041).
 ```json
-{"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "detail": "No object obj_x is visible to you.", "instance": "/v1/kgs/main/objects/obj_x",
+{"type": "/v1/problems/not_found.resource", "title": "Not found", "status": 404, "detail": "The object obj_x does not exist, or you may not read it.", "instance": "/v1/kgs/main/objects/obj_x",
  "code": "not_found.resource", "trace_id": "tr_a2", "fix": "Check the id and the KG in the request. A resource you may not read looks the same as one that does not exist.", "params": {"resource": "object", "id": "obj_x"}}
 ```
 예 2-1. 질문의 값이 거절되면(`invalid_input.field`) `params.message`(사람이 읽는 영어 한 문장, 항상 있어요)와 `params.field`(거절된 요청 필드 이름, 알 때만)가 와요. `params.detail`은 같은 말에 내부 코드를 붙인 이전 값이에요.

@@ -39,7 +39,7 @@ func (c *call) objectsSearch() {
 	answerRead(c, "find", ans, p)
 }
 
-// batchGet serves POST /v1/kgs/{kg}/objects:batch-get: many objects in one call, each read as queries:get reads it, counted in the per-hour read limit by the
+// batchGet serves POST /v1/kgs/{kg}/objects:batch-get: many objects in one call, each read as GET /v1/kgs/{kg}/objects/{object_id} reads it, counted in the per-hour read limit by the
 // objects it returned (ADR-0223).
 func (c *call) batchGet() {
 	ans, p := c.v().read.AskBatchGet(c.r.Context(), c.request(), c.body())

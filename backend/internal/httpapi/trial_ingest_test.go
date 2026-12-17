@@ -236,6 +236,8 @@ func TestTrialIngestATrialIsReadByItsOwnerAndAnAdminAndTheSamplesOnlyByTheOwner(
 	}
 	if r = e.trSend("GET", "/v1/trial-ingests/T-000099", ""); r.status != 404 {
 		t.Errorf("a trial that is not there: %d", r.status)
+	} else if body := r.json(t); body["params"].(map[string]any)["resource"] != "trial-ingest" || !strings.Contains(body["detail"].(string), "trial-ingest T-000099 does not exist") {
+		t.Errorf("a trial that is not there says what is not there, and not a source: %s", r.body)
 	}
 	r = e.trSend("GET", "/v1/trial-ingests", "")
 	e.irFits("GET", "/v1/trial-ingests", r)

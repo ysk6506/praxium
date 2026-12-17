@@ -10,6 +10,7 @@ enforced_by:
   - backend/internal/httpapi/rcs_ids_test.go
   - backend/internal/httpapi/rcs_kgref_test.go
   - backend/cmd/praxium/removedroutedoc_test.go
+  - backend/cmd/praxium/savedquerynewfolder_test.go
   - backend/internal/httpapi/rcs_queryrun_test.go
   - backend/internal/cli/rcs_cli_test.go
   - backend/internal/mcpapi/rcs_mcp_test.go
@@ -335,7 +336,7 @@ amends:
     what: 객체 찾기와 이웃, 도달 집합, 일괄 읽기, 버전 차이가 `data.items`가 아니라 `data` 배열로 답하고, 목록의 ETag를 모든 목록으로 넓힌다
   - adr: "0225"
     what: 오류 본문에 `detail`(무슨 일인지), `instance`, `fix`(무엇을 하면 되는지)와 필드 오류의 `message`를 더한다(RFC 9457 멤버는 맨 위 그대로), 412의 `changed_fields`(읽은 때의 내용을 알 때만)
-decision_hash: c77c878f600cf21d
+decision_hash: 8babcddbc4c40ec1
 ---
 # ADR-0253 REST API는 목록 모양 하나, 오류 본문 하나, 일마다 경로 하나, 접두사가 붙은 번호를 쓴다
 
@@ -400,6 +401,9 @@ REST API를 처음부터 끝까지 훑어 보니, 같은 일을 하는 길과 �
 - **412는 `current_etag`를 주고, 서버가 읽은 때의 내용을 알 때만 `changed_fields[]`를 준다.** `current_etag`는 지금 항목의 태그이다(`ETag` 머리글도 같다). `changed_fields[]`는 호출자가 읽은 뒤 바뀐 값의 JSON 포인터이다. 정의 항목(원본, 매핑, 개체 유형 덧입힘, 목표 등 정의 저장소의 모든 종류와 제안의 항목)은 개정을 모두 보관하므로, `If-Match`의 태그(`"r1"`)가 가리키는 개정과 지금 개정을 견줘 실제 차이를 준다. **빈 배열은 "바뀐 값이 없다"는 뜻이다**(되돌려서 내용이 같아진 경우). 이전 모양을 보관하지 않는 자원(시크릿, 권한 부여, 저장한 질의, 그래프 저장소, 알림)과 태그가 그 항목의 어느 개정도 가리키지 않을 때는 **`changed_fields`가 아예 없다.** 없다는 말은 "서버가 모른다"이고, 읽는 쪽은 다시 읽어서 견준다. 모르는데 빈 배열을 주어 바뀐 것이 없다고 말하는 일은 하지 않는다. 시험이 두 경우를 모두 지킨다.
 - **403은 모두 `params.missing`을 준다.** `missing`은 호출자에게 모자란 것을 낱말의 배열로 말한다. 역할이 모자란 거절(`permission.role_missing`)은 `required` 가운데 호출자가 갖지 않은 역할이고(하나만 있어도 된다), 범위가 모자란 거절은 모자란 접근의 이름(`no_whole_read`, `type_scope` 등 `reason`), 자기 승인은 `approval_by_another_person`, 가려진 속성은 `attribute_read`, MCP가 받지 않는 토큰은 `viewer_role_only`이다. 코드 목록의 한 곳(`contract.NewErrorAnswer`)이 비어 있으면 채우므로 어느 경로에서 나가도 빠지지 않고, 시험이 모든 403 응답에 `missing`이 있음을 지킨다. 역할 거절은 `required`(필요한 능력이나 역할)와 `held_roles`(호출자가 가진 역할)도 주고 `detail`이 그것을 문장으로 말한다. 승인 거절의 헬퍼가 만드는 오류가 같은 모양으로 나간다(ADR-0252).
 - **MCP 입구의 401도 `instance`를 주고, 명령줄은 `params`가 없는 오류(401)에서도 `detail`을 보인다.**
+- **사람의 토큰으로 `/mcp`를 부른 403(`permission.mcp_not_allowed`)도 다른 403처럼 `required`(`["viewer"]`)와 `held_roles`(토큰이 가진 역할)를 준다.** 역할 거절이 `required`와 `held_roles`를 말하는 함수(`kgread.RoleParams`)를 게이트의 `permission.role_missing`과 이 거절이 함께 쓴다. `missing`은 그대로 더해진다.
+- **필드 오류의 `message`는 구절로 쓴 이유도 문장으로 낸다.** 첫 글자는 대문자이고 끝에는 마침표가 있다(`FieldMessage`가 한 곳에서 한다). `POST /v1/grants`와 토큰 발급의 역할 오류는 "The role ... is not one of the eight roles: admin, ..."처럼 어떤 역할이 되는지까지 말한다.
+- **없는 것의 404 글은 "The {resource} {id} does not exist, or you may not read it."이다.** 읽을 수 없는 것과 없는 것이 같게 보이는 것은 그대로이고, 글이 그것을 말한다. 없는 트라이얼(`T-000009`)은 소스가 아니라 `trial-ingest`가 없다고 답한다.
 - **`blocked.proposal`의 `blockers`**, `conflicts`, `problems`는 `params`에 있고, 코드 목록이 키를 적는다(ADR-0225 결정 3 그대로).
 - 429는 `Retry-After`와 `RateLimit` 머리글을 준다(전부터 그렇고, 이제 계약이 선언한다).
 
@@ -407,7 +411,7 @@ REST API를 처음부터 끝까지 훑어 보니, 같은 일을 하는 길과 �
 
 없애는 경로와 바뀌는 경로는 아래 "없애거나 바꾸는 경로" 표에 모두 있다. 원칙은 이렇다.
 
-- **저장한 질의의 실행과 설명은 KG의 경로 밑에만 있다.** 실행은 어느 KG를 읽는지가 있어야 뜻이 있으므로 `POST /v1/kgs/{kg}/saved-queries/{query_id}:run|explain`이다. 정의를 쓰고 읽는 `/v1/saved-queries`(정의는 KG에 묶이지 않는다)는 그대로이다. 본문의 `kg`는 없앤다.
+- **저장한 질의의 실행과 설명은 KG의 경로 밑에만 있다.** 실행은 어느 KG를 읽는지가 있어야 뜻이 있으므로 `POST /v1/kgs/{kg}/saved-queries/{query_id}:run|explain`이다. 정의를 쓰고 읽는 `/v1/saved-queries`(정의는 KG에 묶이지 않는다)는 그대로이다. 저장하는 쪽의 규칙은 ADR-0208 그대로이다: 데이터 폴더(`-store-data-dir`)가 있는 서버는 **폴더가 새것이고 비어 있어도** 저장한 질의의 저장과 삭제를 제안으로 받아 검토에서 기다리게 한다(`202`). 바로 병합되는 것은 `-solo-approval`을 켠 서버에서 `approver` 역할의 사람이 저장할 때(`201`)뿐이다. 데이터 폴더가 없는 서버만 정의 저장소가 없으므로 질의를 표에 바로 저장한다(`201`). 새 설치의 첫 질의만 제안을 건너뛰던 틈(폴더에 정의 파일이 아직 없으면 표에 바로 저장했다)은 닫았다. 본문의 `kg`는 없앤다.
 - **건강은 `GET /v1/kgs/{kg}/health`만 있다.** `queries:health`가 받던 `states`와 `limit`은 목록의 `filter[health_state][in]`과 `limit`이 받는다.
 - **객체를 찾는 길은 `POST /v1/kgs/{kg}/objects:search` 하나이다.** `GET .../objects`와 `queries:find`를 합친다. 합치는 쪽을 POST로 고른 이유는 찾기의 조건이 속성 여러 개, 식별자, 값 목록, 시점을 한꺼번에 받고 값 목록이 길어지면 주소에 담을 수 없기 때문이다. 요청과 응답의 필드는 `queries:find`의 것을 그대로 쓰고 읽기만 하므로 안전한 POST이다(`Idempotency-Key` 없음). 객체 하나는 `GET .../objects/{object_id}`, 이웃은 `GET .../objects/{object_id}/links`로 읽는다(`queries:get`, `queries:neighbors`를 없앤다). 식별자(`scheme:value`)로 한 객체를 읽는 일은 `objects:search`의 `identifier`가 한다.
 
@@ -422,7 +426,7 @@ REST API를 처음부터 끝까지 훑어 보니, 같은 일을 하는 길과 �
 
 저장한 질의의 실행과 자유 질의의 실행(그래프 저장소 질의도)은 같은 한 함수가 `meta`를 만든다. `meta.as_of`는 다른 읽기와 같은 필드(`kg`, `kg_alias`, `generation`, `change_seq`, `sealed_version`, `pinned`, `volatile_as_of`)이고 `meta.result_complete`는 결정 1의 모양이다.
 
-SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽던 시점(`generation`, `change_seq`)과 질의의 지문과 다음 위치를 담고, 다음 쪽은 같은 시점에서 읽는다. 서버가 한 번에 읽는 행의 상한(전부터 있는 `RESTMaxRows`)을 넘는 쪽은 만들지 않고 `truncated: true`와 `reason`으로 말한다. `reason`은 늘 코드(`row_limit`)이고, 무엇을 하면 되는지의 문장은 `meta.hint`가 준다. `max_rows`는 전체 상한을 낮추는 값으로 남는다.
+SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽던 시점(`generation`, `change_seq`)과 질의의 지문과 다음 위치를 담고, 다음 쪽은 같은 시점에서 읽는다. 서버가 한 번에 읽는 행의 상한(전부터 있는 `RESTMaxRows`)을 넘는 쪽은 만들지 않고 `truncated: true`와 `reason`으로 말한다. `reason`은 늘 코드(`row_limit`)이고, 무엇을 하면 되는지의 문장은 `meta.hint`가 준다(행이 하나이면 "1 row"로 단수이다). `max_rows`는 전체 상한을 낮추는 값으로 남는다.
 
 ### 결정 6. 429와 ETag를 계약이 모두 말한다
 
@@ -431,7 +435,7 @@ SQL 결과는 `limit`(쪽 크기)과 `cursor`로 쪽을 넘긴다. 커서는 읽
 
 ### 결정 7. 읽는 쪽을 같은 변경에서 모두 옮긴다
 
-MCP 도구도 REST와 같은 규칙을 따른다. 목록은 `data`가 행의 배열이고 목록 곁에 있던 것은 `meta`에 있다(`kg_find`, `kg_neighbors`, `kg_reachable`, `kg_health`의 상태별 `summary`, `kg_duplicates`의 `total`과 `next_cursor`, `kg_cypher`와 저장한 질의 도구 `q_*`의 `columns`와 `elapsed_ms`). 한 가지를 읽는 답은 `data`가 그 객체 하나이다(`kg_get`, 후보 하나, 자원 하나의 건강, `kg_quality`). 질의 결과의 `meta`는 읽은 지점과 완전한지를 다른 읽기 도구와 같은 키(`kg`, `kg_alias`, `generation`, `change_seq`, `result_complete`, `truncated`, `returned`, `next_cursor`)로 말한다. 모든 읽기 도구의 `meta.kg`는 번호이고 `meta.kg_alias`가 별칭이다(요청에 쓴 말을 되돌려 주지 않는다). `kg_cypher`와 `q_*`의 `meta.elapsed_ms`는 `detail`과 상관없이 늘 있다. 이것은 REST의 `meta.as_of`와 `meta.result_complete`를 MCP가 늘 써 온 짧은 모양으로 줄인 것이다.
+MCP 도구도 REST와 같은 규칙을 따른다. 목록은 `data`가 행의 배열이고 목록 곁에 있던 것은 `meta`에 있다(`kg_find`, `kg_neighbors`, `kg_reachable`, `kg_health`의 상태별 `summary`, `kg_duplicates`의 `total`과 `next_cursor`, `kg_cypher`와 저장한 질의 도구 `q_*`의 `columns`와 `elapsed_ms`). 한 가지를 읽는 답은 `data`가 그 객체 하나이다(`kg_get`, 후보 하나, 자원 하나의 건강, `kg_quality`). 질의 결과의 `meta`는 읽은 지점과 완전한지를 다른 읽기 도구와 같은 키(`kg`, `kg_alias`, `generation`, `change_seq`, `result_complete`, `truncated`, `returned`, `next_cursor`)로 말한다. 모든 읽기 도구의 `meta.kg`는 번호이고 `meta.kg_alias`가 별칭이다(요청에 쓴 말을 되돌려 주지 않는다). 서버 없는 명령줄 `ingest run -json`의 `kg`도 번호이고 `kg_alias`가 별칭이다(글 출력은 플래그에 쓴 이름을 그대로 보인다). `kg_cypher`와 `q_*`의 `meta.elapsed_ms`는 `detail`과 상관없이 늘 있다. 이것은 REST의 `meta.as_of`와 `meta.result_complete`를 MCP가 늘 써 온 짧은 모양으로 줄인 것이다.
 
 "진입점 표"가 모든 경로 묶음과 읽는 쪽의 칸을 가진다. 칸마다 옛 모양과 새 모양, 그것을 지키는 시험을 적었다. 옛 모양을 읽거나 쓰는 코드를 남기지 않는다.
 
@@ -472,7 +476,7 @@ MCP 도구도 REST와 같은 규칙을 따른다. 목록은 `data`가 행의 배
 
 `breaks_contract`가 하네스가 잡은 항목을 모두 싣는다(경로 7개 제거, 목록 응답 모양, 번호의 형, 필드 이름 `kg_id`). 하네스가 잡지 못하는 것은 여기에 적는다: 같은 이름의 응답 필드가 목록의 `data`에서 `meta`로 옮겨 간다. 병합 대기열, 흔들림 목록, 데이터셋 후보는 `limit`과 `cursor`로 쪽을 넘기게 된다. MCP 도구 `kg_health`, `kg_duplicates`, `kg_cypher`, 저장한 질의 도구 `q_*`의 `data`가 객체에서 배열(또는 자원 하나의 객체)로 바뀐다. 이 계약을 쓰는 곳은 이 저장소의 읽는 쪽뿐이고(웹, 명령줄, MCP), 모두 같은 변경에서 옮겼다.
 
-같은 이름의 값이 달라지는 것도 있다. 응답의 `meta.kg`와 `data[].kg`가 요청에 쓴 말(`main`)이 아니라 KG의 번호가 되고 별칭은 `kg_alias`가 준다. 사용 기록의 `kgs`는 문자열의 목록에서 `{kg, kg_alias}`의 목록이 된다. 명령줄 `ingest run`은 실행 번호를 `R-000007` 모양으로 보인다(`-json`의 `run`도 같다). 저장한 질의 실행의 `meta.result_complete.reason`은 문장이던 것이 코드(`row_limit`)가 되고 문장은 `meta.hint`로 간다.
+같은 이름의 값이 달라지는 것도 있다. 응답의 `meta.kg`와 `data[].kg`가 요청에 쓴 말(`main`)이 아니라 KG의 번호가 되고 별칭은 `kg_alias`가 준다. 사용 기록의 `kgs`는 문자열의 목록에서 `{kg, kg_alias}`의 목록이 된다. 명령줄 `ingest run`은 실행 번호를 `R-000007` 모양으로 보이고(`-json`의 `run`도 같다), `-json`의 `kg`는 번호이고 `kg_alias`가 더해진다. 저장한 질의 실행의 `meta.result_complete.reason`은 문장이던 것이 코드(`row_limit`)가 되고 문장은 `meta.hint`로 간다.
 
 **오류 본문은 깨지 않는다.** 전부터 있던 멤버(`type`, `title`, `status`, `code`, `params`, `trace_id`, `errors[]`의 `pointer`와 `code`)는 이름도 자리도 그대로이고, 더하는 멤버(`detail`, `instance`, `fix`, `errors[].message`, 412의 `current_etag`와 `changed_fields`)는 읽는 쪽이 몰라도 된다. 미디어 유형 `application/problem+json`과 스키마 이름 `Problem`도 그대로이다.
 
