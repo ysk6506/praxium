@@ -230,7 +230,7 @@ func TestHcpAnEncodedSeparatorLeftAfterTheTransformIsNotSentAndTheReasonSaysWhat
 		t.Errorf("%d requests, rows %v: a value with an encoded slash is sent", len(g.hsSrv.hsSeen), hcpRows(pages, "id"))
 	}
 	last := pages[len(pages)-1].End
-	if last.Complete || !strings.Contains(last.Reason, "encoded") || !strings.Contains(last.Reason, "last_segment") || !strings.Contains(last.Reason, "match") || !strings.Contains(last.Reason, "not encoded") || strings.Contains(last.Reason, "decode") ||
+	if last.Complete || !strings.Contains(last.Reason, "encoded") || !strings.Contains(last.Reason, "last_segment") || !strings.Contains(last.Reason, "last segment of a link") || !strings.Contains(last.Reason, "transform match") || !strings.Contains(last.Reason, "not encoded") || strings.Contains(last.Reason, "decode") ||
 		strings.Contains(last.Reason, "secret-tail") || strings.Contains(last.Reason, "S1") {
 		t.Errorf("the reason: %+v", last)
 	}

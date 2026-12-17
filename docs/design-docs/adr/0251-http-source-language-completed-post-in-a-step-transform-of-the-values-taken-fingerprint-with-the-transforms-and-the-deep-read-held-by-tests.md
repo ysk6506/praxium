@@ -34,7 +34,7 @@ amends:
     what: 선언의 지문에 칼럼 변환과 단계의 값을 더한다(결정 3)
   - adr: "0239"
     what: 단계 안의 POST와 앞 단계 값의 변환 `from.transform`을 더하고, 예 4의 `expand`가 `items`가 빈 단계를 읽는 틀린 쓰임을 바로잡는다(결정 1, 2, 10)
-decision_hash: a5bb8f17868edf8d
+decision_hash: 7efccc23eb0d2f82
 ---
 # ADR-0251 HTTP 소스 정의 언어의 남은 틈을 닫는다
 
@@ -50,7 +50,7 @@ decision_hash: a5bb8f17868edf8d
 ## 결정
 
 1. **단계 안의 POST를 쓸 수 있게 한다.** 단계 하나는 그 단계를 읽는 숨은 데이터셋으로 검사하고 읽는다(ADR-0239). 숨은 데이터셋은 데이터셋의 `post_reads`를 이어받고, `read`를 읽는 데이터셋은 데이터셋의 것과 `read`의 것 가운데 하나라도 참이면 참이다(`stepLine.post`). 말하지 않은 POST는 전처럼 `source.request.post_not_declared`이고, 오류 위치는 그 단계의 `request.method`다. 폼 형식과 본문은 요청의 필드라 전과 같이 따라간다. 본문의 `{from.이름}`은 `{parent.이름}`과 같이 값 전체일 때 그 값(글자나 정수)으로 바뀐다. 데이터셋을 쓴 대로 보관하므로 `post_reads`는 다시 쓰지 않는다(`normalizeDataset`이 읽은 대로 되돌린다).
-2. **앞 단계의 값은 `from.transform`으로 다듬는다.** `from`(그리고 짧은 쓰기인 `parent`)에 `transform`을 더한다. 값은 `values`의 이름에서 컬럼의 `transform`과 같은 연산 목록(`trim`, `lower`, `upper`, `last_segment`, `prefix`, `suffix`, `match`, `map`, `epoch_seconds`, `epoch_millis`, 세 개까지)이다. 변환은 값을 읽어 낸 바로 뒤(`pickTyped`)에, 값을 보낼 수 있는지 거르기 전에 한다. 그래서 다음 요청의 경로, 질의, 본문, `follow`와 `^.이름`으로 읽는 값이 모두 다듬은 값이다. 변환의 결과는 글자다(JSON 본문에도 글자로 들어간다). 변환이 값을 못 만들면(일치 없음, 빈 값) 그 값은 보내지 않고 읽지 못한 값으로 센다(5%와 3개의 규칙은 그대로다). 정의 검사는 값에 없는 이름, 연산이 없는 목록, 쓸 수 없는 연산, 네 개 이상을 정의 오류로 거절한다: 단계는 `source.from_values_invalid`, 부모 블록은 `source.parent_invalid`이다(새 코드를 만들지 않는다). 경로에 넣는 값은 전과 같이 한 마디여야 한다: 슬래시와 역슬래시, 인코딩된 구분자, 점 마디가 남은 값은 거절한다. 거절한 값은 보내지 않고, 읽지 못한 값의 이유와 이벤트에 첫 번째 값의 까닭(값 자체가 아니라 고정된 문구)이 붙고 슬래시이면 `last_segment`를 안내한다.
+2. **앞 단계의 값은 `from.transform`으로 다듬는다.** `from`(그리고 짧은 쓰기인 `parent`)에 `transform`을 더한다. 값은 `values`의 이름에서 컬럼의 `transform`과 같은 연산 목록(`trim`, `lower`, `upper`, `last_segment`, `prefix`, `suffix`, `match`, `map`, `epoch_seconds`, `epoch_millis`, 세 개까지)이다. 변환은 값을 읽어 낸 바로 뒤(`pickTyped`)에, 값을 보낼 수 있는지 거르기 전에 한다. 그래서 다음 요청의 경로, 질의, 본문, `follow`와 `^.이름`으로 읽는 값이 모두 다듬은 값이다. 변환의 결과는 글자다(JSON 본문에도 글자로 들어간다). 변환이 값을 못 만들면(일치 없음, 빈 값) 그 값은 보내지 않고 읽지 못한 값으로 센다(5%와 3개의 규칙은 그대로다). 정의 검사는 값에 없는 이름, 연산이 없는 목록, 쓸 수 없는 연산, 네 개 이상을 정의 오류로 거절한다: 단계는 `source.from_values_invalid`, 부모 블록은 `source.parent_invalid`이다(새 코드를 만들지 않는다). 경로에 넣는 값은 전과 같이 한 마디여야 한다: 슬래시와 역슬래시, 인코딩된 구분자, 점 마디가 남은 값은 거절한다. 거절한 값은 보내지 않고, 그 까닭(값 자체가 아니라 고정된 문구)은 실행의 경고 `values_not_sent`와 보고서의 `not_sent` 개수로 나온다(결정 11, 이벤트에는 붙지 않는다). 슬래시이면 `last_segment`를, 링크의 마지막 마디에 인코딩이 남았으면 `match`로 필요한 부분을 뽑으라고 안내한다.
 3. **선언의 지문이 변환과 단계를 담는다.** 칼럼의 `transform`을 지문에 넣는다. 단계를 읽는 데이터셋(HTTP)은 읽는 단계의 `items`, `response_format`, `missing_array`, `max_elements`, `expand`를 지문에 넣는다(지금까지는 데이터셋의 `records_path`가 비어 있어서 빠졌다). 컬럼이 `^.`로 앞 단계가 받은 값을 읽거나 단계에 `from.transform`이 있을 때만 단계의 `id`와 `from.values`, `from.transform`을 넣고, 부모 블록도 같다. 값을 받는 경로는 그 값이 칸에 들어갈 때만 칸을 정하므로, 그렇지 않으면 빼서 이미 보관한 소스가 올린 뒤 가짜 리비전 올림을 겪지 않게 한다. 요청의 경로, 질의, 본문, 이름, 메모는 칸을 정하지 않으므로 넣지 않는다(ADR-0237의 원칙 그대로). 결과: 이 가운데 하나만 바뀌어도 `decl_rev`가 오르고(ADR-0237 결정 1), 증분 소스의 다음 실행은 전체 읽기이며 그다음은 다시 커서 뒤부터다.
 4. **시험이 나머지를 지킨다.**
    - 단계 안의 POST(폼과 JSON, 데이터셋의 `steps`와 소스의 `reads` 모두)와 거절.

@@ -268,7 +268,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
       }),
     );
     await show(<RunScreen id={7} />);
-    expect(text()).toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+    expect(text()).toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
     expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
     expect(text()).toContain("FalkorDB did not answer");
   });
@@ -344,7 +344,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
   it("has no warnings section when the run has none", async () => {
     api(["viewer", "editor"], run("succeeded"));
     await show(<RunScreen id={7} />);
-    expect(text()).not.toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+    expect(text()).not.toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
   });
 });
 
