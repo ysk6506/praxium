@@ -3,6 +3,7 @@ package httpsource
 import (
 	"context"
 	"net/url"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/egress"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -72,8 +73,28 @@ type run struct {
 	// a dataset that has no parent; child.go).
 	child *childBudget
 	unit  *unit
+	// limited is what the read has of the answers that asked it to slow down (ADR-0261).
+	limited limitedRead
 	// sentOfChild is how many requests of the child (its pages, and a request sent again) a preview or a check sent.
 	sentOfChild int
+}
+
+// limitedRead is what a read keeps of the answers of 429 and 503 it had: the first status, how many answers, how long it waited before the requests were sent
+// again, and what the host allowed before and after the first of them reduced its rate. It is told in the end of the dataset (ingest.RateReduced).
+type limitedRead struct {
+	status, answers int
+	waited          time.Duration
+	reduced         bool
+	before, after   gateLimits
+}
+
+// told is the end of the dataset's word of it, or nil for a read that was not limited and one whose rate nothing reduced.
+func (l limitedRead) told() *ingest.RateReduced {
+	if l.answers == 0 || !l.reduced {
+		return nil
+	}
+	return &ingest.RateReduced{Status: l.status, Answers: l.answers, WaitedSeconds: int((l.waited + time.Second/2) / time.Second),
+		RequestsPerSecondFrom: l.before.perSecond(), RequestsPerSecondTo: l.after.perSecond(), ConcurrentFrom: l.before.slots, ConcurrentTo: l.after.slots}
 }
 
 // maxExchanges is the most exchanges a preview keeps.
