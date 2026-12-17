@@ -66,11 +66,9 @@ func (c *call) trialStartErrors(b trialStartBody, lim TrialLimits) []fieldError 
 	case !ingestsvc.ValidID(b.SourceID):
 		errs = append(errs, field("/source_id", "invalid_input.field_format", map[string]any{"expected": "an id of a source"}))
 	}
-	switch {
-	case len(b.Candidate.Items) > 0 && b.Candidate.BranchID != "":
+	// a trial with no candidate tries the definitions the server holds (ADR-0254 decision 5)
+	if len(b.Candidate.Items) > 0 && b.Candidate.BranchID != "" {
 		errs = append(errs, field("/candidate", "invalid_input.field_format", map[string]any{"expected": "items or branch_id, not both"}))
-	case len(b.Candidate.Items) == 0 && b.Candidate.BranchID == "":
-		errs = append(errs, field("/candidate", "invalid_input.field_required", map[string]any{"field": "items or branch_id"}))
 	}
 	if b.Read != "" && b.Read != "incremental" && b.Read != "full" {
 		errs = append(errs, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))

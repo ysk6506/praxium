@@ -10,6 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
 	"github.com/ysk6506/praxium/backend/internal/secrets"
 )
@@ -154,33 +155,53 @@ func ingestRekey(f rekeyFlags, out io.Writer, w wiring) error {
 
 // move takes the lease, gives the KG the new generation and rewrites its rows, and seals a version when a row was written.
 func (r *rekeyRig) move(ctx context.Context, kg graph.KG, key *secrets.MasterKey, w wiring) (graph.RekeyResult, string, error) {
-	head, err := r.store.Head(ctx, kg.ID)
-	if err != nil {
-		return graph.RekeyResult{}, "", err
+	res, sealed, err := moveKG(ctx, moveParts{store: r.store, mover: r.runs, reg: r.h.now().reg, clock: w.clock, ids: w.ids}, kg, key)
+	if sealed == 0 {
+		return res, "", err
 	}
-	a, err := graph.NewApplier(r.store, r.h.now().reg, installKeys{key: key}, w.clock, w.ids, graph.Options{Semantic: ingestsvc.Semantic})
+	return res, fmt.Sprintf(", sealed version %d", sealed), err
+}
+
+// moveParts is what moving a KG to the hash key of the installation works with. The command line and the job of a server (POST /v1/kgs/{kg}/rekeys,
+// ADR-0254) move a KG by the same function, over their own stores.
+type moveParts struct {
+	store graph.Store
+	mover graph.HashKeyKeeper
+	reg   *model.Registry
+	clock kernel.Clock
+	ids   kernel.IDGenerator
+}
+
+// moveKG takes the lease, gives the KG the new generation and rewrites its rows, and seals a version when a row was written (its number, else 0). A context
+// that ends stops it between the rows it writes: the KG is moved up to there, and the same call again goes on.
+func moveKG(ctx context.Context, p moveParts, kg graph.KG, key *secrets.MasterKey) (graph.RekeyResult, int64, error) {
+	head, err := p.store.Head(ctx, kg.ID)
 	if err != nil {
-		return graph.RekeyResult{}, "", err
+		return graph.RekeyResult{}, 0, err
+	}
+	a, err := graph.NewApplier(p.store, p.reg, installKeys{key: key}, p.clock, p.ids, graph.Options{Semantic: ingestsvc.Semantic})
+	if err != nil {
+		return graph.RekeyResult{}, 0, err
 	}
 	lease, err := a.Acquire(ctx, kg.ID)
 	if err != nil {
-		return graph.RekeyResult{}, "", err
+		return graph.RekeyResult{}, 0, err
 	}
 	defer func() { _ = a.Release(context.WithoutCancel(ctx), lease) }()
 	// the key goes first: a run that starts from now on hashes with the new key, and the rows that are not moved yet are moved before it can apply
-	if err := r.runs.MoveHashKey(ctx, kg.ID, head.AppliedSeq); err != nil {
-		return graph.RekeyResult{}, "", err
+	if err := p.mover.MoveHashKey(ctx, kg.ID, head.AppliedSeq); err != nil {
+		return graph.RekeyResult{}, 0, err
 	}
 	res, err := a.Rekey(ctx, kg.ID, lease, graph.NewLegacyKeyProvider())
 	if err != nil {
-		return res, "", kernel.Wrap(kernel.CodeOf(err), err, "the KG "+kg.Name+" is moved to the hash key of the installation up to the error; run the command again")
+		return res, 0, kernel.Wrap(kernel.CodeOf(err), err, "the KG "+kg.Name+" is moved to the hash key of the installation up to the error; run the command again")
 	}
 	if !res.Changed() {
-		return res, "", nil
+		return res, 0, nil
 	}
 	sr, err := a.Seal(ctx, kg.ID, lease, graph.SealSync)
 	if err != nil {
-		return res, "", err
+		return res, 0, err
 	}
-	return res, fmt.Sprintf(", sealed version %d", sr.Version.No), nil
+	return res, int64(sr.Version.No), nil
 }

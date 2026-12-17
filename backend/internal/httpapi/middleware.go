@@ -155,13 +155,18 @@ func (s *Server) bodyMiddleware(next http.Handler) http.Handler {
 			// the changes of a stream may be larger than the other bodies, up to the limit of the entrance
 			limit, tooLarge = max(limit, MaxStreamBytes+1), "invalid_input.envelope_too_large"
 		}
+		upload := isUploadPost(r)
+		if upload {
+			// a file may be larger than the other bodies, up to the limit of a file and the parts around it
+			limit, tooLarge = max(limit, UploadMaxBytes+uploadSlack), "invalid_input.body_too_large"
+		}
 		if r.ContentLength > limit {
 			c.fail(tooLarge, map[string]any{"max_bytes": limit})
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) && !(streamed && ndjsonBody(r.Header.Get("Content-Type"))) {
+			if carriesBody(r.Method) && r.ContentLength != 0 && !jsonBody(r.Header.Get("Content-Type")) && !(streamed && ndjsonBody(r.Header.Get("Content-Type"))) && !(upload && multipartBody(r.Header.Get("Content-Type"))) {
 				c.fail("invalid_input.unsupported_media_type", map[string]any{"content_type": r.Header.Get("Content-Type")})
 				return
 			}

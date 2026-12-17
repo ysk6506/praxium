@@ -13,6 +13,10 @@ const (
 	RunPrefix = "R-"
 	// TrialPrefix begins the id of a trial ingest.
 	TrialPrefix = "T-"
+	// DeletionPrefix begins the id of a request to delete a KG (ADR-0254).
+	DeletionPrefix = "KD-"
+	// RekeyPrefix begins the id of a hash key move of a KG (ADR-0254).
+	RekeyPrefix = "RK-"
 )
 
 // RunRef is the id of the run with this number as the API says it.
@@ -20,6 +24,18 @@ func RunRef(no int64) string { return ref(RunPrefix, no) }
 
 // TrialRef is the id of the trial ingest with this number as the API says it.
 func TrialRef(no int64) string { return ref(TrialPrefix, no) }
+
+// DeletionRef is the id of the request to delete a KG with this number as the API says it (ADR-0254).
+func DeletionRef(no int64) string { return ref(DeletionPrefix, no) }
+
+// RekeyRef is the id of the hash key move with this number as the API says it (ADR-0254).
+func RekeyRef(no int64) string { return ref(RekeyPrefix, no) }
+
+// ParseDeletionRef reads the number of a request to delete a KG from its id; false for text that is no id of one.
+func ParseDeletionRef(text string) (int64, bool) { return parseRef(DeletionPrefix, text) }
+
+// ParseRekeyRef reads the number of a hash key move from its id; false for text that is no id of one.
+func ParseRekeyRef(text string) (int64, bool) { return parseRef(RekeyPrefix, text) }
 
 func ref(prefix string, no int64) string { return fmt.Sprintf("%s%06d", prefix, no) }
 

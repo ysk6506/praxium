@@ -1,0 +1,206 @@
+package httpapi
+
+import (
+	"slices"
+
+	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+)
+
+// What an operator does to the runs and the sources besides starting and cancelling (ADR-0254 decision 6): a run is run again, a source is paused and resumed, and
+// the breaker of a source that failed again and again is reset.
+
+// BreakerResetter is what the service of the runs may also do: let a source that its breaker cut off be reached again at once.
+type BreakerResetter interface {
+	// ResetBreaker closes the breaker of the source and says whether it was open.
+	ResetBreaker(source string) bool
+}
+
+// SourceHeldBook is what the holds may also say: whether a source is on hold, for whatever reason.
+type SourceHeldBook interface {
+	Held(source string) bool
+}
+
+// pauseKey is the key a pause of a source is kept under in the holds. It starts with a character a secret id cannot start with, so no secret holds or lets go of a pause.
+func pauseKey(source string) string { return "~pause:" + source }
+
+type rerunBody struct {
+	Accept []string `json:"accept"`
+	Read   string   `json:"read"`
+}
+
+// rerunSyncRun serves POST /v1/sync-runs/{run_id}:rerun: a run that is over is run again with the same KG, source and way of applying. The new run is a run of its
+// own (its Location); what the first run was told to accept is not carried over, a run again says it.
+func (c *call) rerunSyncRun() {
+	svc, ok := c.ingestService()
+	if !ok {
+		return
+	}
+	text, ok := c.actionID("run_action", "rerun")
+	if !ok {
+		return
+	}
+	no, ok := c.runNumber(text)
+	if !ok {
+		return
+	}
+	run, err := svc.Get(c.r.Context(), no)
+	if err != nil {
+		c.ingestError(err, ingestRef{run: text})
+		return
+	}
+	if !c.newSight().run(run) {
+		c.notFound("sync-run", text)
+		return
+	}
+	var body rerunBody
+	if !c.readIdempotent(&body) {
+		return
+	}
+	if !ingestsvc.StageOver(run.Stage) {
+		c.fail("conflict.state_not_allowed", map[string]any{"resource": "sync-run", "id": text, "stage": run.Stage, "message": "the run is not over, so it cannot be run again"})
+		return
+	}
+	if body.Read != "" && body.Read != "full" && body.Read != "incremental" {
+		c.fail("invalid_input.field", nil, field("/read", "invalid_input.field_format", map[string]any{"expected": "incremental or full"}))
+		return
+	}
+	start := syncRunStartBody{KG: run.KG, Source: run.Source, Accept: body.Accept, Read: body.Read}
+	if run.ApplyMode == ingestsvc.ApplyAfterConfirmation {
+		start.Apply = "after_review"
+	}
+	started, ok := c.beginRun(svc, start)
+	if !ok {
+		return
+	}
+	c.audit("sync_run_rerun", "run_id", kernel.RunRef(started), "rerun_of", text, "kg", run.KG, "source_id", run.Source)
+	c.answerStarted(svc, started, map[string]any{"rerun_of": text})
+}
+
+type pauseBody struct {
+	Reason string `json:"reason"`
+}
+
+// holdsOfSources finds the holds and the service of the runs for the actions on a source, and the source of the path.
+func (c *call) sourceControl(verb string) (id string, svc IngestService, ok bool) {
+	if svc, ok = c.ingestService(); !ok {
+		return "", nil, false
+	}
+	if c.s.holds == nil {
+		c.fail("server.unavailable", map[string]any{"reason": "holds_not_kept"})
+		return "", nil, false
+	}
+	if id, ok = c.actionID("source_action", verb); !ok {
+		return "", nil, false
+	}
+	if _, err := svc.Source(c.r.Context(), id); err != nil {
+		c.ingestError(err, ingestRef{source: id})
+		return "", nil, false
+	}
+	if !c.newSight().source(id) {
+		c.notFound("source", id)
+		return "", nil, false
+	}
+	return id, svc, true
+}
+
+// pauseSource serves POST /v1/sources/{source_id}:pause: the source starts no run, by hand or by its schedule, until it is resumed, and the runs it has going on are asked to stop.
+func (c *call) pauseSource() {
+	id, svc, ok := c.sourceControl("pause")
+	if !ok {
+		return
+	}
+	var body pauseBody
+	if !c.readIdempotent(&body) {
+		return
+	}
+	if err := c.s.holds.Hold(c.r.Context(), c.subject, pauseKey(id), []string{id}, body.Reason); err != nil {
+		c.s.log.Error("a source could not be paused", "error", err.Error(), "trace_id", c.trace)
+		c.fail("server.unavailable", nil)
+		return
+	}
+	canceled := c.cancelOpenRuns(svc, id)
+	c.audit("source_paused", "source_id", id, "runs_canceled", len(canceled))
+	c.answerSource(svc, id, map[string]any{"runs_cancel_asked": nonNilStrings(canceled)})
+}
+
+// cancelOpenRuns asks the runs of the source that are not over to stop and says their ids.
+func (c *call) cancelOpenRuns(svc IngestService, source string) []string {
+	var out []string
+	page, err := svc.List(c.r.Context(), ingestsvc.Filter{Source: source, Limit: 100})
+	if err != nil {
+		return out
+	}
+	for _, r := range page.Runs {
+		if ingestsvc.StageOver(r.Stage) {
+			continue
+		}
+		if svc.Cancel(c.r.Context(), r.ID) == nil {
+			out = append(out, kernel.RunRef(r.ID))
+		}
+	}
+	return out
+}
+
+// resumeSource serves POST /v1/sources/{source_id}:resume: the pause is lifted. A hold that a secret put on the source stays: it is lifted with the secret.
+func (c *call) resumeSource() {
+	id, svc, ok := c.sourceControl("resume")
+	if !ok || !c.readIdempotent(&struct{}{}) {
+		return
+	}
+	if _, err := c.s.holds.Release(c.r.Context(), c.subject, pauseKey(id)); err != nil {
+		c.s.log.Error("a source could not be resumed", "error", err.Error(), "trace_id", c.trace)
+		c.fail("server.unavailable", nil)
+		return
+	}
+	c.audit("source_resumed", "source_id", id)
+	c.answerSource(svc, id, nil)
+}
+
+// resetSourceBreaker serves POST /v1/sources/{source_id}:reset-breaker.
+func (c *call) resetSourceBreaker() {
+	id, svc, ok := c.sourceControl("reset-breaker")
+	if !ok || !c.readIdempotent(&struct{}{}) {
+		return
+	}
+	r, can := svc.(BreakerResetter)
+	if !can {
+		c.featureOff(featureIngest)
+		return
+	}
+	was := r.ResetBreaker(id)
+	c.audit("source_breaker_reset", "source_id", id, "was_open", was)
+	c.answerSource(svc, id, map[string]any{"breaker_was_open": was})
+}
+
+// answerSource says the source as it is now, with what the action did in the meta.
+func (c *call) answerSource(svc IngestService, id string, extra map[string]any) {
+	source, err := svc.Source(c.r.Context(), id)
+	if err != nil {
+		c.ingestError(err, ingestRef{source: id})
+		return
+	}
+	view := sourceView(source)
+	c.addSourceControl(view, id)
+	meta := map[string]any{"allowed_actions": []allowedAction{c.ingestAction("start", "source", id, true)}}
+	for k, v := range extra {
+		meta[k] = v
+	}
+	c.ok(view, meta)
+}
+
+// addSourceControl puts what an operator did to a source into its view: paused (the pause of this API) and held (any hold, a leaked secret's included).
+func (c *call) addSourceControl(view map[string]any, id string) {
+	view["paused"], view["held"] = false, false
+	if c.s.holds == nil {
+		return
+	}
+	if by, err := c.s.holds.HeldBy(c.r.Context(), pauseKey(id)); err == nil && slices.Contains(by, id) {
+		view["paused"] = true
+	}
+	if b, ok := c.s.holds.(SourceHeldBook); ok {
+		view["held"] = b.Held(id)
+	} else {
+		view["held"] = view["paused"]
+	}
+}

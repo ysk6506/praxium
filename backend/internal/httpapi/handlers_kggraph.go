@@ -87,6 +87,7 @@ func (c *call) kgAnswer(kg graph.KG) (map[string]any, bool) {
 		return nil, false
 	}
 	c.graphViews(kg, view, whole)
+	c.addAdminViews(kg, view)
 	return view, true
 }
 

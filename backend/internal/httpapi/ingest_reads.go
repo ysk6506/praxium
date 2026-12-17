@@ -253,7 +253,7 @@ func sourceList(sources []ingestsvc.SourceInfo) *listDef {
 	d := &listDef{
 		filters:   map[string][]string{"adapter": opsEqIn},
 		sorts:     []string{"name"},
-		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "id", "kafka", "last_run", "name", "revision", "windows"},
+		outFields: []string{"adapter", "breaker_open_until", "collector", "connection", "datasets", "disabled", "held", "id", "kafka", "last_run", "name", "paused", "revision", "windows"},
 	}
 	for _, s := range sources {
 		d.rows = append(d.rows, row{id: s.ID, out: sourceView(s), vals: map[string]any{"adapter": s.Adapter, "name": s.Name}})
@@ -280,7 +280,11 @@ func (c *call) listSources() {
 			kept = append(kept, s)
 		}
 	}
-	c.serveList(sourceList(kept), "sources", bodyETag, nil)
+	def := sourceList(kept)
+	for _, r := range def.rows {
+		c.addSourceControl(r.out, r.id)
+	}
+	c.serveList(def, "sources", bodyETag, nil)
 }
 
 // getSource serves GET /v1/sources/{source_id}.
@@ -303,6 +307,7 @@ func (c *call) getSource() {
 		return
 	}
 	view := sourceView(source)
+	c.addSourceControl(view, id)
 	if c.notModified(tagOf(view)) {
 		return
 	}

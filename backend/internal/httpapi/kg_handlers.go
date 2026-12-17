@@ -34,7 +34,7 @@ func (c *call) kgList() {
 		return
 	}
 	def := &listDef{filters: map[string][]string{"role": {"equals", "in"}, "state": {"equals", "in"}}, sorts: []string{"name", "created_at"},
-		outFields: []string{"id", "name", "alias", "role", "state", "definition_set", "generation", "projection_state", "created_at", "head_change_seq", "readable_through", "history_floor", "history_floor_at"}}
+		outFields: []string{"id", "name", "alias", "role", "state", "definition_set", "generation", "projection_state", "created_at", "head_change_seq", "readable_through", "history_floor", "history_floor_at", "hash_key", "deletion"}}
 	kgs, err := c.s.kgs.ListKGs(c.r.Context())
 	if err != nil {
 		c.failErr(err)
@@ -114,6 +114,7 @@ func (c *call) kgRow(kg graph.KG, whole bool) (row, bool) {
 	if !c.addHistory(view, kg, whole) {
 		return row{}, false
 	}
+	c.addAdminViews(kg, view)
 	return row{id: kg.ID.String(), vals: map[string]any{"role": string(kg.Role), "state": string(kg.State), "name": kg.Name, "created_at": kg.CreatedAt.UTC().Format("2006-01-02T15:04:05Z")}, out: view}, true
 }
 

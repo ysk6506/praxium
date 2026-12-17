@@ -38,6 +38,8 @@ type servedStore struct {
 	events *events.Log
 	// graphs is the desk of the graph stores of a PostgreSQL server (ADR-0173); nil for the other stores.
 	graphs *graphDesk
+	// kgAdmin is the desk of the life of a KG (ADR-0254); nil for a store that is not PostgreSQL.
+	kgAdmin *kgDesk
 	// queries is the desk of the queries of a PostgreSQL server started with -queries (ADR-0186); nil for the other servers.
 	queries *queryDesk
 	// records is where the dry run of a proposal reads the stored records from (ADR-0195); the service of the runs fills it when it has the record of runs.
@@ -223,6 +225,12 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		return func() {}, err
 	}
 	on.graphs = graphs
+	kgAdmin, closeKGAdmin, err := serveKGAdmin(ctx, p, d, addr, *on)
+	if err != nil {
+		closeGraphs()
+		return func() {}, err
+	}
+	on.kgAdmin = kgAdmin
 	queries, closeQueries, err := serveQueries(ctx, p, d, *on)
 	if err != nil {
 		closeGraphs()
@@ -254,6 +262,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 		closeDups()
 		closeObserve()
 		closeQueries()
+		closeKGAdmin()
 		closeGraphs()
 	}, nil
 }

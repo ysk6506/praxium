@@ -18,31 +18,52 @@
         ]
       },
       "SyncRunEnd": {
-        "type": ["object", "null"],
+        "type": [
+          "object",
+          "null"
+        ],
         "description": "How a run that is over came to its end; null while the run is not over. Words only, never a value of the source.",
         "properties": {
           "class": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Only for a run that failed: config (a definition, a secret or a setting that a person mends), transient (the trouble may pass: run again) or product (a state the product should not meet). Null for a run that did not fail."
           },
           "code": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Why the run ended other than by succeeding, as a code of the run: ingest_guard_stop (a safeguard stopped it and the start had not accepted the reason), ingest_run_canceled (a person canceled it), ingest_run_discarded (a person discarded it while it waited for its review), ingest_review_expired (it waited for its review longer than the limit), ingest_definitions_changed (the definitions changed while it ran), ingest_source_changed (the definition of its source was changed while it collected, so what it collected was thrown away), source_<kind> (the source could not be read), or the code of another failure. Null for a run that succeeded."
           },
           "reason": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The words kept with a run that failed; null otherwise."
           },
           "cause": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "What the run failed with, from the error itself with every secret taken out and cut to 300 characters (ADR-0238). Null when the run kept none (it did not fail, or it ended before this was kept). An object whose shown is false says that there is a cause the caller may not read: the roles that inspect sources (editor, operator, admin) read it for the sources in their scope, and no one else does. The words may hold a name or a value of the source that is not a secret.",
             "properties": {
               "code": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The code of the end (the same as code above), which a screen may translate."
               },
               "text": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The words; null when shown is false."
               },
               "shown": {
@@ -50,10 +71,18 @@
                 "description": "Whether the caller may read the words."
               }
             },
-            "required": ["code", "text", "shown"]
+            "required": [
+              "code",
+              "text",
+              "shown"
+            ]
           }
         },
-        "required": ["class", "code", "reason"]
+        "required": [
+          "class",
+          "code",
+          "reason"
+        ]
       },
       "SyncRunWarning": {
         "type": "object",
@@ -64,19 +93,31 @@
             "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts)."
           },
           "dataset": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The dataset the warning is about; null for a warning about the run as a whole."
           },
           "cause": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "Why, from the error itself with every secret taken out and cut to 300 characters; null when none is kept. An object whose shown is false says that there are words the caller may not read: the same rule as the cause of the end of a run.",
             "properties": {
               "code": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The code the failure ended with, which a screen may translate."
               },
               "text": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "The words; null when shown is false."
               },
               "shown": {
@@ -84,10 +125,18 @@
                 "description": "Whether the caller may read the words."
               }
             },
-            "required": ["code", "text", "shown"]
+            "required": [
+              "code",
+              "text",
+              "shown"
+            ]
           }
         },
-        "required": ["code", "dataset", "cause"]
+        "required": [
+          "code",
+          "dataset",
+          "cause"
+        ]
       },
       "SyncRunNotSent": {
         "type": "object",
@@ -103,7 +152,10 @@
             "description": "Why they were not sent, in fixed words that say what to change (the transform last_segment or match for a slash or an encoded separator); empty for a caller who may not read the words of a cause."
           }
         },
-        "required": ["count", "reason"]
+        "required": [
+          "count",
+          "reason"
+        ]
       },
       "SyncRunLineSamples": {
         "type": "object",
@@ -150,11 +202,20 @@
                   "description": "Why, in words, with every secret taken out."
                 }
               },
-              "required": ["kind", "line", "code", "text"]
+              "required": [
+                "kind",
+                "line",
+                "code",
+                "text"
+              ]
             }
           }
         },
-        "required": ["shown", "count", "items"]
+        "required": [
+          "shown",
+          "count",
+          "items"
+        ]
       },
       "SyncRunReportDataset": {
         "type": "object",
@@ -190,7 +251,10 @@
           },
           "read": {
             "type": "string",
-            "enum": ["full", "since"],
+            "enum": [
+              "full",
+              "since"
+            ],
             "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset."
           },
           "post_read": {
@@ -292,7 +356,11 @@
             "minimum": 0
           }
         },
-        "required": ["op", "inputs", "out"]
+        "required": [
+          "op",
+          "inputs",
+          "out"
+        ]
       },
       "SyncRunReportDeriveInput": {
         "type": "object",
@@ -320,7 +388,11 @@
             }
           }
         },
-        "required": ["input", "in", "through"]
+        "required": [
+          "input",
+          "in",
+          "through"
+        ]
       },
       "SyncRunReportFates": {
         "type": "object",
@@ -347,7 +419,12 @@
             "minimum": 0
           }
         },
-        "required": ["used", "filtered", "problem", "unused"]
+        "required": [
+          "used",
+          "filtered",
+          "problem",
+          "unused"
+        ]
       },
       "SyncRunReportCoverage": {
         "type": "object",
@@ -369,7 +446,11 @@
             "minimum": 0
           }
         },
-        "required": ["complete", "seen_only", "incomplete"]
+        "required": [
+          "complete",
+          "seen_only",
+          "incomplete"
+        ]
       },
       "SyncRunReportIdentify": {
         "type": "object",
@@ -447,7 +528,11 @@
             "minimum": 0
           }
         },
-        "required": ["everything", "old_objects", "expand_retiring_new"]
+        "required": [
+          "everything",
+          "old_objects",
+          "expand_retiring_new"
+        ]
       },
       "SyncRunReportRecompute": {
         "type": "object",
@@ -541,7 +626,13 @@
             "minimum": 0
           }
         },
-        "required": ["links", "missing", "ambiguous", "conflicts", "lost"]
+        "required": [
+          "links",
+          "missing",
+          "ambiguous",
+          "conflicts",
+          "lost"
+        ]
       },
       "SyncRunReportIsolate": {
         "type": "object",
@@ -568,7 +659,12 @@
             "minimum": 0
           }
         },
-        "required": ["idents", "missing", "retiring", "cardinality"]
+        "required": [
+          "idents",
+          "missing",
+          "retiring",
+          "cardinality"
+        ]
       },
       "SyncRunReportTally": {
         "type": "object",
@@ -592,7 +688,12 @@
             "minimum": 0
           }
         },
-        "required": ["kind", "type", "change", "rows"]
+        "required": [
+          "kind",
+          "type",
+          "change",
+          "rows"
+        ]
       },
       "SyncRunReportDiff": {
         "type": "object",
@@ -625,7 +726,13 @@
             }
           }
         },
-        "required": ["rows", "chunks", "fingerprint", "retired_objects", "tally"]
+        "required": [
+          "rows",
+          "chunks",
+          "fingerprint",
+          "retired_objects",
+          "tally"
+        ]
       },
       "SyncRunReportCount": {
         "type": "object",
@@ -641,7 +748,10 @@
             "minimum": 1
           }
         },
-        "required": ["code", "count"]
+        "required": [
+          "code",
+          "count"
+        ]
       },
       "SyncRunReportWaiting": {
         "type": "object",
@@ -654,7 +764,11 @@
           "reason": {
             "type": "string",
             "description": "Why the source is not collected: not_yet_ingested (no run of it has been applied to the KG yet), source_disabled (its definition says disabled) or source_held (an operator put it on hold, or its breaker cut it off).",
-            "enum": ["not_yet_ingested", "source_disabled", "source_held"]
+            "enum": [
+              "not_yet_ingested",
+              "source_disabled",
+              "source_held"
+            ]
           },
           "count": {
             "type": "integer",
@@ -662,7 +776,11 @@
             "minimum": 1
           }
         },
-        "required": ["source", "reason", "count"]
+        "required": [
+          "source",
+          "reason",
+          "count"
+        ]
       },
       "SyncRunReport": {
         "type": "object",
@@ -782,31 +900,49 @@
             "description": "Whether the reason stopped the run (it ended as canceled with ingest_guard_stop). False for a reason the start accepted or the policy lets go on: a run with definitions_changed, computation_rules_changed or first_apply computed everything."
           },
           "type": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "mass_loss: the object type, by its name in the model; null for the other reasons."
           },
           "closed": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "mass_loss: how many objects of the type the run would close; null for the other reasons.",
             "minimum": 0
           },
           "live": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "mass_loss: how many objects of the type are alive, counted up to ten times the closed ones and one more; null when the type closes 500 or more (not counted) and for the other reasons.",
             "minimum": 0
           },
           "datasets": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "incomplete: how many datasets the source has; null for the other reasons.",
             "minimum": 0
           },
           "left_out": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "incomplete: how many datasets were not read or not given; null for the other reasons.",
             "minimum": 0
           },
           "seen_only": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "description": "incomplete: how many datasets were read as what was seen; null for the other reasons.",
             "minimum": 0
           },
@@ -863,7 +999,16 @@
             "minimum": 0
           }
         },
-        "required": ["code", "stop", "type", "closed", "live", "datasets", "left_out", "seen_only"]
+        "required": [
+          "code",
+          "stop",
+          "type",
+          "closed",
+          "live",
+          "datasets",
+          "left_out",
+          "seen_only"
+        ]
       },
       "SyncRunReview": {
         "type": "object",
@@ -879,7 +1024,10 @@
             "description": "True when the last confirm computed the run again and found a difference other than the one that was shown, so it was not applied and is shown again."
           }
         },
-        "required": ["round", "changed"]
+        "required": [
+          "round",
+          "changed"
+        ]
       },
       "SyncRun": {
         "type": "object",
@@ -900,29 +1048,47 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["full", "incremental", "stream"],
+            "enum": [
+              "full",
+              "incremental",
+              "stream"
+            ],
             "x-open-enum": true,
             "description": "What the run does; full is the whole read of a source. The list may grow: a client keeps a value it does not know."
           },
           "trigger": {
             "type": "string",
-            "enum": ["manual", "schedule", "push", "refresh"],
+            "enum": [
+              "manual",
+              "schedule",
+              "push",
+              "refresh"
+            ],
             "x-open-enum": true,
             "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), and refresh a targeted read of the records a call named."
           },
           "apply_mode": {
             "type": "string",
-            "enum": ["auto", "after_review"],
+            "enum": [
+              "auto",
+              "after_review"
+            ],
             "x-open-enum": true,
             "description": "How the run goes on to the apply, in the words the request of a run uses: auto applies when the safeguards pass; after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation for POST /v1/sync-runs/{run_id}:confirm or :discard. The list may grow: a client keeps a value it does not know."
           },
           "apply_mode_reason": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "Why the run is applied after review although it was not started to be: the first run of a source that a definition set of a high risk grade reaches waits for review whatever the start asked, and so does a run of a schedule that asks for review. Null for a run that is applied as it was asked.",
             "properties": {
               "code": {
                 "type": "string",
-                "enum": ["first_run_high_risk", "schedule_after_review"],
+                "enum": [
+                  "first_run_high_risk",
+                  "schedule_after_review"
+                ],
                 "x-open-enum": true,
                 "description": "A short stable name of the reason. The list may grow: a client keeps a value it does not know."
               },
@@ -931,7 +1097,10 @@
                 "description": "The reason in words, and what a person does about it."
               }
             },
-            "required": ["code", "message"]
+            "required": [
+              "code",
+              "message"
+            ]
           },
           "stage": {
             "$ref": "#/components/schemas/SyncRunStage"
@@ -947,7 +1116,10 @@
             "format": "date-time"
           },
           "ended_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When the run ended, UTC; null while it is not over.",
             "format": "date-time"
           },
@@ -962,7 +1134,10 @@
             }
           },
           "cancel_asked_at": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When a person asked to cancel the run, UTC; null when no one did. The run goes on to its end when the apply is complete.",
             "format": "date-time"
           },
@@ -1029,7 +1204,10 @@
             "minimum": 0
           }
         },
-        "required": ["step", "ms"]
+        "required": [
+          "step",
+          "ms"
+        ]
       },
       "SyncRunStart": {
         "type": "object",
@@ -1060,16 +1238,25 @@
           },
           "apply": {
             "type": "string",
-            "enum": ["auto", "after_review"],
+            "enum": [
+              "auto",
+              "after_review"
+            ],
             "description": "How the run is applied. auto (the default) applies when the safeguards pass. after_review computes, shows its difference in the report and waits in the stage awaiting_confirmation: nothing is written to the KG or to the raw records until POST /v1/sync-runs/{run_id}:confirm, and :discard ends it with nothing changed. It is also the exact preview of a change of definitions: the report says how many objects the apply would close. A run that waits too long ends as canceled with ingest_review_expired."
           },
           "read": {
             "type": "string",
-            "enum": ["incremental", "full"],
+            "enum": [
+              "incremental",
+              "full"
+            ],
             "description": "How much of the source is read. incremental (the default) reads a dataset whose receive_mode is incremental after its cursor, and only when it has one and its last whole read is not older than its full_every. full reads every dataset whole, which is the comparison that finds what an incremental read cannot: what is gone from the source."
           }
         },
-        "required": ["kg", "source_id"]
+        "required": [
+          "kg",
+          "source_id"
+        ]
       },
       "IngestItemMeta": {
         "type": "object",
@@ -1087,7 +1274,10 @@
             }
           }
         },
-        "required": ["trace_id", "allowed_actions"]
+        "required": [
+          "trace_id",
+          "allowed_actions"
+        ]
       },
       "SyncRunAnswer": {
         "type": "object",
@@ -1100,7 +1290,10 @@
             "$ref": "#/components/schemas/IngestItemMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "SyncRunList": {
         "type": "object",
@@ -1117,7 +1310,10 @@
             "$ref": "#/components/schemas/PagedListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "IngestSourceDataset": {
         "type": "object",
@@ -1148,7 +1344,13 @@
             }
           }
         },
-        "required": ["id", "name", "kind", "receive_mode", "capabilities"]
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "receive_mode",
+          "capabilities"
+        ]
       },
       "IngestSource": {
         "type": "object",
@@ -1186,7 +1388,10 @@
             }
           },
           "last_run": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "The run the source had last, in any KG; null when it has had none. GET /v1/sync-runs/{run_id} gives the whole run.",
             "properties": {
               "id": {
@@ -1207,12 +1412,21 @@
                 "format": "date-time"
               },
               "ended_at": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "When the run ended, UTC; null while it is not over.",
                 "format": "date-time"
               }
             },
-            "required": ["id", "kg", "stage", "started_at", "ended_at"]
+            "required": [
+              "id",
+              "kg",
+              "stage",
+              "started_at",
+              "ended_at"
+            ]
           },
           "windows": {
             "type": "array",
@@ -1236,16 +1450,26 @@
                   "description": "The first minute after the window, HH:MM; before from means over midnight."
                 }
               },
-              "required": ["days", "from", "to"]
+              "required": [
+                "days",
+                "from",
+                "to"
+              ]
             }
           },
           "breaker_open_until": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "When a source that failed again and again is let through again; null when it is not left alone.",
             "format": "date-time"
           },
           "connection": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "How the last periodic check of the connection came out; null when there was none.",
             "properties": {
               "checked_at": {
@@ -1258,7 +1482,10 @@
                 "description": "ok, config (the setting is wrong), transient (try again later) or product (the other side answers wrongly)."
               }
             },
-            "required": ["checked_at", "kind"]
+            "required": [
+              "checked_at",
+              "kind"
+            ]
           },
           "schedule": {
             "type": "object",
@@ -1271,11 +1498,17 @@
               },
               "apply": {
                 "type": "string",
-                "enum": ["auto", "after_review"],
+                "enum": [
+                  "auto",
+                  "after_review"
+                ],
                 "description": "How the runs of the schedule are applied."
               },
               "next_at": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "date-time",
                 "description": "When the next run is due, UTC; null while a run is going on and while the schedule is paused."
               },
@@ -1284,7 +1517,12 @@
                 "description": "True when the last three runs of the source were started by the schedule and came to nothing (canceled or failed): the schedule starts no run until a person runs the source."
               }
             },
-            "required": ["every_seconds", "apply", "next_at", "paused"]
+            "required": [
+              "every_seconds",
+              "apply",
+              "next_at",
+              "paused"
+            ]
           },
           "kafka": {
             "type": "object",
@@ -1292,11 +1530,20 @@
             "properties": {
               "state": {
                 "type": "string",
-                "enum": ["connecting", "reading", "buffer_full", "failed", "stopped"],
+                "enum": [
+                  "connecting",
+                  "reading",
+                  "buffer_full",
+                  "failed",
+                  "stopped"
+                ],
                 "description": "connecting: it has not read yet or lost its connection; reading; buffer_full: it stopped reading because the buffer of the stream is full and goes on when there is room; failed: it cannot read, see reason, and it tries again with a growing wait; stopped: the source is disabled."
               },
               "reason": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "Why the consumer is failed or connecting again: secret_unusable, egress_refused, broker_not_listed, unreachable, tls_failed, auth_failed, topic_missing, not_authorized, buffer_unavailable or unknown; null when it is well."
               },
               "group": {
@@ -1325,7 +1572,10 @@
                 "description": "Commits of the position that the broker did not take; the batch may be read again and its events are duplicates."
               },
               "last_message_at": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "format": "date-time",
                 "description": "When the newest batch was read, UTC; null before the first."
               },
@@ -1368,7 +1618,14 @@
                       "description": "end minus position; -1 while one of them is not known."
                     }
                   },
-                  "required": ["dataset_id", "topic", "partition", "position", "end", "lag"]
+                  "required": [
+                    "dataset_id",
+                    "topic",
+                    "partition",
+                    "position",
+                    "end",
+                    "lag"
+                  ]
                 }
               },
               "recent_problems": {
@@ -1395,7 +1652,12 @@
                     },
                     "reason": {
                       "type": "string",
-                      "enum": ["empty", "too_large", "not_json", "not_object"],
+                      "enum": [
+                        "empty",
+                        "too_large",
+                        "not_json",
+                        "not_object"
+                      ],
                       "description": "Why it was passed over."
                     },
                     "at": {
@@ -1404,7 +1666,14 @@
                       "description": "When it was read, UTC."
                     }
                   },
-                  "required": ["dataset_id", "topic", "partition", "offset", "reason", "at"]
+                  "required": [
+                    "dataset_id",
+                    "topic",
+                    "partition",
+                    "offset",
+                    "reason",
+                    "at"
+                  ]
                 }
               }
             },
@@ -1423,9 +1692,25 @@
               "partitions",
               "recent_problems"
             ]
+          },
+          "paused": {
+            "type": "boolean",
+            "description": "Whether the source is paused (POST /v1/sources/{source_id}:pause)."
+          },
+          "held": {
+            "type": "boolean",
+            "description": "Whether the source is held, for any reason: paused, or put on hold by a secret."
           }
         },
-        "required": ["id", "name", "adapter", "collector", "disabled", "datasets", "last_run"]
+        "required": [
+          "id",
+          "name",
+          "adapter",
+          "collector",
+          "disabled",
+          "datasets",
+          "last_run"
+        ]
       },
       "IngestSourceAnswer": {
         "type": "object",
@@ -1438,7 +1723,10 @@
             "$ref": "#/components/schemas/IngestItemMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "MappingSuggestionAttribute": {
         "type": "object",
@@ -1464,7 +1752,12 @@
             }
           }
         },
-        "required": ["attribute", "column", "score", "reasons"]
+        "required": [
+          "attribute",
+          "column",
+          "score",
+          "reasons"
+        ]
       },
       "MappingSuggestionComponent": {
         "type": "object",
@@ -1479,7 +1772,10 @@
             "description": "The column."
           }
         },
-        "required": ["property", "column"]
+        "required": [
+          "property",
+          "column"
+        ]
       },
       "MappingSuggestionIdentity": {
         "type": "object",
@@ -1516,7 +1812,11 @@
             }
           }
         },
-        "required": ["key", "score", "reasons"]
+        "required": [
+          "key",
+          "score",
+          "reasons"
+        ]
       },
       "MappingSuggestion": {
         "type": "object",
@@ -1593,7 +1893,13 @@
             "description": "Whether the dataset also has columns that may identify the objects of the type."
           }
         },
-        "required": ["dataset", "column", "score", "reasons", "has_identity"]
+        "required": [
+          "dataset",
+          "column",
+          "score",
+          "reasons",
+          "has_identity"
+        ]
       },
       "DatasetCandidatesAnswer": {
         "type": "object",
@@ -1610,7 +1916,10 @@
             "$ref": "#/components/schemas/DatasetCandidatesMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "DatasetCandidatesMeta": {
         "type": "object",
@@ -1636,7 +1945,13 @@
             "$ref": "#/components/schemas/ResultComplete"
           }
         },
-        "required": ["trace_id", "source", "object_type", "attribute", "result_complete"]
+        "required": [
+          "trace_id",
+          "source",
+          "object_type",
+          "attribute",
+          "result_complete"
+        ]
       },
       "MappingSuggestionMeta": {
         "type": "object",
@@ -1647,7 +1962,9 @@
             "description": "The trace id, the same as the X-Trace-Id header."
           }
         },
-        "required": ["trace_id"]
+        "required": [
+          "trace_id"
+        ]
       },
       "MappingSuggestionAnswer": {
         "type": "object",
@@ -1660,7 +1977,10 @@
             "$ref": "#/components/schemas/MappingSuggestionMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "IngestSourceList": {
         "type": "object",
@@ -1677,7 +1997,10 @@
             "$ref": "#/components/schemas/ListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "RecordProblem": {
         "type": "object",
@@ -1704,7 +2027,13 @@
             "description": "Why, in English words. A source_conflict ends with what decided between the two values: the rank of the attribute, the rank of the source, the ids of sources of one rank, or the later record of the same source."
           }
         },
-        "required": ["kind", "dataset", "key", "field", "reason"]
+        "required": [
+          "kind",
+          "dataset",
+          "key",
+          "field",
+          "reason"
+        ]
       },
       "RecordProblemList": {
         "type": "object",
@@ -1721,7 +2050,10 @@
             "$ref": "#/components/schemas/PagedListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "TimelineEvent": {
         "type": "object",
@@ -1734,7 +2066,9 @@
           },
           "resource_kind": {
             "type": "string",
-            "enum": ["source"],
+            "enum": [
+              "source"
+            ],
             "description": "The kind of the resource."
           },
           "resource_id": {
@@ -1756,7 +2090,11 @@
           },
           "severity": {
             "type": "string",
-            "enum": ["info", "warning", "error"],
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ],
             "description": "How much it asks to be looked at."
           },
           "ref": {
@@ -1765,7 +2103,9 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": ["sync-run"],
+                "enum": [
+                  "sync-run"
+                ],
                 "description": "The kind of the record."
               },
               "id": {
@@ -1773,14 +2113,20 @@
                 "description": "The number of the run."
               }
             },
-            "required": ["kind", "id"]
+            "required": [
+              "kind",
+              "id"
+            ]
           },
           "summary": {
             "type": "string",
             "description": "A short sentence of the template of the kind, with counts."
           },
           "definition_set": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "The definition set the run took when it was opened (D-n); null for a run that keeps none."
           }
         },
@@ -1810,7 +2156,10 @@
             "$ref": "#/components/schemas/PagedListMeta"
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "IngestEnvelope": {
         "type": "object",
@@ -1819,7 +2168,9 @@
           "envelope_version": {
             "type": "string",
             "description": "The version of the envelope; 1.",
-            "enum": ["1"]
+            "enum": [
+              "1"
+            ]
           },
           "source_id": {
             "type": "string",
@@ -1836,7 +2187,11 @@
           "mode": {
             "type": "string",
             "description": "What the records are of the dataset. full is the whole dataset, and with capture_complete and the counts agreeing a record that is not in it is gone; delta and stream are some records, and what is not in them is not said to be gone.",
-            "enum": ["full", "delta", "stream"]
+            "enum": [
+              "full",
+              "delta",
+              "stream"
+            ]
           },
           "capture_complete": {
             "type": "boolean",
@@ -1861,7 +2216,14 @@
             }
           }
         },
-        "required": ["envelope_version", "source_id", "dataset_id", "capture_id", "mode", "records"]
+        "required": [
+          "envelope_version",
+          "source_id",
+          "dataset_id",
+          "capture_id",
+          "mode",
+          "records"
+        ]
       },
       "IngestEnvelopeRecord": {
         "type": "object",
@@ -1870,7 +2232,11 @@
           "kind": {
             "type": "string",
             "description": "What happened to the record.",
-            "enum": ["added", "modified", "deleted"]
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ]
           },
           "natural_key": {
             "type": "string",
@@ -1890,7 +2256,11 @@
             "additionalProperties": true
           }
         },
-        "required": ["kind", "seq", "body"]
+        "required": [
+          "kind",
+          "seq",
+          "body"
+        ]
       },
       "IngestEnvelopeReceipt": {
         "type": "object",
@@ -1916,7 +2286,10 @@
             "minimum": 0
           },
           "run_id": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^R-[0-9]{6,}$",
             "description": "The id of the run that reads the envelope; GET /v1/sync-runs/{run_id} says where it stands. null when the capture was received before and its run is no longer known."
           },
@@ -1925,7 +2298,14 @@
             "description": "The capture was received before: nothing was started."
           }
         },
-        "required": ["capture_id", "accepted", "rejected", "redacted_again", "run_id", "duplicate"]
+        "required": [
+          "capture_id",
+          "accepted",
+          "rejected",
+          "redacted_again",
+          "run_id",
+          "duplicate"
+        ]
       },
       "IngestEnvelopeAnswer": {
         "type": "object",
@@ -1942,11 +2322,16 @@
                 "description": "The trace id, the same as the X-Trace-Id header."
               }
             },
-            "required": ["trace_id"],
+            "required": [
+              "trace_id"
+            ],
             "description": "The meta of the answer: the trace id."
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "RefreshTarget": {
         "type": "object",
@@ -1966,7 +2351,10 @@
             }
           }
         },
-        "required": ["dataset_id", "keys"]
+        "required": [
+          "dataset_id",
+          "keys"
+        ]
       },
       "RefreshStart": {
         "type": "object",
@@ -2000,7 +2388,10 @@
             }
           }
         },
-        "required": ["source_id", "targets"]
+        "required": [
+          "source_id",
+          "targets"
+        ]
       },
       "RawRecordMaskRequest": {
         "type": "object",
@@ -2030,7 +2421,12 @@
             "maxLength": 200
           }
         },
-        "required": ["source_id", "dataset_id", "keys", "reason"]
+        "required": [
+          "source_id",
+          "dataset_id",
+          "keys",
+          "reason"
+        ]
       },
       "RawRecordMask": {
         "type": "object",
@@ -2055,7 +2451,12 @@
             "minimum": 0
           }
         },
-        "required": ["source_id", "dataset_id", "asked", "masked"]
+        "required": [
+          "source_id",
+          "dataset_id",
+          "asked",
+          "masked"
+        ]
       },
       "RawRecordMaskAnswer": {
         "type": "object",
@@ -2072,11 +2473,16 @@
                 "description": "The trace id, the same as the X-Trace-Id header."
               }
             },
-            "required": ["trace_id"],
+            "required": [
+              "trace_id"
+            ],
             "description": "The meta of the answer: the trace id."
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       },
       "StreamChange": {
         "type": "object",
@@ -2097,7 +2503,10 @@
             "additionalProperties": true
           }
         },
-        "required": ["event_id", "record"]
+        "required": [
+          "event_id",
+          "record"
+        ]
       },
       "StreamChangesReceipt": {
         "type": "object",
@@ -2122,7 +2531,12 @@
             "description": "The changes whose id the server had already."
           }
         },
-        "required": ["source_id", "dataset_id", "accepted", "duplicate"]
+        "required": [
+          "source_id",
+          "dataset_id",
+          "accepted",
+          "duplicate"
+        ]
       },
       "StreamChangesAnswer": {
         "type": "object",
@@ -2139,11 +2553,16 @@
                 "description": "The trace id, the same as the X-Trace-Id header."
               }
             },
-            "required": ["trace_id"],
+            "required": [
+              "trace_id"
+            ],
             "description": "The meta of the answer: the trace id."
           }
         },
-        "required": ["data", "meta"]
+        "required": [
+          "data",
+          "meta"
+        ]
       }
     },
     "responses": {

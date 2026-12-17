@@ -164,7 +164,6 @@ func TestTrialIngestABodyThatIsWrongIsToldAtItsPlace(t *testing.T) {
 	e := trServer(t, fake, access.RoleEditor)
 	for name, body := range map[string]string{
 		"both":       `{"kg":"main","source_id":"src_inventory","candidate":{"items":[{"kind":"mapping","name":"m","body":{}}],"branch_id":"B-000001"}}`,
-		"neither":    `{"kg":"main","source_id":"src_inventory","candidate":{}}`,
 		"read":       `{"kg":"main","source_id":"src_inventory","candidate":{"branch_id":"B-000001"},"read":"sometimes"}`,
 		"over a cap": `{"kg":"main","source_id":"src_inventory","candidate":{"branch_id":"B-000001"},"limits":{"max_requests":2001}}`,
 		"no kg":      `{"source_id":"src_inventory","candidate":{"branch_id":"B-000001"}}`,
@@ -176,6 +175,10 @@ func TestTrialIngestABodyThatIsWrongIsToldAtItsPlace(t *testing.T) {
 	}
 	if fake.next != 0 {
 		t.Error("a body that is wrong reached the service")
+	}
+	// a trial with no candidate tries the definitions the server holds (ADR-0254 decision 5): it is no wrong body
+	if r := e.trSend("POST", "/v1/trial-ingests", `{"kg":"main","source_id":"src_inventory"}`); r.status != 202 {
+		t.Errorf("a trial of the stored definitions: %d %s", r.status, r.body)
 	}
 }
 

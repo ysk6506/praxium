@@ -96,6 +96,10 @@ type Config struct {
 	// GraphStores is the service of the graph stores and of the copy of the KGs into them (ADR-0173). Nil means the store of the server keeps
 	// none (memory, file): the routes answer conflict.state_not_allowed.
 	GraphStores GraphStoreService
+	// KGAdmin is the life of a KG: making one, its deletion and the move to the hash key of the installation (ADR-0254). Nil means the store keeps none (memory, file).
+	KGAdmin KGAdmin
+	// Uploads puts a file into the input folder of the file sources (POST /v1/sources/{source_id}/uploads, ADR-0254). Nil means the server has no input folder: the route answers server.feature_disabled.
+	Uploads SourceUploads
 	// SavedQueries is the service of the queries that people write: the free-form query and the saved queries (ADR-0186). Nil means the server was
 	// not started with -queries: the routes answer server.unavailable.
 	SavedQueries QueryService
@@ -204,6 +208,8 @@ type Server struct {
 	ingest       IngestService
 	accept       KGAcceptance
 	graphs       GraphStoreService
+	kgAdmin      KGAdmin
+	uploads      SourceUploads
 	qsvc         QueryService
 	cypher       kgread.CypherReader
 	queryGrade   func(access.Subject) model.Sensitivity
@@ -261,7 +267,7 @@ func New(cfg Config) (*Server, error) {
 		defs:     cfg.Definitions,
 		items:    cfg.DefinitionItems,
 		defKinds: cfg.DefinitionKinds,
-		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
+		graphs:   cfg.GraphStores, kgAdmin: cfg.KGAdmin, uploads: cfg.Uploads, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
 		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
