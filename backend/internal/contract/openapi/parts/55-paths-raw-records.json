@@ -9,6 +9,10 @@
         "x-required-role": ["read"],
         "x-safe": true,
         "x-long-running": false,
+        "x-list-exempt": {
+          "filter": "The records are read in the order of their keys a page at a time; the keys are the natural keys of the source, and a person who looks for one reads the page that holds it.",
+          "sort": "The list has one fixed order, the order of the keys (bytes), which is what the cursor goes on from."
+        },
         "parameters": [
           {
             "name": "kg",

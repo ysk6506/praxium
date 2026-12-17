@@ -52,17 +52,22 @@ func wfbSourceRig(t *testing.T) *wfbRig {
 	t.Cleanup(api.Close)
 	r := srkNewRig(t)
 	host := "127.0.0.1:" + strconv.Itoa(api.Listener.Addr().(*net.TCPAddr).Port)
+	if err := os.MkdirAll(r.e.dataDir, 0o700); err != nil { // the folder of the definitions is there before the server starts (a start condition, not a REST matter)
+		t.Fatal(err)
+	}
 	path := dsnFile(t, pgstore.NewTestDatabase(t))
 	root := wfbBootstrapPG(t, path)
 	wkey := filepath.Join(r.e.cfgDir, "hooks", "webhook.key")
 	s := athServeTuned(t, []string{"-store", "postgres", "-store-dsn-file", path, "-store-data-dir", r.e.dataDir}, nil, nil,
 		func(d *wiring) { d.open = systemOpen },
 		"-source-ingestion", "-secrets-key-file", r.keyFile, "-webhook-key-file", wkey, "-instance-name", "wfb-0", "-solo-approval", "-definitions-poll", "0")
-	// the source and its mapping are defined over REST, as a proposal that the policy approves and merges
-	made := wfbCall(t, s.endpoint, "POST", "/v1/source-definitions", root, wfbSourceJSON("http://"+host))
-	wfbWant(t, "define the source", made, http.StatusCreated)
-	made = wfbCall(t, s.endpoint, "POST", "/v1/mapping-definitions", root, impMapping("src_api", impFeed("f_src_api", "ds_servers")))
-	wfbWant(t, "define the mapping", made, http.StatusCreated)
+	// the source and its mapping are defined over REST: a new source is a change of the highest grade, which two approvers merge (one of them an administrator who also
+	// holds the role of an approver)
+	editor := wfbUser(t, s.endpoint, root, "ed", "editor", "operator")
+	boss := wfbUser(t, s.endpoint, root, "boss", "admin", "approver")
+	peer := wfbUser(t, s.endpoint, root, "peer", "approver")
+	wfbDefine(t, s.endpoint, "/v1/source-definitions", wfbSourceJSON("http://"+host), editor, boss, peer)
+	wfbDefine(t, s.endpoint, "/v1/mapping-definitions", impMapping("src_api", impFeed("f_src_api", "ds_servers")), editor, boss, peer)
 	return &wfbRig{athServer: s, r: r, root: root, wkey: wkey}
 }
 
@@ -170,23 +175,53 @@ func TestWfbTheKeysOfTheWebhooksAreMadeAndReadOverRestAndByTheSameCommands(t *te
 	}
 }
 
+// wfbDefine makes a definition as a proposal of the author, approved by each approver in turn and merged by the author when the approvals do not merge it.
+func wfbDefine(t *testing.T, ep, path, body, author string, approvers ...string) {
+	t.Helper()
+	made := wfbCall(t, ep, "POST", path, author, body)
+	if made.status == http.StatusCreated {
+		return
+	}
+	wfbWant(t, "propose "+path, made, http.StatusAccepted)
+	id, _ := made.at("data", "proposal_id").(string)
+	seen := wfbCall(t, ep, "GET", "/v1/proposals/"+id, author, "")
+	wfbWant(t, "read "+id, seen, 200)
+	for _, who := range approvers {
+		if now := wfbCall(t, ep, "GET", "/v1/proposals/"+id, author, ""); now.at("data", "state") != "in_review" {
+			break // the grade of the change asks for fewer approvals
+		}
+		wfbWant(t, "approve "+id, wfbCall(t, ep, "POST", "/v1/proposals/"+id+":approve", who, fmt.Sprintf(`{"content_hash":%q}`, seen.at("data", "content_hash"))), 200)
+	}
+	if got := wfbCall(t, ep, "GET", "/v1/proposals/"+id, author, ""); got.at("data", "state") != "merged" {
+		wfbWant(t, "merge "+id, wfbCall(t, ep, "POST", "/v1/proposals/"+id+":merge", author, `{}`), 200)
+	}
+}
+
 // wfbSync runs the source in the KG and waits for the run to end.
 func wfbSync(t *testing.T, ep, token string) {
 	t.Helper()
 	started := wfbCall(t, ep, "POST", "/v1/sync-runs", token, `{"kg":"main","source_id":"src_api","accept":["first_apply"]}`)
 	wfbWant(t, "start the run", started, http.StatusAccepted)
 	id, _ := started.at("data", "id").(string)
-	for i := 0; i < 300; i++ {
-		got := wfbCall(t, ep, "GET", "/v1/sync-runs/"+id, token, "")
-		if stage, _ := got.at("data", "stage").(string); got.status == 200 && (stage == "succeeded" || stage == "failed" || stage == "canceled") {
+	var got wfbReply
+	confirmed := false
+	for i := 0; i < 100; i++ {
+		got = wfbCall(t, ep, "GET", "/v1/sync-runs/"+id, token, "")
+		if got.at("data", "stage") == "awaiting_confirmation" && !confirmed { // a first run of a source with a change of the highest grade waits for a person
+			if r := wfbCall(t, ep, "POST", "/v1/sync-runs/"+id+":confirm", token, ""); r.status != http.StatusOK && r.status != http.StatusAccepted {
+				t.Fatalf("confirm the run: %d %s", r.status, r.text)
+			}
+			confirmed = true
+		}
+		if stage, _ := got.at("data", "stage").(string); got.status == 200 && (stage == "succeeded" || stage == "failed" || stage == "canceled" || stage == "discarded") {
 			if stage != "succeeded" {
 				t.Fatalf("the run: %s", got.text)
 			}
 			return
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 	}
-	t.Fatalf("the run %s did not end", id)
+	t.Fatalf("the run %s did not end: %d %s", id, got.status, got.text)
 }
 
 // wfbFieldValues reads a record of the answer as name to (value, reason).

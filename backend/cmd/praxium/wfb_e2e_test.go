@@ -59,7 +59,7 @@ func wfbCall(t *testing.T, endpoint, method, path, token, body string, headers .
 		}
 		raw, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusTooManyRequests && attempt < 30 {
+		if resp.StatusCode == http.StatusTooManyRequests && attempt < 10 {
 			time.Sleep(time.Second)
 			continue
 		}
