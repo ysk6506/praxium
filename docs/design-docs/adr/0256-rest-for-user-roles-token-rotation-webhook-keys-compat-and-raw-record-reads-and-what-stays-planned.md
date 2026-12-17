@@ -34,7 +34,7 @@ amends:
     what: 사용자를 비활성화한 뒤 REST로 다시 켤 수 있고, 서비스 계정의 토큰을 교체하며, 사용자의 역할을 REST로 바꾼다
   - adr: "0107"
     what: 받는 웹훅의 키를 명령줄 말고 REST로도 발급하고 읽고 교체하고 폐기하며, 결정 10이 나중으로 미룬 신호의 실행을 열어 신호가 오면 소스의 실행이 시작된다
-decision_hash: 02539183d446e658
+decision_hash: abcaf71bbd225f14
 ---
 # ADR-0256 REST로 사용자 읽기와 역할 변경과 다시 켜기, 서비스 계정 토큰 교체, 받는 웹훅 키, 호환 읽기, 원본 레코드 읽기를 하고 남은 계획 경로를 나눈다
 
@@ -48,7 +48,7 @@ decision_hash: 02539183d446e658
 2. **받는 웹훅 키와 받는 웹훅의 입구.** 키의 발급, 교체, 폐기는 서버 기계의 `praxium secret webhook-*` 명령(데이터 폴더의 파일)으로만 된다(ADR-0107). REST로는 목록도 없다. 키를 확인해 호출을 받는 입구(`hookin` 패키지)는 만들어져 시험까지 있는데 서버에 이어져 있지 않아, 키가 있어도 소스가 웹훅을 보낼 수 없다.
 3. **호환 읽기.** 이 빌드를 앞 릴리스로 되돌릴 수 있는지는 `praxium version --compat`(빌드만 읽는다)로만 알 수 있고, 돌고 있는 서버에게 물을 수 없다.
 4. **원본 레코드.** 수집해 둔 원본 레코드(소스가 준 줄)를 읽는 길이 없다. 안에 든 값은 소스의 값이라 민감 등급과 마스킹과 범위를 그대로 지켜야 한다. 마스킹으로 내용을 지우는 `POST /v1/kgs/{kg}/raw-record-masks`는 있지만, 무엇이 가려지고 왜 가려지는지를 읽는 길이 없다.
-5. **계획 경로 88개.** 계획 목록(`planned/routes.json`)에 이름만 있는 경로가 88개(이 결정이 하나를 구현해 빠지기 전에는 89개) 남아 있고, 어느 것이 이번 릴리스에 들어오고 어느 것이 알려진 한계인지 어디에도 적혀 있지 않다. 알려진 한계는 **제품에 그 기능이 아예 없을 때만** 맞는 말이다. 기능이 있는데 명령줄이나 서버 기계에서만 되는 것은 한계가 아니라 REST로 하거나 이유를 적은 예외이다.
+5. **계획 경로 83개.** 계획 목록(`planned/routes.json`)에 이름만 있는 경로가 83개(이 결정이 시작할 때는 89개였고, 이 결정이 셋을 구현했고, W5a가 파일 올리기와 소스 일시 정지와 재개 셋을 구현해 빠졌다) 남아 있고, 어느 것이 이번 릴리스에 들어오고 어느 것이 알려진 한계인지 어디에도 적혀 있지 않다. 알려진 한계는 **제품에 그 기능이 아예 없을 때만** 맞는 말이다. 기능이 있는데 명령줄이나 서버 기계에서만 되는 것은 한계가 아니라 REST로 하거나 이유를 적은 예외이다.
 6. **정의 묶음의 이력.** `praxium definitions history`는 데이터 폴더에서 정의 묶음의 이력을 읽는데 돌고 있는 서버에게 물을 길이 없다.
 
 ## 결정
@@ -99,16 +99,15 @@ decision_hash: 02539183d446e658
 
 ### 결정 6. 남은 계획 경로를 나눈다
 
-계획 목록의 남은 86줄(88줄에서 이 결정이 구현해 뺀 `GET /v1/definition-sets`와 `:receive`와 `rotate-token`을 뺀 값. 시작할 때는 89줄이었다)을 넷으로 나눈다. 기준은 하나이다. **알려진 한계는 제품에 그 기능이 아예 없을 때만이다.** 기능이 있으면 한계가 아니다.
+계획 목록의 남은 83줄(시작할 때는 89줄이었고, 이 결정이 구현해 뺀 `GET /v1/definition-sets`와 `:receive`와 `rotate-token`, W5a가 구현해 뺀 `uploads`와 `:pause`와 `:resume`을 뺀 값)을 셋으로 나눈다. 기준은 하나이다. **알려진 한계는 제품에 그 기능이 아예 없을 때만이다.** 기능이 있으면 한계가 아니다.
 
 | 분류 | 뜻 | 줄 |
 |---|---|---|
-| REST로 이미 된다(다른 경로) | 기능이 있고 지금 이 가지에서 이미 다른 이름의 REST 경로가 한다. 계획의 이름은 필요 없다 | 23 |
-| W5a가 낸다(W5a를 합치기 전에는 아직 없다) | W5a(ADR-0254)가 REST로 낼 일이다. 이 가지에는 아직 없고 W5a가 합쳐지면 REST가 된다 | 3 |
+| REST로 이미 된다(다른 경로) | 기능이 있고 이미 다른 이름의 REST 경로가 한다. 계획의 이름은 필요 없다 | 23 |
 | 예외 | 기능이 있는데 REST로 하지 않는다. 이유를 결정 7이 적는다 | 3 |
 | 알려진 한계 | 제품에 기능이 없다. 릴리스 노트에 묶음으로 싣는다 | 57 |
 
-이 결정이 계획 목록에서 뺀 경로: `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`, `GET /v1/definition-sets`(`definitions history`가 하던 일). 표가 원본이고 계획 목록(`planned/routes.json`)은 구현한 것만 뺀다. W5a 항목은 W5a 계획을 따른 것이고 경로 이름이 다르면 W5a의 것이 맞다.
+이 결정이 계획 목록에서 뺀 경로: `POST /v1/system-accounts/{account_id}:rotate-token`, `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`, `GET /v1/definition-sets`(`definitions history`가 하던 일). 표가 원본이고 계획 목록(`planned/routes.json`)은 구현한 것만 뺀다. 파일 올리기와 소스 일시 정지와 재개 세 줄은 W5a(ADR-0254)가 구현해 목록에서 빠졌으므로 이 표에 없다.
 
 ### 결정 7. 완료의 모양과 REST 밖의 예외
 
@@ -118,7 +117,7 @@ decision_hash: 02539183d446e658
   2. **토큰 복구(ADR-0044)**: 모든 관리자의 토큰을 잃었을 때 서버 기계에서 `praxium admin issue-token`으로 다시 낸다. 서버가 열려 있어도 데이터베이스 저장소는 잠금이 없어 된다. 토큰을 잃은 사람이 REST로 토큰을 받을 수는 없다.
   3. **서버를 시작하는 플래그와 설정**: 저장소, 주소, 인증 방식, 데이터 폴더, 마스터 키 파일(`-secrets-key-file`)과 웹훅 키 파일(`-webhook-key-file`)의 위치, `-source-ingestion` 같은 기능 켜기, `-solo-approval`처럼 승인을 줄이는 설정이다. `GET /v1/settings`, `PATCH /v1/settings`, `GET /v1/settings/{name}/revisions`가 이것이다. 서버가 시작하기 전에 정해야 하는 것이고, 승인을 줄이는 설정과 인증 방식은 그것으로 지키려는 서버를 그 서버의 API로 바꿀 수 있으면 훔친 관리자 토큰 하나가 제어를 푸는 길이 되므로 REST로 열지 않는다. 공개해도 되는 값은 `GET /v1/capabilities`와 `GET /v1/server-info`가 준다.
   4. **마스터 키 파일과 해시 키 파일을 만드는 `praxium secret keygen`**: 비밀을 지키는 뿌리 키를 만드는 일이다. 서버는 이 파일이 있어야 시작해 비밀을 열 수 있으므로 서버가 아직 없는 첫 설치에서 먼저 있어야 하고, 서버의 API가 만들거나 내보내면 이 키를 지키려는 보호가 그 API를 부르는 토큰 하나와 같은 힘이 된다. 파일은 서버 기계에서 소유자만 읽게(0600) 만들고 데이터 폴더 밖에 둔다. 웹훅 키 파일은 받는 웹훅의 키만 지키고 처음 발급할 때 서버가 만들며(`key_file_created`) 이 예외가 아니다. 마스터 키를 목록으로 보고 다시 감싸고 물리는 기능은 제품에 없다(코드를 확인했다. 이 결정의 앞 초안이 "서버 기계의 명령줄이 한다"고 쓴 것은 틀렸다). 만들어지면 새 기능으로 다시 정한다.
-  5. **서버나 서버 기계의 파일을 직접 다루는 도구**: `praxium api harden`(데이터베이스 슈퍼유저 권한이 필요하다. 서버가 그 권한을 가지지 않게 하려는 것이 이 명령의 이유이다), `praxium falkordb check`(서버가 없는 설치 전과 올린 뒤의 시험이라 서버를 부를 수 없다. 서버가 있으면 `POST /v1/graph-stores/{store_id}:test`가 같은 연결을 시험한다), `praxium ingest init`과 `ingest inspect`(호출하는 사람 컴퓨터의 파일을 읽거나 예제를 쓰는 일이라 서버로 보낼 것이 없다), `praxium ingest rekey`(서버 기계에서 데이터베이스를 직접 여는 도구이다. 같은 일의 REST 길 `POST /v1/kgs/{kg}/rekeys`는 W5a(ADR-0254)가 내므로 W5a를 합친 뒤에는 REST로도 된다. 이 가지에는 아직 그 경로가 없어서 명령만 있다), `worldgen`, `bench`, `sample-source`, `contract`, `version`(개발과 측정과 계약을 만드는 도구이지 서비스의 기능이 아니다). 같은 일을 하는 REST 길이 있는 명령은 표에 REST 길을 적었다.
+  5. **서버나 서버 기계의 파일을 직접 다루는 도구**: `praxium api harden`(데이터베이스 슈퍼유저 권한이 필요하다. 서버가 그 권한을 가지지 않게 하려는 것이 이 명령의 이유이다), `praxium falkordb check`(서버가 없는 설치 전과 올린 뒤의 시험이라 서버를 부를 수 없다. 서버가 있으면 `POST /v1/graph-stores/{store_id}:test`가 같은 연결을 시험한다), `praxium ingest init`과 `ingest inspect`(호출하는 사람 컴퓨터의 파일을 읽거나 예제를 쓰는 일이라 서버로 보낼 것이 없다), `praxium ingest rekey`(서버 기계에서 데이터베이스를 직접 여는 도구이다. 같은 일의 REST 길 `POST /v1/kgs/{kg}/rekeys`가 W5a(ADR-0254)로 있다. 서버 기계의 데이터베이스를 직접 여는 도구는 서버가 없을 때 쓰는 길로 남는다), `worldgen`, `bench`, `sample-source`, `contract`, `version`(개발과 측정과 계약을 만드는 도구이지 서비스의 기능이 아니다). 같은 일을 하는 REST 길이 있는 명령은 표에 REST 길을 적었다.
 
   웹훅 키 파일과 마스터 키 파일을 서버 기계에 두는 일(파일을 백업하고 지키는 일)은 운영자의 일이고, 웹훅 키의 값을 발급하고 바꾸는 일은 REST로 된다.
 
@@ -131,7 +130,7 @@ decision_hash: 02539183d446e658
 | `definitions status` | `GET /v1/definitions-status`(이 명령이 이미 REST를 부른다) |
 | `ingest import`, `model apply` | `POST /v1/source-definitions`, `/v1/mapping-definitions`, `/v1/type-overlays` 같은 항목별 쓰기 |
 | `model show`, `model export`, `model history` | `GET /v1/type-overlays`, `GET /v1/definition-items/{item_id}`와 `/revisions` |
-| `ingest run`(파일 입력) | `POST /v1/ingest/envelopes`, `POST /v1/sync-runs`, 파일 올리기는 W5a |
+| `ingest run`(파일 입력) | `POST /v1/ingest/envelopes`, `POST /v1/sync-runs`, 파일 올리기는 `POST /v1/sources/{source_id}/uploads`(W5a) |
 | `kg export falkordb` | `POST /v1/kgs/{kg}/graph-store:rebuild` |
 | `secret put/rotate/list/show/retire/delete/set-scope/set-hosts` | `/v1/secrets` 아래 경로 |
 | `secret webhook-issue/rotate/retire/delete` | `/v1/sources/{source_id}/webhook-keys` 아래 경로(이번에 더함) |
@@ -148,7 +147,7 @@ ADR-0107 결정 10은 신호를 표시만 하고 "실행을 여는 일은 뒤의
 3. **응답은 그대로 수신 확인이다.** 202 `{accepted, duplicate}`이고(같은 `Webhook-Id`를 다시 보내면 데이터 웹훅과 같게 `duplicate: true`이다. 서버가 하루 동안 기억하고 서버를 다시 시작하면 잊는다) 실행이 열렸는지 합쳐졌는지는 말하지 않는다(보내는 쪽은 그것을 알 필요가 없고 입구가 데이터베이스를 기다리지 않는다). 보려면 소스 읽기 `GET /v1/sources/{source_id}`의 `signal`(`pending`, `pending_since`, `pending_ref`, `last_refusal{code, message, at}`)과 실행의 `trigger`(`webhook_signal`), `trigger_ref`를 본다. 열린 실행 때문에 기다리는 것과 창 때문에 기다리는 것은 거절이 아니라 기다림이어서 `last_refusal`에 올리지 않는다.
 4. **일시 정지(보류)한 소스의 신호는 입구가 받지 않는다.** 보류한 소스와 정의에서 끈 소스는 입구가 503 `stale.source_not_receiving`과 `Retry-After: 60`으로 답한다(ADR-0107의 입구 순서 그대로이다). 보내는 쪽이 받지 않았다는 것을 알고 다시 보내게 하려는 것이고 서버 안에 보이지 않는 대기열을 쌓지 않으려는 것이다. 보류 전에 이미 받아 둔 표시는 남고 보류가 풀리면 실행이 열린다(`TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo`). 창 밖과 차단기가 열린 소스는 보류가 아니어서 신호를 받고 표시로 기다리다가 거절 원인이 사라지면 실행이 열린다.
 5. **실행과 감사에 남긴다.** 실행의 `trigger`는 `webhook_signal`(계약의 열린 목록에 더한다)이고 `trigger_ref`는 첫 신호의 `<웹훅 id>/<Webhook-Id>`이다(보낸 쪽이 `Webhook-Id`를 안 보냈으면 웹훅 id만). 실행 기록의 `counts`에 `apply_reason`과 같은 방식으로 담아 저장소의 틀은 바꾸지 않는다. 감사에는 `webhook_signal_run`(실행이 열릴 때마다, `run_id`와 `trigger_ref`)과 `webhook_signal_refused`(거절 원인이 소스마다 새로 바뀔 때만 한 줄이어서 보류한 소스가 1초마다 줄을 쓰지 않는다)를 시스템 행위자로 쓴다. 호출의 본문과 키의 값은 어느 줄에도 없다.
-6. **알려진 한계(임시).** 실행의 `trigger_ref`는 실행 기록의 `counts`에 있어 저장되고 서버를 다시 시작해도 남는다. 저장되지 않는 것은 아직 실행이 되지 않은 표시의 출처(`signal.pending_ref`)와 거절 원인(`signal.last_refusal`)이다. 이것들은 신호를 받은 서버의 메모리에만 있어서 서버를 다시 시작하면 사라지고(표시의 시각은 데이터베이스에 있어 잃지 않는다) 다른 서버가 연 실행은 `trigger_ref`가 비어 있을 수 있다. 저장하려면 `source_state`에 열을 더하는 마이그레이션이 필요한데 이 가지에는 W5a의 마이그레이션 0036이 없어서 0037을 더하면 번호에 틈이 생겨 시험 데이터베이스가 만들어지지 않는다. 그래서 **W5a(PR #250)가 main에 들어간 뒤 main을 합치고 마이그레이션 0037로 저장하는 것이 이 결정의 남은 일이다.** 그때 이 항목은 지운다. 창(10초)은 고정값이고 플래그는 없다.
+6. **저장.** 아직 실행이 되지 않은 표시의 출처(`signal.pending_ref`)와 마지막 거절 원인(`signal.last_refusal`: 코드, 말, 시각)은 `source_state`의 열(`signal_ref`, `signal_refused_code`, `signal_refused_reason`, `signal_refused_at`, 마이그레이션 0037)에 있다. 출처는 표시와 함께 쓰이고(처음 신호의 것이 남는다) 실행이 표시를 떼면 같이 떨어지며 시작이 거절되어 표시를 되돌리면 같이 돌아온다. 거절 원인은 시작이 되면 지워지고 코드가 바뀔 때만 새 원인이라서 로그와 감사에 한 줄이 남는다. 말은 저장하기 전에 비밀의 모양을 지운다(`ingest.CleanCause`). 그래서 서버를 다시 시작하거나 다른 서버가 읽어도 같은 것을 말하고, 다른 서버가 연 실행도 `trigger_ref`를 말한다(`TestSgnTheOriginAndTheRefusalOfASignalSurviveAServerThatIsStarted`, `TestHkaTheOriginAndTheRefusalOfASignalAreKeptInTheRow`). 서버의 메모리에 있는 것은 다시 보는 시각뿐이다. 이 열을 더하는 일은 W5a의 마이그레이션 0036이 main에 들어간 뒤로 미뤘고 이제 했다. 창(10초)은 고정값이고 플래그는 없다.
 
 ## 진입점 표
 
@@ -188,7 +187,7 @@ ADR-0107 결정 10은 신호를 표시만 하고 "실행을 여는 일은 뒤의
 
 ## 남은 계획 경로의 분류 (릴리스 노트용)
 
-아래 86줄이 계획 목록에 남은 경로의 전부이다(분류별 줄 수는 결정 6의 표). **알려진 한계**는 제품에 그 기능이 아예 없는 것이고, 마지막 칸에 지금 쓸 수 있는 길을 적었다. 이번 릴리스의 알려진 한계 가운데 이 결정이 새로 만든 것은 하나이다: 행 조건이 있는 부여로는 원본 레코드를 읽지 못한다.
+아래 83줄이 계획 목록에 남은 경로의 전부이다(분류별 줄 수는 결정 6의 표). **알려진 한계**는 제품에 그 기능이 아예 없는 것이고, 마지막 칸에 지금 쓸 수 있는 길을 적었다. 이번 릴리스의 알려진 한계 가운데 이 결정이 새로 만든 것은 하나이다: 행 조건이 있는 부여로는 원본 레코드를 읽지 못한다.
 
 | 경로 | 분류 | 설명과 지금 쓸 수 있는 길 |
 |---|---|---|
@@ -269,10 +268,7 @@ ADR-0107 결정 10은 신호를 표시만 하고 "실행을 여는 일은 뒤의
 | `GET /v1/settings/{name}/revisions` | 예외 | 설정은 서버를 시작하는 플래그다(예외 3). 승인을 줄이는 설정(`-solo-approval`), 인증 방식, 저장소와 주소는 그것으로 지키려는 서버를 그 서버의 API로 바꿀 수 있으면 훔친 관리자 토큰 하나가 제어를 푸는 길이 되고, 소켓과 저장소 연결은 다시 시작해야 바뀐다. 공개해도 되는 값은 `GET /v1/capabilities`와 `GET /v1/server-info`가 준다. 설정의 이력은 없다(플래그에는 이력이 없다) |
 | `GET /v1/similar-type-pairs` | 알려진 한계 | 비슷한 타입 찾기, 타입의 쓰임, 타입 쪽 피드 보기 기능은 없다 |
 | `GET /v1/sources/{source_id}/upload-template` | 알려진 한계 | 엑셀과 CSV 칸 견본을 내려받는 기능은 없다 |
-| `POST /v1/sources/{source_id}/uploads` | W5a | 파일 소스 올리기와 소스 일시 정지와 재개는 W5a(ADR-0254)가 낸다. 경로 이름이 W5a와 다르면 W5a의 것이 맞다 |
-| `POST /v1/sources/{source_id}:pause` | W5a | 파일 소스 올리기와 소스 일시 정지와 재개는 W5a(ADR-0254)가 낸다. 경로 이름이 W5a와 다르면 W5a의 것이 맞다 |
 | `POST /v1/sources/{source_id}:push` | REST로 된다(다른 경로) | 푸시는 묶음은 `POST /v1/ingest/envelopes`, 변경 이벤트는 `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events`가 하고, 받는 웹훅은 이번에 더한 `:receive`가 한다 |
-| `POST /v1/sources/{source_id}:resume` | W5a | 파일 소스 올리기와 소스 일시 정지와 재개는 W5a(ADR-0254)가 낸다. 경로 이름이 W5a와 다르면 W5a의 것이 맞다 |
 | `POST /v1/sync-runs/{run_id}/replays` | 알려진 한계 | 저장해 둔 원본으로 뒤 단계만 다시 돌리는 기능(리플레이)은 없다. 실행을 처음부터 다시 하는 것은 `POST /v1/sync-runs`가 한다 |
 | `GET /v1/sync-runs/{run_id}/samples` | REST로 된다(다른 경로) | 단계별 건수와 샘플은 실행 보고 `GET /v1/sync-runs/{run_id}`가 담는다 |
 | `GET /v1/sync-runs/{run_id}/stages` | REST로 된다(다른 경로) | 단계별 건수와 샘플은 실행 보고 `GET /v1/sync-runs/{run_id}`가 담는다 |

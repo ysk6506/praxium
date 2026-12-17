@@ -488,18 +488,3 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	}
 	return httpapi.New(cfg)
 }
-
-// wireIngest gives the config the service of the runs and, when the server holds a model folder, the routes of the definition items and
-// the entrance of the webhooks received (ADR-0256). A server without the service gives it nothing: it must say so.
-func wireIngest(cfg *httpapi.Config, p serverPlan, d wiring, on servedStore, runs *ingestsvc.Service, sources *sourceKit) error {
-	if runs == nil { // never a typed nil in the interface
-		return nil
-	}
-	cfg.Ingest = runs
-	dir := modelFolder(p.opts)
-	if dir == "" {
-		return nil
-	}
-	wireItems(cfg, dir, d, on.follow, sources, on)
-	return mountWebhooks(cfg, d, on, runs, sources, p.opts.behindProxy)
-}

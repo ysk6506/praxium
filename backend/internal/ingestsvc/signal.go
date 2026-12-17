@@ -18,9 +18,8 @@ import (
 // start (startRun): the hold, the windows, the breaker, the disabled source, the open run, the first-run review and the rest of what any run is refused by apply to it, and a
 // start that is refused leaves the mark where it was, so the signal takes effect as soon as nothing refuses the run any more.
 //
-// Where the first signal that waits came from (the webhook and the Webhook-Id of its message) is kept in the memory of the server that took the signal, beside the mark: the
-// record of runs keeps the time only. The run says it when the server that starts it is the one that took the signal; a run that another server starts, or one that starts after
-// the server was started again, says the trigger alone.
+// Where the first signal that waits came from (the webhook and the Webhook-Id of its message) and the last cause that refused its run are kept in the record, in the row of the
+// mark (ADR-0256 decision 8, migration 0037), so they are said by any server and after a server was started again. What a server keeps in its memory is only when it looks again.
 
 const (
 	// DefaultSignalTick is how often the service looks for marks that wait for a run, and DefaultSignalWindow how long after the start of the last run of a source
@@ -35,14 +34,18 @@ const (
 
 // SignalStore is the record of runs that can keep the mark of a signal. It is the record the service has in its Store when it can; a server that has none refuses the signal.
 type SignalStore interface {
-	// Signal puts the mark on the source in every KG that has it, where it is not already there.
-	Signal(ctx context.Context, sourceID string) error
+	// Signal puts the mark on the source in every KG that has it, where it is not already there, with where the signal came from (ref).
+	Signal(ctx context.Context, sourceID, ref string) error
 	// PendingSignals gives the marks of the source ("" for all of them), the oldest first.
 	PendingSignals(ctx context.Context, sourceID string) ([]ingest.PendingSignal, error)
 	// TakeSignal clears the mark of the source in the KG and gives it; false when there was none (another server took it).
 	TakeSignal(ctx context.Context, kg graph.KGID, sourceID string) (ingest.PendingSignal, bool, error)
 	// PutSignalBack puts a mark that was taken back, where there is none now.
 	PutSignalBack(ctx context.Context, p ingest.PendingSignal) error
+	// NoteSignalRefusal keeps why the run of the signal of the source in the KG was refused (nil for none) and says whether it is another cause (another code) than the one kept.
+	NoteSignalRefusal(ctx context.Context, kg graph.KGID, sourceID string, r *ingest.SignalRefusal) (bool, error)
+	// SignalStates gives what the record keeps of the signals of a source, in each KG that has it.
+	SignalStates(ctx context.Context, sourceID string) ([]ingest.SignalState, error)
 }
 
 // SignalNote is what the service tells of a signal: the run it started (Run), or the cause that refused it (Refused, the first time it is told, and again when it changes).
@@ -52,12 +55,8 @@ type SignalNote struct {
 	Refused         *SignalRefusal
 }
 
-// SignalRefusal is why the run of a signal was not started: the code of the refusal and its words, and when it was the last time. It is in the memory of the server.
-type SignalRefusal struct {
-	Code   string
-	Reason string
-	At     time.Time
-}
+// SignalRefusal is why the run of a signal was not started: the code of the refusal and its words, and when it was the last time. It is kept in the record.
+type SignalRefusal = ingest.SignalRefusal
 
 // SourceSignal is what a reader sees of the signals of a source that has a webhook of the kind signal: whether a signal waits, since when and from where, and the cause that
 // refused its run the last time.
@@ -68,14 +67,10 @@ type SourceSignal struct {
 	Refused *SignalRefusal
 }
 
-// signalBook keeps the last refusal of the run of a signal for each source.
+// signalBook keeps what the server needs to look again at the marks: when a source whose run was refused is tried again and how long the last wait was, the marks that are
+// taken off while their run is being made (they are still waiting for a reader of the source), and the way to wake the look.
 type signalBook struct {
-	mu   sync.Mutex
-	last map[string]SignalRefusal
-	// refs is where the first signal that waits came from, for each source.
-	refs map[string]string
-	// until and step are when a source whose run was refused is tried again and how long the last wait was; trying are the marks that are taken off while their run is
-	// being made, by source (they are still waiting for a reader of the source).
+	mu     sync.Mutex
 	until  map[string]time.Time
 	step   map[string]time.Duration
 	trying map[string]signalTry
@@ -83,8 +78,7 @@ type signalBook struct {
 }
 
 func newSignalBook() *signalBook {
-	return &signalBook{last: map[string]SignalRefusal{}, refs: map[string]string{}, until: map[string]time.Time{}, step: map[string]time.Duration{},
-		trying: map[string]signalTry{}, wake: make(chan struct{}, 1)}
+	return &signalBook{until: map[string]time.Time{}, step: map[string]time.Duration{}, trying: map[string]signalTry{}, wake: make(chan struct{}, 1)}
 }
 
 // waiting says that the source is in the wait that follows a refusal.
@@ -148,62 +142,6 @@ type signalTry struct {
 	ref   string
 }
 
-// firstRef keeps where a signal came from unless a signal of the source waits already.
-func (b *signalBook) firstRef(source, ref string, waiting bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if _, has := b.refs[source]; !waiting || !has {
-		b.refs[source] = ref
-	}
-}
-
-func (b *signalBook) refOf(source string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.refs[source]
-}
-
-// takeRef gives where the signal that waits came from, and forgets it.
-func (b *signalBook) takeRef(source string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	ref := b.refs[source]
-	delete(b.refs, source)
-	return ref
-}
-
-func (b *signalBook) putRefBack(source, ref string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if _, has := b.refs[source]; !has && ref != "" {
-		b.refs[source] = ref
-	}
-}
-
-// refuse keeps the refusal and says whether it is new (another code than the one kept).
-func (b *signalBook) refuse(source string, r SignalRefusal) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	old, had := b.last[source]
-	b.last[source] = r
-	return !had || old.Code != r.Code
-}
-
-func (b *signalBook) clear(source string) {
-	b.mu.Lock()
-	delete(b.last, source)
-	b.mu.Unlock()
-}
-
-func (b *signalBook) refusalOf(source string) *SignalRefusal {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if r, ok := b.last[source]; ok {
-		return &r
-	}
-	return nil
-}
-
 // maxMessageID is how much of the id of a message a run keeps of it.
 const maxMessageID = 128
 
@@ -226,14 +164,10 @@ func (s *Service) Signal(ctx context.Context, sourceID, webhook, message string)
 	if !ok {
 		return kernel.Errorf(kernel.CodeUnsupported, "the record of the runs of this server cannot keep the signal of a source")
 	}
-	waiting, err := st.PendingSignals(ctx, sourceID)
-	if err != nil {
+	ref := signalRef(webhook, message)
+	if err := st.Signal(ctx, sourceID, ref); err != nil {
 		return err
 	}
-	if err := st.Signal(ctx, sourceID); err != nil {
-		return err
-	}
-	s.signals.firstRef(sourceID, signalRef(webhook, message), len(waiting) > 0)
 	marks, err := st.PendingSignals(ctx, sourceID)
 	if err != nil {
 		return err
@@ -242,7 +176,7 @@ func (s *Service) Signal(ctx context.Context, sourceID, webhook, message string)
 		if err := s.putForSignal(ctx, sourceID); err != nil {
 			return err
 		}
-		if err := st.Signal(ctx, sourceID); err != nil {
+		if err := st.Signal(ctx, sourceID, ref); err != nil {
 			return err
 		}
 	}
@@ -331,7 +265,7 @@ func (s *Service) answerSignal(ctx context.Context, st SignalStore, p ingest.Pen
 		return 0, false // a run is going on, or one began a moment ago: the mark waits and the next look answers it
 	}
 	if err := s.signalBlocked(ctx, p.Source); err != nil {
-		s.refuseSignal(p, err, now)
+		s.refuseSignal(ctx, p, err, now)
 		return 0, false
 	}
 	return s.startSignalRun(ctx, st, p, now)
@@ -349,22 +283,23 @@ func (s *Service) startSignalRun(ctx context.Context, st SignalStore, p ingest.P
 	if err != nil || !ok {
 		return 0, false
 	}
-	ref := s.signals.takeRef(p.Source)
+	ref := taken.Ref
 	s.signals.tryOf(p.Source, taken.Since, ref)
 	defer s.signals.endTry(p.Source)
 	mode, reason := s.signalMode(ctx, p.Source)
 	no, err := s.startRun(ctx, runStart{kg: p.KG.String(), source: p.Source, mode: mode, reason: reason, trigger: ingest.TriggerWebhookSignal, ref: ref})
 	if err != nil {
-		s.signals.putRefBack(p.Source, ref)
 		if perr := st.PutSignalBack(context.WithoutCancel(ctx), taken); perr != nil {
 			s.cfg.Log.Error("praxium could not put the mark of a signal back", slog.String("source", p.Source), slog.String("error", ingest.CauseText(perr)))
 		}
 		if _, open := ExistingRun(err); !open {
-			s.refuseSignal(p, err, now)
+			s.refuseSignal(ctx, p, err, now)
 		}
 		return 0, false
 	}
-	s.signals.clear(p.Source)
+	if _, err := st.NoteSignalRefusal(ctx, p.KG, p.Source, nil); err != nil {
+		s.cfg.Log.Warn("praxium could not clear the cause that refused the run of a signal", slog.String("source", p.Source), slog.String("error", ingest.CauseText(err)))
+	}
 	s.signals.settled(p.Source)
 	s.cfg.Log.Info("praxium started the run a signal asks for", slog.Int64("run", no), slog.String("source", p.Source), slog.String("kg", p.KG.String()))
 	if s.cfg.Signaled != nil {
@@ -393,8 +328,8 @@ func (s *Service) signalBlocked(ctx context.Context, source string) error {
 }
 
 // refuseSignal keeps the cause of a refusal for the source to say and starts the wait before the next try.
-func (s *Service) refuseSignal(p ingest.PendingSignal, err error, now time.Time) {
-	s.noteSignalRefused(p, err)
+func (s *Service) refuseSignal(ctx context.Context, p ingest.PendingSignal, err error, now time.Time) {
+	s.noteSignalRefused(ctx, p, err)
 	s.signals.backOff(p.Source, now)
 }
 
@@ -419,13 +354,22 @@ func (s *Service) signalWindow() time.Duration {
 	return DefaultSignalWindow
 }
 
-// noteSignalRefused keeps the cause that refused the run of a mark, for the source to say, and tells it when it is a new one.
-func (s *Service) noteSignalRefused(p ingest.PendingSignal, err error) {
+// noteSignalRefused keeps the cause that refused the run of a mark in the record, for the source to say, and tells it when it is a new one (another code).
+func (s *Service) noteSignalRefused(ctx context.Context, p ingest.PendingSignal, err error) {
+	st, ok := s.cfg.Store.(SignalStore)
+	if !ok {
+		return
+	}
 	r := SignalRefusal{Code: string(kernel.CodeOf(err)), Reason: ingest.CauseText(err), At: s.cfg.Clock.Now()}
-	if s.signals.refuse(p.Source, r) {
+	changed, werr := st.NoteSignalRefusal(context.WithoutCancel(ctx), p.KG, p.Source, &r)
+	if werr != nil {
+		s.cfg.Log.Warn("praxium could not keep the cause that refused the run of a signal", slog.String("source", p.Source), slog.String("error", ingest.CauseText(werr)))
+		return
+	}
+	if changed {
 		s.cfg.Log.Warn("praxium did not start the run a signal asks for", slog.String("source", p.Source), slog.String("code", r.Code))
 		if s.cfg.Signaled != nil {
-			s.cfg.Signaled(SignalNote{Source: p.Source, KG: p.KG.String(), Ref: s.signals.refOf(p.Source), Refused: &r})
+			s.cfg.Signaled(SignalNote{Source: p.Source, KG: p.KG.String(), Ref: p.Ref, Refused: &r})
 		}
 	}
 }
@@ -439,18 +383,24 @@ func (s *Service) signalOf(ctx context.Context, src ingest.Source) (*SourceSigna
 	if !has {
 		return nil, nil
 	}
-	out := &SourceSignal{Refused: s.signals.refusalOf(src.ID)}
+	out := &SourceSignal{}
 	st, ok := s.cfg.Store.(SignalStore)
 	if !ok {
 		return out, nil
 	}
-	marks, err := st.PendingSignals(ctx, src.ID)
+	states, err := st.SignalStates(ctx, src.ID)
 	if err != nil {
 		return nil, err
 	}
-	if len(marks) > 0 {
-		out.Pending, out.Since, out.Ref = true, marks[0].Since, s.signals.refOf(src.ID)
-	} else if try, ok := s.signals.tryingOf(src.ID); ok { // the mark is off for the moment a run is being made for it
+	for _, state := range states { // the oldest mark first; the refusal of the first KG that has one
+		if state.Pending && !out.Pending {
+			out.Pending, out.Since, out.Ref = true, state.Since, state.Ref
+		}
+		if out.Refused == nil {
+			out.Refused = state.Refused
+		}
+	}
+	if try, ok := s.signals.tryingOf(src.ID); ok && !out.Pending { // the mark is off for the moment a run is being made for it
 		out.Pending, out.Since, out.Ref = true, try.since, try.ref
 	}
 	return out, nil

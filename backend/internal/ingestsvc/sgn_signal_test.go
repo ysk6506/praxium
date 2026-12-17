@@ -328,3 +328,64 @@ func TestSgnASignalOfADisabledSourceIsRefusedAndOfAnUnknownSourceNotFound(t *tes
 		t.Fatalf("the source says why: %+v, %v", info.Signal, err)
 	}
 }
+
+// [REQ-1919]
+// Where the signal that waits came from and the cause that refused its run are in the record, not in the memory of a server: when the server is stopped and another starts, the
+// source says the same, and the run the new server starts for the mark says where the signal came from.
+func TestSgnTheOriginAndTheRefusalOfASignalSurviveAServerThatIsStarted(t *testing.T) {
+	e := svcOpen(t)
+	e.sgnSource("kept")
+	var held atomic.Bool
+	held.Store(true)
+	hold := func(c *ingestsvc.Config) {
+		c.Clock = kernel.SystemClock{}
+		c.ScheduleKG = "svc"
+		c.SignalWindow = 50 * time.Millisecond
+		c.Hold = func(string) bool { return held.Load() }
+	}
+	first, stop := e.svcService("srv-a", hold)
+	if err := first.Signal(e.ctx, "kept", "nudge", "msg_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Signal(e.ctx, "kept", "nudge", "msg_2"); err != nil {
+		t.Fatal(err)
+	}
+	svcEventually(t, "the refusal was not kept", func() bool {
+		if _, err := first.AnswerSignals(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+		info, err := first.Source(e.ctx, "kept")
+		return err == nil && info.Signal != nil && info.Signal.Refused != nil
+	})
+	stop()
+	if err := first.Close(10 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+
+	second, _ := e.svcService("srv-b", hold)
+	info, err := second.Source(e.ctx, "kept")
+	if err != nil || info.Signal == nil || !info.Signal.Pending || info.Signal.Ref != "nudge/msg_1" || info.Signal.Refused == nil ||
+		info.Signal.Refused.Code != string(ingestsvc.CodeSourceHeld) || info.Signal.Refused.Reason == "" || info.Signal.Refused.At.IsZero() {
+		t.Fatalf("the new server says the same of the signal: %+v, %v", info.Signal, err)
+	}
+	held.Store(false)
+	var no ingestsvc.RunID
+	svcEventually(t, "the new server did not start the run of the mark", func() bool {
+		started, err := second.AnswerSignals(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(started) == 1 {
+			no = started[0]
+		}
+		return len(started) == 1
+	})
+	run, err := second.Get(e.ctx, no)
+	if err != nil || run.Trigger != ingest.TriggerWebhookSignal || run.TriggerRef != "nudge/msg_1" {
+		t.Fatalf("the run says where the signal came from, though another server took it: %+v, %v", run, err)
+	}
+	e.sgnEnd(second, no)
+	if info, _ := second.Source(e.ctx, "kept"); info.Signal == nil || info.Signal.Pending || info.Signal.Refused != nil {
+		t.Fatalf("nothing waits and no cause stays once the run started: %+v", info.Signal)
+	}
+}
