@@ -16,3 +16,6 @@ entries:
   - adr: "0251"
     state: to_port
     note: "깨는 변경을 세는 검사(api-breaking.ts)가 새 선택 필드 아래에 새로 생긴 필수 키를 깨는 변경으로 세지 않게 한 변경과 그 시험(api-breaking.test.ts)은 같은 검사를 쓰는 다른 복사본에도 옮겨 간다."
+  - adr: "0258"
+    state: local
+    note: "CI의 Go 시험을 조각으로 나눠 돌리고 합치는 변경(go-shards.ts, go-results.ts)과 그 결과를 읽는 go-cover.ts의 변경은 Go를 읽는 검사라 이 저장소에만 있다. CI 설정을 읽는 시험(ci-go-test-cost.test.ts)도 이 저장소의 것이다."

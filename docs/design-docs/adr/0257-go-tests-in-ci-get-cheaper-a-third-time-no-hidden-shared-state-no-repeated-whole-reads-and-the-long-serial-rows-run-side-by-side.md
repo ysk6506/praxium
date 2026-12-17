@@ -12,6 +12,9 @@ touches_protected: []
 updates_docs:
   - docs/product-specs/requirements-operations.md
 decision_hash: b2bd68820624b9ab
+amended_by:
+  - adr: "0258"
+    what: 모든 패키지가 한 러너에서 함께 돈다는 CI 추정의 전제가 없어지고, 시간은 가장 긴 조각이 정한다(CI에서 어떻게 될 것으로 보는가)
 ---
 # ADR-0257 CI의 Go 시험이 다시 한도에 걸린 원인을 잰 대로 적고, 시험의 일을 줄이고 나눠 돌린다
 
