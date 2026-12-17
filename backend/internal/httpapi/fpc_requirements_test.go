@@ -52,7 +52,7 @@ func TestFpcTheMissingApprovalsAreSaidInTheAnswerAndInTheRefusal(t *testing.T) {
 		t.Fatalf("the sentence says what to do: %d %v", st, miss)
 	}
 	// [REQ-1855] the sentence says the rule the table has, in which the admin may approve as the third (as it is done below) and not one of the two only
-	if m := miss["message"].(string); !strings.Contains(m, "whichever of them it is") || !strings.Contains(m, "a further one included") || strings.Contains(m, "one of the two") {
+	if m := miss["message"].(string); !strings.Contains(m, "any one of the approvals (a later one too)") || strings.Contains(m, "one of the two") {
 		t.Fatalf("the sentence does not say the rule of the table: %s", m)
 	}
 

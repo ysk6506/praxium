@@ -45,7 +45,8 @@ func dseServe(t *testing.T) (*httptest.Server, string) {
 	authn := dseAuthn{
 		"author":   {access.RoleViewer, access.RoleEditor, access.RoleApprover, access.RoleModelSteward},
 		"approver": {access.RoleViewer, access.RoleApprover, access.RoleModelSteward},
-		"admin":    {access.RoleViewer, access.RoleEditor, access.RoleApprover, access.RoleModelSteward, access.RoleAdmin},
+		"writer":   {access.RoleViewer, access.RoleEditor}, "writer2": {access.RoleViewer, access.RoleEditor},
+		"admin": {access.RoleViewer, access.RoleEditor, access.RoleApprover, access.RoleModelSteward, access.RoleAdmin},
 	}
 	clock := kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))
 	d := deps{clock: clock, ids: kernel.NewSequentialIDs()}
@@ -103,6 +104,9 @@ func dseWalk(t *testing.T, hs *httptest.Server, out string) int {
 		for _, who := range []string{"approver", "admin"} {
 			if st, p = dseCall(t, hs, who, "POST", "/v1/proposals/"+m[1]+":approve", `{"content_hash":"`+hash+`"}`); st != 200 {
 				t.Fatalf("%s approves %s: %d %v", who, m[1], st, p)
+			}
+			if p["state"] == "approved" {
+				break // the grade asked for no more
 			}
 		}
 		st, p = dseCall(t, hs, "admin", "POST", "/v1/proposals/"+m[1]+":merge", `{}`)
@@ -205,4 +209,98 @@ func equalHeld(a, b map[string]string) bool {
 		return out
 	}
 	return strings.Join(keys(a), "\n") == strings.Join(keys(b), "\n")
+}
+
+// [REQ-1856]
+// The same file sent three times through "model apply" leaves one proposal for each target: the second and the third say "already proposed", use no further property number, and
+// what the merge of the one proposal leaves is what one direct apply of the file leaves, down to the numbers and the next number.
+func TestDseApplyRunThreeTimesOverAServerLeavesOneProposal(t *testing.T) {
+	d := modelWiring(t)
+	direct := filepath.Join(t.TempDir(), "direct")
+	hs, served := dseServe(t)
+	file := writeModelFile(t, dseFile(dseServerAdds, dseSite))
+	if code, out, errOut := modelCmd(t, d, "apply", "-file", file, "-data-dir", direct); code != exitOK {
+		t.Fatalf("direct: %d\n%s%s", code, out, errOut)
+	}
+	var first string
+	for run := 1; run <= 3; run++ {
+		code, out, errOut := modelCmd(t, d, "apply", "-file", file, "-endpoint", hs.URL, "-token", "writer")
+		if code != exitOK {
+			t.Fatalf("run %d: %d\n%s%s", run, code, out, errOut)
+		}
+		if run == 1 {
+			first = out
+			continue
+		}
+		if strings.Count(out, "already proposed") != 2 || dseProposal.MatchString(out) {
+			t.Fatalf("run %d opens a proposal again:\n%s", run, out)
+		}
+	}
+	_, list := dseCall(t, hs, "author", "GET", "/v1/proposals?limit=100", "")
+	open := 0
+	for _, row := range dseRows(t, hs, "/v1/proposals?limit=100") {
+		if row["state"] == "in_review" || row["state"] == "approved" {
+			open++
+		}
+	}
+	if open != 2 {
+		t.Fatalf("%d proposals are open after three runs, want one for each of the two targets: %v", open, list)
+	}
+	if n := dseWalk(t, hs, first); n != 2 {
+		t.Fatalf("the proposals that wait: %d\n%s", n, first)
+	}
+	want, wantNext := dseHeld(t, direct)
+	got, gotNext := dseHeld(t, served)
+	if !equalHeld(want, got) || wantNext != gotNext {
+		t.Fatalf("the folder holds %v (next %d), the server %v (next %d)", want, wantNext, got, gotNext)
+	}
+}
+
+// dseRows gives the rows of a list of the server.
+func dseRows(t *testing.T, hs *httptest.Server, path string) []map[string]any {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, hs.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer author")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Data
+}
+
+// [REQ-1856]
+// The same overlay sent three times to POST /v1/type-overlays is one proposal: the answers after the first name it and say already_proposed, and a person who is another author
+// opens one of their own.
+func TestDseTheSameOverlaySentThreeTimesToTheRouteIsOneProposal(t *testing.T) {
+	hs, _ := dseServe(t)
+	var id string
+	for run := 1; run <= 3; run++ {
+		st, data := dseCall(t, hs, "writer", "POST", "/v1/type-overlays", dseServerAdds)
+		if st != http.StatusAccepted && st != http.StatusCreated {
+			t.Fatalf("run %d: %d %v", run, st, data)
+		}
+		got, _ := data["proposal_id"].(string)
+		switch {
+		case run == 1:
+			id = got
+			if got == "" || data["already_proposed"] != nil {
+				t.Fatalf("the first: %v", data)
+			}
+		case got != id || data["already_proposed"] != true:
+			t.Fatalf("run %d is %v, want the proposal %s again", run, data, id)
+		}
+	}
+	if _, data := dseCall(t, hs, "writer2", "POST", "/v1/type-overlays", dseServerAdds); data["proposal_id"] == id || data["already_proposed"] != nil {
+		t.Errorf("another author opens a proposal of their own: %v", data)
+	}
 }

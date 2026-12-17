@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/access"
+	"github.com/ysk6506/praxium/backend/internal/definitions"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
@@ -91,5 +92,42 @@ func TestFpsTheRefusalToCloseTheProposalOfAnotherSaysWhatIsAsked(t *testing.T) {
 	if st != http.StatusForbidden || dfcStr(out, "code") != "permission.role_missing" || len(held) != 1 || held[0] != "editor" || len(required) == 0 ||
 		!strings.Contains(dfcStr(params, "message"), "wrote") || !strings.Contains(dfcStr(params, "message"), "editor") {
 		t.Errorf("the refusal to close the proposal of another: %d %v", st, out)
+	}
+}
+
+// [REQ-1854]
+// The scope of an approver is the scope of what the approver approves, not of who merges: a merge carries out what the people with the right scope approved, so an approver whose
+// grant names another type, and an editor, merge an approved proposal of an item that is not in their scope. It is the rule and not a gap (ADR-0252, access-control.md); the
+// approval of the proposal is what was judged by scope, and a merge that has no approval is refused.
+func TestFpsAMergeCarriesOutWhatWasApprovedWhoeverMergesIt(t *testing.T) {
+	belongs := func(en definitions.BranchEntry) definitions.Belonging {
+		return definitions.Belonging{Scopes: []definitions.ScopeRef{{Kind: "type", ID: en.Name}}}
+	}
+	e := grNew(t, belongs)
+	if st, out := e.call("admin", "POST", "/v1/grants", "", `{"subject_id":"ap1","role":"approver","scope":{"members":[{"kind":"type","id":"server"}]}}`); st != 201 {
+		t.Fatalf("give: %d %v", st, out)
+	}
+	approved := func(name string) string {
+		_, p, h, _ := e.open("ed1", name, dfcPut("note", name))
+		e.review("ed1", p)
+		if st, out := e.call("ap2", "POST", "/v1/proposals/"+p+":approve", "", `{"content_hash":"`+h+`"}`); st != 200 {
+			t.Fatalf("the approval by the approver of the whole scope: %d %v", st, out)
+		}
+		return p
+	}
+	first := approved("rack")
+	if st, out := e.call("ap1", "POST", "/v1/proposals/"+first+":merge", "", `{}`); st != 200 {
+		t.Fatalf("an approver of another type merges what was approved: %d %v", st, out)
+	}
+	_, p, h, _ := e.open("ed1", "switch", dfcPut("note", "switch"))
+	e.review("ed1", p)
+	if st, out := e.call("ed1", "POST", "/v1/proposals/"+p+":merge", "", `{}`); st != 409 {
+		t.Fatalf("a merge of what nobody approved is refused: %d %v", st, out)
+	}
+	if st, out := e.call("ap2", "POST", "/v1/proposals/"+p+":approve", "", `{"content_hash":"`+h+`"}`); st != 200 {
+		t.Fatalf("approve: %d %v", st, out)
+	}
+	if st, out := e.call("ed1", "POST", "/v1/proposals/"+p+":merge", "", `{}`); st != 200 {
+		t.Fatalf("an editor merges what was approved: %d %v", st, out)
 	}
 }

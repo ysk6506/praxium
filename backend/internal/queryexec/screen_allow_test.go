@@ -276,30 +276,42 @@ func TestScreenATypeWrittenAsACallIsTheCastToIt(t *testing.T) {
 }
 
 // [REQ-1853]
-// TABLESAMPLE of the tables of the query, full text search, the few more functions, and COLLATE with the plain name of a collation are let through; a table of another schema
-// is refused with TABLESAMPLE as without it, and the name of a configuration of text search is the name of one that the database brings.
-func TestScreenSamplingSearchAndTheFewMoreFunctionsAreLetThrough(t *testing.T) {
+// Full text search, the few more functions and COLLATE with the plain name of a collation are let through; the configuration of a text search is judged by where it stands (the
+// number of arguments tells whether the first one is one) and is the name of one that the database brings, in any way of writing a text constant. TABLESAMPLE is refused with
+// the reason (the relations of a query are views), and so is the form OPERATOR(...).
+func TestScreenSearchAndTheFewMoreFunctionsAreLetThrough(t *testing.T) {
 	for _, q := range []string{
-		"SELECT * FROM machine TABLESAMPLE SYSTEM (10)", "SELECT * FROM machine m TABLESAMPLE BERNOULLI (5) REPEATABLE (42) WHERE m.x > 1", "SELECT * FROM q_1_open.machine TABLESAMPLE system (1.5)",
-		"SELECT * FROM machine AS m TABLESAMPLE bernoulli (10), object o WHERE o.id = m.id", "SELECT * FROM machine JOIN object TABLESAMPLE SYSTEM (50) ON true",
 		"SELECT to_tsvector('english', name) @@ to_tsquery('english', 'a & b') FROM machine", "SELECT to_tsvector(name) @@ plainto_tsquery('web') FROM machine",
 		"SELECT ts_rank(to_tsvector('simple', name), websearch_to_tsquery('simple', 'a or b')) FROM machine", "SELECT ts_headline('english', name, to_tsquery('english', 'a')) FROM machine",
 		"SELECT ts_headline(name, to_tsquery('a'), 'StartSel=<b>') FROM machine", "SELECT phraseto_tsquery('pg_catalog.german', 'a b'), x::tsvector, y::tsquery, ts_rank_cd(x, y), setweight(x, 'A'), strip(x) FROM machine",
 		"SELECT * FROM machine WHERE to_tsvector('english', name) @@ to_tsquery('english', $1)",
+		// the two-argument ts_headline is a document and a query, whatever the first one is
+		"SELECT ts_headline('some text', to_tsquery('english', 'x'))", "SELECT ts_headline($1, to_tsquery('x')) FROM machine", "SELECT ts_headline('some'::text, to_tsquery('x'), 'StartSel=<b>')",
+		"SELECT ts_headline('english', name, to_tsquery('x'), 'StartSel=<b>') FROM machine",
+		// a constant of any way of writing is read the same
+		"SELECT to_tsvector($$english$$, name) FROM machine", "SELECT to_tsvector($tag$simple$tag$, name) FROM machine", "SELECT to_tsvector(E'english', name) FROM machine",
+		"SELECT to_tsquery(e'pg_catalog.english', 'a')",
 		"SELECT jsonb_exists(j, 'a'), jsonb_exists_any(j, ARRAY['a']), convert_from(b, 'UTF8'), to_ascii(name), to_ascii(name, 'LATIN1') FROM machine",
 		"SELECT name COLLATE \"C\", name COLLATE \"en-US-x-icu\" FROM machine ORDER BY name COLLATE \"C\"",
 	} {
 		screenAccepts(t, q)
 	}
 	for _, q := range []string{
-		"SELECT * FROM public.machine TABLESAMPLE SYSTEM (10)", "SELECT * FROM pg_class TABLESAMPLE SYSTEM (10)", `SELECT * FROM "pg_catalog"."pg_class" TABLESAMPLE system (1)`,
-		"SELECT * FROM s_1.object TABLESAMPLE SYSTEM (10)", "SELECT * FROM machine TABLESAMPLE regclass (10)", "SELECT * FROM machine TABLESAMPLE system_rows (10)",
-		// a configuration is looked up by its name: only the ones the database brings, only as a constant
+		// a configuration is looked up by its name: only the ones the database brings, only as a constant, in any way of writing it
 		"SELECT to_tsvector('s_5.cfg', name) FROM machine", "SELECT to_tsvector('public.simple', name) FROM machine", "SELECT to_tsvector($1, name) FROM machine",
 		"SELECT to_tsvector(('simple'), name) FROM machine", "SELECT to_tsquery('nosuch', 'a')", "SELECT to_tsvector('simple'::regconfig, name) FROM machine",
 		"SELECT to_tsvector(10::oid::regconfig, name) FROM machine", "SELECT ts_headline($1, name, to_tsquery('a')) FROM machine", "SELECT ts_debug('english', 'a')", "SELECT ts_lexize('english_stem', 'a')",
+		"SELECT to_tsvector($$nosuch$$, name) FROM machine", "SELECT to_tsvector($t$nosuch$t$, name) FROM machine", "SELECT to_tsvector(E'nosuch', name) FROM machine", "SELECT to_tsvector(E'eng\\154ish', name) FROM machine",
+		"SELECT to_tsvector($$eng$lish$$, name) FROM machine", "SELECT ts_headline('nosuch', name, to_tsquery('a')) FROM machine",
 		"SELECT x::regconfig", "SELECT x COLLATE pg_class.x FROM machine", "SELECT x COLLATE public.\"C\" FROM machine", "SELECT x COLLATE s_1.\"C\" FROM machine",
+		// TABLESAMPLE cannot work on a view, and the form OPERATOR(...) is not used
+		"SELECT * FROM machine TABLESAMPLE SYSTEM (10)", "SELECT * FROM machine m TABLESAMPLE BERNOULLI (5) REPEATABLE (42)", "SELECT * FROM public.machine TABLESAMPLE SYSTEM (10)",
+		"SELECT 1 OPERATOR(+) 2", "SELECT 1 OPERATOR(pg_catalog.+) 2", "SELECT a operator(public.@@) b FROM machine",
 	} {
 		screenRefuses(t, q)
+	}
+	_, err := Screen("SELECT * FROM machine TABLESAMPLE SYSTEM (10)", 1, MaxSQLBytes)
+	if err == nil || !strings.Contains(err.Error(), "views") || !strings.Contains(err.Error(), "random()") {
+		t.Errorf("TABLESAMPLE is refused with what to do instead: %v", err)
 	}
 }

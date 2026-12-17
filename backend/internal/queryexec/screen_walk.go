@@ -154,6 +154,12 @@ func (w *walker) keyword(i int, rel bool) (next int, done bool, err *Error) {
 	case "as":
 		next, err = w.asWord(i)
 		return next, err != nil || next != i+1, err
+	case "tablesample":
+		return i + 1, true, refused("TABLESAMPLE is not used: the relations of a query are views, which cannot be sampled; take a part of the rows with WHERE random() < 0.1, or with ORDER BY random() LIMIT n")
+	case "operator":
+		if isP(w.at(i+1), "(") {
+			return i + 1, true, refused("the form OPERATOR(...) is not used; write the operator itself (a + b, a || b)")
+		}
 	}
 	return i + 1, false, nil
 }
@@ -215,7 +221,7 @@ func (w *walker) listedCall(t token, end int) *Error {
 	case allowedTypes[name]:
 		w.open = frame{fn: true} // date(x), text(x): the call of a type is the cast to it, and the types are the list
 		return nil
-	case w.samplingMethod(t, end-1), pgschema.IsGraphFunction(name):
+	case pgschema.IsGraphFunction(name):
 		return nil
 	}
 	return w.unknownFunction(t)
@@ -365,37 +371,37 @@ func (w *walker) schemaBefore(name string, rel bool) *Error {
 	return nil
 }
 
-// samplingMethod says whether the name is the method of a TABLESAMPLE (TABLESAMPLE system (10)) or its REPEATABLE (1) that follows.
-func (w *walker) samplingMethod(t token, i int) bool {
-	if t.kind != tWord || i < 1 {
-		return false
-	}
-	return (tableSamples[t.text] && isBare(w.at(i-1), "tablesample")) || (t.text == "repeatable" && isP(w.at(i-1), ")"))
-}
-
-// configArgument judges the first argument of a function that may take a text search configuration, when it has more than one argument: a text constant is one of the
-// configurations of the system, and a parameter or a parenthesis (whose value would be taken for a name) is not allowed there.
+// configArgument judges the first argument of a function that may take a text search configuration. Whether it does is a matter of the number of arguments, not of what the
+// first one looks like: to_tsvector, to_tsquery and the other functions of the list take a configuration first when they have two arguments, ts_headline when it has
+// three or more (its two-argument form is a document and a query). A text constant in that place is one of the configurations of the system, and a parameter or a parenthesis (whose
+// value would be taken for a name) is not allowed there; a value that is written with a cast (the cast is judged on its own) is a text and not a name.
 func (w *walker) configArgument(name string, end int) *Error {
 	if !configFunctions[name] {
 		return nil
 	}
 	c := closeOf(w.toks, end)
-	if c < 0 || !hasComma(w.toks, end, c) {
+	if c < 0 {
+		return nil
+	}
+	args := commaCount(w.toks, end, c) + 1
+	if args < 2 || (name == "ts_headline" && args < 3) {
 		return nil
 	}
 	first := w.at(end + 1)
 	switch {
-	case first.kind == tString && isP(w.at(end+2), ",") && (searchConfigs[unquoteConfig(first.text)]):
+	case first.kind == tString && isP(w.at(end+2), ",") && searchConfigs[unquoteConfig(first.text)]:
+		return nil
+	case (first.kind == tString || first.kind == tParam) && isP(w.at(end+2), ":") && isP(w.at(end+3), ":"):
 		return nil
 	case first.kind == tString || first.kind == tParam || isP(first, "("):
-		return refused("the first argument of " + name + " is a text search configuration or a text, and a constant there must be the name of one of the configurations of the database ('simple', 'english', ...); a parameter or a value in parentheses is not allowed there")
+		return refused("the first argument of " + name + " is a text search configuration or a text, and a constant there must be the name of one of the configurations of the database ('simple', 'english', ...); a parameter or a value in parentheses is not allowed there (write a text with a cast, 'text'::text, when it is a text)")
 	}
 	return nil
 }
 
-// hasComma says whether the call between the parentheses at open and c has more than one argument.
-func hasComma(toks []token, open, c int) bool {
-	depth := 0
+// commaCount is how many commas stand between the parentheses at open and c, at the depth of the call.
+func commaCount(toks []token, open, c int) int {
+	depth, n := 0, 0
 	for j := open + 1; j < c; j++ {
 		switch {
 		case isP(toks[j], "("), isP(toks[j], "["):
@@ -403,19 +409,36 @@ func hasComma(toks []token, open, c int) bool {
 		case isP(toks[j], ")"), isP(toks[j], "]"):
 			depth--
 		case depth == 0 && isP(toks[j], ","):
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
-// unquoteConfig is the name inside a text constant 'english' or 'pg_catalog.english', or an empty text for any other constant.
+// unquoteConfig is the name inside a text constant 'english', e'english', $$english$$ or $tag$english$tag$ (and with pg_catalog. before the name), or an empty text for
+// any other constant.
 func unquoteConfig(lit string) string {
-	if len(lit) < 3 || lit[0] != '\'' || lit[len(lit)-1] != '\'' {
+	var body string
+	switch {
+	case len(lit) >= 2 && lit[0] == '\'' && lit[len(lit)-1] == '\'':
+		body = lit[1 : len(lit)-1]
+	case len(lit) >= 3 && (lit[0] == 'e' || lit[0] == 'E') && lit[1] == '\'' && lit[len(lit)-1] == '\'':
+		body = lit[2 : len(lit)-1]
+	case len(lit) >= 2 && lit[0] == '$':
+		end := strings.IndexByte(lit[1:], '$')
+		if end < 0 {
+			return ""
+		}
+		tag := lit[:end+2]
+		if len(lit) < 2*len(tag) || !strings.HasSuffix(lit, tag) {
+			return ""
+		}
+		body = lit[len(tag) : len(lit)-len(tag)]
+	default:
 		return ""
 	}
-	name := strings.TrimPrefix(lit[1:len(lit)-1], "pg_catalog.")
-	if strings.ContainsAny(name, "'\\\"") {
+	name := strings.TrimPrefix(body, "pg_catalog.")
+	if strings.ContainsAny(name, "'\\\"$") {
 		return ""
 	}
 	return name

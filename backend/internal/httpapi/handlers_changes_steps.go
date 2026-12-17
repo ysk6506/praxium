@@ -161,7 +161,7 @@ func (c *call) deniedParams(ability access.Ability, required []string, reason, a
 		msg = reason
 	}
 	if ability != "" {
-		msg = "to " + action + " a person needs the ability " + string(ability) + ", which the roles " + strings.Join(required, " and ") + " hold"
+		msg = "to " + action + " a person needs the ability " + string(ability) + ", which comes with " + roleWords(required)
 	}
 	msg += "; this caller holds " + holds
 	if ability == access.AbilityApprove && c.subject.Holds(access.RoleAdmin) {
@@ -169,6 +169,14 @@ func (c *call) deniedParams(ability access.Ability, required []string, reason, a
 	}
 	params["message"] = msg
 	return params
+}
+
+// roleWords says which roles an ability comes with: "the role operator", "the roles approver and model_steward".
+func roleWords(roles []string) string {
+	if len(roles) == 1 {
+		return "the role " + roles[0]
+	}
+	return "each of the roles " + strings.Join(roles, " and ")
 }
 
 // failRole answers a call that lacks the ability a route asks of its caller with permission.role_missing, as every refusal for a role says it: the roles it holds, the

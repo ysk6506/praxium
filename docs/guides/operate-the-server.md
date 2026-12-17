@@ -324,7 +324,7 @@ praxium secret put db_main -kind password -data-dir /var/lib/praxium -secrets-ke
 
 소스 정의와 그 매핑 정의를 넣는 길은 둘이에요. 아래의 파일 이름과 주소는 지어낸 것이에요.
 
-**서버가 있을 때(ADR-0252).** 서버를 지정하고(`-endpoint`, `PRAXIUM_ENDPOINT`, `-config`) `-data-dir`을 주지 않으면 소스와 매핑이 **하나의 제안**으로 서버에 가요. 서버가 위험 등급을 매기고, 등급이 요구하는 사람이 승인한 뒤에 병합해요. 명령은 제안 번호, 등급, 아직 모자란 승인(`still needed`)을 말하고 끝나요. 같은 파일로 명령을 다시 실행하면 새 제안을 열지 않고 이미 열어 둔 제안을 `already proposed: <번호>`로 말해요. 같은 사람이 같은 변경으로 열어 둔 제안이 검토 중이거나 승인된 채 있으면 서버가 그 제안을 돌려주기 때문이에요. 저장은 승인과 병합 뒤예요(`POST /v1/proposals/{id}:approve`, `:merge`). 토큰은 `editor` 역할이면 돼요.
+**서버가 있을 때(ADR-0252).** 서버를 지정하고(`-endpoint`, `PRAXIUM_ENDPOINT`, `-config`) `-data-dir`을 주지 않으면 소스와 매핑이 **하나의 제안**으로 서버에 가요. 서버가 위험 등급을 매기고, 등급이 요구하는 사람이 승인한 뒤에 병합해요. 명령은 제안 번호, 등급, 아직 모자란 승인(`still needed`)을 말하고 끝나요. 같은 파일로 명령을 다시 실행하면 새 제안을 열지 않고 이미 열어 둔 제안을 `already proposed: <번호>`로 말해요. 같은 사람이 같은 변경으로 열어 둔 제안이 검토 중이거나 승인된 채 있으면 서버가 그 제안을 돌려주기 때문이에요. 타입의 오버레이를 보내는 `model apply`도 같고, 같은 파일을 몇 번 보내도 속성 번호가 새로 쓰이지 않아요. 저장은 승인과 병합 뒤예요(`POST /v1/proposals/{id}:approve`, `:merge`). 토큰은 `editor` 역할이면 돼요.
 
 ```
 praxium ingest import -endpoint https://praxium.example.test -token $TOKEN -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"

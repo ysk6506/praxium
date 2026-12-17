@@ -106,14 +106,17 @@ func roleSets(extra, approving []string) [][]string {
 func missingMessage(need definitions.ApprovalNeed, r definitions.Requirement, n int) string {
 	approving := strings.Join(approverRolesFor(need), " or ")
 	if r.ID == definitions.RequirementPeople {
-		msg := strconv.Itoa(n) + " more approval(s) by a person who holds the role " + approving + ", other than the author and the people who approved"
+		msg := strconv.Itoa(n) + " more approval"
+		if n != 1 {
+			msg += "s"
+		}
+		msg += " by someone with the role " + approving + " (not the author, not anyone who approved already)"
 		if need.OrgStandard {
-			msg += " (the organization standard is approved by the model steward alone: the role approver does not approve it)"
+			msg += "; the organization standard needs the model steward, and the role approver does not count"
 		}
 		return msg
 	}
 	roles := strings.Join(r.AnyOfRoles, " or ")
-	return "at least one of the approvals, whichever of them it is (one given after the others counts, a further one included), has to be by a person who holds the role " + roles +
-		" together with the role " + approving + "; the role " + roles + " alone does not approve, so a holder of " + roles + " who does not hold the role " + approving +
-		" is granted it first (POST /v1/grants)"
+	return "any one of the approvals (a later one too) has to come from someone with the role " + roles + " and the role " + approving + " together; the role " + roles +
+		" alone does not approve, so grant the role " + approving + " to that person first (POST /v1/grants)"
 }

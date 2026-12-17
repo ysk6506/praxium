@@ -111,6 +111,3 @@ var configFunctions = wordSet([]functionGroup{{"", `to_tsvector to_tsquery plain
 // searchConfigs are the text search configurations that the database brings with it.
 var searchConfigs = wordSet([]functionGroup{{"", `simple arabic armenian basque catalan danish dutch english finnish french german greek hindi hungarian indonesian irish italian
 	lithuanian nepali norwegian portuguese romanian russian serbian spanish swedish tamil turkish yiddish`}})
-
-// tableSamples are the methods of TABLESAMPLE, which are written like the call of a function.
-var tableSamples = wordSet([]functionGroup{{"", `system bernoulli`}})
