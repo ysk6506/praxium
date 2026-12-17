@@ -112,7 +112,7 @@ func (r Runner) collect(ctx context.Context, plan *Plan, st *State, rep *Report,
 		dr := rep.dataset(ds.ID)
 		c, err := r.Fetcher.Fetch(ctx, plan.Source.ID, ds)
 		if err != nil {
-			if kernel.CodeOf(err) == kernel.CodeNotFound {
+			if notGiven(err) {
 				continue
 			}
 			return cap, err

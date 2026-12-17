@@ -124,6 +124,7 @@ export {
   useRoute,
   withParams,
 } from "./router";
+export { runWarningName, type SampledDataset, sampledDatasets } from "./runCause";
 export {
   GUARD_STOP_CODE,
   type GuardView,

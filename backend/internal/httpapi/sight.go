@@ -97,6 +97,7 @@ func (s *sight) shown(r ingestsvc.Run) ingestsvc.Run {
 	if !s.inspect(r.Source) {
 		r.End.CauseHidden, r.End.Cause = r.End.Cause != "", ""
 		r.Report = r.Report.WithoutSamples()
+		r.Warnings = withoutWarningCauses(r.Warnings)
 	}
 	if r.KG == "" {
 		return r
@@ -116,4 +117,14 @@ func (s *sight) shown(r ingestsvc.Run) ingestsvc.Run {
 	}
 	r.Guard = guard
 	return r
+}
+
+// withoutWarningCauses is the warnings of a run for a caller who may not inspect its source: the words of each cause are left out, with a mark that there are some.
+func withoutWarningCauses(in []ingestsvc.Warning) []ingestsvc.Warning {
+	out := make([]ingestsvc.Warning, len(in))
+	for i, w := range in {
+		w.CauseHidden, w.Cause = w.Cause != "", ""
+		out[i] = w
+	}
+	return out
 }

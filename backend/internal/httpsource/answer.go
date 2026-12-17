@@ -154,9 +154,9 @@ func (rn *run) answerError(ctx context.Context, err error) error {
 	var fe *formatError
 	switch {
 	case errors.Is(err, errTooLarge):
-		return rn.fail(ingest.SrcResponseFormat, "an answer is larger than max_response_bytes ("+strconv.Itoa(rn.set.maxBytes)+" bytes after it is unpacked); lower the size of a page or raise the limit", nil)
+		return rn.failSub(ingest.SrcResponseFormat, ingest.SubTooLarge, "an answer is larger than max_response_bytes ("+strconv.Itoa(rn.set.maxBytes)+" bytes after it is unpacked); lower the size of a page or raise the limit", 0, nil)
 	case errors.Is(err, errRecordTooBig):
-		return rn.fail(ingest.SrcResponseFormat, "a record of the answer, or a value in it that is not a record, is larger than "+strconv.Itoa(recordMaxBytes)+" bytes", nil)
+		return rn.failSub(ingest.SrcResponseFormat, ingest.SubTooLarge, "a record of the answer, or a value in it that is not a record, is larger than "+strconv.Itoa(recordMaxBytes)+" bytes", 0, nil)
 	case errors.Is(err, errRecordsPath):
 		return kernel.Errorf(kernel.CodeInvalidValue, "records_path is not a path")
 	case errors.As(err, &fe):
@@ -171,7 +171,7 @@ func (rn *run) smallBody(ctx context.Context, p plan, rep *reply, limit int) ([]
 	rep.rc = nil
 	switch {
 	case errors.Is(err, errTooLarge):
-		return nil, rn.fail(ingest.SrcResponseFormat, "the answer to the token request is larger than "+strconv.Itoa(limit)+" bytes", nil)
+		return nil, rn.failSub(ingest.SrcResponseFormat, ingest.SubTooLarge, "the answer to the token request is larger than "+strconv.Itoa(limit)+" bytes", 0, nil)
 	case err != nil:
 		return nil, rn.transportError(ctx, err)
 	}

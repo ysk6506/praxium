@@ -46,6 +46,9 @@ type wiring struct {
 	signals func() (context.Context, context.CancelFunc)
 	// client is the HTTP client of the client commands; nil means a default one.
 	client *http.Client
+	// tmpDir is the directory the spools of the derived datasets are made in and that is checked before a run (checkSpoolDir); empty means the temporary directory
+	// of the system. The tests give one.
+	tmpDir string
 	// open opens a truth file for the development loader; nil means the whole file read through env.
 	open func(path string) (io.ReadCloser, error)
 	// random gives n random bytes as hex for the secrets of access tokens; nil means the kernel's entropy.

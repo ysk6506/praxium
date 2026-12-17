@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"net"
+	"strings"
 )
 
 // Kind is the class of a failure of an outgoing connection.
@@ -43,8 +44,11 @@ type Error struct {
 	// Status and Location are the status of a redirect that is not followed and the place it points to, with no user information,
 	// query or fragment and cut at 200 bytes. Error() never shows them; the adapter puts them in its own message, after it has
 	// taken the values of its secrets out.
-	Status    int
-	Location  string
+	Status   int
+	Location string
+	// Refused is a connection that the other side refused: nothing listens at the address and port (the kind is KindConnect). The run's cause says it
+	// apart from a connection that broke (ADR-0250).
+	Refused   bool
 	temporary bool
 	ctxErr    error
 	// detail is the finer reason of a refusal. It is for the operator's log only: Error() and the formatting verbs
@@ -127,7 +131,7 @@ func sanitize(err error) *Error {
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return &Error{Kind: KindTimeout, Reason: "the time limit ran out"}
 	}
-	return &Error{Kind: KindConnect, Reason: "the connection failed or broke"}
+	return &Error{Kind: KindConnect, Reason: "the connection failed or broke", Refused: refusedBy(err)}
 }
 
 func tlsReason(err error) (string, bool) {
@@ -157,4 +161,10 @@ func tlsReason(err error) (string, bool) {
 		return "the certificate could not be verified", true
 	}
 	return "", false
+}
+
+// refusedBy says that the other side refused the connection (nothing listens at the address and port). The standard library gives no value to test it with
+// that holds on every system, so the words of its error are read here and never kept: the words of the error are not stored in the Error that is returned.
+func refusedBy(err error) bool {
+	return strings.Contains(strings.ToLower(err.Error()), "refused")
 }

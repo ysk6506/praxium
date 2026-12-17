@@ -87,7 +87,7 @@ func (r *Reader) open(ctx context.Context, purpose secrets.Purpose) (*session, e
 	}
 	opened, err := r.secrets.Open(ctx, r.conn.Credential.SecretID, secrets.Use{SourceID: r.src.ID, Host: st.host, Port: st.port, Purpose: purpose})
 	if err != nil {
-		return nil, openError(err)
+		return nil, openErrorFor(r.conn.Credential.SecretID, err)
 	}
 	defer opened.Close()
 	acct, serr := accountOf(opened)

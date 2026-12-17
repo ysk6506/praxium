@@ -113,7 +113,7 @@ func (s *spool) flush() error {
 	s.sortBuf()
 	f, err := s.store.Create()
 	if err != nil {
-		return kernel.Errorf(kernel.CodeInternal, "the spool of a derived dataset could not make a file: %v", err)
+		return kernel.Wrap(kernel.CodeOf(err), err, "the spool of a derived dataset could not make a file")
 	}
 	w := bufio.NewWriterSize(f, 1<<16)
 	var n int64
