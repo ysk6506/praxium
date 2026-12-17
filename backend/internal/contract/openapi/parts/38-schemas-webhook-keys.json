@@ -210,6 +210,39 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "WebhookReceived": {
+        "type": "object",
+        "description": "What a webhook call that was received says: that it was accepted, whether the same message came before, and for a webhook of the kind records the run that reads the envelope.",
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "True: the call is received."
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "True when a message with the same Webhook-Id (or, without one, the same capture_id) was received before: nothing is received twice, and run_id is the run of the first. Always false for a webhook of the kind signal."
+          },
+          "run_id": {
+            "type": ["string", "null"],
+            "description": "The run that reads the envelope of a webhook of the kind records (R-000007). Absent for a webhook of the kind signal, which marks that the source changed and starts no run."
+          }
+        },
+        "required": ["accepted", "duplicate"]
+      },
+      "WebhookReceivedAnswer": {
+        "type": "object",
+        "description": "A webhook call that was received. The meta is empty: the trace id is in the header X-Trace-Id.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookReceived"
+          },
+          "meta": {
+            "type": "object",
+            "description": "Empty."
+          }
+        },
+        "required": ["data", "meta"]
       }
     }
   }

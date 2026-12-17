@@ -821,6 +821,154 @@
           }
         }
       }
+    },
+    "/v1/sources/{source_id}/webhooks/{webhook_id}:receive": {
+      "post": {
+        "operationId": "receiveWebhook",
+        "summary": "Call a receiving webhook",
+        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and marks that the source changed. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid, whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true. The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped answers stale.source_not_receiving with Retry-After. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
+        "tags": ["webhook-keys"],
+        "x-required-role": ["anonymous"],
+        "x-safe": false,
+        "x-long-running": false,
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the source the webhook belongs to.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook_id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Webhook-Id",
+            "in": "header",
+            "required": false,
+            "description": "The id of the message, which the signature covers (the type hmac, profile standard_webhooks). A message with the same id is received once.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Webhook-Timestamp",
+            "in": "header",
+            "required": false,
+            "description": "The time of the message in seconds since 1970, which the signature covers.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Webhook-Signature",
+            "in": "header",
+            "required": false,
+            "description": "One or more signatures, `v1,<base64 of the HMAC-SHA256>`, separated by spaces.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Webhook-Token",
+            "in": "header",
+            "required": false,
+            "description": "The key, for a webhook of the type header_token.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "For the kind records an ingestion envelope of the source; for the kind signal any JSON value (it is checked to be JSON and thrown away).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "A JSON value; for a webhook of the kind records, an IngestEnvelope."
+              },
+              "example": {
+                "envelope_version": "1",
+                "source_id": "src_inventory",
+                "dataset_id": "ds_servers",
+                "capture_id": "cap_0008",
+                "mode": "delta",
+                "capture_complete": true,
+                "records": [
+                  {
+                    "kind": "added",
+                    "natural_key": "srv-0419",
+                    "seq": 43,
+                    "body": {
+                      "hostname": "srv-0419",
+                      "rack": "r-14"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The call is received.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookReceivedAnswer"
+                },
+                "example": {
+                  "data": {
+                    "accepted": true,
+                    "duplicate": false,
+                    "run_id": "R-000008"
+                  },
+                  "meta": {}
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": []
+      }
     }
   }
 }

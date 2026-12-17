@@ -4,7 +4,7 @@
       "get": {
         "operationId": "listRawRecords",
         "summary": "Read the raw records of a dataset",
-        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
+        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -64,9 +64,6 @@
             "schema": {
               "type": "boolean"
             }
-          },
-          {
-            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -76,8 +73,12 @@
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               },
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
               }
             },
             "content": {
@@ -132,9 +133,6 @@
               }
             }
           },
-          "304": {
-            "$ref": "#/components/responses/NotModified"
-          },
           "400": {
             "$ref": "#/components/responses/BadRequest"
           },
@@ -166,7 +164,7 @@
       "get": {
         "operationId": "listFieldMasks",
         "summary": "List which columns of a dataset are masked",
-        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked.",
+        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
         "tags": ["ingest"],
         "x-required-role": ["read"],
         "x-safe": true,
@@ -277,9 +275,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -289,8 +284,12 @@
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               },
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "type": "string",
+                  "enum": ["no-store"]
+                }
               }
             },
             "content": {
@@ -325,9 +324,6 @@
                 }
               }
             }
-          },
-          "304": {
-            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"

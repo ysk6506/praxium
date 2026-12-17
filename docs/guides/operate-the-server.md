@@ -633,7 +633,7 @@ curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: hook-ret
 curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" -H "If-Match: $ETAG" "$BASE/v1/sources/crm/webhook-keys/changed"
 ```
 
-명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 알려진 한계: 받는 웹훅의 입구(`POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`)는 이번 릴리스의 서버가 열지 않아요. 키는 만들고 관리할 수 있지만 그 키를 확인하는 입구는 다음 변경이에요.
+명령 `praxium secret webhook-*`와 이 경로는 같은 코드와 같은 키 파일을 써서 한쪽에서 만든 키를 다른 쪽이 그대로 읽고 바꿔요. 보내는 쪽은 `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive`로 서명한 이벤트를 보내요. 이 입구는 사용자 토큰을 쓰지 않고, 서버가 소스 정의의 웹훅 선언과 위 키로 요청을 확인해요(표준 웹훅 서명은 `Webhook-Id`, `Webhook-Timestamp`, `Webhook-Signature` 머리글이고 시계 차이는 300초까지 받아요). 확인하지 못한 요청은 이유를 구분하지 않고 모두 같은 `401`로 거절해요. 같은 `Webhook-Id`를 다시 보내면 `duplicate: true`로 처음 결과를 돌려줘요. `signal` 종류는 소스에 "다시 읽을 것이 있다"는 표시만 남기고, 그 표시로 수집 실행을 여는 일은 아직 없어요.
 
 **받는 웹훅의 엔드포인트는 TLS 뒤에서만 써요.** 고정 값 인증(`header_token`, `basic`, `url_token`)은 평문에서 망에 그대로 보여요. 평문 HTTP로 열지 말고 TLS를 종료하는 프록시나 서버 뒤에 둬요(평문으로 리슨하는 배포를 헬스 상태에 경고로 보여 주는 일은 서버 쪽 후속 변경에서 해요).
 

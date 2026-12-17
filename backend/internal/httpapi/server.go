@@ -265,7 +265,7 @@ func New(cfg Config) (*Server, error) {
 		items:    cfg.DefinitionItems,
 		defKinds: cfg.DefinitionKinds,
 		graphs:   cfg.GraphStores, qsvc: cfg.SavedQueries, cypher: cfg.GraphQuery, queryGrade: cfg.QueryGrade, changes: cfg.Changes, soloApproval: cfg.SoloApproval, autoMerge: cfg.AutoMerge, queueKick: make(chan struct{}, 1),
-		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, webhookKeys: cfg.WebhookKeys, samples: newSampleStore(cfg.Clock, cfg.IDs),
+		sourceOps: cfg.SourceOps, trials: cfg.TrialIngests, secrets: cfg.Secrets, samples: newSampleStore(cfg.Clock, cfg.IDs),
 		dryCache: proposalcheck.NewCache(0), dryBudget: proposalcheck.NewBudget(0),
 	}
 	s.grants, s.audits, s.switches, s.holds, s.rotationDays = cfg.Grants, cfg.Audit, cfg.QuerySwitches, cfg.SourceHolds, cfg.SecretRotationDays
@@ -278,6 +278,7 @@ func New(cfg Config) (*Server, error) {
 	s.calls = newCallLimits(cfg.Limits)
 	s.readLimits = cfg.ReadLimits
 	s.oidc, s.eventSettings = cfg.OIDC, cfg.EventSettings
+	s.webhookKeys = cfg.WebhookKeys
 	if err := s.setEvents(cfg); err != nil {
 		return nil, err
 	}

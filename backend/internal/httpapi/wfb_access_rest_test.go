@@ -171,3 +171,19 @@ func TestATokenOfAServiceAccountIsRotatedAndTheNewSecretIsShownOnceAndNeverLogge
 		t.Fatalf("an account that does not exist: %d %s", got.status, got.body)
 	}
 }
+
+// [REQ-1923]
+// The raw records and the masks are the one list that no cache may keep (ADR-0256): the answer says no-store and has no tag, and it says so on a refusal too,
+// and a request that holds a tag is not told 304. (The answer with records is read in cmd/praxium, wfb_hooks_test.go.)
+func TestTheRawRecordsAndTheMasksAreSentWithNoStoreAndNoTag(t *testing.T) {
+	h := newHarness(t, "operator")
+	for _, path := range []string{
+		"/v1/kgs/main/sources/src_inventory/datasets/ds_servers/raw-records",
+		"/v1/kgs/main/sources/src_inventory/datasets/ds_servers/field-masks",
+	} {
+		got := h.do(http.MethodGet, path, true, "If-None-Match", "*")
+		if got.status == http.StatusNotModified || got.header.Get("Cache-Control") != "no-store" || got.header.Get("ETag") != "" {
+			t.Errorf("%s: %d, Cache-Control %q, ETag %q", path, got.status, got.header.Get("Cache-Control"), got.header.Get("ETag"))
+		}
+	}
+}

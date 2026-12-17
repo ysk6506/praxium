@@ -34,9 +34,10 @@ var pathSamples = map[string]string{
 	"trait_id": "tr.common", "scheme_id": "is.array_system_id", "code": "auth.token_missing",
 	"kg": "main", "object_id": sampleRackID,
 	"user_id": "ada", "account_id": "ingest-demo", "token_id": "pxm_0123456789abcdef",
-	"source_id": "src_inventory", "run_id": "R-000007", "trial_id": "T-000003", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "webhook_id": "alerts", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
+	"source_id": "src_inventory", "run_id": "R-000007", "trial_id": "T-000003", "item_id": "item-0123456789abcdef", "branch_id": "B-000001", "proposal_id": "P-000001", "set_no": "2", "dataset_id": "ds_servers", "edge_id": "next-machine", "objective_id": "fresh-servers", "mapping_id": "map_inventory", "rule_id": "servers-failing", "target_id": "ot.site", "catalog_name": "receive-modes", "revision": "1", "store_id": "falkor-main", "secret_id": "inventory_login", "version": "1", "query_id": "servers-in-rack", "grant_id": "g-0123abcd", "switch_id": "saved_servers-in-rack",
 	"resource_kind": "source", "resource_id": "src_inventory", "alert_id": "iss_0123456789abcdef",
 	"candidate_id": "dc-0123456789abcdef01234567", "event_id": "ie-7-0", "type_name": "Rack", "from_kg_version_id": "kv_00000000000000000000000000000001", "to_kg_version_id": "kv_00000000000000000000000000000002",
+	"webhook_id": "alerts",
 }
 
 // sampleSpec overrides what a sample would otherwise be.
@@ -67,6 +68,24 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/secrets/{secret_id}:release-sources": {Status: http.StatusForbidden},
 	// The health of the data (ADR-0203): the catalog of the metrics is closed and fixed by the build; the rest is read from the observability, which a server
 	// put together without one lacks (503). Their answers with one are in observe_rest_test.go.
+	// The users, the keys of the webhooks, the entrance of the webhooks, the raw records and the masks (ADR-0256): the samples run as a viewer on a server with no
+	// directory, no service of the sources and no entrance; what a viewer may not do answers 403 and a server without a part says so with its own code.
+	// Their answers with the parts are in wfb_access_rest_test.go and in cmd/praxium (wfb_e2e_test.go, wfb_hooks_test.go, wfb_receive_test.go).
+	"GET /v1/users/{user_id}":                                                          {Status: http.StatusForbidden},
+	"PATCH /v1/users/{user_id}":                                                        {Status: http.StatusForbidden},
+	"POST /v1/users/{user_id}:enable":                                                  {Status: http.StatusForbidden},
+	"POST /v1/system-accounts/{account_id}:rotate-token":                               {Status: http.StatusForbidden},
+	"GET /v1/sources/{source_id}/webhook-keys":                                         {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys":                                        {Status: http.StatusForbidden},
+	"GET /v1/sources/{source_id}/webhook-keys/{webhook_id}":                            {Status: http.StatusForbidden},
+	"DELETE /v1/sources/{source_id}/webhook-keys/{webhook_id}":                         {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate":                    {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire": {Status: http.StatusForbidden},
+	"POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive":                       {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records":           {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks":           {Status: http.StatusServiceUnavailable},
+	// The sets of the definitions are read from the service of the items, which a server without -source-ingestion lacks (503) (ADR-0256).
+	"GET /v1/definition-sets": {Status: http.StatusServiceUnavailable},
 	// The version numbers of the server are for operators and administrators; their answers are in serverinfo_test.go.
 	"GET /v1/server-info":                                   {Status: http.StatusForbidden},
 	"POST /v1/metrics:query":                                {Status: http.StatusServiceUnavailable},
@@ -108,27 +127,16 @@ var requestSamples = map[string]sampleSpec{
 	// The management of users, service accounts and tokens (ADR-0044). The samples run as a viewer on a server with
 	// no directory: the routes for administrators answer 403, and the two that any caller may use answer 503 server.feature_disabled
 	// (ADR-0214) as there is nothing to manage. Their answers with a directory are in identity_test.go.
-	"GET /v1/users":                    {Status: http.StatusForbidden},
-	"POST /v1/users":                   {Status: http.StatusForbidden},
-	"POST /v1/users/{user_id}:disable": {Status: http.StatusForbidden},
-	"GET /v1/users/{user_id}":          {Status: http.StatusForbidden},
-	"PATCH /v1/users/{user_id}":        {Status: http.StatusForbidden},
-	// The keys of the receiving webhooks (ADR-0256) are for operators, administrators and, to read, auditors: a viewer is refused. Their answers are in cmd/praxium (wfb_hooks_test.go).
-	"GET /v1/sources/{source_id}/webhook-keys":                                         {Status: http.StatusForbidden},
-	"POST /v1/sources/{source_id}/webhook-keys":                                        {Status: http.StatusForbidden},
-	"GET /v1/sources/{source_id}/webhook-keys/{webhook_id}":                            {Status: http.StatusForbidden},
-	"DELETE /v1/sources/{source_id}/webhook-keys/{webhook_id}":                         {Status: http.StatusForbidden},
-	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}:rotate":                    {Status: http.StatusForbidden},
-	"POST /v1/sources/{source_id}/webhook-keys/{webhook_id}/versions/{version}:retire": {Status: http.StatusForbidden},
-	"POST /v1/users/{user_id}:enable":                                                  {Status: http.StatusForbidden},
-	"GET /v1/system-accounts":                                                          {Status: http.StatusForbidden},
-	"POST /v1/system-accounts":                                                         {Status: http.StatusForbidden},
-	"POST /v1/system-accounts/{account_id}:disable":                                    {Status: http.StatusForbidden},
-	"POST /v1/system-accounts/{account_id}:rotate-token":                               {Status: http.StatusForbidden},
-	"POST /v1/tokens":                   {Status: http.StatusForbidden},
-	"GET /v1/tokens":                    {Status: http.StatusServiceUnavailable},
-	"GET /v1/tokens/{token_id}":         {Status: http.StatusServiceUnavailable},
-	"POST /v1/tokens/{token_id}:revoke": {Status: http.StatusServiceUnavailable},
+	"GET /v1/users":                                 {Status: http.StatusForbidden},
+	"POST /v1/users":                                {Status: http.StatusForbidden},
+	"POST /v1/users/{user_id}:disable":              {Status: http.StatusForbidden},
+	"GET /v1/system-accounts":                       {Status: http.StatusForbidden},
+	"POST /v1/system-accounts":                      {Status: http.StatusForbidden},
+	"POST /v1/system-accounts/{account_id}:disable": {Status: http.StatusForbidden},
+	"POST /v1/tokens":                               {Status: http.StatusForbidden},
+	"GET /v1/tokens":                                {Status: http.StatusServiceUnavailable},
+	"GET /v1/tokens/{token_id}":                     {Status: http.StatusServiceUnavailable},
+	"POST /v1/tokens/{token_id}:revoke":             {Status: http.StatusServiceUnavailable},
 	// The sources and the runs of the sources (ADR-0135). The samples run as a viewer on a server that was not started with
 	// -source-ingestion: the reads say so with their own code (a server without a service is not a route that is missing), and
 	// the start and the cancel are for operators. Their answers with a service are in ingestrest_test.go.
@@ -179,9 +187,7 @@ var requestSamples = map[string]sampleSpec{
 	"POST /v1/definitions-lineage/what-depends": {Status: http.StatusServiceUnavailable},
 	// The record problems of a source of a KG (ADR-0154): a read of the service of the runs, so the same code without one. Their answers
 	// with a service are in cfv_problems_test.go.
-	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems":                   {Status: http.StatusServiceUnavailable},
-	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": {Status: http.StatusServiceUnavailable},
-	"GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": {Status: http.StatusServiceUnavailable},
+	"GET /v1/kgs/{kg}/sources/{source_id}/record-problems": {Status: http.StatusServiceUnavailable},
 	// The acceptance that takes a KG back to the definitions of the server (ADR-0164) is for operators. Its answers are in dgr_accept_test.go.
 	"POST /v1/kgs/{kg}/definitions:accept": {Status: http.StatusForbidden},
 	// The reload of the definitions a server holds (ADR-0162) is for operators. Its answers with a following are in rld_definitions_test.go.

@@ -32,6 +32,8 @@ type call struct {
 	release func()
 	// kgRefs holds the KGs the call has named, by what was written (kgRef).
 	kgRefs map[string]kgread.KGRef
+	// unstored says that no cache may keep the answer, so it has no entity tag (noStore).
+	unstored bool
 }
 
 // v is the view of the model the call reads with: the one it took when it started, or, for a call made outside a route, the one the
@@ -72,7 +74,7 @@ func (c *call) ok(data any, meta map[string]any) {
 	}
 	// every list read by GET has an entity tag, made from what the caller reads (the trace id is not in it), and answers 304 to a tag that is still current
 	// (ADR-0253 decision 6); a list that sets its own tag keeps it
-	if c.r.Method == http.MethodGet && c.w.Header().Get("ETag") == "" && isList(data) {
+	if c.r.Method == http.MethodGet && c.w.Header().Get("ETag") == "" && c.storable() && isList(data) {
 		raw, _ := json.Marshal(map[string]any{"data": data, "meta": meta})
 		if c.notModified(digestETag(raw)) {
 			return

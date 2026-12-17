@@ -80,7 +80,7 @@ follows:
 | 샘플 문서로 파서 후보와 트리 확인 | `POST /v1/parsers:probe` |
 | 푸시 수집(`ingester`) | `POST /v1/sources/{source_id}:push` |
 | 스트림 입구(`ingester`. 이벤트를 DB에 쓴 뒤 202. ADR-0227) | `POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events` |
-| 받는 웹훅(소스가 "바뀌었으니 다시 읽어라"는 신호를 보냄. 웹훅 자체 인증이라 사용자 토큰과 역할을 쓰지 않음. 예정, ADR-0107) | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` |
+| 받는 웹훅(소스가 "바뀌었으니 다시 읽어라"는 신호를 보냄. 웹훅 자체 인증이라 사용자 토큰과 역할을 쓰지 않음. 구현, ADR-0107, ADR-0256) | `POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive` |
 | 원본 레코드의 내용 지우기(마스킹. 이유가 필수이고 감사 로그에 남아요. REQ-238) | `POST /v1/kgs/{kg}/raw-record-masks` |
 | 수집 엔벨로프(`ingester`) | `POST /v1/ingest/envelopes`, `GET /v1/collectors` |
 | 수집기를 등록하고 토큰 교체하기 | `ingester` 서비스 계정의 경로(`GET /v1/system-accounts`). 수집기 전용 생성 경로는 없음 |
@@ -190,6 +190,7 @@ follows:
 
 ## 8. 알려진 한계
 - 이 표는 문서에 적힌 기능을 열거한 것이에요. 구현이 진행되며 기능이 추가되면 이 표에 먼저 행을 추가해요.
+- 계획 목록에 남은 경로는 ADR-0256이 하나씩 분류해요. 제품에 있는 기능이 REST에 없는 경우는 그 결정의 예외 목록(첫 관리자, 토큰 복구, 서버 시작 플래그와 설정, `secret keygen`의 키 파일, 서버 머신 도구)뿐이고, 나머지는 제품에 아직 없는 기능이에요.
 - 없음으로 남은 기능은 [자원 (3)](rest-api-resources-additions.md) 5절의 질문과 함께 설계 담당이 정해요.
 
 ## 9. 관련 결정과 요구사항

@@ -123,14 +123,6 @@
     },
     {
       "method": "GET",
-      "path": "/v1/definition-sets",
-      "feature": "개요, 묶음, 차이, 항목의 이력",
-      "adr": "ADR-0014",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "GET",
       "path": "/v1/definition-sets/{from}/diff/{to}",
       "feature": "개요, 묶음, 차이, 항목의 이력",
       "adr": "ADR-0014",
@@ -630,14 +622,6 @@
       "path": "/v1/sources/{source_id}/uploads",
       "feature": "엑셀·CSV 올리기와 칸 샘플",
       "adr": "ADR-0008",
-      "phase": "open-beta",
-      "status": "planned"
-    },
-    {
-      "method": "POST",
-      "path": "/v1/sources/{source_id}/webhooks/{webhook_id}:receive",
-      "feature": "받는 웹훅(소스의 신호를 받음, 웹훅 자체 인증)",
-      "adr": "ADR-0107",
       "phase": "open-beta",
       "status": "planned"
     },

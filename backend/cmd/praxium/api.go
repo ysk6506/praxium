@@ -467,13 +467,10 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 	cfg.OIDC, cfg.EventSettings = p.opts.oidc.enabled(), p.opts.events.settings()
 	cfg.SoloApproval, cfg.Changes, cfg.AutoMerge = p.opts.soloApproval, changesFor(p.opts, d, on.records, kit.grants, on.dups), p.opts.autoMerge
 	kinds := kindsFor(p.opts, d)
-	if runs != nil { // never a typed nil in the interface: a server without the service must say so
-		cfg.Ingest = runs
-		if dir := modelFolder(p.opts); dir != "" {
-			wireItems(&cfg, dir, d, on.follow, sources, on)
-			kinds.items = cfg.DefinitionItems
-		}
+	if err := wireIngest(&cfg, p, d, on, runs, sources); err != nil {
+		return nil, err
 	}
+	kinds.items = cfg.DefinitionItems // nil on a server that does not hold the items
 	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)
@@ -483,4 +480,19 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		cfg.Accept = accept
 	}
 	return httpapi.New(cfg)
+}
+
+// wireIngest gives the config the service of the runs and, when the server holds a model folder, the routes of the definition items and
+// the entrance of the webhooks received (ADR-0256). A server without the service gives it nothing: it must say so.
+func wireIngest(cfg *httpapi.Config, p serverPlan, d wiring, on servedStore, runs *ingestsvc.Service, sources *sourceKit) error {
+	if runs == nil { // never a typed nil in the interface
+		return nil
+	}
+	cfg.Ingest = runs
+	dir := modelFolder(p.opts)
+	if dir == "" {
+		return nil
+	}
+	wireItems(cfg, dir, d, on.follow, sources, on)
+	return mountWebhooks(cfg, d, on, runs, sources, p.opts.behindProxy)
 }

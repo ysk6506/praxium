@@ -79,6 +79,8 @@ safe_posts:
 own_id_posts:
   - POST /v1/ingest/envelopes
   - POST /v1/sources/{source_id}/datasets/{dataset_id}/change-events
+  # The call of a receiving webhook: the id of the message the sender signs (Webhook-Id) is the key, and a message sent again is received once (ADR-0107, ADR-0256).
+  - POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive
 
 # Values of x-required-role: three that are no role, and the eight roles of access-control.md.
 # The only operations that may be called without a login (x-required-role: anonymous, security: []).
@@ -88,6 +90,8 @@ anonymous_operations:
   - GET /v1/health/ready
   - GET /v1/health/started
   - GET /v1/problems/{code}
+  # The call of a receiving webhook has no login: the caller proves itself with the key of the webhook, which the entrance of the webhooks checks (ADR-0107, ADR-0256).
+  - POST /v1/sources/{source_id}/webhooks/{webhook_id}:receive
 
 roles:
   - anonymous

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -19,15 +20,18 @@ import (
 // made-up product on the loopback, and nothing but REST after the first administrator. Every helper starts with wfb.
 
 // wfbSourceJSON is a source of one dataset whose columns are of every kind the masking tells apart, and two webhooks.
-func wfbSourceJSON(base string) string {
+func wfbSourceJSON(base, hooks string) string {
 	return fmt.Sprintf(`{"version":1,"id":"src_api","adapter":"http","connection":{"base_url":%q,"requests_per_second":200,"auth":{"kind":"none"}},
 	  "reads":[{"id":"rd_servers","steps":[{"id":"list","request":{"path":"/servers"},"items":"items"}]}],
 	  "datasets":[{"id":"ds_servers","read":"rd_servers","step":"list","natural_key":["asset_id"],"columns":[
 	    {"name":"asset_id","paths":["Id"],"sensitivity":"open"},{"name":"serial_number","paths":["Serial"],"sensitivity":"open"},
 	    {"name":"manufacturer","value":"Acme","sensitivity":"open"},{"name":"rack","paths":["Rack"],"sensitivity":"restricted"},
 	    {"name":"owner_contact","paths":["Owner"],"sensitivity":"confidential"},{"name":"api_token","paths":["ApiToken"]},{"name":"memo","paths":["Memo"]}]}],
-	  "webhooks":[{"id":"alerts","kind":"signal","auth":{"type":"hmac","profile":"standard_webhooks"}},{"id":"poke","kind":"signal","auth":{"type":"url_token"}}]}`, base)
+	  "webhooks":[%s]}`, base, hooks)
 }
+
+// wfbKeyHooks are the two webhooks of the source the keys are tried on: a signature and a token in the query.
+const wfbKeyHooks = `{"id":"alerts","kind":"signal","auth":{"type":"hmac","profile":"standard_webhooks"}},{"id":"poke","kind":"signal","auth":{"type":"url_token"}}`
 
 // wfbRig is a server with source ingestion on PostgreSQL, the source of wfbSourceJSON defined, and the first administrator.
 type wfbRig struct {
@@ -37,7 +41,11 @@ type wfbRig struct {
 	wkey string
 }
 
-func wfbSourceRig(t *testing.T) *wfbRig {
+func wfbSourceRig(t *testing.T) *wfbRig { return wfbSourceRigOf(t, wfbKeyHooks, false) }
+
+// wfbSourceRigOf is wfbSourceRig for a source that declares the webhooks given (the JSON of the members of its webhooks). The servers of the tests keep a fixed
+// clock; a server that checks the time of signed calls and reads the definitions anew as time goes by needs the system's (realClock).
+func wfbSourceRigOf(t *testing.T, hooks string, realClock bool) *wfbRig {
 	t.Helper()
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/servers" {
@@ -59,14 +67,19 @@ func wfbSourceRig(t *testing.T) *wfbRig {
 	root := wfbBootstrapPG(t, path)
 	wkey := filepath.Join(r.e.cfgDir, "hooks", "webhook.key")
 	s := athServeTuned(t, []string{"-store", "postgres", "-store-dsn-file", path, "-store-data-dir", r.e.dataDir}, nil, nil,
-		func(d *wiring) { d.open = systemOpen },
+		func(d *wiring) {
+			d.open = systemOpen
+			if realClock {
+				d.clock = kernel.SystemClock{}
+			}
+		},
 		"-source-ingestion", "-secrets-key-file", r.keyFile, "-webhook-key-file", wkey, "-instance-name", "wfb-0", "-solo-approval", "-definitions-poll", "0")
 	// the source and its mapping are defined over REST: a new source is a change of the highest grade, which two approvers merge (one of them an administrator who also
 	// holds the role of an approver)
 	editor := wfbUser(t, s.endpoint, root, "ed", "editor", "operator")
 	boss := wfbUser(t, s.endpoint, root, "boss", "admin", "approver")
 	peer := wfbUser(t, s.endpoint, root, "peer", "approver")
-	wfbDefine(t, s.endpoint, "/v1/source-definitions", wfbSourceJSON("http://"+host), editor, boss, peer)
+	wfbDefine(t, s.endpoint, "/v1/source-definitions", wfbSourceJSON("http://"+host, hooks), editor, boss, peer)
 	wfbDefine(t, s.endpoint, "/v1/mapping-definitions", impMapping("src_api", impFeed("f_src_api", "ds_servers")), editor, boss, peer)
 	return &wfbRig{athServer: s, r: r, root: root, wkey: wkey}
 }
@@ -203,11 +216,17 @@ func wfbSync(t *testing.T, ep, token string) {
 	started := wfbCall(t, ep, "POST", "/v1/sync-runs", token, `{"kg":"main","source_id":"src_api","accept":["first_apply"]}`)
 	wfbWant(t, "start the run", started, http.StatusAccepted)
 	id, _ := started.at("data", "id").(string)
+	wfbWaitRun(t, ep, token, id)
+}
+
+// wfbWaitRun waits for a run to end well; a run that waits for a person (a first run of a source with a change of the highest grade) is confirmed.
+func wfbWaitRun(t *testing.T, ep, token, id string) {
+	t.Helper()
 	var got wfbReply
 	confirmed := false
 	for i := 0; i < 100; i++ {
 		got = wfbCall(t, ep, "GET", "/v1/sync-runs/"+id, token, "")
-		if got.at("data", "stage") == "awaiting_confirmation" && !confirmed { // a first run of a source with a change of the highest grade waits for a person
+		if got.at("data", "stage") == "awaiting_confirmation" && !confirmed {
 			if r := wfbCall(t, ep, "POST", "/v1/sync-runs/"+id+":confirm", token, ""); r.status != http.StatusOK && r.status != http.StatusAccepted {
 				t.Fatalf("confirm the run: %d %s", r.status, r.text)
 			}
@@ -267,8 +286,11 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	if rows, _ := got.at("data").([]any); len(rows) != 2 || got.at("meta", "kg_alias") != "main" || got.at("meta", "kg") == nil {
 		t.Errorf("two records and the KG named: %s", got.text)
 	}
-	if got.header.Get("Cache-Control") != "private, no-cache" || got.header.Get("ETag") == "" {
-		t.Errorf("a list is kept by no shared cache and comes with its tag, the headers say %q and %q", got.header.Get("Cache-Control"), got.header.Get("ETag"))
+	if got.header.Get("Cache-Control") != "no-store" || got.header.Get("ETag") != "" {
+		t.Errorf("the raw records are kept by no cache and have no tag, the headers say %q and %q", got.header.Get("Cache-Control"), got.header.Get("ETag"))
+	}
+	if again := wfbCall(t, ep, "GET", path, ops, "", "If-None-Match", "*"); again.status != 200 || again.header.Get("Cache-Control") != "no-store" {
+		t.Errorf("a tag is not asked and not answered (no 304): %d %q", again.status, again.header.Get("Cache-Control"))
 	}
 	cells := wfbFieldValues(t, got, 0)
 	for name, want := range map[string][2]any{"asset_id": {"SV1", nil}, "serial_number": {"sn-1", nil}, "manufacturer": {"Acme", nil},
@@ -301,7 +323,11 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	wfbWant(t, "a cursor of another list", wfbCall(t, ep, "GET", path+"?limit=1&cursor="+next+"x", ops, ""), 400)
 
 	// who is refused
-	wfbRefusedForRoles(t, "a viewer", wfbCall(t, ep, "GET", path, view, ""))
+	denied := wfbCall(t, ep, "GET", path, view, "")
+	wfbRefusedForRoles(t, "a viewer", denied)
+	if denied.header.Get("Cache-Control") != "no-store" {
+		t.Errorf("a refusal is kept by no cache either: %q", denied.header.Get("Cache-Control"))
+	}
 	part := wfbCall(t, ep, "GET", path, cond, "")
 	wfbWant(t, "a grant of part of the KG", part, http.StatusForbidden)
 	if part.at("code") != "permission.not_in_scope" || part.at("params", "reason") != "no_whole_read" || strings.Contains(part.text, "RK-7") {
@@ -314,6 +340,9 @@ func TestWfbTheRawRecordsAreReadOverRestWithTheMasksOfTheCaller(t *testing.T) {
 	// the masks are what each caller reads, said in words and without a value
 	masks := wfbCall(t, ep, "GET", "/v1/kgs/main/sources/src_api/datasets/ds_servers/field-masks", ops, "")
 	wfbWant(t, "masks", masks, 200)
+	if masks.header.Get("Cache-Control") != "no-store" || masks.header.Get("ETag") != "" {
+		t.Errorf("the masks are kept by no cache and have no tag: %q %q", masks.header.Get("Cache-Control"), masks.header.Get("ETag"))
+	}
 	byName := wfbMaskRows(masks)
 	if len(byName) != 7 || byName["rack"]["reason"] != "sensitivity_above_limit" || byName["asset_id"]["masked"] != false || byName["api_token"]["reason"] != "secret_name" {
 		t.Fatalf("the masks of an operator: %s", masks.text)

@@ -10503,6 +10503,80 @@
         ],
         "type": "object"
       },
+      "DefinitionSetInfo": {
+        "description": "One set of the definitions the server has held: the number, the hash of its content, how it came about and who made it. It holds none of its items.",
+        "properties": {
+          "created_at": {
+            "description": "When, in RFC 3339 (UTC).",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who made it.",
+            "type": "string"
+          },
+          "hash": {
+            "description": "The hash of the content of the set.",
+            "type": "string"
+          },
+          "message": {
+            "description": "The message of the set.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "How the set came about: merge, restore or another origin the server names.",
+            "type": "string"
+          },
+          "proposal_id": {
+            "description": "The proposal that made the set, when one did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restores": {
+            "description": "The set a restore brought back; null for a set of another origin.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "set_no": {
+            "description": "The number of the set (D-n).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "set_no",
+          "hash",
+          "origin",
+          "proposal_id",
+          "created_by",
+          "created_at",
+          "message",
+          "restores"
+        ],
+        "type": "object"
+      },
+      "DefinitionSetList": {
+        "description": "The newest sets of the definitions.",
+        "properties": {
+          "data": {
+            "description": "The sets of this page, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionSetInfo"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ListMeta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "DefinitionSetRef": {
         "description": "A definition set D-n by its number and its effective hash (the content hash of the set with the standard model of this build as the baseline).",
         "properties": {
@@ -28141,6 +28215,48 @@
         ],
         "type": "object"
       },
+      "WebhookReceived": {
+        "description": "What a webhook call that was received says: that it was accepted, whether the same message came before, and for a webhook of the kind records the run that reads the envelope.",
+        "properties": {
+          "accepted": {
+            "description": "True: the call is received.",
+            "type": "boolean"
+          },
+          "duplicate": {
+            "description": "True when a message with the same Webhook-Id (or, without one, the same capture_id) was received before: nothing is received twice, and run_id is the run of the first. Always false for a webhook of the kind signal.",
+            "type": "boolean"
+          },
+          "run_id": {
+            "description": "The run that reads the envelope of a webhook of the kind records (R-000007). Absent for a webhook of the kind signal, which marks that the source changed and starts no run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "accepted",
+          "duplicate"
+        ],
+        "type": "object"
+      },
+      "WebhookReceivedAnswer": {
+        "description": "A webhook call that was received. The meta is empty: the trace id is in the header X-Trace-Id.",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WebhookReceived"
+          },
+          "meta": {
+            "description": "Empty.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
       "WorstFreshness": {
         "description": "The attribute with the oldest data.",
         "properties": {
@@ -33487,6 +33603,161 @@
           }
         },
         "summary": "See what the rows of a sample make of a mapping, without storing anything",
+        "tags": [
+          "definitions"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "read"
+        ],
+        "x-safe": true
+      }
+    },
+    "/v1/definition-sets": {
+      "get": {
+        "description": "The history of the definition sets, newest first: the number (D-n), the hash, how the set came about (origin), the proposal that made it, who made it and when, the message, and the set a restore brought back. It is what `praxium definitions history` reads from the data folder, read from the running server. The sets are not read whole: the items of one set are in /v1/definition-items. At most the newest 1000 sets are read; a longer history says so in meta.result_complete (truncated, reason read_cap). Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
+        "operationId": "listDefinitionSets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "description": "filter[<field>][<operation>]=<value>. A field or operation not listed here is refused (invalid_input.filter_field_unknown, invalid_input.filter_op_unknown).",
+            "explode": true,
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "properties": {
+                "created_by": {
+                  "description": "Filter on created_by.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "origin": {
+                  "description": "Filter on origin.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, separated by commas.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "style": "deepObject"
+          },
+          {
+            "description": "Comma-separated fields, a minus for descending; the id is always added last. Sortable: created_at, set_no. Without it the newest set comes first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated fields to keep in each item. Selectable: created_at, created_by, hash, message, origin, proposal_id, restores, set_no.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "created_at": "2030-01-02T03:04:05Z",
+                      "created_by": "ada",
+                      "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                      "message": "Add the source src_inventory",
+                      "origin": "merge",
+                      "proposal_id": "P-000004",
+                      "restores": null,
+                      "set_no": 13
+                    }
+                  ],
+                  "meta": {
+                    "result_complete": {
+                      "has_more": false,
+                      "next_cursor": null,
+                      "reason": null,
+                      "returned": 1,
+                      "total": 1,
+                      "total_relation": "eq",
+                      "truncated": false
+                    },
+                    "trace_id": "tr-0123456789abcdef"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSetList"
+                }
+              }
+            },
+            "description": "A page of the list.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/IngestUnavailable"
+          }
+        },
+        "summary": "List the sets of the definitions the server has held",
         "tags": [
           "definitions"
         ],
@@ -43898,7 +44169,7 @@
     },
     "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/field-masks": {
       "get": {
-        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked.",
+        "description": "For each column of the dataset in the order of its declaration, its declared sensitivity, whether the caller reads its values in the raw records and, when it does not, why (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets). The reason is the caller's: the same column is shown to a caller who reads up to confidential and masked to one who reads up to restricted. It holds names and words, never a value, so it asks the source and the KG to be in the scope of the caller and not the ability to inspect the source; a caller without it is told every declared column above open is masked. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
         "operationId": "listFieldMasks",
         "parameters": [
           {
@@ -44006,9 +44277,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -44047,16 +44315,19 @@
             },
             "description": "A page of the list.",
             "headers": {
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
             }
-          },
-          "304": {
-            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -44096,7 +44367,7 @@
     },
     "/v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records": {
       "get": {
-        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled.",
+        "description": "The records the KG keeps of a dataset of a source as they were received, before the mapping, a page at a time in the order of their keys (each by its bytes). Each record has its key, its fate (used, problem, filtered or unused: what the last run that saw it made of it), declaration (current, or earlier when the record was received with a declaration of the dataset that is not the current one: its cells are not named and none is shown) and content (present, or removed when its cells were taken out), and fields: one entry for each column of the dataset, with masked and, when the value is not shown, the reason (sensitivity_above_limit: the column is declared more sensitive than the highest level the caller reads in this KG; undeclared_column: the dataset declares the sensitivity of some columns and none for this one, so it is left out until it is judged; secret_name: the name of the column says its values are secrets; redacted_at_intake: the content of the record was taken out.) in place of the value. The values of a column are judged one by one against the highest sensitivity the caller reads in the KG. The route shows values of the source, so it asks what the other routes that do ask: the ability inspect_sources for the source (permission.role_missing otherwise), a grant that reads the whole KG (permission.not_in_scope, no_whole_read, otherwise: a record is of no type, so a caller who reads some objects of the KG only is not shown the records that are theirs), and the source and the KG in the scope of the caller (not_found.resource otherwise). A dataset the source has that the KG has not received is not found. Every read is a line of the audit log (read_raw_data) that holds the numbers and no value. The first page counts the records (result_complete.total). The cursor is a place in the order of the keys. Only on a server started with -source-ingestion; any other answers server.feature_disabled. The answer, a refusal as well, is sent with Cache-Control: no-store and without an ETag: no cache may keep it.",
         "operationId": "listRawRecords",
         "parameters": [
           {
@@ -44149,9 +44420,6 @@
             "schema": {
               "type": "boolean"
             }
-          },
-          {
-            "$ref": "#/components/parameters/IfNoneMatch"
           }
         ],
         "responses": {
@@ -44209,16 +44477,19 @@
             },
             "description": "A page of the raw records.",
             "headers": {
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
+              "Cache-Control": {
+                "description": "no-store: no cache keeps the answer, and it has no ETag and no 304 (the one exception to the entity tag of a list, as the answer depends on the grants of the caller at the moment).",
+                "schema": {
+                  "enum": [
+                    "no-store"
+                  ],
+                  "type": "string"
+                }
               },
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
               }
             }
-          },
-          "304": {
-            "$ref": "#/components/responses/NotModified"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -56251,6 +56522,158 @@
         "x-required-role": [
           "admin",
           "operator"
+        ],
+        "x-safe": false
+      }
+    },
+    "/v1/sources/{source_id}/webhooks/{webhook_id}:receive": {
+      "post": {
+        "description": "The call a product makes to give a source what it holds: a webhook of the kind records carries an ingestion envelope of the source and is received as the envelope of POST /v1/ingest/envelopes is (and answers 202 with the run that reads it); a webhook of the kind signal carries a body that is thrown away and marks that the source changed. It needs no login: the caller proves itself with the key of the webhook, which an operator or an administrator issued over REST (POST /v1/sources/{source_id}/webhook-keys) or with `praxium secret webhook-issue`, in the way the definition of the webhook says (hmac: Webhook-Id, Webhook-Timestamp and Webhook-Signature, the signature being v1, and the HMAC-SHA256 in base64 of id.timestamp.body, within 300 seconds of the time of the server; header_token: X-Webhook-Token; basic: the id of the webhook as the user and the key as the password; url_token: the query token). Every call that is not proven answers the same 401 auth.webhook_invalid, whatever the reason (an unknown webhook, a wrong key, a retired version, a wrong signature, a time out of the window), so the answer tells nothing. The Idempotency-Key is not needed (and is not read): the Webhook-Id of the message, or without one the capture_id of the envelope, is the key, and a message sent again is received once and answers duplicate true. The body is at most the body limit of the webhook (1 MiB without one), or invalid_input.body_too_large. A source that is stopped answers stale.source_not_receiving with Retry-After. A server started without -source-ingestion has no such entrance and answers server.feature_disabled.",
+        "operationId": "receiveWebhook",
+        "parameters": [
+          {
+            "description": "The id of the source the webhook belongs to.",
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the webhook, as the definition of the source declares it.",
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The id of the message, which the signature covers (the type hmac, profile standard_webhooks). A message with the same id is received once.",
+            "in": "header",
+            "name": "Webhook-Id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The time of the message in seconds since 1970, which the signature covers.",
+            "in": "header",
+            "name": "Webhook-Timestamp",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One or more signatures, `v1,<base64 of the HMAC-SHA256>`, separated by spaces.",
+            "in": "header",
+            "name": "Webhook-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The key, for a webhook of the type header_token.",
+            "in": "header",
+            "name": "X-Webhook-Token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "capture_complete": true,
+                "capture_id": "cap_0008",
+                "dataset_id": "ds_servers",
+                "envelope_version": "1",
+                "mode": "delta",
+                "records": [
+                  {
+                    "body": {
+                      "hostname": "srv-0419",
+                      "rack": "r-14"
+                    },
+                    "kind": "added",
+                    "natural_key": "srv-0419",
+                    "seq": 43
+                  }
+                ],
+                "source_id": "src_inventory"
+              },
+              "schema": {
+                "description": "A JSON value; for a webhook of the kind records, an IngestEnvelope.",
+                "type": "object"
+              }
+            }
+          },
+          "description": "For the kind records an ingestion envelope of the source; for the kind signal any JSON value (it is checked to be JSON and thrown away).",
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {
+                    "accepted": true,
+                    "duplicate": false,
+                    "run_id": "R-000008"
+                  },
+                  "meta": {}
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookReceivedAnswer"
+                }
+              }
+            },
+            "description": "The call is received.",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Call a receiving webhook",
+        "tags": [
+          "webhook-keys"
+        ],
+        "x-long-running": false,
+        "x-required-role": [
+          "anonymous"
         ],
         "x-safe": false
       }

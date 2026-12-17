@@ -27,6 +27,7 @@ func webhookKeyRoutes() []routeSpec {
 		{method: "POST", path: one + ":rotate", roles: hookWriters, handle: (*call).rotateWebhookKey, mux: hookKeysPath + "/{hook_action}"},
 		{method: "POST", path: one + "/versions/{version}:retire", roles: hookWriters, handle: (*call).retireWebhookKey, mux: one + "/versions/{version_action}"},
 		{method: "DELETE", path: one, roles: hookWriters, handle: (*call).deleteWebhookKey},
+		webhookReceiveRoute(),
 	}
 }
 

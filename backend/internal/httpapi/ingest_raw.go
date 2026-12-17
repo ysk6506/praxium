@@ -123,6 +123,7 @@ func rawItems(view ingestsvc.RawView) ([]map[string]any, int) {
 
 // listRawRecords serves GET /v1/kgs/{kg}/sources/{source_id}/datasets/{dataset_id}/raw-records.
 func (c *call) listRawRecords() {
+	c.noStore()
 	reader, ok := c.rawReader()
 	if !ok {
 		return
@@ -173,6 +174,7 @@ func maskView(m ingestsvc.RawMask) map[string]any {
 // values in the raw records and, when it does not, why. It holds names and words only, so it asks the source and the KG to be the caller's, not the right to
 // inspect the source: a person who may not read the values may still know which are left out.
 func (c *call) listFieldMasks() {
+	c.noStore()
 	reader, ok := c.rawReader()
 	if !ok {
 		return
@@ -205,3 +207,14 @@ func textOf(v any) string {
 	s, _ := v.(string)
 	return s
 }
+
+// noStore marks the answer as one no cache may keep, the shared and the private alike (ADR-0256): the records a source received are the data of a source as the
+// source holds it, and what a caller may read of them depends on the grants it holds now. It is the one exception to the rule that a list read by GET has an
+// entity tag (ADR-0253 decision 6): such an answer has no tag and no 304, as a tag would only help a cache to keep it. It is set first, so that a refusal is not kept either.
+func (c *call) noStore() {
+	c.unstored = true
+	c.w.Header().Set("Cache-Control", "no-store")
+}
+
+// storable says whether the answer may have a tag: false once noStore is set.
+func (c *call) storable() bool { return !c.unstored }
