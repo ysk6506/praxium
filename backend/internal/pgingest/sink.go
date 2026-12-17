@@ -36,6 +36,8 @@ type Sink struct {
 	declHash map[string]string
 	// decl is the revision of the declaration of every dataset when the source is received whole (ADR-0130), nil otherwise.
 	decl map[int64]int64
+	// unread is the datasets that nothing of the mapping reads, by id (ingest.Plan.Consumes): a record of one is unused whatever it says.
+	unread map[string]bool
 	// whole says that every dataset of the source is read whole this time (the run asked for it, or the source is new, marked or changed), and
 	// cursors are the cursor and the time of the last whole read of each dataset of the source (REQ-124).
 	whole   bool
@@ -173,7 +175,7 @@ func (w *pageWriter) compare() error {
 		if err != nil {
 			return err
 		}
-		w.change[i] = w.whole(decide(r, h, old), old[r.Key])
+		w.change[i] = w.whole(decide(r, h, old, w.sink.unread[w.page.Dataset]), old[r.Key])
 	}
 	return nil
 }
@@ -196,14 +198,17 @@ func rawHashBytes(r ingest.StageRecord) ([]byte, error) {
 }
 
 // decide is the change of one record against what the raw records keep of its key.
-func decide(r ingest.StageRecord, hash []byte, old map[string]rawState) int16 {
+//
+// A record that was kept unused and is not filtered is read again as changed, so that what could not be found for it (an object, a reference) is looked for
+// again. That is for a dataset that something reads: a record of a dataset that nothing reads is unused for good, and it is the same while its row is.
+func decide(r ingest.StageRecord, hash []byte, old map[string]rawState, unread bool) int16 {
 	st, ok := old[r.Key]
 	switch {
 	case !ok:
 		return pgschema.ReceiveNew
 	case string(st.hash) != string(hash):
 		return pgschema.ReceiveChanged
-	case r.Filtered != (st.fate == pgschema.FateFiltered || st.fate == pgschema.FateUnused):
+	case r.Filtered != (st.fate == pgschema.FateFiltered || (st.fate == pgschema.FateUnused && !unread)):
 		return pgschema.ReceiveChanged
 	}
 	return pgschema.ReceiveSame

@@ -85,14 +85,47 @@ export function breaksBetween(before: Surface, after: Surface): Break[] {
   }
   const out = all.filter((b) => !explainedBy(b.key, removed));
   for (const [key, now] of after)
-    if (
-      !before.has(key) &&
-      now.required &&
-      (now.kind === "param" || now.kind === "bodyfield") &&
-      !isNewOperation(before, key)
-    )
+    if (newRequired(before, after, key, now))
       out.push({ key, what: `a new ${now.kind === "param" ? "parameter" : "field"} is required` });
   return out;
+}
+
+/** True when a fact only `after` has is a new required parameter or body field that a client built on `before` cannot meet. */
+function newRequired(before: Surface, after: Surface, key: string, now: Fact): boolean {
+  return (
+    !before.has(key) &&
+    now.required === true &&
+    (now.kind === "param" || now.kind === "bodyfield") &&
+    !isNewOperation(before, key) &&
+    !underNewOptional(before, after, key)
+  );
+}
+
+/** The pointer one level up: `/a/b[]` → `/a/b`, `/a/b` → `/a`, `/a` → `/`; null above the root. */
+function parentPointer(pointer: string): string | null {
+  if (pointer === "/" || pointer === "") return null;
+  if (pointer.endsWith("[]")) return pointer.slice(0, -2) || "/";
+  const cut = pointer.lastIndexOf("/");
+  return cut <= 0 ? "/" : pointer.slice(0, cut);
+}
+
+/**
+ * True when a new required body field sits under a named property that is itself new and optional: a client built on the
+ * base never sends that optional field, so the keys its new elements require cannot reach it (ADR-0251).
+ */
+function underNewOptional(before: Surface, after: Surface, key: string): boolean {
+  const at = key.indexOf(" /");
+  if (at < 0 || after.get(key)?.kind !== "bodyfield") return false;
+  const base = key.slice(0, at);
+  for (let p = parentPointer(key.slice(at + 1)); p !== null; p = parentPointer(p)) {
+    const up = `${base} ${p}`;
+    if (before.has(up)) return false;
+    // only a named property is a new optional field: a value schema of a map (`/*`) or of an array (`[]`) is not one a client may leave out
+    if (p.endsWith("/*") || p.endsWith("[]")) continue;
+    const fact = after.get(up);
+    if (fact !== undefined && !fact.required) return true;
+  }
+  return false;
 }
 
 /** True when the operation of a key did not exist before: everything of a new operation is new. */

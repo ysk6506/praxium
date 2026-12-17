@@ -13,3 +13,6 @@ entries:
   - adr: "0249"
     state: local
     note: "이 저장소의 CI 설정(GOGC, 릴리스 빌드 미리 컴파일)과 scripts/with-postgres.sh를 읽는 시험(ci-go-test-cost.test.ts)이라 다른 복사본에는 해당이 없다."
+  - adr: "0251"
+    state: to_port
+    note: "깨는 변경을 세는 검사(api-breaking.ts)가 새 선택 필드 아래에 새로 생긴 필수 키를 깨는 변경으로 세지 않게 한 변경과 그 시험(api-breaking.test.ts)은 같은 검사를 쓰는 다른 복사본에도 옮겨 간다."

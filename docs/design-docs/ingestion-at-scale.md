@@ -110,7 +110,7 @@ follows:
 ### 5.3 공용 스키마
 
 - `sync_run`: `run_no`(시퀀스. `opened_seq`로 써요), KG, 소스, 종류(전체 수집, 그리고 뒤에 더할 증분과 스트림을 위한 값), 트리거, 적용 방식, 단계, 이어 갈 위치(데이터셋과 페이지와 토큰, 계산의 일과 구간, 변동 값의 구간, 정리의 일과 구간), 건수, 적용 id, 정의 세트, 소유자와 시도 번호와 리스, 시각, 끝난 이유(설정의 문제, 일시적인 문제, 제품의 문제 세 분류예요). 부분 유일 인덱스가 둘이에요(4절: `sync_run_one_open_per_source`, `sync_run_one_working_per_kg`). 공용 테이블은 마이그레이션 `0006`이 만들어요.
-- `source_state`: 소스의 `src_no`(DB 전체에서 하나뿐인 번호), KG, "전체 다시 수신"과 "전체 계산" 표시(새 소스는 둘 다 켜져 있어요), 마지막으로 적용한 정의 세트. `source_dataset`: `dataset_no`, 마지막 완전한 수집의 **캡처 해시**와 선언의 리비전(같은 바이트이면 건너뛰는 최적화를 위한 값), 선언의 지문(`decl_hash`: 칸의 모양을 정하는 선언의 해시. 실행이 수신을 시작할 때 달라졌으면 리비전을 올린다, [ADR-0237](adr/0237-numbers-and-sets-that-guard-a-run-follow-the-declaration-and-the-content-not-the-runs-own-numbers.md)), 커서(증분과 스트림을 위한 값).
+- `source_state`: 소스의 `src_no`(DB 전체에서 하나뿐인 번호), KG, "전체 다시 수신"과 "전체 계산" 표시(새 소스는 둘 다 켜져 있어요), 마지막으로 적용한 정의 세트. `source_dataset`: `dataset_no`, 마지막 완전한 수집의 **캡처 해시**와 선언의 리비전(같은 바이트이면 건너뛰는 최적화를 위한 값), 선언의 지문(`decl_hash`: 칸의 모양을 정하는 선언의 해시. 칼럼의 변환과, 단계를 읽는 데이터셋이 읽는 단계의 `items`와 값을 받는 경로·변환이 든다. 실행이 수신을 시작할 때 달라졌으면 리비전을 올린다, [ADR-0237](adr/0237-numbers-and-sets-that-guard-a-run-follow-the-declaration-and-the-content-not-the-runs-own-numbers.md), [ADR-0251](adr/0251-http-source-language-completed-post-in-a-step-transform-of-the-values-taken-fingerprint-with-the-transforms-and-the-deep-read-held-by-tests.md)), 커서(증분과 스트림을 위한 값).
 - 옮기지 않는 것은 `Closed`, `IngestSeq`, `ObjectInfo.Type`이에요(읽는 곳이 없어요).
 
 ## 6. 알려진 한계와 가정

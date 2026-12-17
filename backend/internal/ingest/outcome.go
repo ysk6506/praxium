@@ -1,5 +1,10 @@
 package ingest
 
+import (
+	"strconv"
+	"strings"
+)
+
 // The outcome of a run: how it ended, why, the lines of its datasets that could not be read, and the warnings that came after it (ADR-0250). One value
 // made in one place, which the REST answer, the command line (its text and its -json), the trial ingest and the screens all give as it is. The part that
 // decides who may read the words of a cause (Shown) is made here once, and the readers do not make their own.
@@ -8,6 +13,9 @@ package ingest
 const (
 	// WarnGraphCopy is the copy of the KG into FalkorDB that failed after a run that succeeded: the KG is applied and the next run catches the graph up.
 	WarnGraphCopy = "graph_copy_failed"
+	// WarnNotSent is a dataset read through steps that took values of the steps before and could not send some of them in a request (a value with a slash for a
+	// path, an encoded separator, a transform that gave nothing): the dataset is not what the source has, and the words say how many and why (ADR-0251).
+	WarnNotSent = "values_not_sent"
 )
 
 // OutcomeCause is the cause of a failure as the contract says it: Code is the code of the end (a screen translates it), Text the words (nil when the caller
@@ -84,9 +92,11 @@ type OutcomeInput struct {
 // OutcomeOf makes the outcome of a run. The cause is taken out of the shapes of a secret once more, so that a caller who gives a text that was not made by
 // CauseText still gives none that holds one.
 func OutcomeOf(in OutcomeInput) RunOutcome {
-	out := RunOutcome{Warnings: in.Warnings}
-	if out.Warnings == nil {
-		out.Warnings = []OutcomeWarning{}
+	out := RunOutcome{Warnings: append([]OutcomeWarning{}, in.Warnings...)}
+	for _, d := range in.Report.Datasets {
+		if w, ok := NotSentWarning(d.Dataset, d.NotSent); ok {
+			out.Warnings = append(out.Warnings, w)
+		}
 	}
 	if in.Over {
 		out.End = &OutcomeEnd{Class: textPtr(in.Class), Code: textPtr(in.Code), Reason: textPtr(in.Reason),
@@ -114,4 +124,26 @@ func DatasetWarning(dataset, code, text string) OutcomeWarning {
 // GraphCopyWarning is the warning of a copy into FalkorDB that failed: the code the copy ended with and the words of the cause.
 func GraphCopyWarning(code, cause string) OutcomeWarning {
 	return WarningOf(WarnGraphCopy, "", code, cause, false)
+}
+
+// NotSentWarning is the warning of a dataset that had values of the steps before that a request did not take: one warning for the dataset, with how many values
+// there were for each reason and the fixed words of the reason. The words never hold a value. Where the words were left out for a caller who may not read them
+// (the counts stay), the cause is there and is not shown (ADR-0238), as it is for the other causes.
+func NotSentWarning(dataset string, notSent []NotSent) (OutcomeWarning, bool) {
+	if len(notSent) == 0 {
+		return OutcomeWarning{}, false
+	}
+	var parts []string
+	hidden := false
+	for _, n := range notSent {
+		if n.Reason == "" {
+			hidden = true
+			continue
+		}
+		parts = append(parts, strconv.Itoa(n.Count)+" values were not sent in a request: "+n.Reason)
+	}
+	if hidden {
+		return WarningOf(WarnNotSent, dataset, WarnNotSent, "", true), true
+	}
+	return DatasetWarning(dataset, WarnNotSent, strings.Join(parts, "; ")), true
 }

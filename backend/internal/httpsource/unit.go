@@ -129,8 +129,9 @@ func (u *unit) inBody(v any) any {
 		}
 		return out
 	case string:
-		if names, ok := ingest.ParentVars(x); ok && len(names) == 1 && x == "{parent."+names[0]+"}" {
-			return u.value(names[0])
+		// The whole value of a name of a body is the variable, {parent.<name>} or {from.<name>}, and then it is the value, not a text.
+		if pieces, err := ingest.ParseParentText(x); err == nil && len(pieces) == 1 && pieces[0].Var != "" {
+			return u.value(pieces[0].Var)
 		}
 	}
 	return v

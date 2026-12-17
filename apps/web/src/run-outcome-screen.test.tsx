@@ -268,7 +268,7 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
       }),
     );
     await show(<RunScreen id={7} />);
-    expect(text()).toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+    expect(text()).toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
     expect(text()).toContain("FalkorDB로 복사하지 못했습니다");
     expect(text()).toContain("FalkorDB did not answer");
   });
@@ -297,10 +297,54 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
     expect(text()).toContain("incomplete_capture");
   });
 
+  it("tells which dataset did not send some values of the steps before, how many, and why", async () => {
+    api(
+      ["viewer", "editor"],
+      run("succeeded", {
+        warnings: [
+          {
+            code: "values_not_sent",
+            dataset: "ds_drives",
+            cause: {
+              code: "values_not_sent",
+              text: "4 values were not sent in a request: a value has a slash; take the last part with the transform last_segment",
+              shown: true,
+            },
+          },
+        ],
+      }),
+    );
+    await show(<RunScreen id={7} />);
+    expect(text()).toContain("ds_drives");
+    expect(text()).toContain("다음 요청에 보내지 못해");
+    expect(text()).toContain("4 values were not sent in a request");
+    expect(text()).toContain("last_segment");
+  });
+
+  it("does not show why values were not sent to a reader the server did not give the words to", async () => {
+    api(
+      ["viewer"],
+      run("succeeded", {
+        warnings: [
+          {
+            code: "values_not_sent",
+            dataset: "ds_drives",
+            cause: { code: "values_not_sent", text: null, shown: false },
+          },
+        ],
+      }),
+    );
+    await show(<RunScreen id={7} />);
+    expect(text()).toContain("ds_drives");
+    expect(text()).toContain("다음 요청에 보내지 못해");
+    expect(text()).toContain("소스를 살펴볼 수 있는 역할");
+    expect(text()).not.toContain("last_segment");
+  });
+
   it("has no warnings section when the run has none", async () => {
     api(["viewer", "editor"], run("succeeded"));
     await show(<RunScreen id={7} />);
-    expect(text()).not.toContain("끝난 뒤에 아래 일이 잘못됐습니다");
+    expect(text()).not.toContain("실행 중이나 끝난 뒤에 아래 일이 잘못됐지만");
   });
 });
 
@@ -318,6 +362,7 @@ describe("[REQ-1812] the parts that name what the server gave", () => {
 
   it("names a code of a warning and gives the code itself when it has no words", () => {
     expect(runWarningName({ code: "graph_copy_failed" })).toContain("FalkorDB");
+    expect(runWarningName({ code: "values_not_sent" })).toContain("보내지 못해");
     expect(runWarningName({ code: "something_new" })).toBe("something_new");
   });
 });

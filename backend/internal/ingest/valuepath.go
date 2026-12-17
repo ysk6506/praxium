@@ -19,7 +19,15 @@ type ValuePath struct {
 	Pre  Path
 	Star bool
 	Post Path
+	// transform is what the text of a value is passed through (from.transform, ADR-0251); none for a path that gives the value as it is.
+	transform compiledTransform
 }
+
+// HasTransform says that the value the path reads is passed through a transform.
+func (v ValuePath) HasTransform() bool { return len(v.transform) > 0 }
+
+// Transform passes the text of a value through the transform of the path; false means the transform gave no value.
+func (v ValuePath) Transform(text string) (string, bool) { return v.transform.apply(text) }
 
 // ParseValuePath reads a path of a value. outer says that ^ is read (the records have an outer record, or the values of the steps
 // before); where it is not, the text is a path as ParsePath reads it, with [*] added.
