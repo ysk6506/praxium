@@ -73,3 +73,86 @@ func TestSplALinkEndThatWasMergedMeanwhileIsGivenBackToTheDeviceThatStandsForIt(
 	s.splRunClean(t, "src_a", "source_conflict") // the two devices of src_b are one object still, and say two things of it
 	check("after the read of both")
 }
+
+// [REQ-1933] [REQ-1937]
+// The server is merged, then its device is merged into another one, then the server is split and read again, and then the device is split: the link of the server of src_b
+// ends at the device it names (the one that was split out again), not at the one that held it, and stays so after every later read. The split of the device cannot give the
+// link back by itself, because the merge of the servers had made the link of the device a link of the survivor and the split of the server gave it to a record of another object:
+// the split marks the records that make a link to the objects it touches, so that the next read makes their links again.
+func TestSplALinkOfAServerSplitBeforeItsDeviceIsSplitEndsAtTheDeviceItNames(t *testing.T) {
+	splDeviceSplitAfterServerSplit(t, false, true)
+}
+
+// The same, when no read of src_b comes between the split of the server and the split of the device.
+func TestSplALinkOfAServerSplitBeforeItsDeviceIsSplitEndsAtTheDeviceWithNoReadBetween(t *testing.T) {
+	splDeviceSplitAfterServerSplit(t, false, false)
+}
+
+// The same, when src_b is read while both are merged, before the server is split.
+func TestSplALinkOfAServerSplitAfterAReadWhileMergedEndsAtTheDeviceItNames(t *testing.T) {
+	splDeviceSplitAfterServerSplit(t, true, false)
+}
+
+func splDeviceSplitAfterServerSplit(t *testing.T, readWhileMerged, readBetween bool) {
+	t.Helper()
+	s := splStart(t, func(b *splAPI) (string, string) {
+		return fmt.Sprintf(splSourceB3, "http://"+b.hostPort()+"/v1"), strings.TrimSuffix(impMapping("src_b", fmt.Sprintf(splFeedB, ""), splFeedSwitch), "}") + splLinksUplink + "}"
+	})
+	s.a.set("/servers", splServerA("a-1", "SN-1", "192.0.2.10"))
+	s.b.set("/servers", `{"asset_id":"b-1","uuid":"uuid-1","ip":"192.0.2.10","host":"h1.example.test","swm":"Gamma","sws":"SW-1"}`)
+	s.b.set("/switches", `{"sw_id":"sw-1","mfr":"Gamma","sn":"SW-1","host":"","ip":"192.0.2.50"}`, `{"sw_id":"sw-2","mfr":"","sn":"","host":"sw2.example.test","ip":"192.0.2.50"}`)
+	s.splRunClean(t, "src_a")
+	s.splRunClean(t, "src_b")
+	servers, switches := s.splServers(t), s.splList(t, "NetworkDevice")
+	idS, idR, idOld, idNew := servers["a-1"], servers["b-1"], switches["sw-1"], switches["sw-2"]
+	if idS == "" || idR == "" || idOld == "" || idNew == "" {
+		t.Fatalf("the objects: %v %v", servers, switches)
+	}
+	s.splDecide(t, s.splCandidate(t, idS, idR), "same", idS)
+	s.splApplied(t, "merge", 1)
+	s.splDecide(t, s.splCandidate(t, idNew, idOld), "same", idNew)
+	s.splAppliedOf(t, "NetworkDevice", "merge", 2)
+	if readWhileMerged {
+		s.splRunClean(t, "src_b", "source_conflict")
+	}
+	if got, want := s.splLinks(t, idS), "out UPLINKED_VIA "+idNew; got != want {
+		t.Fatalf("after both merges the survivor has the links %q, wanted %q", got, want)
+	}
+
+	s.splRevert(t, idR)
+	s.splApplied(t, "split", 1)
+	if got, want := s.splLinks(t, idR), "out UPLINKED_VIA "+idNew; got != want {
+		t.Errorf("after the split of the server its links are %q, wanted %q (the device is merged still)", got, want)
+	}
+	if readBetween {
+		s.splRunClean(t, "src_b", "source_conflict")
+	}
+	s.splRevert(t, idOld)
+	s.splAppliedOf(t, "NetworkDevice", "split", 2)
+	// the link of the server ends at the device that holds the key it names after the next read of its record (the split marks the record, and the records of the devices);
+	// until then it is at the device that held it
+	if got := s.splLinks(t, idS); got != "" {
+		t.Errorf("after the split of the device the server of src_a has the links %q, wanted none", got)
+	}
+	check := func(what string) {
+		t.Helper()
+		if got, want := s.splLinks(t, idR), "out UPLINKED_VIA "+idOld; got != want {
+			t.Errorf("%s: the server of src_b has the links %q, wanted %q", what, got, want)
+		}
+		if got := s.splLinks(t, idS); got != "" {
+			t.Errorf("%s: the server of src_a has the links %q, wanted none", what, got)
+		}
+		if got := s.splLinks(t, idNew); got != "" {
+			t.Errorf("%s: the device that held the other has the links %q, wanted none", what, got)
+		}
+		if got, want := s.splLinks(t, idOld), "in UPLINKED_VIA "+idR; got != want {
+			t.Errorf("%s: the device that was split out has the links %q, wanted %q", what, got, want)
+		}
+	}
+	s.splRunClean(t, "src_b")
+	check("after the read of src_b")
+	s.splRunClean(t, "src_a")
+	check("after the read of both")
+	s.splRunClean(t, "src_b")
+	check("after the second read of src_b")
+}

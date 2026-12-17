@@ -198,15 +198,25 @@ func holdersOf(ctx context.Context, tx *sql.Tx, schema string, kg graph.KGID, su
 	return holders, top, nil
 }
 
-// markRecords makes the records of the objects the split touches starting records of the next compute: the references of the records to the object that holds what was
-// merged (the last of the chain) and to every object merged into it, directly or through others, are marked as not solved, which every run reads. The absorbed object takes its
-// values from its records again, and the survivor takes the ones it lost with them (ADR-0255 decision 3).
+// markRecords makes the records of the objects the split touches starting records of the next compute (ADR-0255 decision 3): the references of the records to the object that
+// holds what was merged (the last of the chain) and to every object merged into it, directly or through others, are marked as not solved, which every run reads. So are the
+// records that make a link to one of those objects, from either side: a record whose link end looks for a key that a record of those objects gives (the To side). The key finds
+// another object after the split than it did while they were merged, and a record is only read again when one of its references is not solved or its row changes. The
+// reference the record keeps of its link is left as it is: it says which link the record stands under, and the run that reads the record makes its link again and closes the old
+// one. The absorbed object takes its values from its records again, and the survivor takes the ones it lost with them.
 func markRecords(ctx context.Context, tx *sql.Tx, schema string, kg graph.KGID, top string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE `+pgschema.Qualified(schema, pgschema.TableRecordRef)+` SET state = $4 WHERE role = $5 AND state = $3 AND target_no IN (
-		SELECT o.obj_no FROM `+pgschema.Qualified(schema, pgschema.TableObject)+` o WHERE o.ref IN (
+	held := `SELECT o.obj_no FROM ` + pgschema.Qualified(schema, pgschema.TableObject) + ` o WHERE o.ref IN (
 			WITH RECURSIVE held(ref) AS (SELECT $2::text COLLATE "C" UNION SELECT m.absorbed FROM dup_merge m JOIN held h ON m.survivor = h.ref WHERE m.kg_id = $1 AND m.state = 'merged')
-			SELECT ref FROM held))`,
-		kg.String(), top, pgschema.RefResolved, pgschema.RefUnresolved, pgschema.RefRoleIdentity)
+			SELECT ref FROM held)`
+	ref := pgschema.Qualified(schema, pgschema.TableRecordRef)
+	if _, err := tx.ExecContext(ctx, `UPDATE `+ref+` SET state = $4 WHERE role = $5 AND state = $3 AND target_no IN (`+held+`)`,
+		kg.String(), top, pgschema.RefResolved, pgschema.RefUnresolved, pgschema.RefRoleIdentity); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE `+ref+` i SET state = $4 WHERE i.role = $5 AND i.state = $3 AND EXISTS (
+		SELECT 1 FROM `+ref+` x JOIN `+ref+` y ON y.role = $7 AND y.src_no = x.src_no AND y.def_no = x.def_no AND y.lookup_hash = x.lookup_hash
+		WHERE x.role = $6 AND x.src_no = i.src_no AND x.dataset_no = i.dataset_no AND x.key = i.key AND x.lookup_hash IS NOT NULL AND y.target_no IN (`+held+`))`,
+		kg.String(), top, pgschema.RefResolved, pgschema.RefUnresolved, pgschema.RefRoleIdentity, pgschema.RefRoleLinkFrom, pgschema.RefRoleLinkTo)
 	return err
 }
 
