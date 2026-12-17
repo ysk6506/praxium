@@ -20,6 +20,17 @@ func mergeWorld(t *testing.T, both bool) (w *world, a, b graph.ObjectID, rack1, 
 	sa.SourceRefs, sb.SourceRefs = []string{"src-a/inv/1"}, []string{"src-b/cmdb/9"}
 	sa.Attrs[attrAddress] = graph.Attr{Value: "192.0.2.10", Grade: model.GradeFact, Basis: model.BasisConfigured, SourceRef: "src-a/inv/1"}
 	sb.Attrs[attrAddress] = graph.Attr{Value: "192.0.2.11", Grade: model.GradeAssumed, Basis: model.BasisConfigured, SourceRef: "src-b/cmdb/9"}
+	for _, side := range []struct {
+		u   *graph.ObjectUpsert
+		ref string
+	}{{&sa, "src-a/inv/1"}, {&sb, "src-b/cmdb/9"}} {
+		for no, at := range side.u.Attrs { // every value says the record it came from, as the values of an ingest do
+			if at.SourceRef == "" {
+				at.SourceRef = side.ref
+				side.u.Attrs[no] = at
+			}
+		}
+	}
 	w.apply(w.fx.Site("S00", "Example Road"), w.fx.Rack(site, "R01"), w.fx.Rack(site, "R02"), sa, sb)
 	a, b = w.fx.ServerID("SN-1"), mustObject(t, w, sb)
 	link := func(s, r graph.ObjectID, ref string) graph.LinkUpsert {

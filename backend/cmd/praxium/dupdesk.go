@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -42,10 +44,12 @@ type dupDesk struct {
 	// newWriter makes the writer of a KG over its key provider; keysFor is set by the service of the runs (setKeys), without which the job writes nothing.
 	newWriter func(graph.KeyProvider) (*graph.Applier, error)
 	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
-	log       *slog.Logger
-	base      context.Context
-	clock     kernel.Clock
-	every     time.Duration
+	// values makes the values of the objects of a split from their records by the rule of the runs (setValues); nil without the service of the runs.
+	values duplicates.ValueComputer
+	log    *slog.Logger
+	base   context.Context
+	clock  kernel.Clock
+	every  time.Duration
 
 	mu      sync.Mutex
 	pending map[string]graph.KGID
@@ -209,7 +213,7 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock,
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}
@@ -235,6 +239,36 @@ func (o *dupDesk) setKeys(f func(context.Context, graph.KGID) (graph.KeyProvider
 	o.mu.Lock()
 	o.keysFor = f
 	o.mu.Unlock()
+}
+
+// setValues is given by the service of the runs, which owns the plans of the sources: a split makes the values of its two objects by the rule a run makes them by.
+func (o *dupDesk) setValues(f func(ctx context.Context, kg graph.KGID, under []string, groups []ingest.ValueGroup) ([]ingest.GroupValues, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	o.values = func(ctx context.Context, kg graph.KGID, under []string, groups []duplicates.ValueGroup) ([]duplicates.GroupValues, error) {
+		asked := make([]ingest.ValueGroup, len(groups))
+		for i, g := range groups {
+			asked[i] = ingest.ValueGroup{Object: g.Object.String(), Take: g.Take}
+		}
+		got, err := f(ctx, kg, under, asked)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]duplicates.GroupValues, 0, len(got))
+		for i, v := range got {
+			out = append(out, duplicates.GroupValues{Object: groups[i].Object, Lines: v.Lines, Retirable: v.Retirable, Made: v.Made, Name: v.Name, Attrs: v.Attrs, SourceRefs: v.SourceRefs, MinGrade: v.MinGrade})
+		}
+		return out, nil
+	}
+	o.mu.Unlock()
+}
+
+func (o *dupDesk) valuesOf() duplicates.ValueComputer {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.values
 }
 
 func (o *dupDesk) keysOf() func(context.Context, graph.KGID) (graph.KeyProvider, error) {
@@ -282,4 +316,17 @@ func (o *dupDesk) StrongKeys(ctx context.Context, kg graph.KGID, typeID model.Ob
 		return nil, err
 	}
 	return duplicates.StrongKeysOf(ctx, o.reg(), snap, typeID, ids...)
+}
+
+// dupKeyHash is the signature the identification makes of a key, in hexadecimal: what a split tells the key lines of its two sides apart by (ADR-0255 decision 4).
+func dupKeyHash(name, value string) (string, bool) {
+	h, ok := ingest.ExceptionKeyHash(name, value)
+	return hex.EncodeToString(h[:]), ok
+}
+
+// MergeKeyLines are the key lines of a merge, each with the object the split gives it to (kgread.DuplicateSplitScout): the lines a person gives in the decision of different
+// (ADR-0255 decision 4).
+func (o *dupDesk) MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error) {
+	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Ledger: o.Store, KeyHash: dupKeyHash}
+	return rec.MergeKeyLines(ctx, kg, retired, into)
 }
