@@ -68,6 +68,7 @@ func lockServe(t *testing.T, dsnFile string, lock pgconn.ServerLockOptions, extr
 
 // [REQ-1190]
 func TestASecondServerOnTheSameDatabaseIsRefusedWithTheReasonAndTheWayOut(t *testing.T) {
+	pgconn.TestInParallel(t)
 	dsn := dsnFile(t, pgconn.NewMigratedTestDatabase(t))
 	first, code := lockServe(t, dsn, pgconn.ServerLockOptions{})
 	if code != -1 {
@@ -93,6 +94,7 @@ func TestASecondServerOnTheSameDatabaseIsRefusedWithTheReasonAndTheWayOut(t *tes
 
 // [REQ-1190]
 func TestANewServerOfARollingRestartWaitsForTheOldOneToEnd(t *testing.T) {
+	pgconn.TestInParallel(t)
 	dsn := dsnFile(t, pgconn.NewMigratedTestDatabase(t))
 	old, code := lockServe(t, dsn, pgconn.ServerLockOptions{})
 	if code != -1 {
@@ -132,6 +134,7 @@ func dbConnections(t *testing.T, logs func() string) (sets, most int) {
 // of pools it opened, the most they may hold and how the budget was divided (ADR-0212). The numbers are counted as the sets are opened, not worked out from
 // the flags. A server that cannot fit its parts in the budget does not start.
 func TestAServerHoldsItsConnectionsToOneBudgetAndSaysHowItDividedThem(t *testing.T) {
+	pgconn.TestInParallel(t)
 	plain, code := lockServe(t, dsnFile(t, pgconn.NewMigratedTestDatabase(t)), pgconn.ServerLockOptions{})
 	if code != -1 {
 		t.Fatalf("the server ended with %d: %s", code, plain.logs())

@@ -18,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -44,6 +45,7 @@ func gsdServe(t *testing.T, dsn string, extra ...string) *gsdServer {
 // gsdServeWith starts the server as gsdServe does, with the wiring changed by tweak.
 func gsdServeWith(t *testing.T, dsn string, tweak gsdTweak, extra ...string) *gsdServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	if tweak != nil {
 		tweak(&d)

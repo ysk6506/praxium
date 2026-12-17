@@ -20,6 +20,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -39,6 +40,7 @@ type isvSource struct {
 
 func isvNewSource(t *testing.T, token string) *isvSource {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	s := &isvSource{release: make(chan struct{}), entered: make(chan struct{})}
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.once.Do(func() { close(s.entered) })

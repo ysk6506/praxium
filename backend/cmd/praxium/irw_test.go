@@ -18,6 +18,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -51,6 +52,7 @@ func irwServe(t *testing.T, args ...string) *irwServer { return irwServeWith(t, 
 // irwServeWith is irwServe with a change of the wiring the server is given (nil changes none).
 func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
 	if tune != nil {
 		tune(&d)

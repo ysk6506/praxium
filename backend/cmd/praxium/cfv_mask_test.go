@@ -16,6 +16,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -31,6 +32,7 @@ const (
 // token it expects, and 401 to any other request.
 func cfvAPI(t *testing.T, token, name string) string {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+token || r.URL.Path != "/v1/servers" {
 			w.WriteHeader(http.StatusUnauthorized)

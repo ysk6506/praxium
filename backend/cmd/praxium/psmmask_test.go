@@ -39,6 +39,7 @@ type psmAccount struct {
 
 func psmTCP(t *testing.T) psmAccount {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	get := func(name string) string {
 		v, ok := kernel.LookupEnv("PRAXIUM_TEST_PG_TCP_" + name)
 		if !ok || v == "" {

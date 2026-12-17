@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
 
@@ -40,6 +41,7 @@ func trlUp(t *testing.T, hold bool, roles string, args ...string) *trlServer {
 // trlUpWith is trlUp with a change of the wiring the server is given (nil changes none).
 func trlUpWith(t *testing.T, tune func(*wiring), hold bool, roles string, args ...string) *trlServer {
 	t.Helper()
+	pgconn.TestInParallel(t)
 	src := isvNewSource(t, srkTok1)
 	if !hold {
 		close(src.release)
