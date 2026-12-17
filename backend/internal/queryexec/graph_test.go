@@ -94,7 +94,7 @@ func TestGraphTheDepthEndsTheSearchAndTheBudgetIsAnError(t *testing.T) {
 		t.Errorf("the detail of the budget error: %q", x.Value)
 	}
 	// the defaults are depth 12 and 200000 nodes
-	r, err := w.ask(model.SensitivityOpen, `SELECT pg_get_function_arguments('reachable'::regproc), obj_description('reachable'::regproc, 'pg_proc')`)
+	r, err := w.raw(model.SensitivityOpen, `SELECT pg_get_function_arguments('reachable'::regproc), obj_description('reachable'::regproc, 'pg_proc')`)
 	if err != nil || !strings.Contains(fmt.Sprint(r.Rows[0][0]), "max_depth integer DEFAULT 12") || !strings.Contains(fmt.Sprint(r.Rows[0][0]), "max_nodes integer DEFAULT 200000") {
 		t.Errorf("the defaults: %v %v", r, err)
 	}
@@ -259,7 +259,7 @@ func TestGraphEdgesAreNamesAndTheFunctionsRunAsTheCallerInAReadOnlyTransaction(t
 		t.Errorf("the view of all the links: %v", err)
 	}
 	// the function is the caller's: SECURITY INVOKER, without a fixed search path, and the caller of another KG's role cannot use it on KG 1's views
-	r, err := w.ask(model.SensitivityOpen, `SELECT p.prosecdef, p.proconfig IS NULL, p.provolatile FROM pg_proc p WHERE p.proname IN ('reachable', 'shortest_path') AND p.pronamespace = 'q_1_open'::regnamespace ORDER BY p.proname`)
+	r, err := w.raw(model.SensitivityOpen, `SELECT p.prosecdef, p.proconfig IS NULL, p.provolatile FROM pg_proc p WHERE p.proname IN ('reachable', 'shortest_path') AND p.pronamespace = 'q_1_open'::regnamespace ORDER BY p.proname`)
 	if err != nil || len(r.Rows) != 2 {
 		t.Fatalf("the properties of the functions: %v %v", r, err)
 	}

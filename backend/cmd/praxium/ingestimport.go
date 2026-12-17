@@ -19,7 +19,7 @@ import (
 // `praxium ingest import` (ADR-0132): a source definition and its mapping definition go into the definition store of
 // the data folder, one document to one item (REQ-438), after the whole set they would make is compiled.
 
-const ingestImportUsage = "usage: praxium ingest import -data-dir <folder> -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false] [-endpoint URL]"
+const ingestImportUsage = "usage: praxium ingest import (-endpoint URL [-token TOKEN] | -data-dir <folder> [-endpoint URL]) -source <source.json> -mapping <mapping.json> [-message <text>] [-solo-approval=false]"
 
 const ingestImportBody = `Stores a source definition and its mapping definition in the definition store of the data folder (the store of
 "praxium model apply"): the source as an item of the kind source named by its id, the mapping as an item of the kind
@@ -35,6 +35,11 @@ password, token, api_key, secret or authorization with a text, user:password@ in
 without repeating it: refer to a secret ({"secret_id": "..."}) and put the value in with praxium secret put. A secret
 that is referred to but not put in yet does not stop the import.
 
+Two ways in (ADR-0252). With a server named (-endpoint, PRAXIUM_ENDPOINT or -config) and no -data-dir, the two documents
+go to the server as one proposal: it grades the risk, the people the grade asks for approve it (POST /v1/proposals/{id}:approve)
+and it is merged after that; the output says the proposal, its grade and what is still needed (run again with the same files it says "already proposed"). With -data-dir the folder is written
+directly with no grade and only the solo approval below (first install, or no server): the output says so, and the audit has it.
+
 Importing what is stored already writes nothing and says so. Organization properties (praxium model apply) and the
 definitions of ingestion share the store and do not touch each other.
 
@@ -42,16 +47,15 @@ The new definition set is made by a proposal, as "praxium model apply" makes its
 two documents in it, a solo approval that the record marks, and the merge, which checks the whole set once more and is
 one atomic write. When a step fails, the proposal is closed with the reason and nothing is merged. The output names the
 proposal ("stored D-3 (1a2b3c4d) by proposal P-..."). -solo-approval=false leaves the proposal in review for another
-party; there is no command to approve it yet, so the import ends with exit code 1.
+party; with -data-dir no command approves it, so the import ends with exit code 1 (a server's proposal: POST /v1/proposals/{proposal_id}:approve).
 
 ingest import only stores the definitions: praxium ingest run still reads its -source and -mapping files (a file source), and a
-source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A server on
-PostgreSQL reads the folder without a lock and follows its head while it runs, at once when -endpoint names it. The folder
-must not be open in another praxium that holds it (local, api serve -store file, an ingest run): stop it, import, and
-start it again.
+source of an http or postgres adapter is read by a server, whose runs are started with POST /v1/sync-runs (the output says how). A folder
+that a running server serves (api serve, local) is not written: the command refuses and says to name the server instead, so the change is graded and approved.
 Exit codes: 0 stored, or nothing to store; 1 refused or failed; 2 the command line is wrong.
 
 example:
+  praxium ingest import -endpoint https://praxium.example.test -token $TOKEN -source example/csv/source.json -mapping example/csv/mapping.json
   praxium ingest import -data-dir data -source example/csv/source.json -mapping example/csv/mapping.json -message "first sources"
 `
 
@@ -62,7 +66,7 @@ type importFlags struct {
 	fromRun bool
 	// review is -solo-approval=false: the proposal waits for the approval of another party (ADR-0143).
 	review bool
-	// server is the running server the import asks to follow what it merged (-endpoint, ADR-0162).
+	// server is the server the import goes to (ADR-0252) or asks to follow what it merged (ADR-0162).
 	server serverFlags
 }
 
@@ -83,7 +87,7 @@ func importHelpEntry(out map[string]helpEntry) {
 	out["ingest import"] = helpEntry{usage: ingestImportUsage, body: ingestImportBody, flags: func() *flag.FlagSet { return newIngestImportFlags(&importFlags{}) }}
 }
 
-func parseIngestImport(args []string) (importFlags, error) {
+func parseIngestImport(args []string, w wiring) (importFlags, error) {
 	var f importFlags
 	fs := newIngestImportFlags(&f)
 	if err := fs.Parse(args); err != nil {
@@ -92,15 +96,15 @@ func parseIngestImport(args []string) (importFlags, error) {
 	if fs.NArg() > 0 {
 		return f, kernel.Errorf(kernel.CodeInvalidValue, "unexpected argument %q", fs.Arg(0))
 	}
-	if f.dataDir == "" || f.source == "" || f.mapping == "" {
-		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest import needs -data-dir, -source and -mapping")
+	if (f.dataDir == "" && !serverNamed(w, f.server)) || f.source == "" || f.mapping == "" {
+		return f, kernel.Errorf(kernel.CodeInvalidValue, "ingest import needs -data-dir (or a server: -endpoint, PRAXIUM_ENDPOINT or -config), -source and -mapping")
 	}
 	return f, nil
 }
 
 // runIngestImport is `praxium ingest import`.
 func runIngestImport(args []string, stdout, stderr io.Writer, w wiring) int {
-	f, err := parseIngestImport(args)
+	f, err := parseIngestImport(args, w)
 	if err != nil {
 		return usageFail(stderr, err, "ingest import")
 	}
@@ -120,6 +124,9 @@ type importDoc struct {
 // ingestImport checks the two files, then stores them by a one-shot proposal whose merge checks the whole set they make
 // with what is stored (the same check runs before anything is written, so a set that does not compile writes nothing).
 func ingestImport(f importFlags, out io.Writer, w wiring) error {
+	if f.dataDir == "" {
+		return importOverServer(f, out, w) // ADR-0252: a server and no folder
+	}
 	_, _, docs, err := readImportFiles(f, w)
 	if err != nil {
 		return err
@@ -128,17 +135,22 @@ func ingestImport(f importFlags, out io.Writer, w wiring) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := disk.Lock()
+	hold, err := lockForDirectWrite(disk, w, out, directWriteOf{"ingest import", serverFix("ingest import", "-source <file> -mapping <file>"), f.fromRun,
+		func(err error) error { return importLocked(f.dataDir, err) }})
 	if err != nil {
-		return importLocked(f.dataDir, err)
+		return err
 	}
-	defer func() { _ = unlock() }()
+	defer hold.release()
 	st, err := openModelState(f.dataDir, false, w.deps)
 	if err != nil {
 		return err
 	}
-	if err := writeImport(f, out, st, docs, w); err != nil {
+	wrote, err := writeImport(f, out, st, docs, w)
+	if err != nil {
 		return err
+	}
+	if wrote && !f.fromRun { // it says it wrote the folder only when it wrote something
+		fmt.Fprintln(out, directWriteNote)
 	}
 	return askReload(out, w, f.server, false)
 }
@@ -215,7 +227,7 @@ func importLocked(dir string, err error) error {
 
 // writeImport stores the documents that are new or changed as a new set made by a one-shot proposal (ADR-0143), or
 // says that nothing changed.
-func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc, w wiring) error {
+func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc, w wiring) (wrote bool, err error) {
 	command := "ingest import"
 	if f.fromRun {
 		command = "ingest run"
@@ -224,7 +236,7 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 		review: f.review, check: setCheck{st: st}}
 	byName, err := headItemsByName(st)
 	if err != nil {
-		return err
+		return false, err
 	}
 	changes, said := importChanges(docs, byName)
 	o.changes = changes
@@ -237,18 +249,18 @@ func writeImport(f importFlags, out io.Writer, st *modelState, docs []importDoc,
 	}
 	switch {
 	case err != nil:
-		return importFailed(err)
+		return false, importFailed(err)
 	case res.inReview:
-		return inReviewError(command, res.proposal.ID)
+		return false, inReviewError(command, res.proposal.ID)
 	case !res.changed:
 		fmt.Fprintf(out, "nothing changed: the stored definitions (D-%d) already hold %s as they are\n", res.set.No, strings.Join(docIDs(docs), " and "))
-		return nil
+		return false, nil
 	}
 	fmt.Fprintf(out, "stored D-%d (%s) by proposal %s: %s\n", res.set.No, short(res.set.Hash), res.proposal.ID, strings.Join(said, ", "))
 	if !f.fromRun {
 		printImportNext(out, f, docs)
 	}
-	return nil
+	return true, nil
 }
 
 // importChanges are the changes that store the documents, and a word each of what the import does with it: added, changed, unchanged.

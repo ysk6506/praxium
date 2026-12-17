@@ -35,6 +35,10 @@ type Policy struct {
 type ApprovalNeed struct {
 	Count int      `json:"count"`
 	Roles []string `json:"roles,omitempty"`
+	// OrgStandard says that an item of the proposal is of the organization standard, so that every approval is given by someone who holds the role of the standard
+	// (the model steward) and not by any approver. The server sets it from the same Belonging that the approval is refused by (Policy.Belongs), so that what a
+	// reader is told a proposal asks and what it refuses cannot differ (ADR-0252).
+	OrgStandard bool `json:"org_standard,omitempty"`
 }
 
 // Met tells whether the approvals of one content are enough: Count distinct people (none counts as one) and one of the roles.

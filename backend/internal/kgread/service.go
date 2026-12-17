@@ -147,6 +147,15 @@ func (s *Service) ReadyKGs() *Problem {
 	return nil
 }
 
+// StoreReady says whether the storage the KGs are read from answers: a source that can tell (Ready) is asked, and one that cannot is taken to answer. It is
+// what /v1/health/ready is made of besides the state of the process (ADR-0252).
+func (s *Service) StoreReady(ctx context.Context) error {
+	if r, ok := s.KGs.(interface{ Ready(context.Context) error }); ok {
+		return r.Ready(ctx)
+	}
+	return nil
+}
+
 // ReadyHistory says whether the store can give the difference of two versions and the list of them.
 func (s *Service) ReadyHistory() *Problem {
 	if s.Queries == nil || s.KGs == nil {

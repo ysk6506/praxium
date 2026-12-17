@@ -38,9 +38,16 @@ func EditExceptions(cur []byte, exists bool, draft DuplicateDraft) (DecisionEdit
 
 // SamePairs are the pairs of the rows decided to be the same that a document adds or changes against its base (nil for an item that is new), with the name of its type.
 func SamePairs(base, body []byte) (typeName string, pairs [][]string) {
-	doc, _ := duplicates.ParseExceptions(body)
-	for _, row := range duplicates.ChangedSameRows(base, body) {
+	typeName, rows := SameRows(base, body)
+	for _, row := range rows {
 		pairs = append(pairs, row.Pair)
 	}
-	return doc.Type, pairs
+	return typeName, pairs
+}
+
+// SameRows are the rows decided to be the same that a document adds or changes against its base, with the name of its type: the rows an approver of the document is
+// judged by (the pair, and the candidate the row was drawn from, which says which KG it is about).
+func SameRows(base, body []byte) (typeName string, rows []duplicates.ExceptionRow) {
+	doc, _ := duplicates.ParseExceptions(body)
+	return doc.Type, duplicates.ChangedSameRows(base, body)
 }

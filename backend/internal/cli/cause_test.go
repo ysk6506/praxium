@@ -81,3 +81,17 @@ func TestGlobalFlagsAfterTheCommandAndTheHelpOfAClientCommand(t *testing.T) {
 		t.Fatalf("%d %q", code, errOut.String())
 	}
 }
+
+// [REQ-1855]
+// A refusal for who the caller is (403 role_missing, and the 409 of a decision whose two objects the approver cannot read) is printed as the sentence the server wrote, not as
+// the list of its parameters (ability=run_sources; item=0).
+func TestAnErrorLineOfARefusalForWhoTheCallerIsIsASentence(t *testing.T) {
+	_, text := answerProblem(t, 403, `{"code":"permission.role_missing","status":403,"trace_id":"tr-4","params":{"ability":"run_sources","item":0,"held_roles":["editor"],"required":["operator"],"message":"this needs the ability run_sources (the role operator), and the caller holds editor: change how a source is reached (item 0: auth)"}}`, "query", "find", "--type", "A")
+	if !strings.Contains(text, "this needs the ability run_sources (the role operator), and the caller holds editor") || strings.Contains(text, "ability=") || strings.Contains(text, "item=0") {
+		t.Errorf("a refusal for the roles: %q", text)
+	}
+	_, text = answerProblem(t, 409, `{"code":"blocked.proposal","status":409,"trace_id":"tr-5","params":{"blockers":[{"code":"approver_cannot_read_both"}],"message":"the approver has to read both objects of the decision"}}`, "query", "find", "--type", "A")
+	if !strings.Contains(text, "the approver has to read both objects of the decision") {
+		t.Errorf("a blocked proposal: %q", text)
+	}
+}

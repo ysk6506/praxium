@@ -30,7 +30,7 @@ func runView(r ingestsvc.Run) map[string]any {
 		end = o.End
 	}
 	return map[string]any{
-		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "stage": r.Stage,
+		"id": r.ID, "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
 		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": r.Report, "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
@@ -136,6 +136,21 @@ func kafkaView(k ingestsvc.KafkaStatus) map[string]any {
 	return map[string]any{"state": k.State, "reason": reason, "group": k.Group, "since": timeText(k.Since), "received": k.Received, "problems": k.Problems,
 		"connect_failures": k.ConnectFailures, "commit_failures": k.CommitFailures, "last_message_at": last, "read_delay_seconds": k.ReadDelay.Seconds(), "lag": k.Lag(),
 		"partitions": parts, "recent_problems": problems}
+}
+
+// applyReasonView is why a run is applied after review although it was not asked to be, as the contract says it: a code and a sentence; null for a run that is applied as it
+// was asked (ADR-0252).
+func applyReasonView(code string) any {
+	var message string
+	switch code {
+	case ingestsvc.ApplyReasonFirstRun:
+		message = "the first run of this source waits for review: a definition set of a high risk grade reaches it, so a person sees what the run would change before it is applied (confirm or discard it)"
+	case ingestsvc.ApplyReasonSchedule:
+		message = "the schedule of the source asks to apply its runs after review (schedule.apply is after_review): a person confirms or discards the run"
+	default:
+		return nil
+	}
+	return map[string]any{"code": code, "message": message}
 }
 
 // applyModeView is the apply_mode of a run as the contract says it (ADR-0241): the same two words the request of a run uses, auto and after_review. The store

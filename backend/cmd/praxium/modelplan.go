@@ -70,6 +70,11 @@ func planOverlays(st *modelState, wanted []model.Overlay) (*modelPlan, error) {
 	}
 	wanted = withoutEmptyNew(wanted, storedBy)
 	keepOldNames(wanted, storedBy)
+	held, err := st.openProperties(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	wanted = reuseOpenNumbers(wanted, storedBy, held)
 	hist, err := planHistory(st)
 	if err != nil {
 		return nil, err
@@ -269,6 +274,70 @@ func (st *modelState) nextNumber() (int, error) {
 		next = int64(held) + 1
 	}
 	return int(next), nil
+}
+
+// openProperties are the properties that the open branches add or change in each overlay (by the id of the overlay item), in the order of their numbers.
+func (st *modelState) openProperties(ctx context.Context) (map[string][]model.Property, error) {
+	out := map[string][]model.Property{}
+	if st.svc == nil {
+		return out, nil
+	}
+	open, err := st.svc.Branches(ctx, definitions.BranchOpen)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range open {
+		for _, e := range b.Entries {
+			if e.Kind != model.OverlayKind || e.Op == definitions.OpRemove {
+				continue
+			}
+			if o, err := model.ParseOverlay(e.Body); err == nil { // an entry that cannot be read holds no number; the check of the merge says what is wrong with it
+				out[e.ItemID] = append(out[e.ItemID], o.Properties...)
+			}
+		}
+	}
+	for id := range out {
+		slices.SortStableFunc(out[id], func(a, b model.Property) int { return a.AttrNo - b.AttrNo })
+	}
+	return out, nil
+}
+
+// reuseOpenNumbers gives a property that is new (no stored overlay of the target has it) the number that an open proposal already gave a property of the same name in the
+// same overlay, so that the same change sent again is the same change, and a repeat of a command uses no further number (ADR-0252). The numbers are in the document that is
+// approved, so they are given when the proposal is made and not at the merge; a property that no open proposal holds gets a new one above theirs, as before.
+func reuseOpenNumbers(wanted []model.Overlay, storedBy map[string]model.Overlay, held map[string][]model.Property) []model.Overlay {
+	out := make([]model.Overlay, len(wanted))
+	for i, o := range wanted {
+		o = o.Clone()
+		old := storedBy[o.ItemID()]
+		for j := range o.Properties {
+			p := &o.Properties[j]
+			if p.AttrNo != 0 {
+				continue
+			}
+			if _, stored := findStoredName(old, p.Name); stored || slices.ContainsFunc(old.Properties, func(s model.Property) bool { return !p.ID.IsZero() && s.ID == p.ID }) {
+				continue
+			}
+			for _, h := range held[o.ItemID()] {
+				if (h.Name == p.Name || (!p.ID.IsZero() && h.ID == p.ID)) && h.AttrNo >= model.OrgNumberBase {
+					p.AttrNo = h.AttrNo
+					break
+				}
+			}
+		}
+		out[i] = o
+	}
+	return out
+}
+
+// findStoredName says whether the stored overlay has a property of the name (or with it as an alias).
+func findStoredName(old model.Overlay, name string) (model.Property, bool) {
+	for _, s := range old.Properties {
+		if s.Name == name || slices.Contains(s.Aliases, name) {
+			return s, true
+		}
+	}
+	return model.Property{}, false
 }
 
 // openAttrNos is the highest number of an organization property that an open branch holds in the overlays it adds or changes, or 0 when none holds one (ADR-0232,

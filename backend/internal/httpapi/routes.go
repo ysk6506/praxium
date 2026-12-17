@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/ysk6506/praxium/backend/internal/access"
 	"sort"
 )
 
@@ -17,6 +18,16 @@ type routeSpec struct {
 	mux string
 	// stream says that the route answers a text/event-stream, so that an Accept of that type is acceptable.
 	stream bool
+	// deny says what a caller who holds none of the roles of the route is told, for a route whose roles are not the whole rule (the roles that may take the step
+	// are fewer than the roles that reach the route, so that the role that reaches it to be told what it lacks is not named as one that may take it).
+	deny *denial
+}
+
+// denial is the answer to a caller that the route refuses for its roles: the ability and the roles that hold it, and what the caller wanted to do.
+type denial struct {
+	ability access.Ability
+	roles   []string
+	action  string
 }
 
 // muxPath is the pattern to register with the router.

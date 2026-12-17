@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"slices"
 	"strconv"
+
+	"github.com/ysk6506/praxium/backend/internal/access"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/kgread"
@@ -19,7 +22,8 @@ const (
 
 // authorize judges a request against the roles a route lists (any one is enough)
 // and writes the problem when the answer is no. It sets the subject on the call.
-func (c *call) authorize(roles []string) bool {
+func (c *call) authorize(spec routeSpec) bool {
+	roles := spec.roles
 	if contains(roles, RoleAnonymous) {
 		return true
 	}
@@ -27,10 +31,34 @@ func (c *call) authorize(roles []string) bool {
 		return false
 	}
 	if p := c.s.gate.Authorize(c.subject, roles); p != nil {
+		if p.Code == "permission.role_missing" {
+			c.fail(p.Code, c.routeDenied(spec))
+			return false
+		}
 		c.failProblem(p)
 		return false
 	}
 	return true
+}
+
+// routeDenied is what a caller who holds none of the roles of a route is told: the same answer, from the same function, as the refusal of a step that a role reached the
+// route for and may not take (roleMissingParams): the roles it holds, the ability it lacks, the roles that hold it, and a sentence.
+func (c *call) routeDenied(spec routeSpec) map[string]any {
+	if d := spec.deny; d != nil {
+		return c.deniedParams(d.ability, d.roles, "", d.action)
+	}
+	return c.deniedParams(abilityOfRoles(spec.roles), spec.roles, "", "call "+spec.method+" "+spec.path)
+}
+
+// abilityOfRoles is the ability that exactly these roles hold, or empty when no one ability does (a route that lists several abilities, or a pseudo role).
+func abilityOfRoles(roles []string) access.Ability {
+	for _, a := range access.Abilities() {
+		held := access.RolesFor(a)
+		if len(held) == len(roles) && !slices.ContainsFunc(roles, func(r string) bool { return !slices.Contains(held, access.Role(r)) }) {
+			return a
+		}
+	}
+	return ""
 }
 
 // authenticate reads the bearer token of the request and asks the gate (kgread.Gate.Authenticate has the rules). It

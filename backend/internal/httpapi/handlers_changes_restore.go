@@ -48,7 +48,7 @@ func (c *call) restoreSet() {
 	}
 	emergency := strings.TrimSpace(body.EmergencyReason)
 	if !c.mayRestore(emergency != "", body.DryRun) {
-		c.fail("permission.role_missing", map[string]any{"reason": "an emergency revert is the admin's; any other revert is the editor's"})
+		c.fail("permission.role_missing", c.deniedParams("", []string{string(access.RoleEditor), string(access.RoleAdmin)}, "an emergency revert is the admin's; any other revert is the editor's", "revert"))
 		return
 	}
 	res, err := ch.Svc.Revert(c.r.Context(), definitions.RevertInput{RestoreInput: definitions.RestoreInput{SetNo: no, Title: body.Title,

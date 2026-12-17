@@ -25,4 +25,10 @@ func lockFile(f *os.File) error {
 	return nil
 }
 
+// lockFileShared on such a system is the same record: there is no shared holder, a second server is refused.
+func lockFileShared(f *os.File) error { return lockFile(f) }
+
 func unlockFile(f *os.File) { _ = os.Remove(f.Name()) }
+
+// lockDropsAtExit is false here: a record in the file is a claim until a person removes it.
+const lockDropsAtExit = false

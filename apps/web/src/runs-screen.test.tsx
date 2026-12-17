@@ -863,6 +863,37 @@ describe("[REQ-449] confirming or discarding a run that waits for its review", (
     expect(text()).toContain("operator 역할이 있어야 합니다");
   });
 
+  it("[REQ-1844] [REQ-1859] says why the run waits for review, in Korean, when the server gives a reason", async () => {
+    api(
+      ["operator"],
+      waiting(true, {
+        apply_mode_reason: {
+          code: "first_run_high_risk",
+          message: "The first run of this source waits for review: a high risk grade reaches it.",
+        },
+      }),
+    );
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(text()).toContain("확인을 거치는 이유");
+    expect(text()).toContain("위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서");
+    expect(text()).not.toContain("The first run of this source waits for review");
+    await act(async () => root?.unmount());
+    host.remove();
+    api(
+      ["operator"],
+      waiting(true, {
+        apply_mode_reason: { code: "somewhere_new", message: "A reason of a newer server." },
+      }),
+    );
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(text()).toContain("A reason of a newer server.");
+    await act(async () => root?.unmount());
+    host.remove();
+    api(["operator"], waiting(true, { apply_mode_reason: null }));
+    await show(<RunScreen id={7} />, "#/runs/7");
+    expect(text()).not.toContain("확인을 거치는 이유");
+  });
+
   it("asks before it applies, then sends the confirm with a key", async () => {
     api(["operator"], {
       ...waiting(true),

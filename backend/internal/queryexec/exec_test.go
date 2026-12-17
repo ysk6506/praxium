@@ -24,7 +24,7 @@ var grades = []model.Sensitivity{model.SensitivityOpen, model.SensitivityRestric
 func TestExecARunIsAReadOnlyTransactionAsTheRoleOfTheGrade(t *testing.T) {
 	w := newWorld(t)
 	for _, g := range grades {
-		r, err := w.ask(g, `SELECT current_user, current_setting('transaction_read_only'), current_setting('transaction_isolation'), current_setting('search_path')`)
+		r, err := w.raw(g, `SELECT current_user, current_setting('transaction_read_only'), current_setting('transaction_isolation'), current_setting('search_path')`)
 		if err != nil {
 			t.Fatalf("%s: %v", g, err)
 		}
@@ -132,7 +132,7 @@ func TestExecTheTimeLimitsOfTheDatabaseEndAQueryWithoutTheServersCancel(t *testi
 		t.Fatalf("the query after the cut: %v", err)
 	}
 	// the transaction limit of the database is set to a minute, whatever the time of the query
-	r, err := w.ask(model.SensitivityOpen, `SELECT current_setting('transaction_timeout'), current_setting('idle_in_transaction_session_timeout'), current_setting('temp_file_limit')`)
+	r, err := w.raw(model.SensitivityOpen, `SELECT current_setting('transaction_timeout'), current_setting('idle_in_transaction_session_timeout'), current_setting('temp_file_limit')`)
 	if err != nil || r.Rows[0][0] != "1min" || r.Rows[0][1] != "1min" || r.Rows[0][2] != "2GB" {
 		t.Errorf("the limits of the transaction: %v %v", r, err)
 	}
@@ -170,8 +170,17 @@ func TestExecTheConnectionOfAFreeFormQueryIsClosedAfterIt(t *testing.T) {
 		}
 		return fmt.Sprint(r.Rows[0][0])
 	}
-	adhoc := func() (*Result, error) { return w.ask(model.SensitivityOpen, "SELECT pg_backend_pid()") }
-	saved := func() (*Result, error) { return w.saved(ChannelREST, model.SensitivityOpen, "SELECT pg_backend_pid()") }
+	adhoc := func() (*Result, error) { return w.raw(model.SensitivityOpen, "SELECT pg_backend_pid()") }
+	saved := func() (*Result, error) {
+		// the screen refuses the name of the system function: what is looked at is the pool, so the statement goes to the executor as the screen would have passed it
+		req := Request{Caller: Caller{Account: "svc"}, Path: PathSaved, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen, SQL: "SELECT pg_backend_pid()", SavedID: "saved-1"}
+		release, err := w.exec.admit(poolOf(req.Path), req)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		return w.exec.execute(context.Background(), req, &Screened{Text: req.SQL}, poolOf(req.Path), w.exec.planOf(req))
+	}
 	if a, b := pid(adhoc), pid(adhoc); a == b {
 		t.Errorf("two free-form queries used the connection %s", a)
 	}
@@ -338,7 +347,7 @@ func TestExecAQueryDuringALargeApplySeesTheKGAsOfTheReadWatermark(t *testing.T) 
 	if err != nil || r.Rows[0][0] != int64(2) || !r.Watermark || r.ChangeSeq != 3 {
 		t.Fatalf("during the apply: %v %v", r, err)
 	}
-	if r, err = w.ask(model.SensitivityOpen, "SELECT current_setting('search_path')"); err != nil || !strings.Contains(fmt.Sprint(r.Rows[0][0]), "q_1_open_w") {
+	if r, err = w.raw(model.SensitivityOpen, "SELECT current_setting('search_path')"); err != nil || !strings.Contains(fmt.Sprint(r.Rows[0][0]), "q_1_open_w") {
 		t.Errorf("the search path of the apply: %v %v", r, err)
 	}
 	if r, err = w.ask(model.SensitivityConfidential, "SELECT count(*) FROM q_1_open_w.machine"); err != nil || r.Rows[0][0] != int64(2) {

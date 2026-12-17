@@ -168,6 +168,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ob.fresh-servers",
@@ -232,6 +233,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -355,6 +357,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ob.fresh-servers",
@@ -416,6 +419,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -515,6 +519,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -554,6 +559,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -852,6 +858,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "al.servers-failing",
@@ -912,6 +919,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -1031,6 +1039,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "al.servers-failing",
@@ -1088,6 +1097,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -1187,6 +1197,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -1226,6 +1237,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -1512,6 +1524,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ed.rack-of",
@@ -1568,6 +1581,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -1683,6 +1697,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ed.rack-of",
@@ -1736,6 +1751,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -1835,6 +1851,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -1874,6 +1891,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -2087,6 +2105,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ov.ot.physical_server",
@@ -2157,6 +2176,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -2398,6 +2418,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ov.ot.physical_server",
@@ -2465,6 +2486,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -2564,6 +2586,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -2603,6 +2626,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -3492,6 +3516,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "item-0123456789abcdef",
@@ -3574,6 +3599,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -3835,6 +3861,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "item-0123456789abcdef",
@@ -3914,6 +3941,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -4013,6 +4041,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -4052,6 +4081,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -4416,6 +4446,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "item-0123456789abcdef",
@@ -4500,6 +4531,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -4763,6 +4795,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "item-0123456789abcdef",
@@ -4844,6 +4877,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -4943,6 +4977,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -4982,6 +5017,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -5324,6 +5360,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ix.PhysicalServer",
@@ -5396,6 +5433,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -5647,6 +5685,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": {
                       "item_id": "ix.PhysicalServer",
@@ -5716,6 +5755,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },
@@ -5815,6 +5855,7 @@
                       "roles": []
                     },
                     "approvals_given": 1,
+                    "approval_requirements": null,
                     "set_no": 4,
                     "item": null
                   },
@@ -5854,6 +5895,7 @@
                       "roles": []
                     },
                     "approvals_given": 0,
+                    "approval_requirements": null,
                     "set_no": null,
                     "item": null
                   },

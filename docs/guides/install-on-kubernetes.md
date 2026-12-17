@@ -184,17 +184,15 @@ praxium admin token create --owner ops --role operator --expires-in-days 30 --de
 
 서버의 데이터 폴더(`/var/lib/praxium`)에는 소스와 매핑의 정의, 조직 속성의 정의, 암호화한 시크릿이 있어요. 이 버전에서 서버가 읽는 소스는 HTTP API와 PostgreSQL이에요([소스와 어댑터](../design-docs/sources-and-adapters.md)). 파일 소스(`adapter: file`)는 서버가 읽지 않으니 `praxium ingest run`으로 읽어요.
 
-`kubectl cp`는 안 돼요(이미지에 `tar`가 없어요). 정의 파일은 ConfigMap으로 올리면 서버 파드의 `/etc/praxium/import`에 보여요(1 MiB까지).
+정의(소스, 매핑, 조직 속성)는 서버가 도는 동안 내 컴퓨터에서 서버에 **제안으로** 보내요. 5절의 포트 포워드와 `PRAXIUM_ENDPOINT`, `PRAXIUM_TOKEN`을 그대로 써요(토큰은 `editor` 역할이면 돼요). 파일은 내 컴퓨터에 있으면 되고, 서버가 위험 등급을 매겨 등급이 요구하는 사람이 승인한 뒤에 병합해요(운영 안내서 7절, ADR-0252). 서버 파드 안에서 `-data-dir`로 폴더에 바로 쓰는 길은 서버가 그 폴더를 맡고 있어서 거절돼요. 서버를 막 설치하는 중이고 아직 서버가 없을 때만 폴더에 바로 쓸 수 있어요.
 
 ```
-kubectl -n praxium create configmap praxium-import --from-file=cmdb-source.json --from-file=cmdb-mapping.json
+praxium ingest import -source ./cmdb-source.json -mapping ./cmdb-mapping.json -message "CMDB 소스 추가"
 ```
 
-파일이 파드에 나타나는 데 1분쯤 걸려요. 정의는 서버가 도는 동안 넣어도 돼요(운영 안내서 7절).
+시크릿은 정의가 아니라서 서버 파드 안에서 넣어요. 서버가 도는 동안에도 돼요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium ingest import -data-dir /var/lib/praxium \
-  -source /etc/praxium/import/cmdb-source.json -mapping /etc/praxium/import/cmdb-mapping.json -message "CMDB 소스 추가"
 kubectl -n praxium exec -i praxium-0 -- praxium secret put db_main -kind password -data-dir /var/lib/praxium \
   -secrets-key-file /run/praxium/key/master.key -scope src_db -host db.example.test:5432 < ./db-credentials.txt
 ```
@@ -210,12 +208,11 @@ kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/p
 
 순서와 뜻은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4.2의 6번이에요. 새로 만든 KG는 처음부터 이 키를 써서 옮길 일이 없어요.
 
-**조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 데이터 폴더에 두고 수집에 써요. 속성 파일(`org-model.json`)도 `--from-file=org-model.json`을 더해 ConfigMap `praxium-import`로 올려요. 정의를 바꾸면 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 반영해요. 이미 돌고 있는 실행은 시작할 때의 정의 세트로 끝까지 돌아요.
+**조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 서버에 제안으로 보내고, 병합된 정의는 데이터 폴더에 두고 수집에 써요. 병합한 정의는 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 반영해요. 이미 돌고 있는 실행은 시작할 때의 정의 세트로 끝까지 돌아요.
 
 ```
-kubectl -n praxium exec praxium-0 -- praxium model apply -data-dir /var/lib/praxium \
-  -file /etc/praxium/import/org-model.json -m "유지보수 계약 번호 추가"
-praxium definitions status   # 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+praxium model apply -file ./org-model.json -m "유지보수 계약 번호 추가"   # 5절의 포트 포워드와 토큰으로, 내 컴퓨터에서
+praxium definitions status
 ```
 
 `definitions status`는 서버가 쓰고 있는 정의 세트와 KG가 쓰는 정의 세트를 보여 줘요. 이전 정의 세트로 되돌리는 방법은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md)에 있어요.

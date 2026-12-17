@@ -7,6 +7,7 @@ import {
   acceptedReasons,
   actionAllowed,
   applyModeName,
+  applyModeReasonText,
   canStartRuns,
   DEFAULT_KG,
   describeEnd,
@@ -271,6 +272,16 @@ describe("[REQ-736] the body of a start and what is checked before it is sent", 
       expect(name("constructor")).toBe("constructor");
       expect(name("")).toBe("");
     }
+  });
+
+  it("[REQ-1859] says why a run waits for review in Korean for the codes it knows and as the server said it for the others", () => {
+    const message = "The first run of this source waits for review.";
+    expect(applyModeReasonText({ code: "first_run_high_risk", message })).toBe(
+      "위험 등급이 높은 정의가 닿는 소스의 첫 실행이라서 사람의 확인을 기다립니다.",
+    );
+    expect(applyModeReasonText({ code: "schedule_after_review", message })).toContain("일정");
+    expect(applyModeReasonText({ code: "somewhere_new", message })).toBe(message);
+    expect(applyModeReasonText({ code: "constructor", message })).toBe(message);
   });
 
   it("knows a source that has not run yet", () => {
