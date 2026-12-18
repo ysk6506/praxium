@@ -19,6 +19,12 @@ import (
 // component, and so on up to this many levels (4, a starting value).
 const MaxContextDepth = 4
 
+// MaxKeyContexts is how many contexts one key may begin with: a key of an object that is unique only inside two or three parents at once
+// (a limit unique inside the scheduler that holds it and the project it applies to, ADR-0262) has one context component for each. The
+// first parent is the context number the identification index keeps; the others are mixed into the signature of the key by their ids.
+// A key that is the parent's key of another key has one context at most.
+const MaxKeyContexts = 3
+
 // ctxPlan is a context component after the check: the link type that leads from the object to its parent, the
 // parent's object type and the identity key the child's row gives for the parent (which may have a context of its own).
 type ctxPlan struct {
@@ -51,7 +57,7 @@ func ScaleErrorCodes() []ErrorCode {
 }
 
 var (
-	ecScaleCtxShape      = regScale("mapping.identity.context_component_invalid", kernel.CodeInvalidValue, "A context component is not the first and only context of its key, has no parent, or also names a property or a column.", "feed,reason")
+	ecScaleCtxShape      = regScale("mapping.identity.context_component_invalid", kernel.CodeInvalidValue, "A context component is not among the first components of its key, has no parent, or also names a property or a column, or a key has more contexts than a mapping may write.", "feed,reason")
 	ecScaleCtxLink       = regScale("mapping.identity.context_unknown_link_type", kernel.CodeInvalidValue, "The link type of a context component is not one of the model.", "feed,link_type,suggestions")
 	ecScaleCtxParentType = regScale("mapping.identity.context_unknown_parent_type", kernel.CodeInvalidValue, "The parent object type of a context component is not one of the model.", "feed,object_type,suggestions")
 	ecScaleCtxBinding    = regScale("mapping.identity.context_link_not_allowed", kernel.CodeInvalidValue, "The link type of a context component does not allow a link from the object type to its parent type.", "feed,link_type,from_type,to_type")
@@ -80,19 +86,34 @@ func (p *Plan) onlySetKeys(registry []model.IdentityKey) bool {
 	})
 }
 
-// contextKey checks a key whose first component is a context: the context itself, then the properties after it.
+// contextKey checks a key whose first components are contexts (one, or up to MaxKeyContexts): the contexts themselves, then the properties
+// after them.
 func (p *Plan) contextKey(fp *feedPlan, im IdentityMap, at string, registry []model.IdentityKey, props map[string]model.Property) (keyPlan, bool) {
-	if !p.checkContextShape(fp, im, at) {
+	n, shapeOK := p.checkContextShape(fp, im, at)
+	if !shapeOK {
 		return keyPlan{}, false
 	}
-	ctx, ctxOK := p.compileContext(fp, im.Components[0], at+ptr("components", 0))
-	parts, names, partsOK := p.contextRest(fp, im.Components[1:], at, props)
-	if !ctxOK || !partsOK || !fp.typeOK {
+	var ctxs []*ctxPlan
+	ctxsOK := true
+	for i := 0; i < n; i++ {
+		ctx, ok := p.compileContext(fp, im.Components[i], at+ptr("components", i))
+		ctxsOK = ctxsOK && ok
+		ctxs = append(ctxs, ctx)
+	}
+	parts, names, partsOK := p.contextRest(fp, im.Components[n:], at, props, n)
+	if !ctxsOK || !partsOK || !fp.typeOK {
 		return keyPlan{}, false
 	}
+	links := make([]model.LinkTypeID, n)
+	label := make([]string, 0, n+len(names))
+	for i, c := range ctxs {
+		links[i] = c.link.ID
+		label = append(label, "context "+c.link.Name)
+	}
+	label = append(label, names...)
 	for ord, k := range registry {
-		if k.Scheme.IsZero() && p.sameContextKey(k, ctx.link.ID, names) {
-			return keyPlan{name: keyName(im, fmt.Sprint(append([]string{"context " + ctx.link.Name}, names...))), priority: im.Priority, parts: parts, modelOrd: ord, ctx: ctx}, true
+		if k.Scheme.IsZero() && p.sameContextKey(k, links, names) {
+			return keyPlan{name: keyName(im, fmt.Sprint(label)), priority: im.Priority, parts: parts, modelOrd: ord, ctx: ctxs[0], more: ctxs[1:]}, true
 		}
 	}
 	if p.onlySetKeys(registry) {
@@ -101,35 +122,62 @@ func (p *Plan) contextKey(fp *feedPlan, im IdentityMap, at string, registry []mo
 		return keyPlan{}, false
 	}
 	p.errs.add(ecMapIdentNoKey, at+ptr("components"), Params{"feed": fp.feed.ID, "type": fp.typ.Name, "properties": names},
-		"feed %s: type %s has no identity key made of the context %s and the properties %v, in that order. The identity keys of %s are: %s",
-		fp.feed.ID, fp.typ.Name, ctx.link.Name, names, fp.typ.Name, strings.Join(p.reg.DescribeIdentityKeys(fp.typ.ID), "; "))
+		"feed %s: type %s has no identity key made of the contexts %v and the properties %v, in that order. The identity keys of %s are: %s",
+		fp.feed.ID, fp.typ.Name, label[:n], names, fp.typ.Name, strings.Join(p.reg.DescribeIdentityKeys(fp.typ.ID), "; "))
 	return keyPlan{}, false
 }
 
-// checkContextShape checks the form of the components of a key that has a context: the context is the first component
-// and the only one, it has a parent, and it names no property or column of its own.
-func (p *Plan) checkContextShape(fp *feedPlan, im IdentityMap, at string) bool {
-	bad := func(i int, reason string) bool {
+// checkContextShape checks the form of the components of a key that has contexts: the contexts are the first components of the key (as
+// many as MaxKeyContexts at most, and one in the key of a parent), each has a parent, and none names a property or a column of its own.
+// It gives how many contexts there are.
+func (p *Plan) checkContextShape(fp *feedPlan, im IdentityMap, at string) (int, bool) {
+	bad := func(i int, reason string) (int, bool) {
 		p.errs.add(ecScaleCtxShape, at+ptr("components", i), Params{"feed": fp.feed.ID, "reason": reason},
 			"feed %s: %s", fp.feed.ID, reason)
-		return false
+		return 0, false
 	}
-	if i := slices.IndexFunc(im.Components, func(c KeyComponent) bool { return c.Context != "" || c.Parent != nil }); i > 0 {
-		return bad(i, "a context component of a key is the first component of the key")
-	}
-	c0 := im.Components[0]
-	switch {
-	case c0.Context == "" || c0.Parent == nil:
-		return bad(0, "a context component of a key is the first component and has a context (the link type) and a parent (its object type and identity)")
-	case c0.Property != "" || c0.Column != "":
-		return bad(0, "a context component names a link type and a parent, and no property or column")
-	}
-	for i, c := range im.Components[1:] {
-		if c.Context != "" || c.Parent != nil {
-			return bad(i+1, "a key has at most one context component, and it is the first")
+	n := leadingContexts(im.Components)
+	for i := n; i < len(im.Components); i++ {
+		if isContextComponent(im.Components[i]) {
+			return bad(i, "the context components of a key are its first components, before every property")
 		}
 	}
-	return true
+	limit := MaxKeyContexts
+	if p.depth > 0 {
+		limit = 1
+	}
+	if n > limit {
+		return bad(limit, fmt.Sprintf("a key has at most %d context components (the key of a parent, one)", limit))
+	}
+	for i := 0; i < n; i++ {
+		if reason := contextShapeProblem(im.Components[i]); reason != "" {
+			return bad(i, reason)
+		}
+	}
+	return n, true
+}
+
+// isContextComponent says whether a component is written as a context (it has a link type or a parent).
+func isContextComponent(c KeyComponent) bool { return c.Context != "" || c.Parent != nil }
+
+// leadingContexts counts the components at the head of a key that are contexts.
+func leadingContexts(cs []KeyComponent) int {
+	n := 0
+	for n < len(cs) && isContextComponent(cs[n]) {
+		n++
+	}
+	return n
+}
+
+// contextShapeProblem says what is wrong with the form of a context component, or nothing.
+func contextShapeProblem(c KeyComponent) string {
+	switch {
+	case c.Context == "" || c.Parent == nil:
+		return "a context component has a context (the link type) and a parent (its object type and identity)"
+	case c.Property != "" || c.Column != "":
+		return "a context component names a link type and a parent, and no property or column"
+	}
+	return ""
 }
 
 // compileContext checks a context component: the link type, the parent type, that the model lets the type link to the
@@ -183,12 +231,12 @@ func (p *Plan) parentKey(fp *feedPlan, pt model.ObjectType, ptOK bool, im Identi
 
 // contextRest checks the components after the context: properties of the type read from columns. It returns their
 // parts and names; whether the type has such a key is asked by the caller.
-func (p *Plan) contextRest(fp *feedPlan, comps []KeyComponent, at string, props map[string]model.Property) ([]keyPart, []string, bool) {
+func (p *Plan) contextRest(fp *feedPlan, comps []KeyComponent, at string, props map[string]model.Property, first int) ([]keyPart, []string, bool) {
 	names := make([]string, len(comps))
 	parts := make([]keyPart, len(comps))
 	ok := fp.typeOK
 	for i, c := range comps {
-		cat := at + ptr("components", i+1)
+		cat := at + ptr("components", i+first)
 		pr, found := p.componentProperty(fp, c, cat, props)
 		ok = ok && found
 		if fp.colsOK && !slices.Contains(fp.cols, c.Column) {
@@ -202,12 +250,18 @@ func (p *Plan) contextRest(fp *feedPlan, comps []KeyComponent, at string, props 
 	return parts, names, ok
 }
 
-// sameContextKey tells whether the model's key is a context through this link type and then exactly these properties.
-func (p *Plan) sameContextKey(k model.IdentityKey, link model.LinkTypeID, names []string) bool {
-	if len(k.Components) != len(names)+1 || k.Components[0].Context != link || k.Components[0].Set {
+// sameContextKey tells whether the model's key is contexts through these link types, in this order, and then exactly these properties.
+func (p *Plan) sameContextKey(k model.IdentityKey, links []model.LinkTypeID, names []string) bool {
+	n := len(links)
+	if len(k.Components) != len(names)+n {
 		return false
 	}
-	for i, c := range k.Components[1:] {
+	for i, l := range links {
+		if k.Components[i].Context != l || k.Components[i].Set {
+			return false
+		}
+	}
+	for i, c := range k.Components[n:] {
 		if c.Property.IsZero() {
 			return false
 		}
@@ -228,7 +282,7 @@ func (p *Plan) checkContextLinks() {
 			continue
 		}
 		for _, k := range lp.from.keys {
-			if k.ctx != nil && k.ctx.link.ID == lp.lt.ID {
+			if k.hasContextLink(lp.lt.ID) {
 				p.errs.add(ecScaleLinkDup, ptr("links", i, "link_type"), Params{"link": lp.def.ID, "feed": lp.from.feed.ID, "link_type": lp.lt.Name},
 					"link definition %s: feed %s already makes the %s link from its context component, so it is not written as a link definition", lp.def.ID, lp.from.feed.ID, lp.lt.Name)
 				break

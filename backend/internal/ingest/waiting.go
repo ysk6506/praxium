@@ -147,8 +147,8 @@ func needs(p *Plan) []need {
 			continue
 		}
 		for _, k := range fp.keys {
-			if k.ctx != nil {
-				out = append(out, need{def: fp.index, typeNo: k.ctx.parent.TypeNo, kind: ProblemContextParent})
+			for _, c := range k.ctxs() {
+				out = append(out, need{def: fp.index, typeNo: c.parent.TypeNo, kind: ProblemContextParent})
 			}
 		}
 	}

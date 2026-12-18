@@ -159,9 +159,12 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 		{"make the new objects", "WITH {feeds}, " + pl + ", " + groupsSQL + ", ex AS (SELECT w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.cand_ref AS ref, o.obj_no AS reg " +
 			"FROM w" + maybe("x.obj_no", "{obj}", "o", "x.ref = w.cand_ref") + " WHERE NOT w.has_ctx), " + makeSQL, []*int{&c.NewObjects}, false},
 		// a group whose new object has a parent waits for Go to make its id
+		// the ids of the parents of the contexts after the first (ADR-0262) follow the id of the first, after commas: Go makes the id of the
+		// object of the ids of all its parents
 		{askStep, "WITH {feeds}, " + pl + ", " + groupsSQL + " INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, parent_no, parent_ref, answer) " +
-			"SELECT {R}, w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, COALESCE(o.ref, n.ref), false FROM w" +
-			maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") + " WHERE w.has_ctx", []*int{&r.st.AskLeft}, false},
+			"SELECT {R}, w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, COALESCE(o.ref, n.ref) || COALESCE(',' || " + extraRefsSQL() + ", ''), false FROM w" +
+			maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") +
+			probe("x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = w.rid AND x.feed_no = w.feed_no AND x.key_ord = w.key_ord") + chainSQL() + " WHERE w.has_ctx", []*int{&r.st.AskLeft}, false},
 		// the other records of a group that has one object are that object
 		{"bind the records of a group of one object", "WITH " + pl + ", gb AS (SELECT s.label, min(b.obj_no) AS obj, count(DISTINCT b.obj_no) AS c FROM ps s" +
 			bindOf("s", "b") + " GROUP BY s.label) " +

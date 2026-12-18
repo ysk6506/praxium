@@ -31,18 +31,19 @@ func rclCtxParent(h string) string {
 
 func rclCtxSeveral(h string) string { return "(get_byte(" + h + ", 0) = 1)" }
 
-// ctxKeys is the keys of the context's definitions, as the CTE ckeys: the source, the feed, the place of the key in the feed's keys and the
-// definition.
+// ctxKeys is the keys of the context's definitions, as the CTE ckeys: the source, the feed, the place of the key in the feed's keys, which of the
+// contexts of the key it is (0 the first, ADR-0262) and the definition.
 func (r *rclRun) ctxKeys() string {
-	var srcs, feeds, ords, defs []string
+	var srcs, feeds, ords, branches, defs []string
 	for _, d := range r.st.Defs {
 		for _, k := range d.Keys {
+			ord, branch := ingest.SplitContextKey(k)
 			srcs, feeds = append(srcs, strconv.FormatInt(d.SrcNo, 10)), append(feeds, strconv.Itoa(d.FromFeed))
-			ords, defs = append(ords, strconv.Itoa(k)), append(defs, strconv.Itoa(d.Def))
+			ords, branches, defs = append(ords, strconv.Itoa(ord)), append(branches, strconv.Itoa(branch)), append(defs, strconv.Itoa(d.Def))
 		}
 	}
-	return "ckeys AS (SELECT src_no, feed_no, key_ord, def_no FROM unnest(" + rclInts(srcs) + ", " + rclInts(feeds) + ", " + rclInts(ords) + ", " + rclInts(defs) +
-		") AS ck(src_no, feed_no, key_ord, def_no))"
+	return "ckeys AS (SELECT src_no, feed_no, key_ord, branch, def_no FROM unnest(" + rclInts(srcs) + ", " + rclInts(feeds) + ", " + rclInts(ords) + ", " + rclInts(branches) + ", " + rclInts(defs) +
+		") AS ck(src_no, feed_no, key_ord, branch, def_no))"
 }
 
 // rclCtxExtentSQL is the keys with a context of the next $2 records after $1 (the ones the identification read; a record that has none has
@@ -54,7 +55,7 @@ const rclCtxExtentSQL = "SELECT k.rid FROM {key} k WHERE k.rid > $1 AND k.anc_ty
 // writes none for an end the record has already. Each key is read by the index of the records, and each parent by the index of the keys.
 var rclCtxEndsSQL = "WITH {ckeys} INSERT INTO {end} (rid, def_no, side, lookup_hash, held) " +
 	"SELECT x.rid, x.def_no, {FROM}, " + rclCtxKey("min(x.p)", "min(x.p) <> max(x.p)") + ", bool_or(x.held) FROM (" +
-	"SELECT k.rid, ck.def_no, k.held, " + ctxSQL + " AS p FROM {key} k" + probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") +
+	"SELECT k.rid, ck.def_no, k.held, (CASE ck.branch WHEN 0 THEN " + parentSQL(1) + " WHEN 1 THEN " + parentSQL(2) + " ELSE " + parentSQL(3) + " END) AS p FROM {key} k" + probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") +
 	" JOIN ckeys ck ON ck.src_no = rc.src_no AND ck.feed_no = k.feed_no AND ck.key_ord = k.key_ord" + chainSQL() +
 	" WHERE k.rid > $1 AND k.rid <= $2 AND k.anc_types IS NOT NULL) x " +
 	"WHERE x.p IS NOT NULL AND x.p <> 0 AND NOT EXISTS (SELECT 1 FROM {end} e WHERE e.rid = x.rid AND e.side = {FROM} AND e.def_no = x.def_no) GROUP BY x.rid, x.def_no"

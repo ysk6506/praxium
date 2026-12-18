@@ -23,7 +23,7 @@ func (r *identRun) lookup(ctx context.Context, tx *sql.Tx) error {
 	}
 	hi := st.Cur + int64(st.Size)
 	none := strconv.Itoa(int(roleIdentity))
-	query := "WITH {feeds}, ks AS (SELECT k.rid, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.held, f.creates, " + ctxSQL + " AS c FROM {key} k" +
+	query := "WITH {feeds}, ks AS (SELECT k.rid, k.feed_no, k.key_ord, k.type_no, " + sigSQL() + " AS sig_hash, k.held, f.creates, " + ctxSQL + " AS c FROM {key} k" +
 		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") + " JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no" + chainSQL() +
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no") + absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+none) +
 		" WHERE k.rid > $1 AND k.rid <= $2 AND (NOT f.creates OR k.held) AND hb.hit IS NULL AND hr.hit IS NULL), " +

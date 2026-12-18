@@ -199,11 +199,9 @@ func (k *PlanKeys) Answer(a AskRow) (Answer, error) {
 	}
 	parts := keyParts(pk.kp, f.own)
 	if pk.kp.ctx != nil {
-		parent, err := kernel.ParseID[graph.ObjectKind](a.ParentRef)
-		if err != nil {
+		if err := putParents(parts, a.ParentRef, len(pk.kp.ctxs())); err != nil {
 			return out, err
 		}
-		parts[0].Objects = []graph.ObjectID{parent}
 	}
 	if objectName(pf.fp, views[pr.ids[pf.fp.feed.Dataset]].row, f.own) == "" {
 		out.Missing = true
@@ -244,4 +242,21 @@ func objectName(fp *feedPlan, row Row, own []graph.KeyPart) string {
 		return own[0].Value
 	}
 	return ""
+}
+
+// putParents gives the context parts of a key (the first n parts) the parents they hang from: the ids the identification found, joined by commas,
+// the id of the first context first (ADR-0262).
+func putParents(parts []graph.KeyPart, text string, n int) error {
+	ids := strings.Split(text, ",")
+	if len(ids) != n {
+		return kernel.Errorf(kernel.CodeInternal, "a key has %d contexts and the identification gave %d parents", n, len(ids))
+	}
+	for i, t := range ids {
+		parent, err := kernel.ParseID[graph.ObjectKind](t)
+		if err != nil {
+			return err
+		}
+		parts[i].Objects = []graph.ObjectID{parent}
+	}
+	return nil
 }

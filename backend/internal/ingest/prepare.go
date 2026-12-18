@@ -56,6 +56,9 @@ type preparedParent struct {
 	typ  model.ObjectType
 	plan *keyPlan
 	own  *feedPlan
+	// branch is the context of the key the parent belongs to (0 the first, ADR-0262) and level its place in that context's chain of
+	// parents, from the nearest (1) to the farthest.
+	branch, level int
 }
 
 type preparedLink struct {
@@ -95,8 +98,12 @@ func newPreparedFeed(fp *feedPlan) preparedFeed {
 	for i := range fp.keys {
 		kp := &fp.keys[i]
 		pk := preparedKey{kp: kp, own: ownFeed(fp.typ, kp)}
-		for c := kp.ctx; c != nil; c = c.key.ctx {
-			pk.parents = append(pk.parents, preparedParent{link: c.link, typ: c.parent, plan: &c.key, own: ownFeed(c.parent, &c.key)})
+		for branch, first := range kp.ctxs() {
+			level := 0
+			for c := first; c != nil; c = c.key.ctx {
+				level++
+				pk.parents = append(pk.parents, preparedParent{link: c.link, typ: c.parent, plan: &c.key, own: ownFeed(c.parent, &c.key), branch: branch, level: level})
+			}
 		}
 		pf.keys = append(pf.keys, pk)
 	}

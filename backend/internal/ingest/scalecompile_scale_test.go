@@ -179,7 +179,9 @@ func TestCompileScaleRefusesWhatIsNotAContextKeyOfTheModel(t *testing.T) {
 	}
 	cases := []struct{ name, mapping, want string }{
 		{"a context that is not first", sxFeedOf("f", "Rack", sxKey(sxProp("name", "rack"), sxCtx("LOCATED_IN", "Room", sxRoomKey()))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/1"},
-		{"two contexts", sxFeedOf("f", "Rack", sxKey(sxCtx("LOCATED_IN", "Room", sxRoomKey()), sxCtx("LOCATED_IN", "Room", sxRoomKey()))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/1"},
+		{"two contexts that the type has no key of", sxFeedOf("f", "Rack", sxKey(sxCtx("LOCATED_IN", "Room", sxRoomKey()), sxCtx("LOCATED_IN", "Room", sxRoomKey()))), "mapping.identity.no_such_key /feeds/0/identity/0/components"},
+		{"more contexts than a key may have", sxFeedOf("f", "Rack", sxKey(sxCtx("LOCATED_IN", "Room", sxRoomKey()), sxCtx("LOCATED_IN", "Room", sxRoomKey()), sxCtx("LOCATED_IN", "Room", sxRoomKey()), sxCtx("LOCATED_IN", "Room", sxRoomKey()))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/3"},
+		{"two contexts in the key of a parent", sxFeedOf("f", "Rack", sxKey(sxCtx("LOCATED_IN", "Room", sxKey(sxCtx("LOCATED_IN", "Floor", sxFloorKey()), sxCtx("LOCATED_IN", "Floor", sxFloorKey()), sxProp("name", "room"))), sxProp("name", "rack"))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/0/parent/identity/components/1"},
 		{"a context with no parent", sxFeedOf("f", "Rack", sxKey(`{"context":"LOCATED_IN"}`, sxProp("name", "rack"))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/0"},
 		{"a parent with no context", sxFeedOf("f", "Rack", sxKey(`{"parent":{"object_type":"Room","identity":`+sxRoomKey()+`}}`, sxProp("name", "rack"))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/0"},
 		{"a context that also reads a column", sxFeedOf("f", "Rack", sxKey(strings.Replace(sxCtx("LOCATED_IN", "Room", sxRoomKey()), `{"context"`, `{"column":"room","context"`, 1), sxProp("name", "rack"))), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/0"},

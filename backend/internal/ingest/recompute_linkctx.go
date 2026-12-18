@@ -12,12 +12,23 @@ import (
 // record does not make the same link twice), numbered after the link definitions of the mapping. The other end is the parent the
 // identification found for those keys, which the database gives.
 
-// ctxLinkPlan is the link the contexts of one link type of a feed declare: the feed, the link type, and the places of the keys in the feed's.
+// ctxLinkPlan is the link the contexts of one link type of a feed declare: the feed, the link type, and the keys of the feed that have a context of
+// that type, each as ContextKey says (the place of the key in the feed's, and which of its contexts it is).
 type ctxLinkPlan struct {
 	feed *feedPlan
 	lt   model.LinkType
 	keys []int
 }
+
+// contextKeyStep is what the number of a key of a context's definition grows by for each context of the key before the one the definition is for.
+const contextKeyStep = 1 << 16
+
+// ContextKey is the number a definition of a context gives a key of its feed: the place of the key in the feed's keys, and, for the second and
+// third context of a key that has several (ADR-0262), the step that many times more. The number of a key whose first context it is is its place.
+func ContextKey(ord, branch int) int { return ord + branch*contextKeyStep }
+
+// SplitContextKey is ContextKey the other way: the place of the key and which of its contexts the definition is for.
+func SplitContextKey(code int) (ord, branch int) { return code % contextKeyStep, code / contextKeyStep }
 
 // contextLinks is the links the contexts of the feeds declare, in the order of the feeds, and of the link types by the first key of each.
 func (p *Plan) contextLinks() []ctxLinkPlan {
@@ -25,16 +36,15 @@ func (p *Plan) contextLinks() []ctxLinkPlan {
 	for _, fp := range p.feeds {
 		at := map[model.LinkTypeID]int{}
 		for ord, k := range fp.keys {
-			if k.ctx == nil {
-				continue
+			for branch, c := range k.ctxs() {
+				i, ok := at[c.link.ID]
+				if !ok {
+					i = len(out)
+					at[c.link.ID] = i
+					out = append(out, ctxLinkPlan{feed: fp, lt: c.link})
+				}
+				out[i].keys = append(out[i].keys, ContextKey(ord, branch))
 			}
-			i, ok := at[k.ctx.link.ID]
-			if !ok {
-				i = len(out)
-				at[k.ctx.link.ID] = i
-				out = append(out, ctxLinkPlan{feed: fp, lt: k.ctx.link})
-			}
-			out[i].keys = append(out[i].keys, ord)
 		}
 	}
 	return out

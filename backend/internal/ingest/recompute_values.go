@@ -452,11 +452,9 @@ func (c *ObjectComputer) firstKeyOf(o *RecomputeObject, reads []lineRead) ([]gra
 			pk := &r.pf.keys[f.ord]
 			parts := keyParts(pk.kp, f.own)
 			if pk.kp.ctx != nil {
-				parent, err := kernel.ParseID[graph.ObjectKind](o.ParentRef)
-				if err != nil {
+				if err := putParents(parts, o.ParentRef, len(pk.kp.ctxs())); err != nil {
 					continue // the object was not made by this key: no question about a parent was asked for it
 				}
-				parts[0].Objects = []graph.ObjectID{parent}
 			}
 			if id, err := graph.NewObjectID(r.pf.fp.typ.ID, parts); err == nil && id.String() == o.Ref {
 				return parts, true
