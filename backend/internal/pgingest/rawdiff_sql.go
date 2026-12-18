@@ -126,11 +126,13 @@ ins_wait AS (
   SELECT x.src_no, x.dataset_no, x.key, x.kind, x.runs, x.first_at, x.expired
   FROM {wait} x
   LEFT JOIN cfg ON cfg.dataset_no = x.dataset_no
+  -- the key is shown or not: a join to the keys that are shown (one row for a key), not a subquery for each row in a condition of OR, which
+  -- the server asks the whole of w again for each row of the waits when w is more than it holds in memory (ADR-0259)
+  LEFT JOIN w shown ON shown.dataset_no = x.dataset_no AND shown.key = x.key
   WHERE x.src_no = $1 AND {in_range_x} AND x.kind = {unseen}
     AND (coalesce(cfg.cover, 'incomplete') = 'incomplete'
-         OR (cfg.cover = 'seen_only' AND NOT EXISTS (SELECT 1 FROM w WHERE w.dataset_no = x.dataset_no AND w.key = x.key))
-         OR (cfg.cover = 'complete' AND NOT cfg.retire AND x.kind = {unseen}
-             AND NOT EXISTS (SELECT 1 FROM w WHERE w.dataset_no = x.dataset_no AND w.key = x.key)))
+         OR (cfg.cover = 'seen_only' AND shown.key IS NULL)
+         OR (cfg.cover = 'complete' AND NOT cfg.retire AND x.kind = {unseen} AND shown.key IS NULL))
   RETURNING 1
 ),
 facts AS (

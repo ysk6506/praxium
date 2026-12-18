@@ -46,7 +46,7 @@
     "internal/pgcheck": { "shard": "s4", "seconds": 10.2 },
     "internal/pgconn": { "shard": "s3", "seconds": 13.2 },
     "internal/pgduplicates": { "shard": "s3", "seconds": 1.8 },
-    "internal/pgingest": { "shard": "s1", "seconds": 486 },
+    "internal/pgingest": { "shard": "s1", "seconds": 520 },
     "internal/pgobserve": { "shard": "s3", "seconds": 2.4 },
     "internal/pgschema": { "shard": "s2", "seconds": 1.5 },
     "internal/pgsource": { "shard": "s4", "seconds": 9.7 },

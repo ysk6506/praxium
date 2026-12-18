@@ -45,7 +45,7 @@ const EXPAND: Fields = [
 
 const RECOMPUTE: Fields = [
   ["objects", "계산한 객체"],
-  ["recompute_retiring_all", "퇴역 후보 객체(전체)"],
+  ["recompute_retiring_all", "퇴역 후보 객체(이미 퇴역한 것 포함)"],
   ["empty", "빈 객체"],
   ["left", "계산하지 않고 둔 객체"],
   ["too_many", "줄이 너무 많은 객체"],

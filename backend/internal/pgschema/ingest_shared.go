@@ -110,6 +110,14 @@ func MarkRestoredSourcesSQL(changeBatch string) string {
 		" s SET full_compute = true, full_receive = s.full_receive OR NOT EXISTS (SELECT 1 FROM at WHERE at.set = s.applied_definition_set) WHERE s." + ColKGID + " = $1"
 }
 
+// NewSourceFullComputeSQL is the value of the mark full_compute that a source gets when it is put to a KG (ADR-0098, ADR-0259): the expression
+// is true when no source of the KG has applied a definition set, so that the first run of the KG computes everything (as the first run of
+// a KG does), and false when one has, so that the first run of a new source reads its own records and the ones that wait, as every run does.
+// state is the table of the states of the sources, and kg the expression of the id of the KG.
+func NewSourceFullComputeSQL(state, kg string) string {
+	return "NOT EXISTS (SELECT 1 FROM " + state + " o WHERE o." + ColKGID + " = " + kg + " AND o.applied_definition_set IS NOT NULL)"
+}
+
 // kgDefinitionsLock is the prefix of the key of the lock of the definitions of a KG (LockKGDefinitionsSQL); the key is the prefix and the
 // id of the KG.
 const kgDefinitionsLock = "praxium-kg-definitions:"

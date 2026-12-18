@@ -52,8 +52,10 @@ func attachTx(ctx context.Context, tx *sql.Tx, kg graph.KGID, source string, dat
 		return SourceRef{}, dbErr(err, "take the lock of the source")
 	}
 	ref := SourceRef{KGNo: kgNo, Datasets: map[string]int64{}}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceState+" ("+pgschema.ColKGID+", "+pgschema.ColSourceID+") VALUES ($1, $2) ON CONFLICT ("+
-		pgschema.ColKGID+", "+pgschema.ColSourceID+") DO NOTHING", kg.String(), source); err != nil {
+	// the source is received whole, and it marks the KG to be computed whole only when the KG has no data: a source put to a KG that has some
+	// has nothing of its own computed before, and what its records say about what the KG has is what every run finds out (ADR-0259)
+	if _, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSourceState+" ("+pgschema.ColKGID+", "+pgschema.ColSourceID+", full_compute) SELECT $1::text, $2::text, "+
+		pgschema.NewSourceFullComputeSQL(pgschema.TableSourceState, "$1::text")+" ON CONFLICT ("+pgschema.ColKGID+", "+pgschema.ColSourceID+") DO NOTHING", kg.String(), source); err != nil {
 		return SourceRef{}, dbErr(err, "put the source to the KG")
 	}
 	err = tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSrcNo+" FROM "+pgschema.TableSourceState+" WHERE "+pgschema.ColKGID+" = $1 AND "+pgschema.ColSourceID+" = $2",
