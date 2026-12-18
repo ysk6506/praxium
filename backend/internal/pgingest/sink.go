@@ -274,11 +274,7 @@ func (w *pageWriter) keys() error {
 		if !w.fresh(k.No) {
 			continue
 		}
-		var types []int
-		var sigs [][]byte
-		for _, p := range parents[at{k.No, k.Feed, k.Ord}] {
-			types, sigs = append(types, p.TypeNo), append(sigs, p.SigHash[:])
-		}
+		types, sigs := ingest.AncestorArrays(parents[at{k.No, k.Feed, k.Ord}])
 		var cand, ancTypes, ancSigs any
 		if k.Cand != "" {
 			cand = k.Cand

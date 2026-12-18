@@ -58,6 +58,17 @@ func (m *MemLedger) Split(_ context.Context, _ graph.KGID, absorbed string, seq 
 	return nil
 }
 
+// Recontext implements Ledger: a memory KG has no index.
+func (m *MemLedger) Recontext(_ context.Context, _ graph.KGID, rec MergeRecord, _ KeyRules) (RecontextResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur, ok := m.records[rec.Absorbed]; ok {
+		cur.Recontexted = true
+		m.records[rec.Absorbed] = cur
+	}
+	return RecontextResult{}, nil
+}
+
 // HeldLines implements Ledger: a memory KG has no index.
 func (m *MemLedger) HeldLines(context.Context, graph.KGID, MergeRecord, []string) ([]HeldLine, error) {
 	return nil, nil

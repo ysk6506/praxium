@@ -68,6 +68,8 @@ type MergeRecord struct {
 	Type, Survivor, Absorbed, State string
 	MergeSeq, SplitSeq              int64
 	Identifiers                     []graph.IdentifierRecord
+	// Recontexted says the children of the absorbed object have had the lines under the survivor that Recontext makes (ADR-0263).
+	Recontexted bool
 }
 
 // ApplyKey is what a pair is kept by in the ledger of the application: the type of its decision and its two objects.
@@ -86,6 +88,11 @@ type Ledger interface {
 	// Split gives the lines of the index the merge moved back to the absorbed object, marks the records of the absorbed object as starting records of the next compute and
 	// marks the record as split. It does the same again without harm.
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
+	// Recontext makes, for the children whose key has the absorbed object of a merged record for a parent, the lines under the survivor (the object the absorbed one went into, at
+	// the end of the chain of merges), and writes the list of what it made in the record, which a split takes away. A line that the survivor has already, of another child, is
+	// not made: the two children are raised as a candidate with the reason EvidenceSameKeyUnderMergedParents. It does nothing for a record that has the list already, so a second call
+	// is harmless, and it deletes nothing.
+	Recontext(ctx context.Context, kg graph.KGID, rec MergeRecord, rules KeyRules) (RecontextResult, error)
 	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
 	// whose change made it.
 	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
@@ -131,6 +138,9 @@ type Reconciler struct {
 // Summary says what a pass did.
 type Summary struct {
 	Merged, Split, Waiting, Refused, Contradicted, Mirrored int
+	// Recontexted is how many lines of the index the pass gave to the children of merged parents, and Raised how many pairs of children it raised as candidates because the
+	// survivor had a child of the same key already (ADR-0263).
+	Recontexted, Raised int
 }
 
 func (r *Reconciler) now() time.Time {
@@ -155,6 +165,9 @@ func (r *Reconciler) Pass(ctx context.Context, kg graph.KGID) (Summary, error) {
 	}
 	recs, err := r.Ledger.Records(ctx, kg)
 	if err != nil {
+		return sum, err
+	}
+	if err := r.mend(ctx, kg, recs, &sum); err != nil {
 		return sum, err
 	}
 	w := newWork(rows, recs)

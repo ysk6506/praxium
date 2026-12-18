@@ -43,7 +43,7 @@ type keyLine struct {
 func (s *Store) Records(ctx context.Context, kg graph.KGID) ([]duplicates.MergeRecord, error) {
 	var out []duplicates.MergeRecord
 	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-		rows, e := tx.QueryContext(ctx, `SELECT type_id, survivor, absorbed, state, merge_seq, COALESCE(split_seq, 0), identifiers FROM dup_merge WHERE kg_id = $1 ORDER BY absorbed`, kg.String())
+		rows, e := tx.QueryContext(ctx, `SELECT type_id, survivor, absorbed, state, merge_seq, COALESCE(split_seq, 0), identifiers, moves IS NOT NULL FROM dup_merge WHERE kg_id = $1 ORDER BY absorbed`, kg.String())
 		if e != nil {
 			return e
 		}
@@ -51,7 +51,7 @@ func (s *Store) Records(ctx context.Context, kg graph.KGID) ([]duplicates.MergeR
 		for rows.Next() {
 			var rec duplicates.MergeRecord
 			var ids []byte
-			if e := rows.Scan(&rec.Type, &rec.Survivor, &rec.Absorbed, &rec.State, &rec.MergeSeq, &rec.SplitSeq, &ids); e != nil {
+			if e := rows.Scan(&rec.Type, &rec.Survivor, &rec.Absorbed, &rec.State, &rec.MergeSeq, &rec.SplitSeq, &ids, &rec.Recontexted); e != nil {
 				return e
 			}
 			if e := json.Unmarshal(ids, &rec.Identifiers); e != nil {
@@ -93,6 +93,7 @@ func (s *Store) Merged(ctx context.Context, kg graph.KGID, rec duplicates.MergeR
 				merge_seq = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.merge_seq ELSE EXCLUDED.merge_seq END,
 				keys = CASE WHEN jsonb_array_length(EXCLUDED.keys) = 0 AND dup_merge.state = 'merged' THEN dup_merge.keys ELSE EXCLUDED.keys END,
 				identifiers = CASE WHEN jsonb_array_length(EXCLUDED.identifiers) = 0 AND dup_merge.state = 'merged' THEN dup_merge.identifiers ELSE EXCLUDED.identifiers END,
+				moves = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.moves ELSE NULL END,
 				applied_at = now()`,
 			kg.String(), rec.Type, rec.Survivor, rec.Absorbed, rec.MergeSeq, jsonText(keys), jsonText(ids))
 		return e
@@ -140,8 +141,8 @@ func (s *Store) Split(ctx context.Context, kg graph.KGID, absorbed string, seq i
 			return e
 		}
 		var survivor string
-		var raw []byte
-		e = tx.QueryRowContext(ctx, `SELECT survivor, keys FROM dup_merge WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed).Scan(&survivor, &raw)
+		var raw, moves []byte
+		e = tx.QueryRowContext(ctx, `SELECT survivor, keys, moves FROM dup_merge WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed).Scan(&survivor, &raw, &moves)
 		if e == sql.ErrNoRows {
 			return kernel.Errorf(graph.CodeBatchInvalid, "no merge of %s is recorded", absorbed)
 		}
@@ -168,7 +169,10 @@ func (s *Store) Split(ctx context.Context, kg graph.KGID, absorbed string, seq i
 		if e := markRecords(ctx, tx, schema, kg, top); e != nil {
 			return e
 		}
-		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, applied_at = now() WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed, seq)
+		if e := dropMoves(ctx, tx, schema, moves); e != nil {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, moves = '[]'::jsonb, applied_at = now() WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed, seq)
 		return e
 	})
 	return pgconn.DBErr(err, "write the record of a split")

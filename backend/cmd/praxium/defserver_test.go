@@ -97,7 +97,7 @@ func TestDsvAnImportOverAServerIsOneProposal(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("import over a server: %d\n%s%s", code, out, errOut)
 	}
-	want := []string{"GET /v1/source-definitions/src_dsv", "GET /v1/mapping-definitions/src_dsv", "POST /v1/branches", "POST /v1/branches/b-1/items:batch", "POST /v1/proposals/p-1:request-review"}
+	want := []string{"GET /v1/source-definitions/src_dsv", "GET /v1/mapping-definitions/src_dsv", "POST /v1/branches", "POST /v1/branches/b-1/items:batch", "POST /v1/proposals/p-1:request-review", "GET /v1/proposals/p-1"}
 	if got := strings.Join(srv.paths(), "|"); got != strings.Join(want, "|") {
 		t.Fatalf("the calls:\n%s", got)
 	}

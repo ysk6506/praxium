@@ -126,6 +126,7 @@ func (r *identRun) t(table string) string { return r.sp.Ref(table) }
 // the keys of the model, for the feeds of every source whose plan was given (a feed is by the source and its number).
 func (r *identRun) feedSQL() string {
 	var srcs, nos, creates, retires, names, ks, kf, ko, km []string
+	var cs, cf, co, cb, cl []string
 	feeds := append([]ingest.IdentifyFeed(nil), r.st.Feeds...)
 	sort.Slice(feeds, func(i, j int) bool {
 		if feeds[i].SrcNo != feeds[j].SrcNo {
@@ -139,13 +140,19 @@ func (r *identRun) feedSQL() string {
 		for _, k := range f.Keys {
 			ks, kf = append(ks, strconv.FormatInt(f.SrcNo, 10)), append(kf, strconv.Itoa(f.Feed))
 			ko, km = append(ko, strconv.Itoa(k.Ord)), append(km, strconv.Itoa(k.ModelOrd))
+			for i, label := range k.Contexts {
+				cs, cf, co = append(cs, strconv.FormatInt(f.SrcNo, 10)), append(cf, strconv.Itoa(f.Feed)), append(co, strconv.Itoa(k.Ord))
+				cb, cl = append(cb, strconv.Itoa(i+1)), append(cl, `"`+strings.NewReplacer(`\`, `\\`, `"`, `\"`, `'`, `''`).Replace(label)+`"`)
+			}
 		}
 	}
 	arr := func(items []string, typ string) string { return "'{" + strings.Join(items, ",") + "}'::" + typ + "[]" }
 	return "feeds AS (SELECT src_no, feed_no, creates, name_col, retires FROM unnest(" + arr(srcs, "int") + ", " + arr(nos, "int") + ", " + arr(creates, "boolean") + ", " + arr(names, "int") +
 		", " + arr(retires, "boolean") + ") AS f(src_no, feed_no, creates, name_col, retires)), " +
 		"kord AS (SELECT src_no, feed_no, key_ord, model_ord FROM unnest(" + arr(ks, "int") + ", " + arr(kf, "int") + ", " + arr(ko, "int") + ", " + arr(km, "int") +
-		") AS k(src_no, feed_no, key_ord, model_ord))"
+		") AS k(src_no, feed_no, key_ord, model_ord)), " +
+		"kc AS (SELECT src_no, feed_no, key_ord, branch, label FROM unnest(" + arr(cs, "int") + ", " + arr(cf, "int") + ", " + arr(co, "int") + ", " + arr(cb, "int") + ", " + arr(cl, "text") +
+		") AS c(src_no, feed_no, key_ord, branch, label))"
 }
 
 // planSources is the sources whose plan was given, as the literal of an array of their numbers.

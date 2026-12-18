@@ -360,7 +360,8 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 이전 `ingest run
 - 행은 칸이 모두 찬 규칙의 키를 만든다. 만들 수 있는 키가 없으면 `missing_identity`이다. 이미 아는 키가 있으면 그 객체이고, 없고 피드가 객체를 만들면 첫 키로 새 객체를 만든다.
 - **`key_name`은 라벨일 뿐이다.** 메시지에 키를 가리킬 때만 쓰고 어느 객체인지 알아보는 데는 끼지 않는다. 객체가 같은지는 타입과 키를 이룬 속성(또는 식별자 방식)의 순서와 값으로만 정해진다. 같은 객체를 가리키는 두 피드 가운데 한쪽에만 `key_name`을 주거나 서로 다른 이름을 줘도 같은 객체이다.
 - 키가 둘이 서로 다른 객체를 가리키면 `identity_conflict`이다. 식별자 하나가 이미 다른 객체의 것이어도 같다.
-- **문맥 구성 요소(새 수집 흐름 전용).** `components`의 첫 항목은 `{ "context": "LOCATED_IN", "parent": { "object_type": "Building", "identity": [ ... ] } }`처럼 부모를 가리키는 문맥일 수 있다. 문맥은 부모 객체가 같은 것을 키의 일부로 삼는다(예: 같은 이름의 방도 다른 층에 있으면 다른 객체). `parent.identity`는 부모 타입의 키를 같은 규칙으로 쓰며 문맥을 다시 포함할 수 있지만 깊이는 4단계까지이다. 링크 타입은 자식과 부모 타입을 연결해야 하고, 집합 키만 가진 타입은 쓸 수 없으며, 같은 피드에 같은 링크 타입의 링크 정의를 함께 적을 수 없다(문맥이 그 링크도 만든다). 지금의 `ingest` 명령은 문맥 구성 요소를 받지 않고 거절한다. 새 흐름의 컴파일(`CompileScale`)만 받으며 그 오류 코드는 `mapping.identity.context_*`, `mapping.identity.set_key_unsupported`, `mapping.link.duplicates_context`이다. 새 흐름은 문맥이 부모를 찾은 행마다 그 객체에서 바로 위 부모로 그 링크 타입의 링크를 만든다(근거는 피드의 것).
+- **문맥 구성 요소(새 수집 흐름 전용).** `components`는 `{ "context": "LOCATED_IN", "parent": { "object_type": "Building", "identity": { ... } } }`처럼 부모를 가리키는 문맥으로 시작할 수 있다. 문맥은 부모 객체가 같은 것을 키의 일부로 삼는다(예: 같은 이름의 방도 다른 층에 있으면 다른 객체). `parent.identity`는 부모 타입의 키를 같은 규칙으로 쓴다(키 하나를 담은 객체이고 목록이 아니다). 부모의 키에 다시 문맥이 있으면 깊이 4단계까지 중첩하고, 부모의 키에는 문맥을 하나만 쓴다. **문맥은 한 키에 세 개까지** 쓴다. 모델이 그 키에 적은 순서대로 속성보다 앞에 놓는다(`UsageLimit`의 키는 `MANAGED_BY`의 스케줄러, `APPLIES_TO`의 대상, `limit_kind` 순이다). 링크 타입은 자식과 부모 타입을 연결해야 하고, 집합 키(`MlagDomain`, `Tunnel`, `OverlaySegment`, `OnCallSchedule`, `Contract`의 유일한 키)는 쓸 수 없으며, 같은 피드에 같은 링크 타입의 링크 정의를 함께 적을 수 없다(문맥이 그 링크도 만든다). 지금의 `ingest` 명령은 문맥 구성 요소를 받지 않고 거절한다. 새 흐름의 컴파일(`CompileScale`)만 받으며 그 오류 코드는 `mapping.identity.context_*`, `mapping.identity.set_key_unsupported`, `mapping.link.duplicates_context`이다. 새 흐름은 문맥이 부모를 찾은 행마다 그 객체에서 그 부모로 그 링크 타입의 링크를 만든다(근거는 피드의 것). 부모가 없는 행은 객체를 만들지 않고 `context_parent_missing`이다.
+- **부모의 타입이 여럿인 문맥은 타입마다 피드를 쓴다.** `UsageSummary`의 `APPLIES_TO`는 `Queue`, `Person`, `Team`, `Project`, `ApplicationService`를 가리킬 수 있다. 피드 하나의 부모 타입은 하나이므로 대상 타입마다 피드를 하나씩 쓰고, 행이 대상의 키 칸(`project_code`나 `service_code`)을 직접 가지면 한 행으로 된다. 대상이 어느 타입인지 모르는 하나의 데이터셋은 타입별로 나눈 데이터셋(정제)으로 읽는다. 대상 객체는 다른 데이터셋이나 다른 소스가 만들어도 된다. 아직 없으면 그 행은 `context_parent_missing`이거나 그 소스를 기다린다(3.4).
 - **스킴과 속성을 함께 가진 키(새 수집 흐름 전용).** 모델의 키가 속성이면서 스킴도 이름 지으면(`Bmc`의 `mac_address`와 `bmc_mac`) `{ "scheme": "bmc_mac", "components": [ { "property": "mac_address", "column": "mac" } ] }`처럼 함께 쓴다. 자기 `column`은 없고, 키는 속성으로 만들며, 식별자는 `identifiers`로 따로 준다. 지금의 `ingest` 명령은 거절한다.
 
 ### 4.2 identifiers
@@ -554,6 +555,75 @@ praxium --endpoint <주소> --token <토큰> query get --include identifiers --i
 ```
 
 두 번째 명령은 서버 4대를, 세 번째는 `web-01`과 식별자 `bmc_mac 02005e000001`을 보여 준다. 식별자는 정규화한 값(구분자 없는 소문자)으로 찾는다.
+
+## 7-1. 따라 하기: GPU 수요에서 사용량까지 수집만으로 (ADR-0262)
+
+수요 신청에서 사용 요약까지를 소스 둘(CSV와 HTTP)로 수집하고 `allotment_status`로 확인한다. 값은 모두 만든 것이다. 같은 흐름을 지키는 시험은 `backend/cmd/praxium/gpu_flow_pg_test.go`다.
+
+**1. 계획과 입고, 한도는 CSV 소스(`src_plan`)로 준다.** 데이터셋마다 파일 하나다.
+
+```
+demand.csv   demand_id,case_id,purpose,kind,qty,state          D-1,C-1,training,gpu,4,approved
+case.csv     case_id,review                                    C-1,approved
+allot.csv    allot_id,case_id,kind,qty,state,project,service   A-1,C-1,gpu,4,active,proj-alpha,
+order.csv    po_id,allot_id,ordered,received,state             PO-1,A-1,4,4,received
+server.csv   asset,mfr,serial,po_id                            srv-1,Acme,SN-100,PO-1
+gpu.csv      serial,mfr,server_mfr,server_serial               G-1,Acme,Acme,SN-100
+sched.csv    sid,fam,cluster                                   sched-1,hpc_batch,c1
+project.csv  code                                              proj-alpha
+limit_p.csv  limit_id,fam,cluster,project,kind,resource,amount,allot_id   L-1,hpc_batch,c1,proj-alpha,quota,gpu,8,A-1
+```
+
+식별자 방식이 `planning_record_id`인 타입(`DemandRequest`, `InvestmentCase`, `CapacityAllotment`, `PurchaseOrder`)은 `{ "scheme": "planning_record_id", "column": "demand_id" }`로 알아본다. 서로 이어 주는 링크는 링크 정의(3.3)가 만든다.
+
+```json
+"links": [
+  { "id": "l_cover",  "link_type": "COVERED_BY",  "from": { "feed": "f_demand", "columns": ["case_id"] },  "to": { "feed": "f_case",  "columns": ["case_id"] },  "condition": "same_key", "basis": "declared" },
+  { "id": "l_fund",   "link_type": "FUNDED_BY",   "from": { "feed": "f_allot",  "columns": ["case_id"] },  "to": { "feed": "f_case",  "columns": ["case_id"] },  "condition": "same_key", "basis": "declared" },
+  { "id": "l_order",  "link_type": "FULFILLS",    "from": { "feed": "f_order",  "columns": ["allot_id"] }, "to": { "feed": "f_allot", "columns": ["allot_id"] }, "condition": "same_key", "basis": "declared" },
+  { "id": "l_arrive", "link_type": "FULFILLS",    "from": { "feed": "f_server", "columns": ["po_id"] },    "to": { "feed": "f_order", "columns": ["po_id"] },    "condition": "same_key", "basis": "declared" },
+  { "id": "l_part",   "link_type": "PART_OF",     "from": { "feed": "f_gpu", "columns": ["server_mfr", "server_serial"] }, "to": { "feed": "f_server", "columns": ["mfr", "serial"] }, "condition": "same_key", "basis": "declared" },
+  { "id": "l_apply",  "link_type": "APPLIES_TO",  "from": { "feed": "f_allot",  "columns": ["project"] },  "to": { "feed": "f_project", "columns": ["code"] }, "condition": "same_key", "basis": "declared" },
+  { "id": "l_enforce","link_type": "ENFORCES",    "from": { "feed": "f_limit_p","columns": ["allot_id"] }, "to": { "feed": "f_allot", "columns": ["allot_id"] }, "condition": "same_key", "basis": "declared" }
+]
+```
+
+**2. 사용 한도(`UsageLimit`)의 키는 문맥이 둘이다.** 스케줄러와 한도가 걸리는 대상이다. 두 부모의 키 칸이 한 행에 있으면 된다. 같은 피드에서 `MANAGED_BY`와 `APPLIES_TO`의 링크 정의는 쓰지 않는다(문맥이 두 링크를 만든다). 대상이 서비스인 한도는 부모 타입이 `ApplicationService`인 피드를 하나 더 쓴다.
+
+```json
+{ "id": "f_limit_p", "dataset": "ds_limit_p", "object_type": "UsageLimit", "creates_objects": true, "basis": "declared",
+  "attributes": [ { "attribute": "name", "column": "limit_id" }, { "attribute": "limit_kind", "column": "kind" },
+                  { "attribute": "resource_kind", "column": "resource" }, { "attribute": "amount", "column": "amount" } ],
+  "identity": [ { "components": [
+    { "context": "MANAGED_BY", "parent": { "object_type": "Scheduler", "identity": { "components": [
+        { "property": "scheduler_family", "column": "fam" }, { "property": "cluster_name", "column": "cluster" } ] } } },
+    { "context": "APPLIES_TO", "parent": { "object_type": "Project", "identity": { "components": [
+        { "property": "project_code", "column": "project" } ] } } },
+    { "property": "limit_kind", "column": "kind" } ] } ] }
+```
+
+**3. 스케줄러가 주는 작업, 할당, 사용 요약은 HTTP 소스(`src_sched`)로 준다.** `UsageSummary`의 키는 대상, 기간 시작, 자원 종류, 목적이다. 대상이 프로젝트인 행과 서비스인 행은 피드를 따로 쓴다(4.1).
+
+```json
+{ "id": "f_use_p", "dataset": "ds_use_p", "object_type": "UsageSummary", "creates_objects": true, "basis": "declared",
+  "attributes": [ { "attribute": "name", "column": "row_id" }, { "attribute": "period_start", "column": "period" },
+                  { "attribute": "resource_kind", "column": "resource" }, { "attribute": "workload_purpose", "column": "purpose" },
+                  { "attribute": "amount_used", "column": "hours" } ],
+  "identity": [ { "components": [
+    { "context": "APPLIES_TO", "parent": { "object_type": "Project", "identity": { "components": [ { "property": "project_code", "column": "project" } ] } } },
+    { "property": "period_start", "column": "period" }, { "property": "resource_kind", "column": "resource" },
+    { "property": "workload_purpose", "column": "purpose" } ] } ] }
+```
+
+작업(`Job`)은 `MANAGED_BY`의 스케줄러와 `job_number`, `submitted_at`으로, 할당(`Allocation`)은 `PART_OF`의 작업(그 키를 중첩해 쓴다)과 `resource_set`으로 알아본다.
+
+**4. 순서와 확인.** 프로젝트와 스케줄러를 만드는 `src_plan`을 먼저 읽고 `src_sched`를 읽는다(거꾸로 읽으면 사용 요약 행이 프로젝트를 기다린다). 그다음 질의로 읽는다.
+
+```
+POST /v1/kgs/main/queries:run   {"sql": "SELECT * FROM allotment_status ORDER BY name"}
+```
+
+배분마다 `ordered`, `received`, `installed_gpus`(입고한 서버의 GPU와 GPU 자체), `limit_total`(그 배분을 `ENFORCES`하는 같은 자원 종류의 한도의 합), `status`(`not_ordered`, `awaiting_receipt`, `awaiting_install`, `ready`)가 나온다. `used_gpu_hours`(배분의 대상에 걸린 `gpu_hour` 사용 요약의 합)는 `amount_used`가 제한 값이라서 제한 값을 읽을 수 있는 등급의 호출자에게만 있다. 사용 요약은 스트림 이벤트(8)로도 받을 수 있고 같은 키로 같은 대상에 이어진다.
 
 ## 8. 스트림 입구: 객체의 상태를 몇 초 단위로 받기 (ADR-0227)
 

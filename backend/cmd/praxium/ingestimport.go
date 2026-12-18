@@ -326,39 +326,6 @@ func docIDs(docs []importDoc) []string {
 	return out
 }
 
-// printImportFailure writes why nothing was stored. The errors of the definitions come one to a line: those of the
-// files with the file, those of the set with the document and its id; the last line counts them.
-func printImportFailure(stderr io.Writer, err error, f importFlags) {
-	var lines []string
-	omitted := 0
-	if se, ok := ingest.SetErrorsOf(err); ok {
-		for _, e := range se.List {
-			lines = append(lines, e.Line())
-		}
-		omitted = se.Omitted
-	} else if de, ok := ingest.DefinitionErrorsOf(err); ok {
-		for _, e := range de.List {
-			file := f.source
-			if e.Document == ingest.DocumentMapping {
-				file = f.mapping
-			}
-			where := ""
-			if e.Pointer != "" {
-				where = " at " + e.Pointer
-			}
-			lines = append(lines, e.Document+" definition "+file+where+": "+e.Message)
-		}
-		omitted = de.Omitted
-	} else {
-		fmt.Fprintf(stderr, "praxium: %s\n", errText(err))
-		return
-	}
-	for _, l := range lines {
-		fmt.Fprintf(stderr, "praxium: %s\n", l)
-	}
-	fmt.Fprintf(stderr, "praxium: nothing was stored: %d problems found in the definitions\n", len(lines)+omitted)
-}
-
 // storedIngestion is what a set holds of ingestion: the items by kind and name, and the documents.
 type storedIngestion struct {
 	items    map[string]map[string]definitions.ResolvedItem

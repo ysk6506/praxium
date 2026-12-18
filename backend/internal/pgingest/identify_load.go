@@ -344,11 +344,7 @@ func (c *identCopies) flush(ctx context.Context, tx *sql.Tx, sp pgschema.Space) 
 
 // addKey sends a key with the types and signatures of its parents.
 func (c *identCopies) addKey(rid int64, k ingest.StageKey, parents []ingest.StageParent) error {
-	var types []int
-	var sigs [][]byte
-	for _, p := range parents {
-		types, sigs = append(types, p.TypeNo), append(sigs, append([]byte(nil), p.SigHash[:]...))
-	}
+	types, sigs := ingest.AncestorArrays(parents)
 	var cand, at, as any
 	if k.Cand != "" {
 		cand = k.Cand

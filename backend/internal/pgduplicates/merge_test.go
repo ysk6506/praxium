@@ -91,6 +91,57 @@ func TestAMergeMovesTheLinesOfTheIndexAndASplitGivesThemBack(t *testing.T) {
 	}
 }
 
+// limitOf is the upsert of a usage limit under a scheduler for a project: its key has two contexts (ADR-0262).
+func (r *rig) limitOf(scheduler, project graph.ObjectID, name string) graph.ObjectUpsert {
+	t, _ := r.fx.Reg.ObjectTypeByName("UsageLimit")
+	return graph.ObjectUpsert{Type: t.ID, Name: name, Key: []graph.KeyPart{
+		{Kind: graph.PartContext, Ref: "lt.managed_by", Objects: []graph.ObjectID{scheduler}},
+		{Kind: graph.PartContext, Ref: "lt.applies_to", Objects: []graph.ObjectID{project}},
+		{Kind: graph.PartProperty, Ref: "pr.usage_limit.limit_kind", Value: "quota"}}}
+}
+
+// [REQ-1987]
+// The lines of the index of an object whose key has two contexts move to the survivor in a merge and come back in a split as the lines of any other object do: the
+// ledger moves them by type, first parent and signature, and the signature already holds the second parent (ADR-0262, ADR-0255).
+func TestAMergeMovesTheLinesOfAKeyWithTwoContextsAndASplitGivesThemBack(t *testing.T) {
+	r := newRig(t)
+	st, _ := r.fx.Reg.ObjectTypeByName("Scheduler")
+	pt, _ := r.fx.Reg.ObjectTypeByName("Project")
+	sched, _ := graph.NewObjectID(st.ID, []graph.KeyPart{{Kind: graph.PartProperty, Ref: "pr.scheduler.cluster_name", Value: "c1"}})
+	p1, _ := graph.NewObjectID(pt.ID, []graph.KeyPart{{Kind: graph.PartProperty, Ref: "pr.project.project_code", Value: "P1"}})
+	p2, _ := graph.NewObjectID(pt.ID, []graph.KeyPart{{Kind: graph.PartProperty, Ref: "pr.project.project_code", Value: "P2"}})
+	a, b := r.limitOf(sched, p1, "limit a"), r.limitOf(sched, p2, "limit b")
+	r.apply(a, b)
+	aid, _ := graph.NewObjectID(a.Type, a.Key)
+	bid, _ := graph.NewObjectID(b.Type, b.Key)
+	if aid == bid || r.keysOf(aid.String()) != 1 || r.keysOf(bid.String()) != 1 {
+		t.Fatalf("the two limits differ in the second parent only: %d and %d lines", r.keysOf(aid.String()), r.keysOf(bid.String()))
+	}
+	if err := r.app.Release(r.ctx, r.lease); err != nil {
+		t.Fatal(err)
+	}
+	rows, store := &duplicates.StaticDecisions{}, newDupStore(r)
+	job := r.job(rows, store)
+	x, y := duplicates.Pair(aid, bid)
+	row := func(verdict string) duplicates.Decision {
+		return duplicates.Decision{TypeID: a.Type.String(), TypeName: "UsageLimit", Row: duplicates.ExceptionRow{Pair: []string{x.String(), y.String()}, Verdict: verdict, Survivor: aid.String(), Reason: "one limit"}}
+	}
+	rows.Set(row("same"))
+	if sum, err := job.Pass(r.ctx, r.kg.ID); err != nil || sum.Merged != 1 {
+		t.Fatalf("merge: %+v %v", sum, err)
+	}
+	if r.keysOf(aid.String()) != 2 || r.keysOf(bid.String()) != 0 {
+		t.Fatalf("the index after the merge: %d and %d lines", r.keysOf(aid.String()), r.keysOf(bid.String()))
+	}
+	rows.Set(row("different"))
+	if sum, err := job.Pass(r.ctx, r.kg.ID); err != nil || sum.Split != 1 {
+		t.Fatalf("split: %+v %v", sum, err)
+	}
+	if r.keysOf(aid.String()) != 1 || r.keysOf(bid.String()) != 1 {
+		t.Fatalf("the index after the split: %d and %d lines", r.keysOf(aid.String()), r.keysOf(bid.String()))
+	}
+}
+
 // dupStore is the store of the database the job is given, as one value.
 type dupStore struct{ *pgduplicates.Store }
 

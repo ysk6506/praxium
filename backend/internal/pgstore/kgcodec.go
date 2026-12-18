@@ -31,7 +31,8 @@ func keyJSON(key []graph.KeyPart) (any, error) { return graph.EncodeKey(key) }
 // keySignature is what the identification index (object_key) keeps of a key: the context object that the key
 // hangs from (its first component, when it is a context; the object is found by ref and its number is ctx_no,
 // 0 when there is none), the hash of the shape of the key and the values of the components that are not a
-// context (16 bytes, the same rule as the ids), and the text the hash was made from. A key made of a set
+// context (16 bytes, the same rule as the ids; with the ids of the parents of the contexts after the first mixed
+// in, ADR-0262), and the text the hash was made from. A key made of a set
 // has no place in the index. A key that has no parts has none either.
 func keySignature(key []graph.KeyPart) (ctx string, hash []byte, sig string, ok bool, err error) {
 	if len(key) == 0 {
@@ -39,6 +40,7 @@ func keySignature(key []graph.KeyPart) (ctx string, hash []byte, sig string, ok 
 	}
 	shape := make([]any, 0, len(key))
 	values := make([]any, 0, len(key))
+	var later []string
 	for _, p := range key {
 		switch p.Kind {
 		case graph.PartSet:
@@ -47,7 +49,11 @@ func keySignature(key []graph.KeyPart) (ctx string, hash []byte, sig string, ok 
 			if len(p.Objects) != 1 {
 				return "", nil, "", false, nil
 			}
-			ctx = p.Objects[0].String()
+			if ctx == "" {
+				ctx = p.Objects[0].String()
+			} else {
+				later = append(later, p.Objects[0].String())
+			}
 			shape = append(shape, []any{string(p.Kind), p.Ref})
 		default:
 			shape = append(shape, []any{string(p.Kind), p.Ref})
@@ -59,5 +65,5 @@ func keySignature(key []graph.KeyPart) (ctx string, hash []byte, sig string, ok 
 		return "", nil, "", false, err
 	}
 	text, err := marshal([]any{shape, values})
-	return ctx, sum[:16], string(text), true, err
+	return ctx, graph.MixKeySignature(sum[:graph.KeySignatureSize], later), string(text), true, err
 }
