@@ -35,6 +35,8 @@ decision_hash: 709cd03a5340f073
 amended_by:
   - adr: "0102"
     what: 수신이 데이터셋마다 남기는 수 줄에 완전성 세 갈래(`coverage`)를 더하는 것
+  - adr: "0259"
+    what: 결정 7의 새 소스에 켜는 표시(데이터가 있는 KG에 붙인 소스는 전체 계산 표시를 켜지 않는다)
 ---
 # ADR-0098 새 수집 흐름의 수신 단계와 실행 기록 — 새 유닛 `adapter.pgingest`
 

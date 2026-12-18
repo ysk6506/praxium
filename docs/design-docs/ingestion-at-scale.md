@@ -110,7 +110,7 @@ follows:
 ### 5.3 공용 스키마
 
 - `sync_run`: `run_no`(시퀀스. `opened_seq`로 써요), KG, 소스, 종류(전체 수집, 그리고 뒤에 더할 증분과 스트림을 위한 값), 트리거, 적용 방식, 단계, 이어 갈 위치(데이터셋과 페이지와 토큰, 계산의 일과 구간, 변동 값의 구간, 정리의 일과 구간), 건수, 적용 id, 정의 세트, 소유자와 시도 번호와 리스, 시각, 끝난 이유(설정의 문제, 일시적인 문제, 제품의 문제 세 분류예요). 부분 유일 인덱스가 둘이에요(4절: `sync_run_one_open_per_source`, `sync_run_one_working_per_kg`). 공용 테이블은 마이그레이션 `0006`이 만들어요.
-- `source_state`: 소스의 `src_no`(DB 전체에서 하나뿐인 번호), KG, "전체 다시 수신"과 "전체 계산" 표시(새 소스는 둘 다 켜져 있어요), 마지막으로 적용한 정의 세트. `source_dataset`: `dataset_no`, 마지막 완전한 수집의 **캡처 해시**와 선언의 리비전(같은 바이트이면 건너뛰는 최적화를 위한 값), 선언의 지문(`decl_hash`: 칸의 모양을 정하는 선언의 해시. 칼럼의 변환과, 단계를 읽는 데이터셋이 읽는 단계의 `items`와 값을 받는 경로·변환이 든다. 실행이 수신을 시작할 때 달라졌으면 리비전을 올린다, [ADR-0237](adr/0237-numbers-and-sets-that-guard-a-run-follow-the-declaration-and-the-content-not-the-runs-own-numbers.md), [ADR-0251](adr/0251-http-source-language-completed-post-in-a-step-transform-of-the-values-taken-fingerprint-with-the-transforms-and-the-deep-read-held-by-tests.md)), 커서(증분과 스트림을 위한 값).
+- `source_state`: 소스의 `src_no`(DB 전체에서 하나뿐인 번호), KG, "전체 다시 수신"과 "전체 계산" 표시(새 소스는 "전체 다시 수신"이 켜져 있어요. "전체 계산"은 그 KG에서 정의 세트를 적용한 소스가 없을 때만 켜져요. 데이터가 있는 KG에 붙인 소스는 첫 실행도 자기 레코드만 식별해요, [ADR-0259](adr/0259-identifier-decisions-do-not-depend-on-memory-and-a-new-source-put-to-a-kg-with-data-does-not-compute-everything.md)), 마지막으로 적용한 정의 세트. `source_dataset`: `dataset_no`, 마지막 완전한 수집의 **캡처 해시**와 선언의 리비전(같은 바이트이면 건너뛰는 최적화를 위한 값), 선언의 지문(`decl_hash`: 칸의 모양을 정하는 선언의 해시. 칼럼의 변환과, 단계를 읽는 데이터셋이 읽는 단계의 `items`와 값을 받는 경로·변환이 든다. 실행이 수신을 시작할 때 달라졌으면 리비전을 올린다, [ADR-0237](adr/0237-numbers-and-sets-that-guard-a-run-follow-the-declaration-and-the-content-not-the-runs-own-numbers.md), [ADR-0251](adr/0251-http-source-language-completed-post-in-a-step-transform-of-the-values-taken-fingerprint-with-the-transforms-and-the-deep-read-held-by-tests.md)), 커서(증분과 스트림을 위한 값).
 - 옮기지 않는 것은 `Closed`, `IngestSeq`, `ObjectInfo.Type`이에요(읽는 곳이 없어요).
 
 ## 6. 알려진 한계와 가정
@@ -192,6 +192,7 @@ follows:
 2. **식별자를 정하는 문장의 중첩 루프**: 그 문장 하나만 `enable_nestloop`를 끄고 계획한다. 20만 객체에서 페이지마다 356초이던 것이 식별 단계 전체 42초가 됐다.
 3. **격리가 같은 식별자의 객체를 찾는 문장**: 자기 자신과의 조인 대신 창 함수(`count(*) OVER`)로 센다. 20만 객체의 격리 단계 86초가 8초가 됐다.
 4. **링크 페이지가 이미 센 키를 찾는 표(`calc_tokey`)의 통계**: 이 표는 넣기만 해서 서버가 크기를 늦게 측정한다. 20만 객체의 한 페이지(문장 하나, 48초)이 표를 "수백 행"으로 보고 키마다 표 전체를 읽는 계획을 골랐다. 그 페이지의 계획을 서버가 쓰던 통계 그대로 뽑으니 키 조건 일부(`src_no`)만 쓰는 인덱스 읽기였고, `ANALYZE` 한 번 뒤에는 세 조건을 다 쓰는 인덱스 찾기(행 1개)로 바뀌었다. 키를 넣은 페이지가 바로 `ANALYZE`를 하게 해서 링크 단계 70초가 22초가 됐다.
+5. **식별자를 정하는 문장의 부분 질의**: 조건 하나 안의 부분 질의 둘(`EXISTS ... OR EXISTS ...`)이 한 페이지의 후보 집합을 행마다 다시 읽었다. 집합이 `work_mem`에 들어가면 서버가 해시로 바꿔 빠르고, 들어가지 못하면 15만 건의 페이지에서 13분 넘게 걸렸다. 부분 질의를 합류와 인덱스 조회로 바꿔 계획이 메모리에 달리지 않게 했고(원본 비교의 같은 모양도 같이), 객체를 다시 계산하는 문장이 작은 실행이 남긴 통계 때문에 객체마다 레코드 표를 훑던 것도 번호로 한 참조씩 찾게 했고, 데이터가 있는 KG에 붙인 새 소스의 첫 실행이 모든 레코드를 다시 식별하던 것도 그치게 했다([ADR-0259](adr/0259-identifier-decisions-do-not-depend-on-memory-and-a-new-source-put-to-a-kg-with-data-does-not-compute-everything.md)).
 
 모두 같은 모양의 원인이다. 한 페이지(1만 행쯤)을 읽는 문장이 크기를 잘못 본 집합(행 비교의 범위, `DISTINCT ON`, 묶은 사본, 글자로 넘긴 배열, 통계가 없는 표)을 놓고 중첩 루프를 골라서 페이지마다 한 번이 아니라 행마다 한 번 읽었다. 그래서 규모의 제곱으로 늘었다. 새 문장을 쓸 때도 이런 집합을 서로 잇거나 `ANY`에 형 변환한 배열을 넘기지 않고, 넣기만 하는 표를 페이지마다 물어보면 페이지가 끝날 때 `ANALYZE`를 한다. KG의 내용은 그대로이고 기존 테스트가 같은 그래프 해시와 보고를 확인한다.
 

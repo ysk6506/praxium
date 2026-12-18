@@ -98,22 +98,35 @@ func (r *identRun) claimsSQL(cond string) string {
 		names[i] = `"` + strings.ReplaceAll(name, `"`, `\"`) + `"`
 	}
 	sch := "sch AS (SELECT name, no FROM unnest('{" + strings.Join(names, ",") + "}'::text[], '{" + strings.Join(nos, ",") + "}'::int[]) AS s(name, no))"
+	claim, resolved := strconv.Itoa(int(pgschema.RefRoleClaim)), strconv.Itoa(int(pgschema.RefResolved))
+	lost := strconv.Itoa(int(pgschema.RefLostClaim))
 	return "WITH " + sch + ", cl AS (SELECT c.scheme_no, c.value_hash, c.value, c.rid, c.feed_no, b.obj_no FROM {claim} c" +
 		probe("x.obj_no", "{bind}", "b", "x.rid = c.rid AND x.feed_no = c.feed_no") + " WHERE NOT c.held AND " + cond + "), " +
 		"cand AS (SELECT scheme_no, value_hash, value, obj_no FROM cl GROUP BY scheme_no, value_hash, value, obj_no), " +
-		"hold AS (SELECT cd.scheme_no, cd.value_hash, h.obj_no FROM (SELECT DISTINCT scheme_no, value_hash, value FROM cand) cd JOIN sch ON sch.no = cd.scheme_no " +
-		"JOIN {ident} h ON h.scheme = sch.name AND h.value = cd.value AND h.seq_to IS NULL " +
-		"WHERE EXISTS (SELECT 1 FROM cand x WHERE x.scheme_no = cd.scheme_no AND x.value_hash = cd.value_hash AND x.obj_no = h.obj_no) " +
-		"OR EXISTS (SELECT 1 FROM " + r.t(pgschema.TableRecordRef) + " x WHERE x.role = " + strconv.Itoa(int(pgschema.RefRoleClaim)) + " AND x.def_no = cd.scheme_no AND x.lookup_hash = cd.value_hash " +
-		"AND x.target_no = h.obj_no AND x.state = " + strconv.Itoa(int(pgschema.RefResolved)) + " AND NOT EXISTS (SELECT 1 FROM {rec} cr WHERE cr.src_no = x.src_no AND cr.dataset_no = x.dataset_no AND cr.key = x.key))), " +
+		// the objects that have each value now: the open rows of the identifiers, found by the index of the scheme and the value, once for each value
+		"dh AS (SELECT cd.scheme_no, cd.value_hash, h.obj_no FROM (SELECT DISTINCT scheme_no, value_hash, value FROM cand) cd JOIN sch ON sch.no = cd.scheme_no" +
+		scan("x.obj_no", "{ident}", "h", "x.scheme = sch.name AND x.value = cd.value AND x.seq_to IS NULL") + "), " +
+		// an object that has the value keeps it when one of the records of the run says it has it (the first branch), or a record the run does not read
+		// says so (the second, found by the index of the references of claims, and not one of the records of the run, found by its key): two branches that
+		// are joined to what they are asked of, not one condition of two subqueries, which is the plan that asks the whole of a set again for each row
+		"hold AS (SELECT dh.scheme_no, dh.value_hash, dh.obj_no FROM dh WHERE EXISTS (SELECT 1 FROM cand x WHERE x.scheme_no = dh.scheme_no AND x.value_hash = dh.value_hash AND x.obj_no = dh.obj_no) " +
+		"UNION SELECT dh.scheme_no, dh.value_hash, dh.obj_no FROM dh CROSS JOIN LATERAL (SELECT 1 AS hit FROM " + r.t(pgschema.TableRecordRef) + " x" +
+		absentRec("x", "cr") +
+		" WHERE x.role = " + claim + " AND x.def_no = dh.scheme_no AND x.lookup_hash = dh.value_hash AND x.target_no = dh.obj_no AND x.state = " + resolved + " AND cr.hit IS NULL LIMIT 1) z), " +
 		"win AS (SELECT DISTINCT ON (scheme_no, value_hash) scheme_no, value_hash, obj_no FROM (SELECT scheme_no, value_hash, obj_no, 0 AS ord, ''::text AS oref FROM hold " +
 		"UNION ALL SELECT cd.scheme_no, cd.value_hash, cd.obj_no, 1, COALESCE(o.ref, n.ref) FROM cand cd" +
 		maybe("x.ref", "{obj}", "o", "x.obj_no = cd.obj_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = cd.obj_no") + ") z " +
 		"ORDER BY scheme_no, value_hash, ord, oref COLLATE \"C\"), " +
-		"ins AS (INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT cl.rid, " + strconv.Itoa(int(pgschema.RefRoleClaim)) + ", cl.scheme_no, cl.feed_no, cl.value_hash, cl.obj_no, " +
-		"CASE WHEN cl.obj_no = win.obj_no THEN " + strconv.Itoa(int(pgschema.RefResolved)) + " ELSE " + strconv.Itoa(int(pgschema.RefLostClaim)) + " END, false " +
+		"ins AS (INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT cl.rid, " + claim + ", cl.scheme_no, cl.feed_no, cl.value_hash, cl.obj_no, " +
+		"CASE WHEN cl.obj_no = win.obj_no THEN " + resolved + " ELSE " + lost + " END, false " +
 		"FROM cl JOIN win ON win.scheme_no = cl.scheme_no AND win.value_hash = cl.value_hash RETURNING rid, sub, state) " +
-		"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("sub") + ", '', '" + pgschema.ProblemIdentityConflict + "', 'an identifier of the record already names another object' FROM ins WHERE state = " + strconv.Itoa(int(pgschema.RefLostClaim))
+		"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("sub") + ", '', '" + pgschema.ProblemIdentityConflict + "', 'an identifier of the record already names another object' FROM ins WHERE state = " + lost
+}
+
+// absentRec is a join that says, with one probe of the index of the records of the run, whether the record of the row alias (a row of the references)
+// is one of them: the alias given to the join has the column hit, NULL when it is not.
+func absentRec(row, alias string) string {
+	return " LEFT JOIN LATERAL (SELECT 1 AS hit FROM {rec} y WHERE y.src_no = " + row + ".src_no AND y.dataset_no = " + row + ".dataset_no AND y.key = " + row + ".key LIMIT 1) " + alias + " ON true"
 }
 
 // finish ends the identification, a range of the records at a time: the records that no key could bind are references that are not
