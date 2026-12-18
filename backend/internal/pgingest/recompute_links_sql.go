@@ -56,7 +56,7 @@ var rclEndsSQL = "WITH {defs}, pg AS (SELECT e.rid, e.def_no, e.lookup_hash, e.h
 	"LEFT JOIN {obj} fo ON fo.obj_no = b.obj_no LEFT JOIN {newobj} fn ON fn.obj_no = b.obj_no " +
 	"LEFT JOIN {tokey} t ON t.src_no = c.src_no AND t.def_no = pg.def_no AND t.lookup_hash = pg.lookup_hash " +
 	"LEFT JOIN {obj} tx ON tx.obj_no = t.obj_no LEFT JOIN {newobj} tn ON tn.obj_no = t.obj_no " +
-	"CROSS JOIN LATERAL (SELECT CASE WHEN d.ctx THEN " + rclCtxParent("pg.lookup_hash") + " END AS par) p " +
+	"CROSS JOIN LATERAL (SELECT CASE WHEN d.ctx THEN COALESCE((" + rclCtxLive(rclCtxParent("pg.lookup_hash")) + "), " + rclCtxParent("pg.lookup_hash") + ") END AS par) p " +
 	"LEFT JOIN {obj} px ON px.obj_no = p.par LEFT JOIN {newobj} pn ON pn.obj_no = p.par " +
 	"WHERE COALESCE(fo.ref, fn.ref) IS NOT NULL ORDER BY pg.def_no, pg.lookup_hash, pg.rid"
 

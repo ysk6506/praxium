@@ -70,6 +70,8 @@ type MergeRecord struct {
 	Identifiers                     []graph.IdentifierRecord
 	// Recontexted says the children of the absorbed object have had the lines under the survivor that Recontext makes (ADR-0263).
 	Recontexted bool
+	// Rebound says the records that stood under the absorbed object stand under the survivor (ADR-0264): a merge of a release before it has not had that work.
+	Rebound bool
 }
 
 // ApplyKey is what a pair is kept by in the ledger of the application: the type of its decision and its two objects.
@@ -93,6 +95,10 @@ type Ledger interface {
 	// not made: the two children are raised as a candidate with the reason EvidenceSameKeyUnderMergedParents. It does nothing for a record that has the list already, so a second call
 	// is harmless, and it deletes nothing.
 	Recontext(ctx context.Context, kg graph.KGID, rec MergeRecord, rules KeyRules) (RecontextResult, error)
+	// Rebind gives the survivor (the object the absorbed one went into, at the end of the chain of merges) the references of the records that stand under the absorbed object, so that
+	// the values of the survivor are made from every record of what was merged (ADR-0264). Merged does it for a merge it records; this is for a record that has not had it
+	// (Rebound false). It says how many references it moved and does nothing for a record that has had it.
+	Rebind(ctx context.Context, kg graph.KGID, rec MergeRecord) (int, error)
 	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
 	// whose change made it.
 	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
@@ -141,6 +147,8 @@ type Summary struct {
 	// Recontexted is how many lines of the index the pass gave to the children of merged parents, and Raised how many pairs of children it raised as candidates because the
 	// survivor had a child of the same key already (ADR-0263).
 	Recontexted, Raised int
+	// Rebound is how many references of records the pass gave to the survivor of a merge that had not had them (ADR-0264).
+	Rebound int
 }
 
 func (r *Reconciler) now() time.Time {
