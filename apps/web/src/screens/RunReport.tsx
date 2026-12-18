@@ -201,6 +201,10 @@ export function Report({ report }: { readonly report: SyncRunReport }) {
   return (
     <div className="flex flex-col gap-5">
       <p className="text-xs text-muted">마지막 보고: {formatTimestamp(report.at)}</p>
+      <p className="text-xs text-muted">
+        아래 수는 이 실행이 다시 본 범위의 수이고 KG 전체의 합이 아닙니다. KG에 지금 남은 문제는 이
+        화면의 레코드 문제 목록에서 봅니다.
+      </p>
       <div className="grid gap-6 md:grid-cols-2">
         {reportGroups(report).map((group) => (
           <div key={group.id}>
