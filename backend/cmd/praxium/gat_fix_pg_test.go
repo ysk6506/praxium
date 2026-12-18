@@ -27,6 +27,10 @@ func TestGatTheConflictsOfAKGSayTheirOwnFixAndATrialWithNoSourceSaysSourceIDIsRe
 	if refused.status != http.StatusConflict || !strings.Contains(fix, "/v1/sync-runs/"+id+":cancel") || strings.Contains(refused.text, "allowed_actions") {
 		t.Errorf("the approval while the run is open: %d %s", refused.status, refused.text)
 	}
+	rekey := rstDo(t, s, http.MethodPost, "/v1/kgs/main/rekeys", "gat-fix-rekey", `{}`)
+	if rekey.status != http.StatusConflict || !strings.Contains(fmt.Sprint(irwAt(rekey.doc, "fix")), "/v1/sync-runs/"+id+":cancel") || strings.Contains(rekey.text, "allowed_actions") {
+		t.Errorf("the rekey while the run is open: %d %s", rekey.status, rekey.text)
+	}
 	trial := rstDo(t, s, http.MethodPost, "/v1/trial-ingests", "gat-fix-trial", `{"kg":"main"}`)
 	if trial.status != http.StatusUnprocessableEntity || !strings.Contains(trial.text, "source_id is required") || strings.Contains(trial.text, "to lay over the head") {
 		t.Errorf("a trial with no source: %d %s", trial.status, trial.text)

@@ -123,6 +123,15 @@ func (k *sourceKit) DefinitionsOf(setup ingestsvc.Setup) ingestsvc.Definitions {
 	return ingestsvc.Definitions{No: r.setNo, Hash: r.setHash}
 }
 
+// HeldSet is the definition set the server holds now, put together as the setup of a run puts it, and no run opened (ingestsvc.HeldSetReader).
+func (k *sourceKit) HeldSet(ctx context.Context) (ingestsvc.Definitions, error) {
+	r, err := k.readDefinitions(ctx)
+	if err != nil {
+		return ingestsvc.Definitions{}, err
+	}
+	return ingestsvc.Definitions{No: r.setNo, Hash: r.setHash}, nil
+}
+
 // Bring brings a KG to the definition set of a run the kit began (ingestsvc.HeldSources); a kit without a PostgreSQL store brings
 // nothing.
 func (k *sourceKit) Bring(ctx context.Context, setup ingestsvc.Setup, kg graph.KGID) error {

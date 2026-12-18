@@ -68,6 +68,11 @@ func (c *cliSources) DefinitionsOf(ingestsvc.Setup) ingestsvc.Definitions {
 	return ingestsvc.Definitions{No: c.bundle.setNo, Hash: c.bundle.setHash}
 }
 
+// HeldSet is the definition set the command holds (ingestsvc.HeldSetReader).
+func (c *cliSources) HeldSet(context.Context) (ingestsvc.Definitions, error) {
+	return ingestsvc.Definitions{No: c.bundle.setNo, Hash: c.bundle.setHash}, nil
+}
+
 // Bring brings a KG to the definition set the command holds (ingestsvc.HeldSources).
 func (c *cliSources) Bring(ctx context.Context, _ ingestsvc.Setup, kg graph.KGID) error {
 	if c.bring == nil {

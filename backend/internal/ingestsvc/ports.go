@@ -104,6 +104,12 @@ type HeldSources interface {
 	Bring(ctx context.Context, setup Setup, kg graph.KGID) error
 }
 
+// HeldSetReader is what HeldSources can add: the definition set the sources hold now, read as the setup of a run reads it, without opening a run. The read of a run
+// that waits for a person asks it what its confirm would take (ADR-0260), the same set Confirm takes from the setup it opens.
+type HeldSetReader interface {
+	HeldSet(ctx context.Context) (Definitions, error)
+}
+
 // Config is what the service is made of.
 type Config struct {
 	Store   Store

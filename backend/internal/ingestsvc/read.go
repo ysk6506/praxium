@@ -173,21 +173,44 @@ func (s *Service) Get(ctx context.Context, no RunID) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	return s.withWait(ctx, s.view(rec)), nil
+	return s.waitsOf(ctx).of(s.view(rec)), nil
 }
 
-// withWait says which other run of its KG a run waits for (ADR-0260): only a run that is receiving, computing or applying, or that waits for a person, has one to
+// waits says which other run of its KG a run waits for (ADR-0260): only a run that is receiving, computing or applying, or that waits for a person, has one to
 // wait for. A store that cannot say, or a read that fails, leaves the run as it is read: what a run waits for is told besides it, and never keeps it from being read.
-func (s *Service) withWait(ctx context.Context, r Run) Run {
-	w, ok := s.cfg.Store.(ingest.RunWaiter)
+// The set a confirm would take is read once for the runs of a call, and only when a run waits for a person.
+type waits struct {
+	s    *Service
+	ctx  context.Context
+	kept ingest.RunSet
+	read bool
+}
+
+func (s *Service) waitsOf(ctx context.Context) *waits { return &waits{s: s, ctx: ctx} }
+
+// keptSet is the set Confirm gives a run it confirms: the set the held sources hold now, and none for sources that hold none.
+func (w *waits) keptSet() ingest.RunSet {
+	if !w.read {
+		w.read = true
+		if h, ok := w.s.cfg.Sources.(HeldSetReader); ok {
+			if set, err := h.HeldSet(w.ctx); err == nil {
+				w.kept = ingest.RunSet{No: set.No, Hash: set.Hash}
+			}
+		}
+	}
+	return w.kept
+}
+
+func (w *waits) of(r Run) Run {
+	rw, ok := w.s.cfg.Store.(ingest.RunWaiter)
 	if !ok || !slices.Contains([]string{string(ingest.RunReceiving), string(ingest.RunComputing), string(ingest.RunApplying), string(ingest.RunAwaitingConfirmation)}, r.Stage) {
 		return r
 	}
 	var kept ingest.RunSet
-	if s.cfg.DefinitionSet != nil {
-		kept.Hash = s.cfg.DefinitionSet()
+	if r.Stage == string(ingest.RunAwaitingConfirmation) {
+		kept = w.keptSet()
 	}
-	if wait, found, err := w.RunWaitOf(ctx, r.ID, kept); err == nil && found {
+	if wait, found, err := rw.RunWaitOf(w.ctx, r.ID, kept); err == nil && found {
 		r.Waiting = &wait
 	}
 	return r
@@ -215,8 +238,9 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		return Page{}, err
 	}
 	page := Page{Runs: make([]Run, 0, len(recs))}
+	w := s.waitsOf(ctx)
 	for _, r := range recs {
-		page.Runs = append(page.Runs, s.withWait(ctx, s.view(r)))
+		page.Runs = append(page.Runs, w.of(s.view(r)))
 	}
 	if len(recs) == rf.PageLimit() {
 		page.Next = recs[len(recs)-1].No

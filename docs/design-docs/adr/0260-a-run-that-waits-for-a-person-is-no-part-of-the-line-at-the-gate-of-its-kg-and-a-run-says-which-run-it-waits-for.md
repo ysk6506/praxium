@@ -9,6 +9,8 @@ enforced_by:
   - backend/internal/ingestsvc/gat_move_test.go
   - backend/internal/pgschema/gat_test.go
   - backend/cmd/praxium/gat_fix_pg_test.go
+  - backend/cmd/praxium/gat_wait_pg_test.go
+  - backend/internal/ingest/gat_bell_test.go
 amends:
   - adr: "0156"
     what: 결정 4의 KG를 옮기기 전에 보는 실행과 관문을 옛 세트에 먼저 주는 순서(확인을 기다리는 실행은 줄에 끼지 않는다)
@@ -23,11 +25,12 @@ touches_protected:
   - docs/product-specs/requirements-ingestion.md
   - harness/src/checks/docs.ts
   - harness/src/checks/go-shards.test.ts
+  - harness/src/checks/doc-follow.test.ts
 updates_docs:
   - docs/product-specs/requirements-ingestion.md
   - docs/design-docs/ingestion-service.md
   - docs/guides/operate-the-server.md
-decision_hash: 5da6e0b82467b66c
+decision_hash: ffe32415fbf76590
 ---
 # ADR-0260 사람의 확인을 기다리는 실행은 KG 관문의 줄에 끼지 않고, 다른 실행을 기다리는 실행은 어느 실행인지 말한다
 
@@ -65,12 +68,15 @@ decision_hash: 5da6e0b82467b66c
    - KG 지우기의 승인도 끝나지 않은 실행이 있으면 거절한다(ADR-0254). 바꾸지 않는다.
 7. **끝나지 않았는데 이유도 없이 서 있는 실행은 없다.** 위 규칙으로 서로를 기다리는 길이 없어졌다. 관문을 쥔 실행은 스스로 끝나고, 확인을 기다리는 실행은 줄에 끼지 않으며, 기다리는 실행은 `waiting_for`로 이유를 말한다. 옛 세트의 실행이 새 세트의 실행을 기다리는 길은 결정 4로 닫았다.
 8. **재현 시험이 완료 기준이다.** 서로 다른 세트를 잡은 소스 셋이 같은 KG에 쓰는 실행을 모두 확인을 기다리게 하고, 새 세트부터 차례로 확인해 모두 `succeeded`가 되는지, 다른 실행이 일하는 동안 확인이 이유와 함께 거절되고 기다리는 실행이 그 실행을 말하는지 HTTP로 본다(`gat_gate_pg_test.go`).
-9. **하네스의 경고 둘을 고친다.** `harness/src/checks/go-shards.test.ts`의 `split` 도우미가 받고 쓰지 않던 `root` 인자와, `harness/src/checks/docs.ts`에서 쓰지 않던 import를 없앤다. 검사 규칙과 한도는 바꾸지 않는다. 하네스를 고치므로 같은 변경에서 복사본 원장(`docs/exec-plans/upstream-ledger.yaml`)에 항목을 더한다.
+9. **하네스의 경고 셋을 고친다.** `harness/src/checks/go-shards.test.ts`의 `split` 도우미가 받고 쓰지 않던 `root` 인자와, `harness/src/checks/docs.ts`에서 쓰지 않던 import를 없애고, `harness/src/checks/doc-follow.test.ts`의 문자열 이어 붙이기를 템플릿 문자열로 바꾼다. 검사 규칙과 한도는 바꾸지 않는다. 하네스를 고치므로 같은 변경에서 복사본 원장(`docs/exec-plans/upstream-ledger.yaml`)에 항목을 더한다.
 
-10. **409 둘의 `fix`를 구체적으로 한다.** KG 이름이 이미 있어서 거절하는 `POST /v1/kgs`는 `fix`에 그 KG를 읽거나(`GET /v1/kgs/{이름}`) 다른 이름으로 만들라고 쓴다. 실행이 끝나지 않아 삭제 승인(`:approve`)을 거절할 때는 `fix`에 그 실행을 취소하는 길(`POST /v1/sync-runs/{id}:cancel`, 검토를 기다리면 `:discard`)과 끝나기를 기다린 뒤 다시 승인하라고 쓴다. 전에는 둘 다 "자원을 읽고 `allowed_actions`를 보라"는 일반 문장이었다(`gat_fix_pg_test.go`).
+10. **409들의 `fix`를 구체적으로 한다.** KG 이름이 이미 있어서 거절하는 `POST /v1/kgs`는 `fix`에 그 KG를 읽거나(`GET /v1/kgs/{이름}`) 다른 이름으로 만들라고 쓴다. 실행이 끝나지 않아 삭제 승인(`:approve`)을 거절할 때는 `fix`에 그 실행을 취소하는 길(`POST /v1/sync-runs/{id}:cancel`, 검토를 기다리면 `:discard`)과 끝나기를 기다린 뒤 다시 승인하라고 쓴다. 해시 키 옮기기(`POST /v1/kgs/{kg}/rekeys`)와 KG 삭제 요청(`DELETE /v1/kgs/{kg}`)이 끝나지 않은 실행 때문에 거절될 때도 같다. 전에는 둘 다 "자원을 읽고 `allowed_actions`를 보라"는 일반 문장이었다(`gat_fix_pg_test.go`).
 11. **시험 실행에서 `source_id`가 빠졌을 때의 문장을 짧게 한다.** `POST /v1/trial-ingests`에 `source_id`가 없으면 "`source_id`가 필요하다"를 먼저 말하고, `items`나 `branch_id`는 고를 수 있다고 짧게만 덧붙인다(`gat_fix_pg_test.go`).
 
 12. **ADR-0256의 `field-masks` 문장을 바로잡는다.** ADR-0256 결정 4는 `field-masks`가 호출자의 등급을 `open`으로 본다고 썼다. 실제 동작은 원본 레코드(`raw-records`)와 같이 호출자의 부여를 따른다. 그 소스를 살펴볼 수 있고(`inspect_sources`) 부여의 한도가 정해져 있으면 그 한도를 등급으로 쓰고, 그렇지 않으면 `open`만 쓴다. 그래서 부여가 없는 `viewer`는 `open` 등급만 본다. 읽는 데 `inspect_sources`가 필요 없다는 ADR-0256의 나머지 문장은 그대로다. 동작은 바꾸지 않고 문장만 바로잡는다.
+
+13. **읽기와 확인은 한 판단이다.** 확인을 기다리는 실행의 `waiting_for`와 `allowed_actions`의 확인은 확인이 거절하는 판단(`waitIn`)을 그대로 쓴다. 확인은 실행이 잡을 세트(서버가 지금 쥔 정의 세트)와 다른 세트로 읽는 실행이 있으면 `older_definitions`로 거절하는데, 읽기도 같은 세트를 정의 묶음에서 읽어(`HeldSetReader`, 실행을 열지 않고) 같은 판단에 넣는다. 전에는 읽기가 그 세트를 몰라서 `older_definitions`로 거절될 확인이 `waiting_for: null`과 확인 가능으로 보였다. 이유마다 읽기와 확인이 같은 실행과 이유를 말하는 것을 시험이 지킨다(`gat_wait_pg_test.go`).
+14. **관문을 놓으면 기다리던 실행을 바로 깨운다.** 같은 서버의 실행이 끝나거나 확인을 기다리러 가면서 관문과 KG 임대를 놓을 때 기다리는 실행들에 알려 바로 다시 보게 한다(`gateBell`). 깨어남은 기다림의 횟수를 쓰지 않는다. 다른 서버의 실행은 듣지 못하므로 기다림의 간격마다 다시 보는 것은 그대로다. 막는 실행이 끝난 뒤 간격이 끝나기를 기다리며 이유 없이 `receiving`에 머무는 때가 없다(`gat_bell_test.go`).
 
 ## 이유
 
