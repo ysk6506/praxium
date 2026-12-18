@@ -69,6 +69,9 @@ type splServer struct {
 	a, b  *splAPI
 	db    *sql.DB
 	dsn   string
+	// c is the third source, for the tests that have one (splStartWith); r is the rig whose folder holds the definitions
+	c *splAPI
+	r *srkRig
 }
 
 const (
@@ -113,19 +116,35 @@ func splUp(t *testing.T, links bool) *splServer {
 // splStart starts the server with the source src_b the function gives (its definition and its mapping).
 func splStart(t *testing.T, definitionB func(b *splAPI) (source, mapping string)) *splServer {
 	t.Helper()
+	return splStartWith(t, definitionB, nil)
+}
+
+// splStartWith is splStart with a third source, src_c, that the function gives (its definition and its mapping) for the fake source it reads from.
+func splStartWith(t *testing.T, definitionB func(b *splAPI) (source, mapping string), definitionC func(c *splAPI) (source, mapping string)) *splServer {
+	t.Helper()
 	a, b := splNewAPI(t, srkTok1), splNewAPI(t, srkTok2)
 	r := srkNewRig(t)
 	sourceB, mappingB := definitionB(b)
-	for _, d := range []struct{ source, mapping string }{
+	defs := []struct{ source, mapping string }{
 		{fmt.Sprintf(splSourceA, "http://"+a.hostPort()+"/v1"), impMapping("src_a", splFeedA)},
 		{sourceB, mappingB},
-	} {
+	}
+	var c *splAPI
+	if definitionC != nil {
+		c = splNewAPI(t, srkTok3)
+		source, mapping := definitionC(c)
+		defs = append(defs, struct{ source, mapping string }{source, mapping})
+	}
+	for _, d := range defs {
 		if code, out, errOut := impImport(t, r.e.w, r.e.dataDir, d.source, d.mapping); code != exitOK {
 			t.Fatalf("import: %d %s%s", code, out, errOut)
 		}
 	}
 	r.srkPutToken("sec_a", "src_a", a.hostPort(), srkTok1)
 	r.srkPutToken("sec_b", "src_b", b.hostPort(), srkTok2)
+	if c != nil {
+		r.srkPutToken("sec_c", "src_c", c.hostPort(), srkTok3)
+	}
 	dsn := pgstore.NewTestDatabase(t)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
@@ -134,7 +153,7 @@ func splStart(t *testing.T, definitionB func(b *splAPI) (source, mapping string)
 	t.Cleanup(func() { _ = db.Close() })
 	s, clock := splServe(t, "-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile,
 		"-instance-name", "spl-owner-0", "-dev-roles", "viewer,editor,approver,operator,ingester", "-solo-approval")
-	return &splServer{irwServer: s, clock: clock, a: a, b: b, db: db, dsn: dsn}
+	return &splServer{irwServer: s, clock: clock, a: a, b: b, c: c, db: db, dsn: dsn, r: r}
 }
 
 // splServe is irwServe with the clock of the server given back: the clock of these tests stands still, so the limit of the calls of an account (ADR-0184) never fills up

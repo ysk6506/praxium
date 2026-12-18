@@ -30,7 +30,11 @@ func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {
 	for _, fp := range p.feeds {
 		f := IdentifyFeed{SrcNo: srcNo, Feed: fp.index, TypeNo: fp.typ.TypeNo, Creates: fp.feed.CreatesObjects, Retires: fp.feed.CreatesObjects && fp.feed.RetiresObjects, NameCol: p.nameCell(fp)}
 		for ord := range fp.keys {
-			f.Keys = append(f.Keys, IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd})
+			k := IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd}
+			for _, c := range fp.keys[ord].ctxs() {
+				k.Contexts = append(k.Contexts, c.link.Name+" "+c.parent.Name+" by "+c.key.name)
+			}
+			f.Keys = append(f.Keys, k)
 		}
 		out = append(out, f)
 	}

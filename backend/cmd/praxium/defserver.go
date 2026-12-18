@@ -52,6 +52,25 @@ type serverProposal struct {
 	Needs *approvalNeeds `json:"approval_requirements"`
 	// Already is true when the server had this very change open from the same author: the proposal is that one and nothing new was opened.
 	Already bool `json:"already_proposed"`
+	// Blockers and Conflicts are what stops the merge: a conflict of the class "result" is a check of the set the proposal would make that failed (blocker check_failed).
+	Blockers  []string `json:"blockers"`
+	Conflicts []struct {
+		Class   string `json:"class"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"conflicts"`
+}
+
+// failedChecks are the checks of the set the proposal would make that failed, each as its code and its words: a proposal with one of them can be approved by no one,
+// since the merge refuses it.
+func (p serverProposal) failedChecks() []string {
+	var out []string
+	for _, c := range p.Conflicts {
+		if c.Class == "result" {
+			out = append(out, c.Code+": "+c.Message)
+		}
+	}
+	return out
 }
 
 // approvalNeeds is what a proposal still lacks to be approved, in the words of the server.
@@ -209,6 +228,21 @@ func proposeOverServer(ctx context.Context, c *cli.Client, command, message stri
 	}
 	if p.ID == "" {
 		p.ID = o.Proposal.ID
+	}
+	// the answer of the request for review does not carry what stops the merge; the proposal read again does (blockers and conflicts). It is the proposal the review
+	// answered: when the server had this very change open already, that is the one that was open, not the one this call made.
+	seen, err := c.Get(ctx, "/v1/proposals/"+p.ID, nil)
+	if err != nil {
+		return fail(err)
+	}
+	var stops serverProposal
+	if err := json.Unmarshal(seen.Data, &stops); err != nil {
+		return serverProposal{}, kernel.Wrap(kernel.CodeInternal, err, "the answer of the server is not what this program reads")
+	}
+	p.Blockers, p.Conflicts = stops.Blockers, stops.Conflicts
+	if failed := p.failedChecks(); len(failed) > 0 {
+		// a change whose check fails cannot be merged by anyone: it is said at once, with the code of each failure, and the proposal is closed so that nothing is left open
+		return fail(kernel.Errorf(kernel.CodeInvalidValue, "the check of the change failed (%s)", strings.Join(failed, "; ")))
 	}
 	return p, nil
 }

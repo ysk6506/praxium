@@ -23,7 +23,7 @@ const MaxContextDepth = 4
 // (a limit unique inside the scheduler that holds it and the project it applies to, ADR-0262) has one context component for each. The
 // first parent is the context number the identification index keeps; the others are mixed into the signature of the key by their ids.
 // A key that is the parent's key of another key has one context at most.
-const MaxKeyContexts = 3
+const MaxKeyContexts = graph.MaxKeyContexts
 
 // ctxPlan is a context component after the check: the link type that leads from the object to its parent, the
 // parent's object type and the identity key the child's row gives for the parent (which may have a context of its own).

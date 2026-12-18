@@ -92,14 +92,31 @@ func extraRefsSQL() string {
 	return "(CASE WHEN d.n2 = 0 THEN NULL WHEN d.n3 = 0 THEN " + refOfSQL(parentSQL(2)) + " ELSE " + refOfSQL(parentSQL(2)) + " || ',' || " + refOfSQL(parentSQL(3)) + " END)"
 }
 
+// mixSQL is graph.ParentMix in SQL: the first 16 bytes of the hash of the tag, the number of the context (br, 2 or 3) and the id of the parent.
+func mixSQL(br int, ref string) string {
+	return "substring(sha256(convert_to('praxium.keyctx.v1', 'UTF8') || '\\x1f'::bytea || '\\x0" + strconv.Itoa(br) + "'::bytea || '\\x1f'::bytea || convert_to(" + ref + ", 'UTF8')) from 1 for 16)"
+}
+
+// xorSQL is the exclusive or of two byte strings of 16 bytes, each of the expressions evaluated once: the database has no such operator on bytea, so each half is taken as a
+// number of 8 bytes.
+func xorSQL(a, b string) string {
+	half := func(from string) string {
+		num := func(col string) string {
+			return "(('x' || encode(substring(m." + col + " from " + from + " for 8), 'hex'))::bit(64)::bigint)"
+		}
+		return "int8send(" + num("x") + " # " + num("y") + ")"
+	}
+	return "(SELECT " + half("1") + " || " + half("9") + " FROM (SELECT " + a + " AS x, " + b + " AS y) m)"
+}
+
 // sigSQL is the signature the index has for the key of the row k: the signature the preparation made for a key with one context or none, and, for a key
-// with several, that signature mixed with the ids of the parents of the contexts after the first (ADR-0262), so that two keys that differ in a
-// parent are two keys, as two that differ in the first parent are: the number of the first parent is the context of the index and the others
-// cannot be in it. The ids are what a key has of a parent that does not change when a run is computed again (a number may). It needs chainSQL.
-// ingest.MixedSignature makes the same.
+// with several, that signature with the mix of the parents of the contexts after the first taken in by exclusive or (ADR-0262, graph.MixKeySignature), so that two keys that
+// differ in a parent are two keys, as two that differ in the first parent are: the number of the first parent is the context of the index and the others cannot be in it. The
+// mix is of the ids of the parents, which a run does not change when it is computed again (a number may change), and it can be taken out again (ADR-0263). It needs chainSQL.
 func sigSQL() string {
-	return "(CASE WHEN d.n2 = 0 THEN k.sig_hash ELSE substring(sha256(k.sig_hash || '\\x1f'::bytea || convert_to(" + refOfSQL(parentSQL(2)) + ", 'UTF8') || CASE WHEN d.n3 = 0 THEN ''::bytea " +
-		"ELSE '\\x1f'::bytea || convert_to(" + refOfSQL(parentSQL(3)) + ", 'UTF8') END) from 1 for 16) END)"
+	zero := "'\\x00000000000000000000000000000000'::bytea"
+	later := xorSQL(xorSQL("k.sig_hash", mixSQL(2, refOfSQL(parentSQL(2)))), "CASE WHEN d.n3 = 0 THEN "+zero+" ELSE "+mixSQL(3, refOfSQL(parentSQL(3)))+" END")
+	return "(CASE WHEN d.n2 = 0 THEN k.sig_hash ELSE " + later + " END)"
 }
 
 // absent is a join that asks, with one probe of the index of a table, whether a row with the condition is there: the alias has the

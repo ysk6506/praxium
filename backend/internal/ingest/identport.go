@@ -34,6 +34,9 @@ const (
 type IdentifyKey struct {
 	Ord      int
 	ModelOrd int
+	// Contexts name the parents of the contexts of the key in the order it has them (the link type, the type of the parent and the name of the key of the parent that the mapping
+	// gives): no value of a record, so that the problem of a parent that is not found can say which one it is (ADR-0263).
+	Contexts []string
 }
 
 // IdentifyFeed is what the identification needs to know of a feed that the rows received do not say. The number of a feed is its

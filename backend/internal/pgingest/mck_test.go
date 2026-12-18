@@ -1,11 +1,13 @@
 package pgingest
 
 import (
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
@@ -129,5 +131,66 @@ func TestMckTheDigestOfAReviewedRunThatMakesTheParentsOfTwoContextsIsTheOneThatW
 	}
 	if k := mckKeys(s, t); k != "3/2/2" {
 		t.Errorf("the index of the keys of the limits says %s, want 3 lines under 2 schedulers with 2 signatures", k)
+	}
+}
+
+// The signature the database makes of a key with two or three parents is the one the Go side makes (graph.MixKeySignature): the writer of the applier and the identification must find
+// the same line, and a merge of the parents makes the line of a child under the survivor with graph.RekeyParent (ADR-0263).
+//
+// [REQ-1981] [REQ-1988]
+func TestMckTheSignatureTheDatabaseMakesOfSeveralParentsIsTheOneTheGoSideMakes(t *testing.T) {
+	s := rdfNew(t, pgiPlan(t, mckSource, mckMapping))
+	base := []byte("0123456789abcdef")
+	lit := "'\\x" + hex.EncodeToString(base) + "'::bytea"
+	for _, parents := range [][]string{{"obj_one"}, {"obj_one", "obj_two"}} {
+		sql := xorSQL(lit, mixSQL(2, "'"+parents[0]+"'"))
+		if len(parents) == 2 {
+			sql = xorSQL(sql, mixSQL(3, "'"+parents[1]+"'"))
+		}
+		got := s.e.text(t, "SELECT encode("+sql+", 'hex')")
+		if want := hex.EncodeToString(graph.MixKeySignature(base, parents)); got != want {
+			t.Errorf("the database makes %s of the parents %v, the Go side makes %s", got, parents, want)
+		}
+	}
+	// a parent put in another's place by the Go side is the signature of the key with the other parent
+	moved := graph.RekeyParent(graph.MixKeySignature(base, []string{"obj_one", "obj_two"}), 2, "obj_one", "obj_three")
+	if string(moved) != string(graph.MixKeySignature(base, []string{"obj_three", "obj_two"})) {
+		t.Errorf("RekeyParent does not give the signature of the key with the other parent")
+	}
+}
+
+// A record whose key has several parents of which only some are found says which parents are not, by the link type, the type and the name of the key of the parent, and never by a
+// value of the record (ADR-0263).
+//
+// [REQ-1981]
+func TestMckARecordWhoseParentsAreNotAllFoundSaysWhichIsNot(t *testing.T) {
+	s := rdfNew(t, pgiPlan(t, mckSource, mckMapping))
+	v := flwServerOf(s, t, "server-a", nil)
+	v.sizes.LinkLines = 3
+	limits := []string{"L1,slurm,c1,P1,quota", "L5,slurm,c1,P9,quota", "L6,slurm,c9,P1,quota", "L7,slurm,c9,P9,quota"}
+	flwWhole(v, t, mckTexts([]string{"S1,slurm,c1"}, []string{"P1"}, limits), rdfT0)
+	rows := s.e.text(t, fmt.Sprintf(`SELECT COALESCE(string_agg(p.key || '=' || p.reason, E'\n' ORDER BY p.key COLLATE "C"), '') FROM "s_%d".record_problem p WHERE p.kind = 'context_parent_missing'`, s.ref.KGNo))
+	got := map[string]string{}
+	for _, line := range strings.Split(rows, "\n") {
+		k, reason, _ := strings.Cut(line, "=")
+		got[k] = reason
+	}
+	has := func(key, want string, absent ...string) {
+		t.Helper()
+		reason, ok := got[key]
+		if !ok || !strings.Contains(reason, want) {
+			t.Errorf("the reason of %s is %q, wanted it to name %q", key, reason, want)
+		}
+		for _, a := range absent {
+			if strings.Contains(reason, a) {
+				t.Errorf("the reason of %s is %q, which names %q that is found or a value", key, reason, a)
+			}
+		}
+	}
+	has("L5", "APPLIES_TO Project", "MANAGED_BY", "P9", "c1")
+	has("L6", "MANAGED_BY Scheduler", "APPLIES_TO", "c9")
+	has("L7", "APPLIES_TO Project", "P9", "c9")
+	if !strings.Contains(got["L7"], "MANAGED_BY Scheduler") {
+		t.Errorf("the reason of L7 is %q, wanted it to name both parents", got["L7"])
 	}
 }

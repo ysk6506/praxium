@@ -26,6 +26,7 @@ import (
 const (
 	srkTok1 = "srk-fake-token-7c1e"
 	srkTok2 = "srk-fake-token-93ad"
+	srkTok3 = "srk-fake-token-4be0"
 )
 
 // srkAPI is a fake HTTP source on the loopback. It answers the dataset of servers as JSON lines to a request that carries

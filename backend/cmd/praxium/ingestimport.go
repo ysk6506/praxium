@@ -333,7 +333,7 @@ func printImportFailure(stderr io.Writer, err error, f importFlags) {
 	omitted := 0
 	if se, ok := ingest.SetErrorsOf(err); ok {
 		for _, e := range se.List {
-			lines = append(lines, e.Line())
+			lines = append(lines, withCode(e.Line(), e.Code))
 		}
 		omitted = se.Omitted
 	} else if de, ok := ingest.DefinitionErrorsOf(err); ok {
@@ -346,7 +346,7 @@ func printImportFailure(stderr io.Writer, err error, f importFlags) {
 			if e.Pointer != "" {
 				where = " at " + e.Pointer
 			}
-			lines = append(lines, e.Document+" definition "+file+where+": "+e.Message)
+			lines = append(lines, withCode(e.Document+" definition "+file+where+": "+e.Message, e.Code))
 		}
 		omitted = de.Omitted
 	} else {
@@ -357,6 +357,14 @@ func printImportFailure(stderr io.Writer, err error, f importFlags) {
 		fmt.Fprintf(stderr, "praxium: %s\n", l)
 	}
 	fmt.Fprintf(stderr, "praxium: nothing was stored: %d problems found in the definitions\n", len(lines)+omitted)
+}
+
+// withCode ends a line of an error with its code in brackets, the one a server names in its answer, so that the same failure reads the same on every path.
+func withCode(line, code string) string {
+	if code == "" {
+		return line
+	}
+	return line + " [" + code + "]"
 }
 
 // storedIngestion is what a set holds of ingestion: the items by kind and name, and the documents.

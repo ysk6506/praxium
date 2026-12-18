@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The keys that begin with several contexts (ADR-0262): the limit of a scheduler for a project, a deployment of an artifact on a target, the scope of an agent
@@ -193,4 +195,91 @@ func TestMixKeySignatureKeepsTwoKeysThatDifferInAParentApart(t *testing.T) {
 	if string(graph.MixKeySignature(base, []string{"obj_one"})) != string(a) || string(graph.MixKeySignature(base, nil)) != string(base) {
 		t.Fatal("the same parents give the same signature and no other context leaves it as it is")
 	}
+}
+
+// mcxThreeContextRegistry is the standard model with one key made up for the test: the limit of a scheduler for a project is also scoped to a region (a third context). The
+// standard model has no such key; the compile and the mix of the signature do not depend on which type has it.
+func mcxThreeContextRegistry(t *testing.T) *model.Registry {
+	t.Helper()
+	defs, err := model.StandardDefinitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs = defs.Clone()
+	scoped := defs.LinkTypes[0]
+	scoped.ID, _ = kernel.ParseID[model.LinkTypeKind]("lt.scoped_to")
+	scoped.LinkTypeNo = 9000
+	scoped.Name, scoped.Aliases, scoped.Properties, scoped.Crosswalk, scoped.Description = "SCOPED_TO", nil, nil, nil, "made up for a test"
+	scoped.Bindings = []model.Binding{{ID: mcxBindingID(t, "bd.scoped_to.usage_limit.region"), From: model.Endpoint{Kind: "type", Ref: "ot.usage_limit"}, To: model.Endpoint{Kind: "type", Ref: "ot.region"}, Cardinality: "N:1"}}
+	defs.LinkTypes = append(defs.LinkTypes, scoped)
+	for i, ot := range defs.ObjectTypes {
+		if ot.Name == "UsageLimit" {
+			ctx := model.KeyComponent{Context: scoped.ID}
+			key := defs.ObjectTypes[i].IdentityKeys[0]
+			key.Components = append(append(append([]model.KeyComponent{}, key.Components[:2]...), ctx), key.Components[2:]...)
+			defs.ObjectTypes[i].IdentityKeys = []model.IdentityKey{key}
+		}
+	}
+	reg, err := model.NewRegistry(defs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reg
+}
+
+func mcxCompileWith(t *testing.T, reg *model.Registry, mapping string) (*Plan, error) {
+	t.Helper()
+	src, err := ParseSource(strings.NewReader(mcxSource))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := ParseMapping(strings.NewReader(mapping))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return CompileScale(reg, src, m)
+}
+
+// A key of exactly three contexts is read, with the three parents in the order of the key and the three links of the contexts; a key of four is refused by its shape before any model is
+// looked at (ADR-0262, ADR-0263).
+//
+// [REQ-1980]
+func TestCompileScaleReadsAKeyWithThreeContextsAndRefusesFour(t *testing.T) {
+	reg := mcxThreeContextRegistry(t)
+	region := sxKey(sxProp("code", "project"))
+	three := append(mcxLimitKey()[:2:2], sxCtx("SCOPED_TO", "Region", region), sxProp("limit_kind", "kind"))
+	plan, err := mcxCompileWith(t, reg, sxMapping(mcxLimitFeed(three...), ""))
+	if err != nil {
+		t.Fatalf("a key of three contexts: %v", err)
+	}
+	ctxs := plan.feeds[0].keys[0].ctxs()
+	if len(ctxs) != 3 || ctxs[2].link.Name != "SCOPED_TO" || ctxs[2].parent.Name != "Region" {
+		t.Fatalf("the contexts of the key: %+v", ctxs)
+	}
+	if links := plan.contextLinks(); len(links) != 3 {
+		t.Errorf("a link for each of the three contexts, got %d", len(links))
+	}
+	four := append(append([]string{}, three[:3]...), sxCtx("MANAGED_BY", "Scheduler", mcxSchedulerKey), sxProp("limit_kind", "kind"))
+	_, err = mcxCompileWith(t, reg, sxMapping(mcxLimitFeed(four...), ""))
+	if got := sxErrors(err); !strings.Contains(strings.Join(got, "\n"), "mapping.identity.context_component_invalid /feeds/0/identity/0/components/3") {
+		t.Errorf("a key of four contexts: got %q, want the shape refused at the fourth component", got)
+	}
+	// the signature of three parents has the three of them in it, in order, and each can be put in another's place
+	base := make([]byte, graph.KeySignatureSize)
+	a := graph.MixKeySignature(base, []string{"obj_one", "obj_two"})
+	if string(a) == string(graph.MixKeySignature(base, []string{"obj_two", "obj_one"})) || string(a) == string(graph.MixKeySignature(base, []string{"obj_one"})) {
+		t.Errorf("the signature of three parents does not tell the order or the third parent")
+	}
+	if got := graph.RekeyParent(a, 3, "obj_two", "obj_nine"); string(got) != string(graph.MixKeySignature(base, []string{"obj_one", "obj_nine"})) {
+		t.Errorf("the third parent is not put in another's place")
+	}
+}
+
+func mcxBindingID(t *testing.T, s string) model.BindingID {
+	t.Helper()
+	id, err := kernel.ParseID[model.BindingKind](s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
