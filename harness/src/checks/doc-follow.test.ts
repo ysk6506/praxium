@@ -108,7 +108,7 @@ describe("the product goal sentence leads README and AGENTS [REQ-020]", () => {
 
   test("an old sentence or one that is only later in the file fails DOC093", () => {
     expect(codes(withDocs("옛 문장.", goal))).toEqual(["DOC093"]);
-    const later = withDocs("옛 문장.\n\n" + goal, goal);
+    const later = withDocs(`옛 문장.\n\n${goal}`, goal);
     expect(run(later, TODAY).map((v) => v.path)).toEqual(["README.md"]);
   });
 });
