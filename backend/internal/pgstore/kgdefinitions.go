@@ -146,13 +146,14 @@ func (s *Store) adoptFits(ctx context.Context, tx *sql.Tx, req graph.AdoptReques
 // noRunOfOtherSet refuses a move while a run of the KG that is not over reads by another definition set (ADR-0156 decision 4): it applies
 // with its own set to its end, so the KG moves once it is over. The check and the write are one transaction under the lock of the
 // definitions of the KG, which the opening of a run shares (adapter.pgingest), so a run opened by any process, a server that starts
-// included, is seen, and none is opened between the check and the write (ADR-0162).
+// included, is seen, and none is opened between the check and the write (ADR-0162). A run that waits for a person, and a run of a set above the one the KG
+// moves to, are not looked at (ADR-0260): the first takes the newest set when it is confirmed, the second brings the KG on itself.
 func noRunOfOtherSet(ctx context.Context, tx *sql.Tx, req graph.AdoptRequest) error {
 	if _, err := tx.ExecContext(ctx, pgschema.LockKGDefinitionsSQL(true), req.KG.String()); err != nil {
 		return dbErr(err, "lock the definitions of the KG")
 	}
 	var run int64
-	err := tx.QueryRowContext(ctx, pgschema.RunOfOtherSetSQL(), req.KG.String(), hashBytes(req.SetHash)).Scan(&run)
+	err := tx.QueryRowContext(ctx, pgschema.RunOfOtherSetSQL(), req.KG.String(), hashBytes(req.SetHash), req.SetNo).Scan(&run)
 	if isNoRows(err) {
 		return nil
 	}

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgingest"
@@ -36,12 +38,19 @@ func (g *kgDesk) KGBusy(ctx context.Context, kg graph.KGID) (string, error) {
 	return "", nil
 }
 
+// openRunFix is the way out of a refusal for a run of the KG that is not over: end the run named, or wait for it, then do again what was refused.
+func openRunFix(no ingestsvc.RunID, again string) string {
+	ref := kernel.RunRef(no)
+	return fmt.Sprintf("Cancel the run with POST /v1/sync-runs/%s:cancel (or :discard when it waits for review), or wait until it ends (GET /v1/sync-runs/%s), then %s.", ref, ref, again)
+}
+
 // DeleteRefusal is why the request to delete the KG is refused now: it has a run that is not over (cancel the runs first), or a request to delete it that is not over.
 func (g *kgDesk) DeleteRefusal(ctx context.Context, kg graph.KG) error {
 	if no, err := g.openRuns(ctx, kg.ID); err != nil {
 		return err
 	} else if no != 0 {
-		return kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: cancel the runs of the KG, then ask for the deletion", kernel.RunRef(no), kg.Name)
+		return httpapi.NewFixedConflict(openRunFix(no, "ask for the deletion again"),
+			"run %s of KG %s is not over: cancel the runs of the KG, then ask for the deletion", kernel.RunRef(no), kg.Name)
 	}
 	if d, found, err := g.rec.OpenDeletionOf(ctx, kg.ID); err != nil {
 		return err
@@ -62,7 +71,8 @@ func (g *kgDesk) ApprovalRefusal(ctx context.Context, no int64) error {
 		return err
 	}
 	if open != 0 {
-		return kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over, so the deletion is not approved now: cancel the runs of the KG (POST /v1/sync-runs/%s:cancel) or wait for them to end, then approve again", kernel.RunRef(open), d.KGName, kernel.RunRef(open))
+		return httpapi.NewFixedConflict(openRunFix(open, "approve the deletion again"),
+			"run %s of KG %s is not over, so the deletion is not approved now: cancel the runs of the KG (POST /v1/sync-runs/%s:cancel) or wait for them to end, then approve again", kernel.RunRef(open), d.KGName, kernel.RunRef(open))
 	}
 	if busy, err := g.KGBusy(ctx, d.KG); err != nil {
 		return err
@@ -78,7 +88,8 @@ func (g *kgDesk) RekeyRefusal(ctx context.Context, kg graph.KG) error {
 	if no, err := g.openRuns(ctx, kg.ID); err != nil {
 		return err
 	} else if no != 0 {
-		return kernel.Errorf(kernel.CodeConflict, "run %s of KG %s is not over: stop the runs of the KG (and the sources that start them), then move it", kernel.RunRef(no), kg.Name)
+		return httpapi.NewFixedConflict(openRunFix(no, "start the move again"),
+			"run %s of KG %s is not over: stop the runs of the KG (and the sources that start them), then move it", kernel.RunRef(no), kg.Name)
 	}
 	busy, err := g.KGBusy(ctx, kg.ID)
 	switch {

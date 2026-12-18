@@ -42,7 +42,7 @@ func runView(r ingestsvc.Run) map[string]any {
 	return map[string]any{
 		"id": kernel.RunRef(r.ID), "kg": r.KG, "source_id": r.Source, "kind": r.Kind, "trigger": r.Trigger, "trigger_ref": textOrNil(r.TriggerRef), "apply_mode": applyModeView(r.ApplyMode), "apply_mode_reason": applyReasonView(r.ApplyReason), "stage": r.Stage,
 		"started_at": timeText(r.StartedAt), "updated_at": timeText(r.UpdatedAt), "ended_at": timeText(r.EndedAt), "end": end,
-		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": reportView(r.Report), "guard": guard, "warnings": o.Warnings, "times": timesView(r.Times),
+		"accept": accept, "cancel_asked_at": timeText(r.CancelAskedAt), "report": reportView(r.Report), "guard": guard, "warnings": o.Warnings, "waiting_for": o.Waiting, "times": timesView(r.Times),
 		"review": map[string]any{"round": r.Review.Round, "changed": r.Review.Changed},
 	}
 }

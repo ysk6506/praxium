@@ -108,15 +108,19 @@ var stepCounts = []string{"raw_diff", "identify", "expand", "recompute", "recomp
 // ConfirmReview confirms a run that waits for its review and takes it for the owner: the run goes back to computing with the next
 // attempt, takes the gate of its KG, forgets the places of its steps (it computes again from the comparison) and keeps that the person
 // confirmed the difference whose digest it holds. The run reads by the definitions as they are now (set is their hash, which the run holds
-// from now on): it computes again by them, and a difference they change is a difference that was not shown. A KG whose gate is taken is CodeKGGateTaken and the run waits as it did; a run that is
-// not waiting is CodeRunStage.
-func (s *Store) ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash) (ingest.RunLease, error) {
+// from now on): it computes again by them, and a difference they change is a difference that was not shown. It takes the definition set
+// kept in the same transaction (the zero value keeps none), so that it is a run of that set from the moment it is at work (ADR-0260).
+//
+// The confirm is refused with CodeKGGateTaken, naming the run (ingest.WaitOf), while another run of the KG holds the gate, and while one is in flight and keeps
+// no set or another one than the set the run takes: that run goes first, since a run of a set the KG moves to waits for the runs of the others to end (ADR-0156),
+// and a run that took the gate and waited for it would be waited for in turn. A run that is not waiting is CodeRunStage.
+func (s *Store) ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash, kept ingest.RunSet) (ingest.RunLease, error) {
 	if owner == "" || term <= 0 {
 		return ingest.RunLease{}, kernel.Errorf(kernel.CodeInvalidValue, "a run is confirmed by a server that names itself, for a term")
 	}
 	out := ingest.RunLease{No: no, Owner: owner, Term: term}
 	err := s.tx(ctx, roleApplier, func(tx *sql.Tx) error {
-		if err := olderSetFirst(ctx, tx, ingest.RunLease{No: no}, ingest.RunAwaitingConfirmation); err != nil {
+		if err := confirmable(ctx, tx, no, kept); err != nil {
 			return err
 		}
 		c := pgschema.ColCounts
@@ -137,9 +141,49 @@ func (s *Store) ConfirmReview(ctx context.Context, no int64, owner string, term 
 		if isNoRows(err) {
 			return reviewMiss(ctx, tx, no)
 		}
-		return dbErr(err, "confirm the run")
+		if err != nil {
+			return dbErr(err, "confirm the run")
+		}
+		return keepSetIn(ctx, tx, no, kept)
 	})
 	return out, err
+}
+
+// confirmable refuses the confirm of a run that does not wait for its review (CodeRunStage), or that has to wait for another run of its KG (CodeKGGateTaken). The
+// lock of the definitions of the KG is shared, as the opening of a run shares it, so that no move of the KG comes between the look and the write of the set.
+func confirmable(ctx context.Context, tx *sql.Tx, no int64, kept ingest.RunSet) error {
+	var kg, stage string
+	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColKGID+", "+pgschema.ColStage+" FROM "+pgschema.TableSyncRun+" WHERE "+pgschema.ColRunNo+" = $1", no).Scan(&kg, &stage)
+	switch {
+	case isNoRows(err):
+		return kernel.Errorf(kernel.CodeNotFound, "no run %d", no)
+	case err != nil:
+		return dbErr(err, "read the run")
+	case stage != string(ingest.RunAwaitingConfirmation):
+		return kernel.Errorf(ingest.CodeRunStage, "the run %d is %s, not waiting for its review", no, stage)
+	}
+	if _, err := tx.ExecContext(ctx, pgschema.LockKGDefinitionsSQL(false), kg); err != nil {
+		return dbErr(err, "share the lock of the definitions of the KG")
+	}
+	wait, found, err := waitIn(ctx, tx, no, ingest.RunAwaitingConfirmation, false, kept)
+	if err != nil || !found {
+		return err
+	}
+	if wait.Reason == ingest.WaitOlderDefinitions {
+		return ingest.NewGateError(wait, "the run %d of the KG is not over and keeps no definition set, or another than the one the run %d takes: it goes first", wait.Run, no)
+	}
+	return ingest.NewGateError(wait, "another run of the KG is at work (the run %d): the run %d goes on waiting for its review", wait.Run, no)
+}
+
+// keepSetIn keeps the definition set a run reads by, in the transaction of the caller (KeepRunSet is the same under a lease); the zero set keeps none.
+func keepSetIn(ctx context.Context, tx *sql.Tx, no int64, kept ingest.RunSet) error {
+	if kept.Hash == (kernel.Hash{}) {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO "+pgschema.TableSyncRunDefinitions+" ("+strings.Join(pgschema.SyncRunDefinitionsColumns(), ", ")+") VALUES ($1, $2, $3) ON CONFLICT ("+
+		pgschema.ColRunNo+") DO UPDATE SET "+pgschema.ColDefSetNo+" = EXCLUDED."+pgschema.ColDefSetNo+", "+pgschema.ColDefSetHash+" = EXCLUDED."+pgschema.ColDefSetHash,
+		no, kept.No, kept.Hash[:])
+	return dbErr(err, "keep the definition set of the run")
 }
 
 // reviewMiss says why a run could not be confirmed: it is not there, or it is not waiting.

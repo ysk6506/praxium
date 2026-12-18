@@ -19,14 +19,12 @@ var errGoOn = errors.New("the run goes on to its end")
 func (r *flowRun) waitFor(why string, try func() error, code kernel.Code) error {
 	w := r.f.Wait
 	interval, tries, sleep := w.Interval, w.Tries, w.Sleep
+	bell := sleep == nil // a wait that is not given its own sleep is woken by a run of this process that lets go
 	if interval <= 0 {
 		interval = DefaultFlowWaitInterval
 	}
 	if tries <= 0 {
 		tries = DefaultFlowWaitTries
-	}
-	if sleep == nil {
-		sleep = sleepFor
 	}
 	for n := 0; ; n++ {
 		err := try()
@@ -36,7 +34,15 @@ func (r *flowRun) waitFor(why string, try func() error, code kernel.Code) error 
 		if n == tries {
 			return flowLeft{why: why}
 		}
-		if err := sleep(r.work, interval); err != nil {
+		if bell {
+			rung, err := gateRung.sleepOrRing(r.work, interval)
+			if err != nil {
+				return err
+			}
+			if rung {
+				n-- // a wake is no wait of the rule: it takes none of its tries
+			}
+		} else if err := sleep(r.work, interval); err != nil {
 			return err
 		}
 		if err := r.f.Store.RenewRun(r.work, r.lease); err != nil {

@@ -24,14 +24,12 @@ import {
   flag,
   isMain,
   joinFrontMatter,
-  loadYaml,
   parseArgs,
   splitFrontMatter,
   today,
   type Violation,
   violation,
 } from "../common";
-import { listFiles } from "../files";
 import { checkAdr } from "./doc-adr";
 import { audit, auditQueue, formatQueue, reverify } from "./doc-audit";
 import { ClaimContext, checkClaims, proseLines } from "./doc-claims";

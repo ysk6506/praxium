@@ -1033,6 +1033,9 @@
               "$ref": "#/components/schemas/SyncRunWarning"
             }
           },
+          "waiting_for": {
+            "$ref": "#/components/schemas/SyncRunWaiting"
+          },
           "times": {
             "type": "array",
             "description": "How long each step of the run took, in the order the steps go; only the steps the run has done so far. It is beside the report, which holds counts only: the same rows give the same report and other times.",
@@ -1064,6 +1067,7 @@
           "report",
           "guard",
           "warnings",
+          "waiting_for",
           "review"
         ]
       },
@@ -2248,6 +2252,28 @@
           }
         },
         "required": ["data", "meta"]
+      },
+      "SyncRunWaiting": {
+        "type": ["object", "null"],
+        "description": "The other run of the KG that a run waits for, or null when it waits for none (ADR-0260). The runs of a KG go through one gate, one at a time, the runs of older definitions first; a run that waits for a person is not in that line. A run that is receiving with its source received shows it while it waits for the gate; a run that waits for a person shows it while its confirm would be refused (the confirm of it is then not allowed in allowed_actions, and the call itself answers conflict.state_not_allowed with the same run in params.run_id).",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^R-[0-9]{6,}$",
+            "description": "The id of the run that is waited for."
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["kg_busy", "older_definitions"],
+            "x-open-enum": true,
+            "description": "kg_busy: that run is at work (computing, applying, writing volatile values or cleaning) and holds the gate. older_definitions: that run reads by older definitions, or by none, and is not over, so it goes first. The list may grow: a client keeps a value it does not know."
+          },
+          "message": {
+            "type": "string",
+            "description": "The reason in words and what a person does about it: wait until that run ends, or cancel it (or discard it when it waits for review)."
+          }
+        },
+        "required": ["run_id", "reason", "message"]
       }
     },
     "responses": {

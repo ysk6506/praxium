@@ -26,7 +26,7 @@ func TestRbkARunThatMakesAParentAndItsChildrenIsAppliedOnTheFirstConfirmAndItsDi
 	}
 	shown := s.e.text(t, `SELECT counts #>> '{review,digest}' FROM sync_run WHERE run_no = $1`, l.No)
 	// the difference computed again by the confirm is the one that was shown, whatever numbers the parents got from the sequences
-	l2, err := s.e.st.ConfirmReview(s.e.ctx, l.No, v.owner, time.Minute, v.plans.DefinitionSet())
+	l2, err := s.e.st.ConfirmReview(s.e.ctx, l.No, v.owner, time.Minute, v.plans.DefinitionSet(), ingest.RunSet{})
 	if err != nil {
 		t.Fatal(err)
 	}

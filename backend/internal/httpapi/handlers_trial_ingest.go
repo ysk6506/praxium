@@ -65,7 +65,7 @@ func (c *call) trialStartErrors(b trialStartBody, lim TrialLimits) []fieldError 
 	}
 	switch {
 	case b.SourceID == "":
-		errs = append(errs, field("/source_id", "invalid_input.field_required", map[string]any{"message": "a trial is of one source: name it by its id (GET /v1/sources lists them), and the candidate is the items or the branch_id to lay over the head, or none to try the definitions the server holds"}))
+		errs = append(errs, field("/source_id", "invalid_input.field_required", map[string]any{"message": "source_id is required: name the source to try by its id (GET /v1/sources lists them); items or branch_id are optional"}))
 	case !ingestsvc.ValidID(b.SourceID):
 		errs = append(errs, field("/source_id", "invalid_input.field_format", map[string]any{"expected": "an id of a source"}))
 	}

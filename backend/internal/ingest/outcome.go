@@ -3,6 +3,8 @@ package ingest
 import (
 	"strconv"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The outcome of a run: how it ended, why, the lines of its datasets that could not be read, and the warnings that came after it (ADR-0250). One value
@@ -78,6 +80,27 @@ type RunOutcome struct {
 	End      *OutcomeEnd      `json:"end"`
 	Datasets []OutcomeDataset `json:"-"`
 	Warnings []OutcomeWarning `json:"warnings"`
+	// Waiting is the other run of the KG this run waits for, with why (ADR-0260); nil when it waits for none.
+	Waiting *OutcomeWaiting `json:"waiting_for"`
+}
+
+// OutcomeWaiting is the run a run waits for (its id, R-000007), why, and what a person does about it in words.
+type OutcomeWaiting struct {
+	RunID   string `json:"run_id"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+}
+
+// WaitingOf is the other run of the KG a run waits for as every reader gives it, or nil.
+func WaitingOf(w *RunWait) *OutcomeWaiting {
+	if w == nil || w.Run <= 0 {
+		return nil
+	}
+	ref := kernel.RunRef(w.Run)
+	if w.Reason == WaitOlderDefinitions {
+		return &OutcomeWaiting{RunID: ref, Reason: w.Reason, Message: "the run " + ref + " of this KG reads by older definitions and is not over: it goes first. Wait until it ends, or discard or cancel it."}
+	}
+	return &OutcomeWaiting{RunID: ref, Reason: WaitKGBusy, Message: "the run " + ref + " of this KG is at work: one run of a KG works at a time. Wait until it ends, or cancel it."}
 }
 
 // OutcomeInput is what an outcome is made of: whether the run is over and how it ended (the words of the cause, which the readers who may not read are
@@ -90,12 +113,14 @@ type OutcomeInput struct {
 	CauseHidden bool
 	Report      RunReport
 	Warnings    []OutcomeWarning
+	// Waiting is the run this run waits for (ADR-0260); nil for none.
+	Waiting *RunWait
 }
 
 // OutcomeOf makes the outcome of a run. The cause is taken out of the shapes of a secret once more, so that a caller who gives a text that was not made by
 // CauseText still gives none that holds one.
 func OutcomeOf(in OutcomeInput) RunOutcome {
-	out := RunOutcome{Warnings: append([]OutcomeWarning{}, in.Warnings...)}
+	out := RunOutcome{Warnings: append([]OutcomeWarning{}, in.Warnings...), Waiting: WaitingOf(in.Waiting)}
 	for _, d := range in.Report.Datasets {
 		if w, ok := NotSentWarning(d.Dataset, d.NotSent); ok {
 			out.Warnings = append(out.Warnings, w)
