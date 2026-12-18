@@ -343,6 +343,29 @@ describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
     expect(text()).not.toContain("last_segment");
   });
 
+  it("tells which dataset the source slowed down, with the numbers the server gave", async () => {
+    api(
+      ["viewer", "editor"],
+      run("succeeded", {
+        warnings: [
+          {
+            code: "rate_reduced",
+            dataset: "ds_drives",
+            cause: {
+              code: "rate_reduced",
+              text: "the source asked the read to slow down: 2 answers of 429 or 503, the first was 429",
+              shown: true,
+            },
+          },
+        ],
+      }),
+    );
+    await show(<RunScreen id={"R-000007"} />);
+    expect(text()).toContain("ds_drives");
+    expect(text()).toContain("읽는 속도를 줄였습니다");
+    expect(text()).toContain("2 answers of 429 or 503");
+  });
+
   it("has no warnings section when the run has none", async () => {
     api(["viewer", "editor"], run("succeeded"));
     await show(<RunScreen id={"R-000007"} />);
@@ -365,6 +388,7 @@ describe("[REQ-1812] the parts that name what the server gave", () => {
   it("names a code of a warning and gives the code itself when it has no words", () => {
     expect(runWarningName({ code: "graph_copy_failed" })).toContain("FalkorDB");
     expect(runWarningName({ code: "values_not_sent" })).toContain("보내지 못해");
+    expect(runWarningName({ code: "rate_reduced" })).toContain("속도를 줄였습니다");
     expect(runWarningName({ code: "something_new" })).toBe("something_new");
   });
 });

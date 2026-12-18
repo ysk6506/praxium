@@ -412,7 +412,7 @@ OS, 미들웨어, 데이터베이스, 접속 종단, 부하 분산 설정, 이�
 - **식별 키.** 스키마마다 `scope`(어디서 유일한가)와 `reuse`(다시 쓰이는가)를 적고, 같은 대상을 가리키는 키의 묶음은 `identity_equivalence.json`에 있어요. ADR-0242(만드는 중)의 중복 제거가 이 표를 읽어요.
 - **대응표.** 종류와 링크에 `crosswalk`(표준 이름, 항목, 관계 `same`/`narrower`/`broader`/`related`)를 적어요. 사용권이 허락하는 A2A와 MCP는 이름과 열거 값을 가져오고, 나머지는 이름만 맞춰요. `crosswalk`는 모델 해시에 넣지 않아요.
 - **개인 정보.** 사람이 연결되는 속성은 `restricted`, 금액과 에이전트 권한의 상세는 `confidential`이에요. `Job`, `Allocation`, `UsageSummary`, `DemandRequest`와 보안 정책의 종류는 과제, 서비스, 소유 팀 속성을 가져요. 표준 모델은 행 범위 키(`scope_key`)를 선언하지 않고, 조직이 선언해요.
-- **읽기 뷰 `allotment_status`.** 배분마다 주문, 입고, 설치된 GPU, 한도, 쓴 시간을 견줘요. 저장하지 않고 질의 때 계산해요.
+- **읽기 뷰 `allotment_status`.** 배분마다 주문, 입고, 설치된 GPU, 한도, 쓴 시간을 견줘요. 저장하지 않고 질의 때 계산해요. 모든 민감 등급에 있고 데이터가 없으면 빈 결과예요. 쓴 시간(`used_gpu_hours`)은 제한 속성에서 계산하므로 `open` 등급에는 이 컬럼만 없어요([ADR-0261](adr/0261-the-rate-a-source-asked-a-read-to-reduce-is-a-warning-of-the-run-and-the-views-of-the-standard-model-are-there-for-every-grade.md)).
 
 ## 16. 관련 결정과 요구사항
 

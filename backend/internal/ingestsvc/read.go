@@ -34,6 +34,9 @@ type ReportDataset = ingest.ReportDataset
 // NotSent is how many values a dataset did not send in a request, and the fixed words of why (ADR-0251), in the line of the dataset in the report.
 type NotSent = ingest.NotSent
 
+// RateReduced is what the line of a dataset in the report tells of a source that asked the read to slow down (ADR-0261).
+type RateReduced = ingest.RateReduced
+
 // OutcomeInput is what an outcome is made of, for a reader that is not a run (the trial ingest, which has nothing after its end to warn of).
 type OutcomeInput = ingest.OutcomeInput
 

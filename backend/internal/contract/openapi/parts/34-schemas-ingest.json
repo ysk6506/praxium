@@ -61,7 +61,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts)."
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts), or rate_reduced for a dataset whose read the source slowed down by answering 429 or 503 (the dataset is read whole; the words say how many answers, how long the read waited and the rate before and after, and report.datasets[].rate_reduced has the numbers)."
           },
           "dataset": {
             "type": ["string", "null"],
@@ -104,6 +104,45 @@
           }
         },
         "required": ["count", "reason"]
+      },
+      "SyncRunRateReduced": {
+        "type": "object",
+        "description": "What the read of a dataset tells of a source that asked it to slow down by answering 429 or 503 (ADR-0239, ADR-0261): the rest of the read went slower and the dataset is no less complete for it. The numbers are the host's: the smallest settings of the reads that go on at the host. They hold no text of the source.",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "The status of the first answer that asked for it: 429 or 503."
+          },
+          "answers": {
+            "type": "integer",
+            "description": "How many answers of 429 or 503 the read had.",
+            "minimum": 1
+          },
+          "waited_seconds": {
+            "type": "integer",
+            "description": "How long the read waited, in seconds, before it sent a request again after such an answer (the Retry-After of the source, or the wait of the reader when the source gave none). Left out when 0, and for a caller who may not inspect the source.",
+            "minimum": 0
+          },
+          "requests_per_second_from": {
+            "type": "number",
+            "description": "The requests a second the host allowed before. Left out for no limit, and for a caller who may not inspect the source."
+          },
+          "requests_per_second_to": {
+            "type": "number",
+            "description": "The requests a second the host allowed after (half, down to one request in five seconds). Left out for no limit, and for a caller who may not inspect the source."
+          },
+          "concurrent_from": {
+            "type": "integer",
+            "description": "The requests at once the host allowed before. Left out for a caller who may not inspect the source.",
+            "minimum": 1
+          },
+          "concurrent_to": {
+            "type": "integer",
+            "description": "The requests at once the host allowed after (one). Left out for a caller who may not inspect the source.",
+            "minimum": 1
+          }
+        },
+        "required": ["status", "answers"]
       },
       "SyncRunLineSamples": {
         "type": "object",
@@ -249,6 +288,9 @@
             "items": {
               "$ref": "#/components/schemas/SyncRunNotSent"
             }
+          },
+          "rate_reduced": {
+            "$ref": "#/components/schemas/SyncRunRateReduced"
           },
           "fates": {
             "$ref": "#/components/schemas/SyncRunReportFates"
