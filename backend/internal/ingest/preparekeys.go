@@ -88,10 +88,15 @@ func (pr *Preparer) badField(pk *preparedKey, row Row) string {
 // keyParts are the components of a key as the identity index has them: the context first, then the parts. The context has
 // no value here: the parent is found by the key of the parent, whose id is not known yet.
 func keyParts(kp *keyPlan, own []graph.KeyPart) []graph.KeyPart {
-	if kp.ctx == nil {
+	ctxs := kp.ctxs()
+	if len(ctxs) == 0 {
 		return own
 	}
-	return append([]graph.KeyPart{{Kind: graph.PartContext, Ref: kp.ctx.link.ID.String()}}, own...)
+	parts := make([]graph.KeyPart, 0, len(ctxs)+len(own))
+	for _, c := range ctxs {
+		parts = append(parts, graph.KeyPart{Kind: graph.PartContext, Ref: c.link.ID.String()})
+	}
+	return append(parts, own...)
 }
 
 // keySignature is the signature of a key (the kind, the reference and the tidied value of each component, the same
@@ -164,12 +169,12 @@ func (pr *Preparer) emitKey(sp *StagePage, no int, pf preparedFeed, f scaleForme
 		key.Cand = id.String()
 	}
 	sp.Keys = append(sp.Keys, key)
-	for level, pp := range pk.parents {
-		psig, phash, err := keySignature(keyParts(pp.plan, f.parents[level]))
+	for i, pp := range pk.parents {
+		psig, phash, err := keySignature(keyParts(pp.plan, f.parents[i]))
 		if err != nil {
 			return err
 		}
-		sp.Parents = append(sp.Parents, StageParent{No: no, Feed: fp.index, Ord: f.ord, Level: level + 1, LinkRef: pp.link.ID.String(), TypeNo: pp.typ.TypeNo, Sig: psig, SigHash: phash})
+		sp.Parents = append(sp.Parents, StageParent{No: no, Feed: fp.index, Ord: f.ord, Branch: pp.branch, Level: pp.level, LinkRef: pp.link.ID.String(), TypeNo: pp.typ.TypeNo, Sig: psig, SigHash: phash})
 	}
 	return nil
 }

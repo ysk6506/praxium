@@ -222,9 +222,10 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted > 0 {
+	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted+sum.Recontexted+sum.Raised > 0 {
 		o.log.Info("the decisions about duplicates were applied", slog.String("kg", kg.String()), slog.Int("merged", sum.Merged), slog.Int("split", sum.Split),
-			slog.Int("waiting_for_lease", sum.Waiting), slog.Int("refused", sum.Refused), slog.Int("contradicted", sum.Contradicted))
+			slog.Int("waiting_for_lease", sum.Waiting), slog.Int("refused", sum.Refused), slog.Int("contradicted", sum.Contradicted),
+			slog.Int("child_lines_made", sum.Recontexted), slog.Int("child_pairs_raised", sum.Raised))
 	}
 	if sum.Waiting > 0 {
 		time.AfterFunc(time.Minute, func() { o.scanSoon(kg) }) // an ingest run holds the lease: look again soon

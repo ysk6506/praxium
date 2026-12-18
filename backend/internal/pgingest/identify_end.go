@@ -23,7 +23,7 @@ func (r *identRun) lookup(ctx context.Context, tx *sql.Tx) error {
 	}
 	hi := st.Cur + int64(st.Size)
 	none := strconv.Itoa(int(roleIdentity))
-	query := "WITH {feeds}, ks AS (SELECT k.rid, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.held, f.creates, " + ctxSQL + " AS c FROM {key} k" +
+	query := "WITH {feeds}, ks AS (SELECT k.rid, k.feed_no, k.key_ord, k.type_no, " + sigSQL() + " AS sig_hash, k.held, f.creates, " + ctxSQL + " AS c FROM {key} k" +
 		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") + " JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no" + chainSQL() +
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no") + absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+none) +
 		" WHERE k.rid > $1 AND k.rid <= $2 AND (NOT f.creates OR k.held) AND hb.hit IS NULL AND hr.hit IS NULL), " +
@@ -141,13 +141,14 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 	hi := st.Cur + int64(st.Size)
 	id := strconv.Itoa(int(roleIdentity))
 	steps := []unitStep{
-		{"end the identification", "WITH {feeds}, p AS (SELECT k.rid, k.feed_no, bool_or(k.anc_types IS NOT NULL) AS ctx FROM {key} k" + probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") +
+		{"end the identification", "WITH {feeds}, p AS (SELECT k.rid, k.feed_no, rc.src_no, bool_or(k.anc_types IS NOT NULL) AS ctx FROM {key} k" + probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") +
 			" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates" +
 			absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no") + absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+id) +
-			" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL GROUP BY k.rid, k.feed_no), " +
-			"r AS (" + refUnresolved("p") + " RETURNING 1) INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', " +
-			"CASE WHEN ctx THEN '" + pgschema.ProblemContextParent + "' ELSE '" + pgschema.ProblemIdentityConflict + "' END, " +
-			"CASE WHEN ctx THEN 'the parent of this record is not found, so its key cannot be told' ELSE 'no key of this record could be bound to an object' END FROM p",
+			" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL GROUP BY k.rid, k.feed_no, rc.src_no), " +
+			"r AS (" + refUnresolved("p") + " RETURNING 1), " + missingParents() + " INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT p.rid, " + pgschema.ProblemDefFeedSQL("p.feed_no") + ", '', " +
+			"CASE WHEN p.ctx THEN '" + pgschema.ProblemContextParent + "' ELSE '" + pgschema.ProblemIdentityConflict + "' END, " +
+			"CASE WHEN p.ctx THEN 'the parent of this record is not found, so its key cannot be told' || COALESCE(': ' || nm.miss, '') ELSE 'no key of this record could be bound to an object' END " +
+			"FROM p LEFT JOIN nm ON nm.rid = p.rid AND nm.feed_no = p.feed_no",
 			[]*int{&st.Counts.Unresolved}, false},
 		// the reference of a record to its object is retirable when the feed of the record may retire what it makes (the judge of what
 		// may be retired reads it: expand_retire.go)
@@ -165,4 +166,14 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 	}
 	st.Cur = hi
 	return nil
+}
+
+// missingParents is the statement (the CTE nm, over the CTE p of the records that were not bound) that says, for each record that has a key with contexts, which of the parents of the
+// contexts were not found: the link type, the type and the name of the key of the parent, as the mapping names them (the label of the CTE kc) and never a value of the record. The
+// parents are looked for for the records that are not bound only, so a run in which every record is bound makes no such search (ADR-0263).
+func missingParents() string {
+	return "nm AS (SELECT p.rid, p.feed_no, string_agg(DISTINCT m.label, ', ' ORDER BY m.label) AS miss FROM p" +
+		scan("x.key_ord, x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = p.rid AND x.feed_no = p.feed_no AND x.anc_types IS NOT NULL") + chainSQL() +
+		" CROSS JOIN LATERAL (VALUES (1, " + parentSQL(1) + "), (2, " + parentSQL(2) + "), (3, " + parentSQL(3) + ")) v(br, o)" +
+		" JOIN kc m ON m.src_no = p.src_no AND m.feed_no = p.feed_no AND m.key_ord = k.key_ord AND m.branch = v.br WHERE v.o IS NULL GROUP BY p.rid, p.feed_no)"
 }

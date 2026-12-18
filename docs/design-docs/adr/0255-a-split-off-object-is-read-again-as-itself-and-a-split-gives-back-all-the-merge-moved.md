@@ -25,6 +25,9 @@ touches_protected:
 updates_docs:
   - docs/product-specs/requirements-model-storage.md
 decision_hash: b969afb134a8efb4
+amended_by:
+  - adr: "0263"
+    what: 병합이 부모 아래의 자식 줄도 더하고(복사), 분리가 그 줄을 지워 병합 전의 색인으로 돌려준다
 ---
 # ADR-0255 분리한 객체의 원본을 다시 수집해도 그 객체로 이어지고, 분리는 합치기가 옮긴 값과 링크와 식별 기록을 모두 돌려준다
 

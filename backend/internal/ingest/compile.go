@@ -78,6 +78,21 @@ type keyPlan struct {
 	// with a context component; parts are then the components after it. Only the new flow reads them (ADR-0086).
 	modelOrd int
 	ctx      *ctxPlan
+	// more are the contexts after the first of a key that begins with several (ADR-0262); ctx is the first.
+	more []*ctxPlan
+}
+
+// ctxs are the contexts of the key in the order the key has them: none, one or several.
+func (kp *keyPlan) ctxs() []*ctxPlan {
+	if kp.ctx == nil {
+		return nil
+	}
+	return append([]*ctxPlan{kp.ctx}, kp.more...)
+}
+
+// hasContextLink tells whether one of the contexts of the key is of this link type.
+func (kp *keyPlan) hasContextLink(lt model.LinkTypeID) bool {
+	return slices.ContainsFunc(kp.ctxs(), func(c *ctxPlan) bool { return c.link.ID == lt })
 }
 
 type identPlan struct {

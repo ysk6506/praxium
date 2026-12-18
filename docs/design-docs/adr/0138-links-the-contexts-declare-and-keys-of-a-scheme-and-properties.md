@@ -27,6 +27,9 @@ amends_tests:
   - go:backend/internal/ingestpgcheck::TestIpcEveryObjectOfTheWorldKeyedAsTheLoaderKeysItIsTheLoadersObjectAndTheLinksOfTheContextsAreNotMadeYet
 test_change_reason: 문맥이 선언한 링크를 새 흐름이 만들고 스킴과 속성을 함께 가진 키를 매핑이 쓰게 되어 세계 전체 비교의 얼린 한계가 풀린다. 테스트 이름이 "링크를 아직 만들지 않는다"를 말하므로 바꾸고, 문맥 링크의 차이를 건너뛰던 것을 없애 객체와 문맥 링크의 모든 차이가 0이어야 한다고 단언한다(더 강해진다). 얼린 값은 바뀌는 이유를 표로 적었다. 단언을 줄이거나 넓힌 것은 없다.
 decision_hash: 85fb3fa313e57208
+amended_by:
+  - adr: "0262"
+    what: 키의 문맥 구성 요소가 하나가 아니라 셋까지이고, 둘째부터는 식별 색인의 서명에 섞인다
 ---
 # ADR-0138 문맥이 선언한 링크를 새 흐름이 만든다
 

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -35,27 +36,88 @@ func lookupSQL(typ, ctx, sig string) string {
 
 // chainSQL is the lateral joins that find the parents of a key (alias k, with anc_types and anc_sigs), from the farthest down to the
 // nearest: the parent of the key is the object the nearest one finds, and it is NULL when one of them is not found. A key with no
-// parent has the context 0. The columns d.n (how many parents) and ctx are the result.
+// parent has the context 0. The columns d.n1 (how many parents the chain of the first context has) and ctx are the result.
+//
+// A key that begins with several contexts (ADR-0262) has the chains of them one after another in the arrays, each after the one before and
+// a separator between (ingest.AncestorSeparator): the joins of the chain of the second context read the arrays from the place d.s1 (the
+// separator before it) and the third from d.s2. A key with one context has the arrays of its chain and no separator, as before, so for it
+// the joins of the second and third chain have nothing to do (their count d.n2 and d.n3 is 0).
 func chainSQL() string {
+	sep := "(-1)::smallint"
 	var b strings.Builder
-	b.WriteString(" CROSS JOIN LATERAL (SELECT COALESCE(cardinality(k.anc_types), 0) AS n) d")
-	for i := 4; i >= 1; i-- {
-		ctx := "0"
-		if i < 4 {
-			ctx = "COALESCE(l" + strconv.Itoa(i+1) + ".o, 0)"
+	b.WriteString(" CROSS JOIN LATERAL (SELECT t.s1, t.s2, CASE WHEN t.s1 IS NULL THEN t.tot ELSE t.s1 - 1 END AS n1, " +
+		"CASE WHEN t.s1 IS NULL THEN 0 WHEN t.s2 IS NULL THEN t.tot - t.s1 ELSE t.s2 - t.s1 - 1 END AS n2, CASE WHEN t.s2 IS NULL THEN 0 ELSE t.tot - t.s2 END AS n3 " +
+		"FROM (SELECT COALESCE(cardinality(k.anc_types), 0) AS tot, array_position(k.anc_types, " + sep + ") AS s1, " +
+		"CASE WHEN array_position(k.anc_types, " + sep + ") IS NULL THEN NULL ELSE array_position(k.anc_types, " + sep + ", array_position(k.anc_types, " + sep + ") + 1) END AS s2) t) d")
+	offsets := [maxBranches]string{"0", "d.s1", "d.s2"}
+	for br := 1; br <= maxBranches; br++ {
+		n, off := "d.n"+strconv.Itoa(br), offsets[br-1]
+		for i := 4; i >= 1; i-- {
+			ctx := "0"
+			if i < 4 {
+				ctx = "COALESCE(l" + strconv.Itoa(br) + strconv.Itoa(i+1) + ".o, 0)"
+			}
+			cond := n + " >= " + strconv.Itoa(i)
+			if i < 4 {
+				cond += " AND (" + n + " < " + strconv.Itoa(i+1) + " OR l" + strconv.Itoa(br) + strconv.Itoa(i+1) + ".o IS NOT NULL)"
+			}
+			idx := off + " + " + strconv.Itoa(i)
+			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", lookupSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
 		}
-		cond := "d.n >= " + strconv.Itoa(i)
-		if i < 4 {
-			cond += " AND (d.n < " + strconv.Itoa(i+1) + " OR l" + strconv.Itoa(i+1) + ".o IS NOT NULL)"
-		}
-		idx := strconv.Itoa(i)
-		fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d ON true", lookupSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, i)
 	}
 	return b.String()
 }
 
-// ctxSQL is the context of the key that chainSQL found, NULL when it is not found.
-const ctxSQL = "(CASE WHEN d.n = 0 THEN 0 WHEN d.n > 4 THEN NULL ELSE l1.o END)"
+// maxBranches is how many contexts a key has at most.
+const maxBranches = ingest.MaxKeyContexts
+
+// parentSQL is the number of the parent that the chain of the context br (1 the first) of the key found: 0 when the key has no such context, and NULL when
+// the chain is not found (or is deeper than a mapping may write). It needs chainSQL.
+func parentSQL(br int) string {
+	n, l := "d.n"+strconv.Itoa(br), "l"+strconv.Itoa(br)+"1.o"
+	return "(CASE WHEN " + n + " = 0 THEN 0 WHEN " + n + " > 4 THEN NULL ELSE " + l + " END)"
+}
+
+// ctxSQL is the context of the key that chainSQL found, NULL when it is not found: the number of the parent of the first context, or NULL
+// when a context after it has no parent found.
+var ctxSQL = "(CASE WHEN " + parentSQL(2) + " IS NULL OR " + parentSQL(3) + " IS NULL THEN NULL ELSE " + parentSQL(1) + " END)"
+
+// refOfSQL is the id of the object that has the number the expression gives: an object of the KG, or one this run made.
+func refOfSQL(no string) string {
+	return "COALESCE((SELECT o.ref FROM {obj} o WHERE o.obj_no = " + no + "), (SELECT n.ref FROM {newobj} n WHERE n.obj_no = " + no + "))"
+}
+
+// extraRefsSQL is the ids of the parents of the contexts after the first of the key, joined by commas (ADR-0262), NULL for a key that has one context or none.
+func extraRefsSQL() string {
+	return "(CASE WHEN d.n2 = 0 THEN NULL WHEN d.n3 = 0 THEN " + refOfSQL(parentSQL(2)) + " ELSE " + refOfSQL(parentSQL(2)) + " || ',' || " + refOfSQL(parentSQL(3)) + " END)"
+}
+
+// mixSQL is graph.ParentMix in SQL: the first 16 bytes of the hash of the tag, the number of the context (br, 2 or 3) and the id of the parent.
+func mixSQL(br int, ref string) string {
+	return "substring(sha256(convert_to('praxium.keyctx.v1', 'UTF8') || '\\x1f'::bytea || '\\x0" + strconv.Itoa(br) + "'::bytea || '\\x1f'::bytea || convert_to(" + ref + ", 'UTF8')) from 1 for 16)"
+}
+
+// xorSQL is the exclusive or of two byte strings of 16 bytes, each of the expressions evaluated once: the database has no such operator on bytea, so each half is taken as a
+// number of 8 bytes.
+func xorSQL(a, b string) string {
+	half := func(from string) string {
+		num := func(col string) string {
+			return "(('x' || encode(substring(m." + col + " from " + from + " for 8), 'hex'))::bit(64)::bigint)"
+		}
+		return "int8send(" + num("x") + " # " + num("y") + ")"
+	}
+	return "(SELECT " + half("1") + " || " + half("9") + " FROM (SELECT " + a + " AS x, " + b + " AS y) m)"
+}
+
+// sigSQL is the signature the index has for the key of the row k: the signature the preparation made for a key with one context or none, and, for a key
+// with several, that signature with the mix of the parents of the contexts after the first taken in by exclusive or (ADR-0262, graph.MixKeySignature), so that two keys that
+// differ in a parent are two keys, as two that differ in the first parent are: the number of the first parent is the context of the index and the others cannot be in it. The
+// mix is of the ids of the parents, which a run does not change when it is computed again (a number may change), and it can be taken out again (ADR-0263). It needs chainSQL.
+func sigSQL() string {
+	zero := "'\\x00000000000000000000000000000000'::bytea"
+	later := xorSQL(xorSQL("k.sig_hash", mixSQL(2, refOfSQL(parentSQL(2)))), "CASE WHEN d.n3 = 0 THEN "+zero+" ELSE "+mixSQL(3, refOfSQL(parentSQL(3)))+" END")
+	return "(CASE WHEN d.n2 = 0 THEN k.sig_hash ELSE " + later + " END)"
+}
 
 // absent is a join that asks, with one probe of the index of a table, whether a row with the condition is there: the alias has the
 // column hit, and it is NULL when there is none. The condition is written on x (the table) and on what is to the left of it. A
@@ -91,7 +153,7 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 	id := strconv.Itoa(int(roleIdentity))
 	// whether a pair is ready is told by a window over its keys and not by a join with them: a join of the two is the one the server may
 	// take as a loop of the one over the other when it expects few rows, which is the square of the unit
-	n, err := r.exec(ctx, tx, "make the slots", r.q("WITH {feeds}, ks AS (SELECT k.rid, rc.src_no, k.feed_no, k.key_ord, k.type_no, k.sig_hash, "+ctxSQL+" AS c FROM {key} k"+
+	n, err := r.exec(ctx, tx, "make the slots", r.q("WITH {feeds}, ks AS (SELECT k.rid, rc.src_no, k.feed_no, k.key_ord, k.type_no, "+sigSQL()+" AS sig_hash, "+ctxSQL+" AS c FROM {key} k"+
 		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+chainSQL()+
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no")+absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+id)+
 		" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL), "+

@@ -138,6 +138,9 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 		return err
 	}
 	sum.Merged++
+	if err := r.recontext(ctx, kg, rec, sum); err != nil {
+		return err
+	}
 	r.audit("identity_merge_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "links_moved", plan.Links, "change_seq", res.ToSeq)
 	r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
 	return r.setApply(ctx, kg, d, ApplyApplied, differingProblems(plan.Differing))

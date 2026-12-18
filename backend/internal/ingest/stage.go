@@ -52,14 +52,34 @@ type StageKey struct {
 // and the signature of the key the child's row gives for it. The id of the parent is not decided here; the identity
 // index finds the parent by this key and the stage that resolves it goes up the levels.
 type StageParent struct {
-	No      int
-	Feed    int
-	Ord     int
+	No   int
+	Feed int
+	Ord  int
+	// Branch is which context of the key the parent is for: 0 for the first, and 1 and 2 for the contexts after it of a key that has several
+	// (ADR-0262). Level counts from the nearest parent of that context.
+	Branch  int
 	Level   int
 	LinkRef string
 	TypeNo  int
 	Sig     string
 	SigHash KeyHash
+}
+
+// AncestorSeparator is the object type number that stands between the chains of the parents of two contexts in the arrays of types the stage
+// keeps for a key (anc_types, with the empty signature in anc_sigs, ADR-0262). A key with one context has no separator: its arrays are the
+// chain of that context, as they always were.
+const AncestorSeparator = -1
+
+// AncestorArrays are the arrays of types and signatures the stage keeps of the parents of one key, in the order the parents have (the
+// contexts in the order of the key, each from its nearest parent to its farthest), with a separator between the chains of two contexts.
+func AncestorArrays(parents []StageParent) (types []int, sigs [][]byte) {
+	for i, p := range parents {
+		if i > 0 && p.Branch != parents[i-1].Branch {
+			types, sigs = append(types, AncestorSeparator), append(sigs, []byte{})
+		}
+		types, sigs = append(types, p.TypeNo), append(sigs, append([]byte(nil), p.SigHash[:]...))
+	}
+	return types, sigs
 }
 
 // StageEnd is the key one end of a link definition finds its other end by: the tidied cells of the end's columns, as the
