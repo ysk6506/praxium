@@ -44,6 +44,12 @@ type MergeJob struct {
 	Snap     graph.Snapshot
 	Placer   Placer
 	MaxLinks int
+	// Values makes the values of the merged object from the records that stand under the objects of Under, by the rule a run makes them by (ADR-0264): the value of an
+	// attribute both objects have is the one it gives. Without it (or when it makes none) the order of the values (graph.OrderValues) is asked of what the two objects
+	// say of their values, which knows the places of the sources and not the order the records were opened in.
+	Values ValueComputer
+	KG     graph.KGID
+	Under  []string
 }
 
 // MergePlan is what the merge of one pair is.
@@ -81,7 +87,11 @@ func (j MergeJob) Plan(ctx context.Context, survivor, absorbed graph.ObjectID) (
 		plan.TooLarge = tooLarge
 		return plan, err
 	}
-	up := j.mergedObject(&plan, ot, s, r)
+	computed, err := j.computed(ctx, survivor)
+	if err != nil {
+		return plan, err
+	}
+	up := j.mergedObject(&plan, ot, s, r, computed)
 	plan.Batch.Objects = append(plan.Batch.Objects, up)
 	plan.Batch.RetireObjects = []graph.ObjectID{absorbed}
 	if err := j.identifiers(ctx, &plan); err != nil {
@@ -212,7 +222,7 @@ func unionRefs(a, b []string) []string {
 
 // mergedObject is the survivor with the values of both (step 4 and 5): a value only one of them has stays, and of two that are not the same the one of the first source in the
 // order of the sources, then the later one, then the survivor's. What lost is told by place and grade in plan.Differing.
-func (j MergeJob) mergedObject(plan *MergePlan, ot model.ObjectType, s, r graph.ObjectRow) graph.ObjectUpsert {
+func (j MergeJob) mergedObject(plan *MergePlan, ot model.ObjectType, s, r graph.ObjectRow, computed map[int]graph.Attr) graph.ObjectUpsert {
 	attrs := map[int]graph.Attr{}
 	nos := map[int]bool{}
 	for no := range s.Attrs {
@@ -231,7 +241,7 @@ func (j MergeJob) mergedObject(plan *MergePlan, ot model.ObjectType, s, r graph.
 		case !hasS:
 			attrs[no] = ra
 		default:
-			win, lose, survivor := j.pick(ot.TypeNo, no, sa, ra)
+			win, lose, survivor := j.choose(ot.TypeNo, no, sa, ra, computed)
 			attrs[no] = win
 			if !sameValue(sa.Value, ra.Value) {
 				plan.Differing = append(plan.Differing, Differing{AttrNo: no, Property: j.propertyName(ot.ID, no), KeptGrade: win.Grade, LostGrade: lose.Grade, Survivor: survivor})
@@ -261,25 +271,59 @@ func (j MergeJob) shownName(id model.ObjectTypeID, attrs map[int]graph.Attr, own
 	return own
 }
 
-// pick chooses between the survivor's value and the absorbed one's: the order of the sources (ADR-0148), then the later source time, then the survivor.
+// computed is the value each attribute has by the rule of a run, made from the records that stand under the objects of the merge: nothing when the job has no computer or the
+// computer makes none (no record stands under the objects, or one cannot be read).
+func (j MergeJob) computed(ctx context.Context, survivor graph.ObjectID) (map[int]graph.Attr, error) {
+	if j.Values == nil || len(j.Under) == 0 {
+		return nil, nil
+	}
+	got, err := j.Values(ctx, j.KG, j.Under, []ValueGroup{{Object: survivor, Take: func(string) bool { return true }}})
+	if err != nil || len(got) == 0 || !got[0].Made {
+		return nil, err
+	}
+	return got[0].Attrs, nil
+}
+
+// choose chooses between the survivor's value and the absorbed one's: the value the records give by the rule of a run when it is known (computed), else the order of the values
+// asked of what the two objects say of them. The one the records give is the object's own record of a value that stays, so a run that reads the sources again after the merge
+// finds the value it would have chosen and changes none.
+func (j MergeJob) choose(typeNo, no int, s, r graph.Attr, computed map[int]graph.Attr) (win, lose graph.Attr, survivor bool) {
+	if c, ok := computed[no]; ok {
+		if c.SourceRef == r.SourceRef && c.SourceRef != s.SourceRef {
+			return c, s, false
+		}
+		return c, r, c.SourceRef == s.SourceRef || c.SourceRef != r.SourceRef
+	}
+	return j.pick(typeNo, no, s, r)
+}
+
+// pick chooses between the survivor's value and the absorbed one's by the order of the values (graph.OrderValues, the one a run chooses by): the attribute's rank, the order of
+// the sources, then the reference of the record, since what the objects say of a value does not say when its record was opened. Two values of one place and one record are the
+// survivor's.
 func (j MergeJob) pick(typeNo, no int, s, r graph.Attr) (win, lose graph.Attr, survivor bool) {
 	ps, pr := j.place(typeNo, no, s.SourceRef), j.place(typeNo, no, r.SourceRef)
+	seatS := graph.ValueSeat{AttrRank: ps.AttrRank, Key: s.SourceRef}
+	seatR := graph.ValueSeat{AttrRank: pr.AttrRank, Key: r.SourceRef}
 	switch {
-	case ps.AttrRank != pr.AttrRank:
-		survivor = ps.AttrRank < pr.AttrRank
 	case ps.SourceRank != pr.SourceRank:
-		survivor = ps.SourceRank < pr.SourceRank
+		seatS.Place, seatR.Place = placeOf(ps.SourceRank < pr.SourceRank)
 	case ps.SourceID != pr.SourceID:
-		survivor = ps.SourceID < pr.SourceID
-	case s.SourceTime != r.SourceTime:
-		survivor = s.SourceTime > r.SourceTime
-	default:
-		survivor = true
+		seatS.Place, seatR.Place = placeOf(ps.SourceID < pr.SourceID)
 	}
+	step, before := graph.OrderValues(seatS, seatR)
+	survivor = step == graph.StepSame || before
 	if survivor {
 		return s, r, true
 	}
 	return r, s, false
+}
+
+// placeOf is the places of two sources, the first at 0 when it comes first.
+func placeOf(firstFirst bool) (first, second int) {
+	if firstFirst {
+		return 0, 1
+	}
+	return 1, 0
 }
 
 func (j MergeJob) place(typeNo, no int, ref string) Place {

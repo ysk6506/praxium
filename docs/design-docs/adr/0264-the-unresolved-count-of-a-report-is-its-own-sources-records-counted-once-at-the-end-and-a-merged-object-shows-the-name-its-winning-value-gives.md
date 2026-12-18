@@ -7,7 +7,10 @@ enforced_by:
   - backend/internal/pgingest/rpc_ctx3_test.go
   - backend/internal/pgduplicates/ctxmove_test.go
   - backend/internal/duplicates/mergename_test.go
+  - backend/internal/duplicates/mergepick_test.go
+  - backend/internal/graph/valueorder_test.go
   - backend/cmd/praxium/merged_name_pg_test.go
+  - backend/cmd/praxium/merged_parent_pg_test.go
   - backend/cmd/praxium/dupdecision_guard_pg_test.go
 touches_protected:
   - docs/design-docs/adr/0242-duplicate-management-candidates-found-by-evidence-merge-and-split-decided-by-people-and-overlap-warnings-in-the-trial.md
@@ -18,7 +21,7 @@ updates_docs:
 amends:
   - adr: "0242"
     what: 합친 객체의 값을 고르는 순서를 구현이 쓰는 대로(속성 순위, 소스 순위, 소스 id, 나중에 본 값, 남는 쪽) 적고, 객체가 보이는 이름도 이긴 이름 값이다
-decision_hash: dca4831dd64747ea
+decision_hash: d4ec16c3c563dce7
 ---
 # ADR-0264 실행 보고의 풀리지 않은 수는 이 소스의 레코드를 끝에서 한 번 센 것이고, 합친 객체는 이긴 이름 값을 표시 이름으로 보인다
 
@@ -42,7 +45,10 @@ ADR-0262, ADR-0263의 독립 검증에서 나온 남은 일 세 가지와 릴리
 3. **`waiting`은 그대로 둔다.** 기다리는 수는 KG 전체에서 기다리는 행을 소스별로 세는 것이 설계다(ADR-0205, ADR-0218). 같은 입력으로 부풀어 오르는 것을 재현하지 못했고(기존 `mpr` 쌍둥이 시험이 이미 확인한다) 고치지 않았다.
 4. **중복 결정은 `definitions_changed`를 부르지 않는다. 의도한 대로다.** `identity_exceptions`는 소스의 정의 세트 해시에 들어가지 않는다(ADR-0242 결정 3). 합치기와 분리 뒤에 다음 실행은 멈추지 않는다. 멈춘 것으로 보이는 것은 (가) 같은 타입을 쓰는 둘째 소스를 처음 수집한 뒤 첫 소스의 다음 실행이 한 번 멈추는 것(ADR-0235 결정 4)이거나 (나) 결정과 같은 제안에 정의 변경이 들어 있는 경우다. 설계는 바꾸지 않고 안내서에 적고 시험으로 잠근다(`TestDdgADecisionAboutTwoObjectsDoesNotStopTheNextRunsAsAChangeOfDefinitionsDoes`).
 5. **같은 키의 자식이 셋 이상이면 후보는 쌍이고 병합마다 하나다.** N개면 N-1쌍이고 사람이 한 쌍씩 합친다. 한꺼번에 합치지 않는 것은 ADR-0263의 결정(조용히 합치지 않는다)이 이유다. 안내서에 적고 시험으로 잠근다(`TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreRaisedAsTwoPairs`).
-6. **합친 객체의 값은 하나의 순서로 정한다.** 속성 순위, 소스 순위, 소스 id(앞선 것), 나중에 본 값, 남는 쪽의 값. 다시 계산의 순서(ADR-0148)와 이어진다. ADR-0242 결정 4는 "순위가 같으면 나중에 수집한 값"이라 적었으나 구현은 소스 id를 먼저 본다(소스 id는 정의의 값이라 같은 입력이면 늘 같다). 이 결정이 구현대로 바로잡는다.
+6. **합친 객체의 값은 다시 계산과 같은 순서 하나로 정한다.** 순서는 `graph.OrderValues` 하나다(속성 순위, 소스 순위와 소스 id, 같은 소스에서는 나중에 연 레코드, 피드, 데이터셋, 키, 칸). 다시 계산(`ingest.valueOrder`)과 병합 계획(`duplicates.MergeJob`)이 둘 다 이 함수를 부른다. ADR-0242 결정 4는 "순위가 같으면 나중에 수집한 값"이라 적었으나 구현은 소스 id를 먼저 본다(소스 id는 정의의 값이라 같은 입력이면 늘 같다). 이 결정이 구현대로 바로잡는다.
+   - **레코드를 읽을 수 있으면 병합이 다시 계산의 계산기(`ObjectComputer`, 분리가 쓰는 `ValueComputer`)에게 값을 묻는다.** 살아남는 객체와 흡수된 객체와 그 아래로 합쳐진 객체들의 레코드를 모두 한 묶음으로 주고, 두 객체가 모두 값을 가진 속성은 계산기가 준 값을 쓴다. 그래서 병합 직후와 다음 실행이 같은 입력에서 같은 값을 고른다.
+   - **레코드를 읽을 수 없으면(계산기가 없거나 만들지 못함)** 두 객체가 말하는 것(속성 순위, 소스 순위, 소스 id, 레코드 참조)으로 같은 함수에 묻는다. 이때는 레코드를 연 순서를 모르므로(모르는 칸은 두 값 모두 0) 레코드 참조의 바이트 순서가 정한다. 옛 규칙은 두 객체가 마지막으로 계산된 시각을 보고 같으면 남는 쪽을 골랐다. 그 때문에 남는 객체를 어느 쪽으로 고르느냐에 따라 값이 달랐다.
+   - **같은 소스의 두 객체가 병합에 이르는가: 이른다.** 후보를 찾는 검사(`duplicates.Scanner`)는 소스로 거르지 않는다. 한 소스가 키 둘로 준 같은 첫째 소켓의 프로세서 둘은 부모 서버가 병합되면 후보(`same_key_under_merged_parents`)가 되고, 사람이 `same`으로 결정하면 병합된다. 실제 서버로 재현했고 옛 규칙에서는 남는 객체를 어느 쪽으로 고르느냐에 따라 합친 객체의 이름이 `c-1`과 `u-1`로 갈렸다(고치기 전에 빨갛게 확인, `TestMnmTwoObjectsOfOneSourceKeepTheSameValueWhicheverStaysAndAfterARun`). 같은 식별 키를 가진 두 레코드는 수집이 한 객체로 묶고 소스의 `duplicate` 문제로만 남으므로 병합에 오지 않는다.
 7. **합친 객체의 표시 이름은 이긴 `name` 값이다.** 이름 값이 글이 아니거나 비면 남는 객체의 이름을 쓴다. 남는 객체로 어느 쪽을 골랐든 같다(`TestTheNameOfAMergedObjectIsTheWinningValueOfItsNameWhicheverObjectStays`, `TestMnmTheNameOfAMergedServerIsTheSameAfterTheMergeAndAfterEveryRun`).
 8. **문맥이 셋인 키의 수집을 끝까지 시험한다.** 표준 모델에는 문맥이 셋인 키가 없으므로(가장 큰 것이 둘) 합성 링크 타입 `SCOPED_TO`를 더한 모델을 컴파일과 적용기에 준다(`TestRpcAKeyOfThreeContextsIsIngestedFromTheRowsToTheKG`). 서버의 저장소는 표준 모델만 알아서 그래프 해시의 타입별 합계 검사는 이 시험에서 하지 않는다. 실제 서버(HTTP)로는 표준 모델의 키만 시험할 수 있다.
 
@@ -63,11 +69,11 @@ ADR-0262, ADR-0263의 독립 검증에서 나온 남은 일 세 가지와 릴리
 |---|---|---|
 | 풀리지 않은 수(바로 적용, 확인 뒤 적용) | `pgingest/identify_end.go`의 `finish` | `pgingest/rpc_report_test.go` |
 | 병합 계획의 표시 이름(자동 적용, 제안의 병합) | `duplicates/mergeplan.go`의 `shownName` | `duplicates/mergename_test.go`, `cmd/praxium/merged_name_pg_test.go` |
+| 값을 고르는 순서(다시 계산과 병합) | `graph/valueorder.go`의 `OrderValues`, `ingest/recompute_decide.go`의 `valueOrder`, `duplicates/mergeplan.go`의 `choose`와 `pick`, 값 계산기를 주는 `duplicates/apply_task.go`의 `applyMerge` | `graph/valueorder_test.go`, `duplicates/mergepick_test.go`, `ingest/cfv_decide_test.go` |
 | 중복 결정과 `definitions_changed` | `ingest/guard.go`, `pgingest/marks.go`(바꾸지 않음) | `cmd/praxium/dupdecision_guard_pg_test.go` |
 | 문맥 셋의 키 수집 | `ingest.CompileScale`와 식별(바꾸지 않음) | `pgingest/rpc_ctx3_test.go` |
 
 ## 결과
 
 - 보고의 `unresolved`가 끝난 상태를 말한다. 숫자의 뜻이 바뀌므로 이 보고를 읽는 도구는 `other_sources`와 함께 본다. API의 모양은 그대로다.
-- **한계 1.** 같은 소스의 두 레코드가 합쳐질 때 값이 같은 순위이면, 병합 계획은 두 객체가 마지막으로 계산된 시각을 보고(같으면 남는 쪽), 다시 계산은 나중에 연 레코드와 피드, 데이터셋, 키 순서를 본다. 그 순서가 달라서 병합 직후와 다음 실행의 값이 다를 수 있다. 다른 소스의 쌍은 소스 순위와 소스 id로 정해지므로 같다. 같은 소스의 쌍은 시험 장치에서 후보를 만들 수 없어 재현하지 못했다.
-- **한계 2.** 기다리는 수의 부풀림은 재현하지 못했다. 재현되면 이 결정의 식과 같은 방식으로 끝에서 센다.
+- **한계 1.** 기다리는 수의 부풀림은 재현하지 못했다. 재현되면 이 결정의 식과 같은 방식으로 끝에서 센다.
