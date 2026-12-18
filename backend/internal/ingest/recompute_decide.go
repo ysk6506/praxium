@@ -2,53 +2,35 @@ package ingest
 
 import (
 	"fmt"
-	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
 // What decided between two values of one attribute of an object (ADR-0148 decision 10, ADR-0154): the step of the order of the values at
 // which they are told apart. The order (valueBefore) and what a person is told (the sentence of a source_conflict, the counts of the
 // report) are read from the one function below, so that the two cannot say different things.
 
-// valueStep is a step of the order of the values, in the order the steps are looked at.
-type valueStep int
+// valueStep is a step of the order of the values, in the order the steps are looked at (graph.ValueStep: a merge of two objects chooses by the same order).
+type valueStep = graph.ValueStep
 
 const (
-	// stepSame: the two are of the same record, feed and column (one value).
-	stepSame valueStep = iota
-	// stepAttrRank: the rank of the attribute in the mappings.
-	stepAttrRank
-	// stepPlace: the place of the source in the order of the sources (its rank, then its id).
-	stepPlace
-	// stepOpened: within one source, the record that was opened last.
-	stepOpened
-	// stepFeed, stepDataset, stepKey and stepColumn: within one source and one time of opening, the feed, the dataset, the natural key
-	// and the column.
-	stepFeed
-	stepDataset
-	stepKey
-	stepColumn
+	stepSame     = graph.StepSame
+	stepAttrRank = graph.StepAttrRank
+	stepPlace    = graph.StepPlace
+	stepOpened   = graph.StepOpened
+	stepFeed     = graph.StepFeed
+	stepDataset  = graph.StepDataset
+	stepKey      = graph.StepKey
+	stepColumn   = graph.StepColumn
 )
 
-// valueOrder tells the first step of the order at which the two values differ, and whether a is before b there (never at stepSame).
-func valueOrder(a, b *valueLine) (valueStep, bool) {
-	switch {
-	case a.rank != b.rank:
-		return stepAttrRank, a.rank < b.rank
-	case a.place != b.place:
-		return stepPlace, a.place < b.place
-	case a.openedSeq != b.openedSeq:
-		return stepOpened, a.openedSeq > b.openedSeq
-	case a.feed != b.feed:
-		return stepFeed, a.feed < b.feed
-	case a.datasetNo != b.datasetNo:
-		return stepDataset, a.datasetNo < b.datasetNo
-	case a.key != b.key:
-		return stepKey, strings.Compare(a.key, b.key) < 0
-	case a.column != b.column:
-		return stepColumn, a.column < b.column
-	}
-	return stepSame, false
+// seat is what orders the value among the others of its attribute.
+func (l *valueLine) seat() graph.ValueSeat {
+	return graph.ValueSeat{AttrRank: l.rank, Place: l.place, OpenedSeq: l.openedSeq, Feed: l.feed, DatasetNo: l.datasetNo, Key: l.key, Column: l.column}
 }
+
+// valueOrder tells the first step of the order at which the two values differ, and whether a is before b there (never at stepSame).
+func valueOrder(a, b *valueLine) (valueStep, bool) { return graph.OrderValues(a.seat(), b.seat()) }
 
 // What decided why a value lost, as the sentence of its source_conflict names it.
 const (

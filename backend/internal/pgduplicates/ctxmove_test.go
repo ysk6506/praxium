@@ -379,3 +379,50 @@ func TestCmvTheLinesOfTheGrandchildrenOfAMergedObjectAreNotTouched(t *testing.T)
 }
 
 var _ = pgduplicates.NewStore
+
+// Three servers merged one after the other, each with a processor of one key (socket 0): the merges raise a pair each (the processor under the survivor and the one of the server
+// absorbed), so a person decides two pairs for three processors, one at a time, and nothing is merged or made by the pass (ADR-0264, the guide of the operation).
+//
+// [REQ-1989]
+func TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreRaisedAsTwoPairs(t *testing.T) {
+	r := newRig(t)
+	a, b := r.bySerial("SN-1", "192.0.2.10"), r.byName("srv-1.example.test", "192.0.2.11")
+	c := r.byName("srv-2.example.test", "192.0.2.12")
+	ids := map[string]graph.ObjectID{}
+	var objs []graph.ObjectUpsert
+	var links []graph.LinkUpsert
+	for _, s := range []graph.ObjectUpsert{a, b, c} {
+		id, _ := graph.NewObjectID(s.Type, s.Key)
+		ids[s.Name] = id
+		cpu, cid := r.cmvChild("Cpu", "cpu0 of "+s.Name, [][2]string{{"lt.part_of", id.String()}}, map[string]string{"pr.cpu.socket_id": "0"})
+		ids["cpu of "+s.Name] = cid
+		objs = append(objs, s, cpu)
+		links = append(links, r.cmvLink("PART_OF", cid, id))
+	}
+	r.cmvApply(objs, links...)
+	if err := r.app.Release(r.ctx, r.lease); err != nil {
+		t.Fatal(err)
+	}
+	var store *dupStore
+	for _, from := range []graph.ObjectUpsert{a, c} {
+		j, _, _ := r.cmvDecide(from, b, b)
+		j.rows.Set(j.row("same"))
+		sum, err := j.job.Pass(r.ctx, r.kg.ID)
+		if err != nil || sum.Merged != 1 || sum.Raised != 1 || sum.Recontexted != 0 {
+			t.Fatalf("the merge of %s: %+v %v, wanted one merge and one pair raised", from.Name, sum, err)
+		}
+		store = j.store
+	}
+	cpu, _ := r.fx.Reg.ObjectTypeByName("Cpu")
+	survivor := ids["cpu of "+b.Name]
+	for _, other := range []string{a.Name, c.Name} {
+		x, y := duplicates.Pair(survivor, ids["cpu of "+other])
+		got, ok, err := store.Get(r.ctx, r.kg.ID, duplicates.CandidateID(cpu.ID.String(), x, y))
+		if err != nil || !ok || got.State != duplicates.StateOpen {
+			t.Errorf("the processor of %s and the one under the survivor are not an open pair: %+v %v %v", other, got, ok, err)
+		}
+	}
+	if n := len(r.cmvLinesOf(survivor)); n != 1 {
+		t.Errorf("the processor under the survivor has %d lines, wanted its own only", n)
+	}
+}

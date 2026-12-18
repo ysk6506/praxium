@@ -92,7 +92,7 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 		sum.Refused++
 		return r.setApply(ctx, kg, d, ApplyTooLarge, nil)
 	}
-	return r.applyMerge(ctx, kg, d, si, ri, sum)
+	return r.applyMerge(ctx, kg, d, pendingMerge{survivor: si, absorbed: ri, under: w.under(MergeRecord{Absorbed: rr}, []string{s})}, sum)
 }
 
 func (r *Reconciler) setApply(ctx context.Context, kg graph.KGID, d Decision, state string, problems []ApplyProblem) error {
@@ -109,9 +109,16 @@ func (r *Reconciler) refuse(ctx context.Context, kg graph.KGID, d Decision, kind
 	return r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{{Kind: kind, Location: why}})
 }
 
+// pendingMerge is a merge that is about to be applied: the two objects and the objects whose records make the values of the merged one.
+type pendingMerge struct {
+	survivor, absorbed graph.ObjectID
+	under              []string
+}
+
 // applyMerge takes the lease of the KG, plans the merge again on what the KG is then, applies it and writes the record of it. A lease an ingest run holds is waited for: the
 // pair is told as waiting_for_lease and the next pass tries again.
-func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, s, rr graph.ObjectID, sum *Summary) error {
+func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, m pendingMerge, sum *Summary) error {
+	s, rr := m.survivor, m.absorbed
 	lease, err := r.Writer.Acquire(ctx, kg)
 	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
 		sum.Waiting++
@@ -125,7 +132,9 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 	if err != nil {
 		return err
 	}
-	plan, err := r.job(snap).Plan(ctx, s, rr)
+	job := r.job(snap)
+	job.Values, job.KG, job.Under = r.Values, kg, m.under
+	plan, err := job.Plan(ctx, s, rr)
 	if err != nil || plan.Done || plan.TooLarge {
 		return err // the KG moved on between the look and the lease: the next pass decides again
 	}

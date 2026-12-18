@@ -78,9 +78,14 @@ func TestIdnAnUnresolvedRecordOfAnotherSourceWhoseFeedMakesNoObjectAndFindsNoneS
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the feed 0 of the other source makes no object, as the feed 0 of this one does: B1 is read by its own feed
-	if counts.NewObjects != 1 || counts.Unresolved != 1 {
+	// the feed 0 of the other source makes no object, as the feed 0 of this one does: B1 is read by its own feed. The count of the run is the records of its own source that are left
+	// unresolved (ADR-0264), and B1 is of the other one: it stays unresolved and has its problem, and the run does not count it.
+	if counts.NewObjects != 1 || counts.Unresolved != 0 {
 		t.Fatalf("%+v", counts)
+	}
+	if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_ref x JOIN "s_%d".calc_record c ON c.rid = x.rid WHERE c.key = 'B1' AND x.role = %d AND x.state = %d`,
+		s.ref.KGNo, s.ref.KGNo, pgschema.RefRoleIdentity, pgschema.RefUnresolved)); n != 1 {
+		t.Errorf("B1 has %d unresolved identity references, want 1", n)
 	}
 	if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem p JOIN "s_%d".calc_record c ON c.rid = p.rid WHERE c.key = 'B1' AND p.kind = '%s'`,
 		s.ref.KGNo, s.ref.KGNo, pgschema.ProblemOrphanValue)); n != 1 {

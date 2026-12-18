@@ -93,9 +93,10 @@ func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond
 	if dormant == "" {
 		return nil
 	}
+	// a record that the run received again is a record of the run: its wait is set aside and counted by the computation, so it is not counted here as well (ADR-0264 decision 2)
 	query := "SELECT x.src_no, (x.role IN (" + strconv.Itoa(int(pgschema.RefRoleLinkFrom)) + ", " + strconv.Itoa(int(pgschema.RefRoleLinkTo)) + ")), x.def_no, " +
 		"count(DISTINCT (x.dataset_no, x.key)) FROM " + ref + " x WHERE " + dormant + " AND x.src_no = ANY(" + srcs + ") AND " + strings.ReplaceAll(cond, "(src_no,", "(x.src_no,") +
-		" GROUP BY 1, 2, 3"
+		" AND NOT EXISTS (SELECT 1 FROM " + r.t(pgschema.TableCalcRecord) + " y WHERE y.src_no = x.src_no AND y.dataset_no = x.dataset_no AND y.key = x.key) GROUP BY 1, 2, 3"
 	r.saw(tx, "count the records that wait", query, args...)
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {

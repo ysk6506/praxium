@@ -35,11 +35,9 @@ func (r *identRun) lookup(ctx context.Context, tx *sql.Tx) error {
 		"CASE WHEN held THEN " + strconv.Itoa(int(pgschema.RefHeld)) + " ELSE " + strconv.Itoa(int(pgschema.RefUnresolved)) + " END, false FROM nb RETURNING 1), " +
 		"ip AS (INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemOrphanValue + "', 'no object of the type has this identity' FROM nb WHERE NOT held AND NOT creates RETURNING 1) " +
 		"SELECT count(*) FROM ir"
-	n, err := r.scanInt(ctx, tx, "find the objects of the records that make none", r.q(query), st.Cur, hi)
-	if err != nil {
+	if _, err := r.scanInt(ctx, tx, "find the objects of the records that make none", r.q(query), st.Cur, hi); err != nil {
 		return err
 	}
-	st.Counts.Unresolved += int(n)
 	st.Cur = hi
 	return nil
 }
@@ -149,7 +147,7 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 			"CASE WHEN p.ctx THEN '" + pgschema.ProblemContextParent + "' ELSE '" + pgschema.ProblemIdentityConflict + "' END, " +
 			"CASE WHEN p.ctx THEN 'the parent of this record is not found, so its key cannot be told' || COALESCE(': ' || nm.miss, '') ELSE 'no key of this record could be bound to an object' END " +
 			"FROM p LEFT JOIN nm ON nm.rid = p.rid AND nm.feed_no = p.feed_no",
-			[]*int{&st.Counts.Unresolved}, false},
+			nil, false},
 		// the reference of a record to its object is retirable when the feed of the record may retire what it makes (the judge of what
 		// may be retired reads it: expand_retire.go)
 		{"end the identification", "WITH {feeds} INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT b.rid, " + id + ", b.feed_no, 0, NULL, b.obj_no, " +
@@ -164,6 +162,15 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
+	// the records left unresolved are counted here, once, from the references of the range as they stand when the identification ends (ADR-0264): a record that a round left
+	// and a later round bound, or that two steps left, is not counted twice, and the records of other sources that the run read again and that stay unresolved are not the
+	// records of this run's source (their problems are counted apart, as the problems of other sources)
+	left, err := r.scanInt(ctx, tx, "count the records left unresolved", r.q("SELECT count(*) FROM {ref} x JOIN {rec} rc ON rc.rid = x.rid WHERE x.rid > $1 AND x.rid <= $2 AND x.role = "+id+
+		" AND x.state = "+strconv.Itoa(int(pgschema.RefUnresolved))+" AND rc.src_no = "+strconv.FormatInt(r.srcNo, 10)), st.Cur, hi)
+	if err != nil {
+		return err
+	}
+	st.Counts.Unresolved += int(left)
 	st.Cur = hi
 	return nil
 }

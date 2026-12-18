@@ -78,11 +78,24 @@ func (r *Reconciler) recontext(ctx context.Context, kg graph.KGID, rec MergeReco
 	return nil
 }
 
+// rebind gives the survivor the records that stood under the absorbed object, once, and counts what it did into the summary.
+func (r *Reconciler) rebind(ctx context.Context, kg graph.KGID, rec MergeRecord, sum *Summary) error {
+	n, err := r.Ledger.Rebind(ctx, kg, rec)
+	if err != nil {
+		return err
+	}
+	sum.Rebound += n
+	if n > 0 {
+		r.audit("identity_merge_records_followed", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "references_moved", n)
+	}
+	return nil
+}
+
 // mend does the work of a merge whose record has not had it: a merge of a release before this one, or one that the server died in the middle of. It takes the lease of the KG
 // and leaves the merge to the next pass when an ingest run has it.
 func (r *Reconciler) mend(ctx context.Context, kg graph.KGID, recs []MergeRecord, sum *Summary) error {
 	for _, rec := range recs {
-		if rec.State != MergeMerged || rec.Recontexted {
+		if rec.State != MergeMerged || (rec.Recontexted && rec.Rebound) {
 			continue
 		}
 		lease, err := r.Writer.Acquire(ctx, kg)
@@ -93,13 +106,25 @@ func (r *Reconciler) mend(ctx context.Context, kg graph.KGID, recs []MergeRecord
 		if err != nil {
 			return err
 		}
-		err = r.recontext(ctx, kg, rec, sum)
+		err = r.mendOne(ctx, kg, rec, sum)
 		if rerr := r.Writer.Release(ctx, lease); err == nil {
 			err = rerr
 		}
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (r *Reconciler) mendOne(ctx context.Context, kg graph.KGID, rec MergeRecord, sum *Summary) error {
+	if !rec.Rebound {
+		if err := r.rebind(ctx, kg, rec, sum); err != nil {
+			return err
+		}
+	}
+	if !rec.Recontexted {
+		return r.recontext(ctx, kg, rec, sum)
 	}
 	return nil
 }
