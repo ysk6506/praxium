@@ -338,6 +338,10 @@ type idsSecond struct {
 	content string
 	objects string
 	marks   string // the marks of the second source after the run
+	// computed is the objects the report of the run says it computed, and problems the records the KG has a problem of (the KG's own table, which
+	// the report of a run is not): the first is what the run looked at, the second is the KG as a whole (ADR-0259).
+	computed int
+	problems int
 }
 
 // idsPutSecond makes the KG of the first source (n servers), puts the second source to it and runs it once with the rows given. everything
@@ -360,7 +364,8 @@ func idsPutSecond(t *testing.T, n int, source, mapping string, rows pgiTexts, ev
 		t.Fatalf("the second source came out as %+v", res.End)
 	}
 	return idsSecond{b: b, everyth: grdCounts(b, t, l.No, "identify,counts,everything"), full: grdCounts(b, t, l.No, "identify,full"), lost: grdCounts(b, t, l.No, "identify,counts,lost_claims"),
-		content: grdContent(b, t), objects: prkObjects(b, t), marks: grdMarks(b, t)}
+		content: grdContent(b, t), objects: prkObjects(b, t), marks: grdMarks(b, t), computed: res.Report.Recompute.Objects,
+		problems: b.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".record_problem`, b.ref.KGNo))}
 }
 
 // [REQ-1953] [REQ-1954]
@@ -387,6 +392,14 @@ func TestIdsAFirstRunOfASourcePutToAKGThatHasDataIdentifiesOnlyItsOwnRecordsAndL
 			}
 			if own.content != all.content || own.objects != all.objects || own.lost != all.lost {
 				t.Errorf("the KG after the run of the new source is not what the identification of everything makes:\n%s\n%s lost %s\n---\n%s\n%s lost %s", own.content, own.objects, own.lost, all.content, all.objects, all.lost)
+			}
+			// the report counts what the run looked at again, so that a run that did not compute everything reports fewer objects than the one that did;
+			// what the KG has (its objects, links, identifiers, the problems of its records) is the same
+			if own.computed >= all.computed || own.computed == 0 {
+				t.Errorf("the report of the run that computed its own records says %d objects, and the one that computed everything %d", own.computed, all.computed)
+			}
+			if own.problems != all.problems {
+				t.Errorf("the KG has %d record problems after the run of the new source, and %d after the run that computed everything", own.problems, all.problems)
 			}
 			if own.marks != "false false" {
 				t.Errorf("the marks of the new source after its first run are %s", own.marks)

@@ -9,15 +9,17 @@ touches_protected:
   - docs/design-docs/adr/0098-receiving-step-and-run-ledger-in-adapter-pgingest.md
 updates_docs:
   - docs/design-docs/ingestion-at-scale.md
+  - docs/guides/ingest-definitions.md
+  - docs/guides/operate-the-server.md
   - docs/product-specs/requirements-ingestion.md
 amends:
   - adr: "0098"
     what: 결정 7의 새 소스에 켜는 표시(데이터가 있는 KG에 붙인 소스는 전체 계산 표시를 켜지 않는다)
-decision_hash: 98521f46b01b38b6
+decision_hash: 72e3cc58e7beff57
 ---
 # ADR-0259 식별자를 정하는 문장의 계획이 메모리에 달리지 않게 하고, 데이터가 있는 KG에 붙인 새 소스의 첫 실행은 전체를 계산하지 않는다
 
-요구사항 번호는 REQ-1950~1956을 썼다. 마이그레이션은 필요 없다(0038은 쓰지 않았다).
+요구사항 번호는 REQ-1950~1957을 썼다. 마이그레이션은 필요 없다(0038은 쓰지 않았다).
 
 ## 맥락
 
@@ -61,6 +63,7 @@ decision_hash: 98521f46b01b38b6
    이 경우들은 이미 적용된 것이 지금 규칙으로 계산한 것과 다를 수 있으므로 열린 레코드 전부를 다시 식별해야 한다. 새 소스를 데이터가 있는 KG에 붙이는 경우는 이 가운데 어느 것도 아니다.
 5. **객체의 줄을 읽는 문장도 레코드를 번호로 한 참조씩 찾는다.** 둘째 가지(실행이 만든 참조)의 레코드를 `CROSS JOIN LATERAL (... WHERE z.rid = f.rid LIMIT 1)`로 찾는다(`rid`는 기본 키라 결과는 같다). 합류의 순서를 서버가 고를 수 없으므로 통계가 무엇을 말해도 참조마다 인덱스를 한 번 읽는다(REQ-1956). 이웃 문장의 같은 모양(`rid`로 레코드 표를 잇는 문장)은 크기를 재 보고 그대로 뒀다. 링크, 격리, 차이, 정리 단계는 4만~30만 객체에서 0.03~10초에 끝났다.
 6. **전체를 계산해도 빠르다.** 결정 1로 식별자를 정하는 문장이 메모리와 상관없이 페이지의 주장 수에 선형이므로, 위 표의 경우에 15만 개의 주장을 전부 읽어도 문장이 절벽에 걸리지 않는다. 아래 측정이 이를 보인다.
+7. **실행 보고의 수가 달라진다(REQ-1957).** 실행 보고의 `identify`부터 `isolate`까지의 수(`links`, `missing`, `waiting`, `recompute.objects` 등)는 그 실행이 다시 본 범위의 수이다. 이전에는 새 소스의 첫 실행이 KG 전체를 계산했으므로 이 수에 KG 전체가 들어왔고, 이제는 새 소스의 레코드와 풀리지 않은 레코드만 들어온다. 같은 입력에서 링크 3640, 대상 없음 360, 기다림 360이던 것이 18200, 1800, 1800이던 이전과 달리 작게 나온다. 실행이 끝난 뒤의 KG는 같다(시험이 객체, 링크, 식별자, 문제를 견준다). 보고는 이전에도 "이 실행이 계산한 것"의 수였고(`multi_source_attributes`의 설명이 이미 그렇게 말한다) 전체를 계산할 때만 KG 전체와 같았다. 보고의 수를 KG 전체의 합으로 읽는 곳은 없다. KG 전체의 수는 다음이 KG에서 읽는다. 소스의 레코드 문제는 `GET /v1/kgs/{kg}/sources/{source_id}/record-problems`(KG의 `record_problem` 표, 응답의 `meta.total`), 타입마다 객체 수와 고아 객체와 속성 채움은 `POST /v1/kgs/{kg}/queries:quality`(MCP의 `kg_quality`, 지금 KG의 스냅숏), 상태는 `GET /v1/kgs/{kg}/health`(MCP의 `kg_health`)이다. 시험은 새 소스의 첫 실행과 전체 계산이 같은 KG(문제 수 포함)를 만들고 보고의 계산한 객체 수는 앞의 것이 작음을 함께 본다. 안내서(수집 정의 안내서의 실행 출력, 서버 운영 안내서의 실행 화면)와 웹 실행 화면이 "이 실행이 다시 본 범위의 수"라고 말하고, 웹 화면의 "퇴역 후보 객체(전체)"는 뜻대로 "(이미 퇴역한 것 포함)"으로 고쳤다.
 
 ## 계획, 이전과 이후
 
