@@ -65,6 +65,9 @@ func (k *sourceKit) beginRun(ctx context.Context, obs ingest.Observer) (*sourceR
 		r.letGo()
 		return nil, configFailure(err)
 	}
+	if obs == nil {
+		obs = k.observer()
+	}
 	r.kit, r.observer, r.readers = k, obs, map[string]ingest.PageReader{}
 	return r, nil
 }

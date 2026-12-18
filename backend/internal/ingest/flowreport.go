@@ -30,6 +30,8 @@ type ReceivedDataset struct {
 	Samples []LineSample
 	// NotSent is how many values of the steps before were not sent in a request, for each reason.
 	NotSent []NotSent
+	// RateReduced is what the read of the dataset tells of a source that asked it to slow down; nil when none did.
+	RateReduced *RateReduced
 	// Derive is what the making of a derived dataset did with its inputs (ADR-0196); nil for a dataset of the source.
 	Derive *DeriveCount
 	// Fates is what became of the rows the run staged of the dataset (the census of the cleaning); nil while the run has not got that far.
@@ -161,6 +163,11 @@ type ReportDataset struct {
 	// source has, and the outcome of the run tells it as a warning of the dataset (NotSentWarning). The words are left out for a caller who may not inspect the
 	// source, with the counts.
 	NotSent []NotSent `json:"not_sent,omitempty"`
+	// RateReduced tells that the source answered 429 or 503 while the dataset was read, so that the rest of the read went slower: the status of the first
+	// such answer, how many there were, how long the read waited, and the rate of the host before and after (ADR-0261). The dataset is no less complete for it,
+	// and the outcome of the run tells it as a warning of the dataset (RateReducedWarning). The numbers of the connection are left out for a caller who may
+	// not inspect the source; the status and the number of answers stay. Left out for a dataset that was not slowed.
+	RateReduced *RateReduced `json:"rate_reduced,omitempty"`
 	// Fates is what became of the rows the run staged of the dataset: used, filtered by a rule, a problem, or unused, which add up to Records (REQ-117, REQ-480).
 	// It is there once the run has cleaned.
 	Fates *ReportFates `json:"fates,omitempty"`
@@ -281,6 +288,9 @@ func (r RunReport) WithoutSamples() RunReport {
 			}
 			ds[i].NotSent = hidden
 		}
+		if rr := ds[i].RateReduced; rr != nil { // the status and the answers stay, the numbers of the connection go
+			ds[i].RateReduced = &RateReduced{Status: rr.Status, Answers: rr.Answers}
+		}
 	}
 	r.Datasets = ds
 	return r
@@ -328,7 +338,7 @@ func RunReportOf(t RunTotals, reg *model.Registry) RunReport {
 		c := diffs[d.Dataset]
 		line := ReportDataset{Dataset: d.Dataset, Pages: d.Pages, Records: d.Records, Unreadable: d.Unreadable, Skipped: d.Skipped,
 			Coverage: string(d.Coverage), Read: d.Read, PostRead: d.PostRead, Added: c.Added, Modified: c.Modified, Unchanged: c.Unchanged, Deleted: c.Deleted, Unseen: c.Unseen, Returned: c.Returned,
-			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive, Samples: SamplesOf(d.Samples), NotSent: d.NotSent}
+			Duplicates: c.Duplicates, Released: c.Released, Derive: d.Derive, Samples: SamplesOf(d.Samples), NotSent: d.NotSent, RateReduced: d.RateReduced}
 		if f := d.Fates; f != nil {
 			line.Fates = &ReportFates{Used: f.Used, Filtered: f.Filtered, Problem: f.Problem, Unused: f.Unused}
 			if f.Total() != d.Records {

@@ -66,6 +66,22 @@ type Completeness struct {
 	// NotSent is how many values of the steps before a request could not take, for each reason (a fixed text, never the value): the dataset is
 	// not what the source has, and the run tells it as a warning of the dataset (NotSentWarning).
 	NotSent []NotSent
+	// RateReduced is set when the source answered 429 or 503 while the dataset was read, so that the rest of the read went slower (ADR-0239, ADR-0261): the
+	// run tells it as a warning of the dataset (RateReducedWarning). The dataset is no less complete for it.
+	RateReduced *RateReduced
+}
+
+// RateReduced is what a read tells of a source that asked it to slow down: the status of the first answer that did (429 or 503), how many answers of 429 or 503
+// there were, how long the read waited before it sent the request again, and what the rate of the host was before and after. The numbers are the host's
+// (ADR-0239): the smallest settings of the reads that go on at it. A rate of 0 is no limit on the requests a second. It holds no text of the source.
+type RateReduced struct {
+	Status                int     `json:"status"`
+	Answers               int     `json:"answers"`
+	WaitedSeconds         int     `json:"waited_seconds,omitempty"`
+	RequestsPerSecondFrom float64 `json:"requests_per_second_from,omitempty"`
+	RequestsPerSecondTo   float64 `json:"requests_per_second_to,omitempty"`
+	ConcurrentFrom        int     `json:"concurrent_from,omitempty"`
+	ConcurrentTo          int     `json:"concurrent_to,omitempty"`
 }
 
 // NotSent is a number of values that a request did not take, with the fixed words of why. The words never hold a value.

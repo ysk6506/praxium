@@ -29,6 +29,9 @@ amends:
   - adr: "0007"
     what: 층의 고정 목록(9개와 system)이 14개와 system이 됨
 decision_hash: 277ba36bd2519302
+amended_by:
+  - adr: "0261"
+    what: 읽기 뷰 `allotment_status`가 모든 민감 등급에 있고, 높은 등급 속성에서 계산하는 컬럼만 낮은 등급에서 빠진다(결정 4)
 ---
 # ADR-0243 표준 모델 2판
 

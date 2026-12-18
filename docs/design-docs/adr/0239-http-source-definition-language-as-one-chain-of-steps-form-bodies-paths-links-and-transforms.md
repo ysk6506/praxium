@@ -44,6 +44,8 @@ decision_hash: 50a26dfc08a346c9
 amended_by:
   - adr: "0251"
     what: 단계 안의 POST와 앞 단계 값의 변환 `from.transform`을 더한다(결정 1, 2)
+  - adr: "0261"
+    what: 429나 503으로 속도가 줄었다는 이벤트가 서버 로그와 실행 결과의 경고와 보고서에 닿는다(상대 장비 보호)
 ---
 # ADR-0239 HTTP 소스의 정의 언어를 하나로
 

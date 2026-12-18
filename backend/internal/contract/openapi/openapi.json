@@ -26441,6 +26441,48 @@
         ],
         "type": "object"
       },
+      "SyncRunRateReduced": {
+        "description": "What the read of a dataset tells of a source that asked it to slow down by answering 429 or 503 (ADR-0239, ADR-0261): the rest of the read went slower and the dataset is no less complete for it. The numbers are the host's: the smallest settings of the reads that go on at the host. They hold no text of the source.",
+        "properties": {
+          "answers": {
+            "description": "How many answers of 429 or 503 the read had.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "concurrent_from": {
+            "description": "The requests at once the host allowed before. Left out for a caller who may not inspect the source.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "concurrent_to": {
+            "description": "The requests at once the host allowed after (one). Left out for a caller who may not inspect the source.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "requests_per_second_from": {
+            "description": "The requests a second the host allowed before. Left out for no limit, and for a caller who may not inspect the source.",
+            "type": "number"
+          },
+          "requests_per_second_to": {
+            "description": "The requests a second the host allowed after (half, down to one request in five seconds). Left out for no limit, and for a caller who may not inspect the source.",
+            "type": "number"
+          },
+          "status": {
+            "description": "The status of the first answer that asked for it: 429 or 503.",
+            "type": "integer"
+          },
+          "waited_seconds": {
+            "description": "How long the read waited, in seconds, before it sent a request again after such an answer (the Retry-After of the source, or the wait of the reader when the source gave none). Left out when 0, and for a caller who may not inspect the source.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "answers"
+        ],
+        "type": "object"
+      },
       "SyncRunReport": {
         "description": "The report of a run: counts and codes only, never a value of the source. It grows while the run goes on and is final when the run is over.",
         "properties": {
@@ -26643,6 +26685,9 @@
           "post_read": {
             "description": "True when the dataset was read with POST (post_reads): a POST is not retried. Left out for a dataset read with GET or by another adapter.",
             "type": "boolean"
+          },
+          "rate_reduced": {
+            "$ref": "#/components/schemas/SyncRunRateReduced"
           },
           "read": {
             "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset.",
@@ -27292,7 +27337,7 @@
             ]
           },
           "code": {
-            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts).",
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts), or rate_reduced for a dataset whose read the source slowed down by answering 429 or 503 (the dataset is read whole; the words say how many answers, how long the read waited and the rate before and after, and report.datasets[].rate_reduced has the numbers).",
             "type": "string"
           },
           "dataset": {
