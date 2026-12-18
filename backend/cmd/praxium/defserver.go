@@ -229,20 +229,28 @@ func proposeOverServer(ctx context.Context, c *cli.Client, command, message stri
 	if p.ID == "" {
 		p.ID = o.Proposal.ID
 	}
-	// the answer of the request for review does not carry what stops the merge; the proposal read again does (blockers and conflicts). It is the proposal the review
-	// answered: when the server had this very change open already, that is the one that was open, not the one this call made.
-	seen, err := c.Get(ctx, "/v1/proposals/"+p.ID, nil)
+	p, err = withStops(ctx, c, p)
 	if err != nil {
 		return fail(err)
 	}
-	var stops serverProposal
-	if err := json.Unmarshal(seen.Data, &stops); err != nil {
-		return serverProposal{}, kernel.Wrap(kernel.CodeInternal, err, "the answer of the server is not what this program reads")
-	}
-	p.Blockers, p.Conflicts = stops.Blockers, stops.Conflicts
 	if failed := p.failedChecks(); len(failed) > 0 {
 		// a change whose check fails cannot be merged by anyone: it is said at once, with the code of each failure, and the proposal is closed so that nothing is left open
 		return fail(kernel.Errorf(kernel.CodeInvalidValue, "the check of the change failed (%s)", strings.Join(failed, "; ")))
 	}
+	return p, nil
+}
+
+// withStops reads the proposal the review answered and gives it what stops its merge. The answer of the request for review does not carry that; the proposal read again does
+// (blockers and conflicts). It is the proposal the review answered: when the server had this very change open already, that is the one that was open, not the one this call made.
+func withStops(ctx context.Context, c *cli.Client, p serverProposal) (serverProposal, error) {
+	seen, err := c.Get(ctx, "/v1/proposals/"+p.ID, nil)
+	if err != nil {
+		return p, err
+	}
+	var stops serverProposal
+	if err := json.Unmarshal(seen.Data, &stops); err != nil {
+		return p, kernel.Wrap(kernel.CodeInternal, err, "the answer of the server is not what this program reads")
+	}
+	p.Blockers, p.Conflicts = stops.Blockers, stops.Conflicts
 	return p, nil
 }

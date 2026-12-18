@@ -118,7 +118,7 @@ func TestMckTheDigestOfAReviewedRunThatMakesTheParentsOfTwoContextsIsTheOneThatW
 	if err != nil || res.Left != ingest.LeftAwaiting {
 		t.Fatalf("the run that waits for its review came out as %+v: %v", res, err)
 	}
-	l2, err := s.e.st.ConfirmReview(s.e.ctx, l.No, v.owner, time.Minute, v.plans.DefinitionSet())
+	l2, err := s.e.st.ConfirmReview(s.e.ctx, l.No, v.owner, time.Minute, v.plans.DefinitionSet(), ingest.RunSet{})
 	if err != nil {
 		t.Fatal(err)
 	}

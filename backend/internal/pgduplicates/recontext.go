@@ -45,29 +45,8 @@ type pairOfChildren struct {
 func (s *Store) Recontext(ctx context.Context, kg graph.KGID, rec duplicates.MergeRecord, rules duplicates.KeyRules) (duplicates.RecontextResult, error) {
 	var res duplicates.RecontextResult
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
-		schema, e := schemaOf(ctx, tx, kg)
-		if e != nil {
-			return e
-		}
-		var state, survivor string
-		var moves []byte
-		e = tx.QueryRowContext(ctx, `SELECT state, survivor, moves FROM dup_merge WHERE kg_id = $1 AND absorbed = $2 FOR UPDATE`, kg.String(), rec.Absorbed).Scan(&state, &survivor, &moves)
-		if e == sql.ErrNoRows || (e == nil && (state != duplicates.MergeMerged || moves != nil)) {
-			return nil // no such merge, a merge that was split, or one that has had its work
-		}
-		if e != nil {
-			return e
-		}
-		sNo, aNo, e := objectNos(ctx, tx, schema, survivor, rec.Absorbed)
-		if e != nil {
-			return e
-		}
-		_, top, e := holdersOf(ctx, tx, schema, kg, survivor, sNo)
-		if e != nil {
-			return e
-		}
-		w := &recontextWork{ctx: ctx, tx: tx, schema: schema, kg: kg, rec: rec, rules: rules, absorbed: aNo, absorbedRef: rec.Absorbed, survivorRef: top}
-		if e := tx.QueryRowContext(ctx, `SELECT obj_no FROM `+pgschema.Qualified(schema, pgschema.TableObject)+` WHERE ref = $1`, top).Scan(&w.survivor); e != nil {
+		w, e := beginRecontext(ctx, tx, kg, rec, rules)
+		if e != nil || w == nil {
 			return e
 		}
 		made, pairs, e := w.run()
@@ -85,6 +64,37 @@ func (s *Store) Recontext(ctx context.Context, kg graph.KGID, rec duplicates.Mer
 		return w.raise(pairs)
 	})
 	return res, pgconn.DBErr(err, "give the children of a merged object their lines under the survivor")
+}
+
+// beginRecontext reads the record of the merge under a lock and the numbers the work needs. It answers nil when there is nothing to do: no such merge, a merge that was split,
+// or one that has had its work.
+func beginRecontext(ctx context.Context, tx *sql.Tx, kg graph.KGID, rec duplicates.MergeRecord, rules duplicates.KeyRules) (*recontextWork, error) {
+	schema, err := schemaOf(ctx, tx, kg)
+	if err != nil {
+		return nil, err
+	}
+	var state, survivor string
+	var moves []byte
+	err = tx.QueryRowContext(ctx, `SELECT state, survivor, moves FROM dup_merge WHERE kg_id = $1 AND absorbed = $2 FOR UPDATE`, kg.String(), rec.Absorbed).Scan(&state, &survivor, &moves)
+	if err == sql.ErrNoRows || (err == nil && (state != duplicates.MergeMerged || moves != nil)) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sNo, aNo, err := objectNos(ctx, tx, schema, survivor, rec.Absorbed)
+	if err != nil {
+		return nil, err
+	}
+	_, top, err := holdersOf(ctx, tx, schema, kg, survivor, sNo)
+	if err != nil {
+		return nil, err
+	}
+	w := &recontextWork{ctx: ctx, tx: tx, schema: schema, kg: kg, rec: rec, rules: rules, absorbed: aNo, absorbedRef: rec.Absorbed, survivorRef: top}
+	if err := tx.QueryRowContext(ctx, `SELECT obj_no FROM `+pgschema.Qualified(schema, pgschema.TableObject)+` WHERE ref = $1`, top).Scan(&w.survivor); err != nil {
+		return nil, err
+	}
+	return w, nil
 }
 
 type recontextWork struct {
@@ -178,7 +188,6 @@ func (w *recontextWork) laterContexts() ([]pendingLine, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []pendingLine
 	byObj := map[int64][]child{}
 	var ids []int64
 	for _, k := range kids {
@@ -188,36 +197,43 @@ func (w *recontextWork) laterContexts() ([]pendingLine, error) {
 		byObj[k.obj] = append(byObj[k.obj], k)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	var out []pendingLine
 	for lo := 0; lo < len(ids); lo += 500 {
-		hi := min(lo+500, len(ids))
-		rows, err := w.tx.QueryContext(w.ctx, `SELECT type_no, ctx_no, sig_hash, obj_no FROM `+w.key()+` WHERE obj_no = ANY($1::bigint[])`, int64Array(ids[lo:hi]))
+		batch, err := w.rekeyed(ids[lo:min(lo+500, len(ids))], byObj)
 		if err != nil {
 			return nil, err
 		}
-		for rows.Next() {
-			var l pendingLine
-			if err := rows.Scan(&l.typeNo, &l.ctxNo, &l.sig, &l.obj); err != nil {
-				_ = rows.Close()
-				return nil, err
-			}
-			places := map[int]bool{}
-			for _, k := range byObj[l.obj] {
-				for _, b := range w.rules.Branches(l.typeNo, k.linkType, k.isSource) {
-					places[b] = true
-				}
-			}
-			for place := 2; place <= graph.MaxKeyContexts; place++ {
-				if places[place] {
-					out = append(out, pendingLine{typeNo: l.typeNo, ctxNo: l.ctxNo, sig: graph.RekeyParent(l.sig, place, w.absorbedRef, w.survivorRef), obj: l.obj})
-				}
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		_ = rows.Close()
+		out = append(out, batch...)
 	}
 	return out, nil
+}
+
+// rekeyed are the lines of a batch of children with the absorbed object taken out of the signature and the survivor put in, for each place the link type has in their keys.
+func (w *recontextWork) rekeyed(ids []int64, byObj map[int64][]child) ([]pendingLine, error) {
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT type_no, ctx_no, sig_hash, obj_no FROM `+w.key()+` WHERE obj_no = ANY($1::bigint[])`, int64Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []pendingLine
+	for rows.Next() {
+		var l pendingLine
+		if err := rows.Scan(&l.typeNo, &l.ctxNo, &l.sig, &l.obj); err != nil {
+			return nil, err
+		}
+		places := map[int]bool{}
+		for _, k := range byObj[l.obj] {
+			for _, b := range w.rules.Branches(l.typeNo, k.linkType, k.isSource) {
+				places[b] = true
+			}
+		}
+		for place := 2; place <= graph.MaxKeyContexts; place++ {
+			if places[place] {
+				out = append(out, pendingLine{typeNo: l.typeNo, ctxNo: l.ctxNo, sig: graph.RekeyParent(l.sig, place, w.absorbedRef, w.survivorRef), obj: l.obj})
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 // children are the objects that had a link to the absorbed object, from the links the merge closed: the link of a child to a parent is closed when the merge moves it to the

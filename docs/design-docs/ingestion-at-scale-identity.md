@@ -22,7 +22,7 @@ follows:
 
 ### 2.1 서명과 색인
 
-- 키의 서명은 지금 코드와 같은 것을 담아요. 타입, 구성 요소마다 (종류, 참조, 정규화한 값)이에요. 키의 레이블은 포함하지 않아요([ADR-0052](adr/0052-ingestion-semantics-that-do-not-go-wrong-quietly.md)). `sig_hash`는 (키의 모양 = 구성 요소의 종류와 참조의 나열, 문맥이 아닌 구성 요소의 값)의 해시예요. 첫 문맥의 부모는 해시에 섞지 않고 `ctx_no`로 둬요. 그래서 문맥 키를 찾는 것이 조인이 돼요. 둘째와 셋째 문맥의 부모는 그 ref를 해시에 섞어요([ADR-0262](adr/0262-a-key-may-have-up-to-three-contexts-so-every-type-of-the-standard-model-but-the-set-keys-is-made-by-ingestion.md)).
+- 키의 서명은 지금 코드와 같은 것을 담아요. 타입, 구성 요소마다 (종류, 참조, 정규화한 값)이에요. 키의 레이블은 포함하지 않아요([ADR-0052](adr/0052-ingestion-semantics-that-do-not-go-wrong-quietly.md)). `sig_hash`는 (키의 모양 = 구성 요소의 종류와 참조의 나열, 문맥이 아닌 구성 요소의 값)의 해시예요. 첫 문맥의 부모는 해시에 섞지 않고 `ctx_no`로 둬요. 그래서 문맥 키를 찾는 것이 조인이 돼요. 둘째와 셋째 문맥의 부모는 그 ref를 해시에 섞어요([ADR-0262](adr/0262-a-key-may-have-up-to-three-contexts-so-every-type-of-the-standard-model-but-the-set-keys-is-made-by-ingestion.md)). 섞기는 되돌릴 수 있는 형식(배타적 논리합)이라서, 부모가 중복으로 병합되면 병합이 자식의 줄을 살아남은 부모 아래에도 더하고 분리가 그 줄을 지워요([ADR-0263](adr/0263-the-children-of-a-parent-that-a-duplicate-merge-absorbed-are-found-again-by-lines-the-merge-adds-and-a-split-takes-away.md)).
 - 표준 모델의 실제 모양은 이래요(타입 168개, 키 235개). 문맥 구성 요소는 키의 첫 위치들에 있고 한 키에 하나(111개 키) 또는 둘(`usage_limit`, `agent_scope`, `software_deployment`)이에요. 둘 이상은 처음 범위 밖이었다가 ADR-0262가 셋까지 받아요. 집합 구성 요소를 가진 키 5개(`mlag_domain`, `tunnel`, `overlay_segment`, `on_call_schedule`, `contract`)는 그 타입의 하나뿐인 키이고 **이번 범위에서 빼요**. 매핑이 쓰면 컴파일 오류예요. 색인의 플레이스홀더는 "원소의 번호를 정렬해 `sig_hash`에 섞고 `ctx_no`는 0"으로 남겨요. 문맥의 깊이는 타입 그래프에서 7까지이고, 부모가 자기와 같은 타입일 수 있는 타입이 3개(`tenant`, `business_capability`, `resource_pool`), 문맥 링크의 부모 타입이 둘 이상인 타입이 30개예요.
 
 ### 2.2 규칙 (순서와 무관)
