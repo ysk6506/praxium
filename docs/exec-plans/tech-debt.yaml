@@ -177,3 +177,11 @@ items:
     status: done
     resolution: "실행 서비스가 5분마다 남은 실행을 다시 이어받는다(`Config.RetakeTick`). 실패하면 원인을 로그에 남긴다(ADR-0238)."
     units: [go:core.ingestsvc]
+  - id: TD-0022
+    title: "집합으로 정체성이 정해지는 다섯 타입(`MlagDomain`, `Tunnel`, `OverlaySegment`, `OnCallSchedule`, `Contract`)을 수집으로 만들 수 없다. 매핑은 저장할 때 `mapping.identity.set_key_unsupported`로 거절된다(ADR-0262)"
+    severity: medium
+    cost: "부모 여럿을 한 행에 주는 매핑 문법을 정하고, 정렬한 부모들을 서명에 섞는 식별과 부모 수가 정해지지 않은 사슬을 읽는 링크 계산을 더한다. 새 결정이 필요하다"
+    created: "2026-12-18"
+    due: "2027-02-01"
+    status: open
+    units: [go:core.ingest, go:adapter.pgingest]

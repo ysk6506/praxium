@@ -8,6 +8,7 @@ enforced_by:
   - backend/internal/ingest/scalecompile_scale_test.go
   - backend/internal/pgingest/mck_test.go
   - backend/internal/pgduplicates/merge_test.go
+  - backend/cmd/praxium/setkey_reject_pg_test.go
   - backend/cmd/praxium/gpu_flow_pg_test.go
 touches_protected:
   - docs/design-docs/adr/0138-links-the-contexts-declare-and-keys-of-a-scheme-and-properties.md
@@ -22,7 +23,7 @@ amends:
     what: 키의 문맥 구성 요소가 하나가 아니라 셋까지이고, 둘째부터는 식별 색인의 서명에 섞인다
   - adr: "0243"
     what: GPU 수요에서 사용량까지의 흐름이 수집만으로 만들어진다(타입마다 만드는 길을 점검했다)
-decision_hash: 7b1667acddae2c4b
+decision_hash: 09461e307ef64089
 ---
 # ADR-0262 식별 키의 문맥은 세 개까지 쓸 수 있고, 표준 모델의 모든 타입이 (집합 키만 빼고) 수집으로 만들어진다
 
@@ -101,6 +102,14 @@ decision_hash: 7b1667acddae2c4b
 - `UsageLimit`, `AgentScope`, `SoftwareDeployment`가 수집으로 만들어지고 GPU 흐름이 수집만으로 끝까지 된다. 데이터베이스에 직접 넣는 일이 없어도 `allotment_status`의 모든 컬럼이 채워진다.
 - 스키마와 OpenAPI는 바뀌지 않는다. 기존 KG의 줄은 그대로 읽힌다(단일 문맥 키의 서명은 한 글자도 바뀌지 않았다).
 - 안내서가 `UsageSummary`처럼 대상 타입이 여럿인 키를 쓰는 법과 GPU 흐름의 예를 갖는다. `scalecompile_scale_test.go`의 "문맥 둘은 거절한다"는 시험은 이 결정이 바꾼 한도에 맞게 고쳤다(키에 없는 문맥 둘은 여전히 `no_such_key`).
-- **한계 1: 집합 키 다섯 타입은 여전히 수집으로 만들 수 없다.** 사람이 입력하는 정보이고 매핑 문법과 식별의 부모 수가 정해지지 않은 사슬이 필요하다. 다음 결정에서 다룬다.
+- **한계 1: 집합 키 다섯 타입은 수집으로 만들 수 없다. 다음 베타로 미룬다(아래).**
 - **한계 2: 부모 객체가 중복 병합으로 다른 객체에 흡수되면** 그 부모 아래의 자식 줄은 흡수된 부모의 번호(첫 문맥)나 흡수된 부모의 ref(둘째 문맥부터)를 가진 채 남는다. 병합 장부는 자식의 줄을 옮기지 않는다. 부모의 키로 자식을 찾는 다음 읽기는 살아남은 부모를 찾으므로 자식을 새로 만들 수 있다. 문맥이 하나인 키(111개)에서 이미 있던 성질이고 이 결정이 새로 만든 것이 아니다. 고치려면 병합과 분리 장부가 자식의 줄을 옮기고 돌려주어야 하므로 따로 결정한다.
 - 이 결정의 시험은 PostgreSQL 위의 `pgingest`(식별), 실제 서버의 REST(GPU 흐름), 컴파일과 점검(`ingest`)에 있다.
+
+## 알려진 한계 — 다음 베타로 미룸
+
+`MlagDomain`, `Tunnel`, `OverlaySegment`, `OnCallSchedule`, `Contract`는 이번 결정으로도 수집으로 만들 수 없다. 다음 베타에서 다룬다(부채 대장 TD-0022).
+
+- **이유.** 이 타입들의 키는 "이 링크로 이어진 부모들의 **집합**"이 정체성이다(`Contract`는 소유자들의 집합과 계약 번호, `MlagDomain`은 구성원 둘의 집합). 부모의 수가 행마다 다르고 순서는 정체성에 끼면 안 되므로, 한 행이 부모 여럿을 어떻게 주는지를 정하는 새 매핑 문법이 필요하다. 식별과 링크 계산도 부모 수가 정해지지 않은 사슬을 읽어야 한다. 문법을 정하기 전에 구현하면 이름 없는 약속이 생기므로 결정과 함께 한다.
+- **지금 사용자가 받는 동작.** 조용히 틀린 객체를 만들지 않고 저장할 때 분명히 거절한다. 이 타입의 피드가 있는 매핑을 `POST /v1/mapping-definitions`로 보내면 새 흐름의 컴파일이 거절한다. REST는 HTTP 422, 문제 코드 `invalid_input.field`이고 `errors[]`에 `pointer: /feeds/<n>/identity/<m>/components`, `code: mapping.identity.set_key_unsupported`, 글 "the identity keys of type Tunnel name a set of objects, which a mapping cannot write in this build."를 담는다. 키에 문맥을 함께 써도(예: `Chassis`를 부모로) 같은 코드다. 매핑이 저장되지 않으므로 실행이 시작되지 않고 그 타입의 객체는 하나도 생기지 않는다. 시험은 `cmd/praxium/setkey_reject_pg_test.go`(REST)와 `ingest/scalecompile_scale_test.go`(컴파일, 문맥을 함께 쓴 경우 포함)다.
+- **지금 할 수 있는 일.** 다음 베타까지 이 다섯 타입의 객체는 수집으로 만들 수 없다. 다른 타입의 수집에는 영향이 없다.
