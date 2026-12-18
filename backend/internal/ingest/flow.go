@@ -245,6 +245,7 @@ func (f *Flow) Run(ctx context.Context, lease RunLease, cancel <-chan struct{}) 
 		}()
 	}
 	r := &flowRun{f: f, lease: lease, base: ctx, work: flowWork{Context: work, cancel: cancel}, cancel: cancel}
+	defer gateRung.ring() // after the KG is let go: the runs that wait for its gate or its lease look again
 	defer r.letKGGo()
 	err := r.drive()
 	return r.result(err)

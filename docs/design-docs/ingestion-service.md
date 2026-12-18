@@ -204,6 +204,7 @@ follows:
 
 ### 7.3.1 구현된 확인 후 적용과 스케줄 (ADR-0183)
 - `POST /v1/sync-runs`의 `apply: "after_review"`로 시작한 실행은 계산을 마치면 `awaiting_confirmation`에서 멈추고 KG의 자리를 놓아요. 기다리는 상태는 DB에 있어서 서버가 다시 떠도 남고, 한도(기본 1시간)를 넘기면 `ingest_review_expired`로 버려져요. 7.2의 "서버가 다시 시작하면 실패로 닫혀요"는 이 길에서는 바뀌었어요.
+- 확인을 기다리는 실행은 KG 관문의 줄에 끼지 않아요([ADR-0260](adr/0260-a-run-that-waits-for-a-person-is-no-part-of-the-line-at-the-gate-of-its-kg-and-a-run-says-which-run-it-waits-for.md)). 관문을 쥐지 않고, 다른 실행이 양보하지 않으며, KG가 새 정의 세트로 옮기는 것도 막지 않아요. 확인하면 가장 새 세트를 잡고 계산으로 돌아가는데, 같은 KG에서 다른 실행이 일하고 있거나 세트가 다른 실행이 끝나지 않았으면 확인이 `409`로 거절돼요(어느 실행 때문인지 `params.run_id`와 `fix`가 말해요). 다른 실행을 기다리는 실행은 읽기의 `waiting_for`가 그 실행의 id와 이유(`kg_busy`, `older_definitions`)를 말해요.
 - `:confirm`은 같은 계산을 다시 해서 차이의 지문이 보인 것과 같을 때만 적용하고(FalkorDB 복사도 돌아요), 다르면 새 차이로 다시 기다려요(`review.changed`). `:discard`는 실행을 `discarded`로 끝내요. 지문은 객체 번호와 상관없어요.
 - 소스 정의의 `schedule`(`every`, `apply`)이 있으면 서버가 주기마다 실행을 시작해요. 사람이 보지 않는 이 실행은 안전장치가 멈추면 취소 대신 확인 대기에 들어가요. 연속 3번 취소나 실패면 스케줄이 멈춰요.
 - `GET /v1/resources/source/{id}/timeline`은 소스의 실행 이력을 사건으로 줘요.

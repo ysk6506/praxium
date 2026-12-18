@@ -1905,6 +1905,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "waiting_for": null,
                     "review": {
                       "round": 0,
                       "changed": false

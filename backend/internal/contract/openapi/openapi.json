@@ -26104,6 +26104,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "waiting_for": {
+            "$ref": "#/components/schemas/SyncRunWaiting"
+          },
           "warnings": {
             "description": "What went wrong or was left out after the run, without changing how it ended; empty when nothing did. Made with the end, once, for every reader of a run (ADR-0250).",
             "items": {
@@ -26132,6 +26135,7 @@
           "report",
           "guard",
           "warnings",
+          "waiting_for",
           "review"
         ],
         "type": "object"
@@ -27300,6 +27304,38 @@
           "ms"
         ],
         "type": "object"
+      },
+      "SyncRunWaiting": {
+        "description": "The other run of the KG that a run waits for, or null when it waits for none (ADR-0260). The runs of a KG go through one gate, one at a time, the runs of older definitions first; a run that waits for a person is not in that line. A run that is receiving with its source received shows it while it waits for the gate; a run that waits for a person shows it while its confirm would be refused (the confirm of it is then not allowed in allowed_actions, and the call itself answers conflict.state_not_allowed with the same run in params.run_id).",
+        "properties": {
+          "message": {
+            "description": "The reason in words and what a person does about it: wait until that run ends, or cancel it (or discard it when it waits for review).",
+            "type": "string"
+          },
+          "reason": {
+            "description": "kg_busy: that run is at work (computing, applying, writing volatile values or cleaning) and holds the gate. older_definitions: that run reads by older definitions, or by none, and is not over, so it goes first. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "kg_busy",
+              "older_definitions"
+            ],
+            "type": "string",
+            "x-open-enum": true
+          },
+          "run_id": {
+            "description": "The id of the run that is waited for.",
+            "pattern": "^R-[0-9]{6,}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "reason",
+          "message"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "SyncRunWarning": {
         "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so it has no graph_copy_failed; it has the warnings of its datasets, made from its report.",
@@ -45967,6 +46003,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -60832,6 +60869,7 @@
                       "trigger": "manual",
                       "trigger_ref": null,
                       "updated_at": "2030-01-02T03:04:05Z",
+                      "waiting_for": null,
                       "warnings": []
                     }
                   ],
@@ -61022,6 +61060,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61250,6 +61289,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:06:10Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61423,6 +61463,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61609,6 +61650,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61799,6 +61841,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -62016,6 +62059,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
