@@ -192,7 +192,8 @@ type ReportCoverage struct {
 	Incomplete int `json:"incomplete"`
 }
 
-// ReportIdentify is what the identification did.
+// ReportIdentify is what the identification did. Unresolved is the records of the run's own source that have no object when the run ends (ADR-0264): the number of its
+// context_parent_missing problems, never the records of another source that the run read again.
 type ReportIdentify struct {
 	Bound      int `json:"bound"`
 	NewObjects int `json:"new_objects"`

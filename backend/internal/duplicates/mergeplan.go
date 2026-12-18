@@ -243,7 +243,22 @@ func (j MergeJob) mergedObject(plan *MergePlan, ot model.ObjectType, s, r graph.
 	}
 	sort.Slice(plan.Differing, func(a, b int) bool { return plan.Differing[a].AttrNo < plan.Differing[b].AttrNo })
 	sort.Strings(plan.ScopeChanges)
-	return graph.ObjectUpsert{Type: ot.ID, Existing: s.ID, Name: s.Name, Attrs: attrs, SourceRefs: unionRefs(s.SourceRefs, r.SourceRefs), MinGrade: higherGrade(s.MinGrade, r.MinGrade)}
+	return graph.ObjectUpsert{Type: ot.ID, Existing: s.ID, Name: j.shownName(ot.ID, attrs, s.Name), Attrs: attrs, SourceRefs: unionRefs(s.SourceRefs, r.SourceRefs), MinGrade: higherGrade(s.MinGrade, r.MinGrade)}
+}
+
+// shownName is the name the merged object shows: the value of its name that stayed (as a reading of the sources again names an object by the value of its name that wins,
+// ADR-0264), and the survivor's own name when the value is no text or there is none. The survivor's own name would show one name until the next run and another after it whenever
+// the winning value is the absorbed object's.
+func (j MergeJob) shownName(id model.ObjectTypeID, attrs map[int]graph.Attr, own string) string {
+	for _, p := range j.Reg.EffectiveProperties(id) {
+		if p.Name != "name" {
+			continue
+		}
+		if v, ok := attrs[p.AttrNo].Value.(string); ok && v != "" {
+			return v
+		}
+	}
+	return own
 }
 
 // pick chooses between the survivor's value and the absorbed one's: the order of the sources (ADR-0148), then the later source time, then the survivor.
