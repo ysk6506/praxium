@@ -91,13 +91,29 @@ func (hg *hostGate) limits() (time.Duration, int) {
 	return interval, max(slots, 1)
 }
 
-// slow halves the rate of the host for the read until it leaves, and reports whether it was not slowed yet.
-func (hg *hostGate) slow(sh *gateShare) bool {
+// gateLimits are the interval between two requests and the requests at once that a host allows.
+type gateLimits struct {
+	interval time.Duration
+	slots    int
+}
+
+// perSecond is the requests a second the interval allows; 0 is no limit.
+func (l gateLimits) perSecond() float64 {
+	if l.interval <= 0 {
+		return 0
+	}
+	return float64(time.Second) / float64(l.interval)
+}
+
+// slow halves the rate of the host for the read until it leaves. It reports whether the read was not slowed yet, and what the host allowed before and after.
+func (hg *hostGate) slow(sh *gateShare) (first bool, before, after gateLimits) {
 	hg.mu.Lock()
 	defer hg.mu.Unlock()
+	before.interval, before.slots = hg.limits()
 	was := sh.slowed
 	sh.slowed = true
-	return !was
+	after.interval, after.slots = hg.limits()
+	return !was, before, after
 }
 
 // acquire waits for the time of the next request and for a free slot, and gives the function that frees the slot.

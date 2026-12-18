@@ -65,6 +65,9 @@ func (rn *run) exchangeFrom(ctx context.Context, p plan, first int) (*reply, int
 			return nil, attempt, err
 		}
 		before = err
+		if st := statusOf(rep); st == 429 || st == 503 {
+			rn.limited.waited += wait
+		}
 		rn.emit(ingest.Event{Kind: ingest.EventRetry, Attempt: attempt + 1, Reason: retryReason(err), Status: statusOf(rep)})
 		if err := rn.r.cfg.Sleep(ctx, wait); err != nil {
 			return nil, attempt, err
@@ -200,7 +203,12 @@ func (rn *run) noteAnswer(p plan, status int) {
 	if !p.token && status != 401 && status != 403 {
 		rn.prog.authenticated = true
 	}
-	if (status == 429 || status == 503) && rn.gate.slow(rn.share) {
+	if status != 429 && status != 503 {
+		return
+	}
+	rn.limited.answers++
+	if first, before, after := rn.gate.slow(rn.share); first {
+		rn.limited.status, rn.limited.reduced, rn.limited.before, rn.limited.after = status, true, before, after
 		rn.emit(ingest.Event{Kind: ingest.EventRateReduced, Status: status, Reason: "the source answered that it is limiting or busy; the rest of the read goes slower"})
 	}
 }

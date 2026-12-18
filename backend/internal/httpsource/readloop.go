@@ -307,6 +307,7 @@ func (l *loop) finish(end ingest.Completeness) {
 	if l.kid != nil && len(l.kid.whys) > 0 {
 		end.NotSent = append([]ingest.NotSent(nil), l.kid.whys...)
 	}
+	end.RateReduced = l.rn.limited.told()
 	if !end.Complete {
 		l.rn.emit(ingest.Event{Kind: ingest.EventIncomplete, Reason: end.Reason})
 	}

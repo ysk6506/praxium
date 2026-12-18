@@ -26104,6 +26104,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "waiting_for": {
+            "$ref": "#/components/schemas/SyncRunWaiting"
+          },
           "warnings": {
             "description": "What went wrong or was left out after the run, without changing how it ended; empty when nothing did. Made with the end, once, for every reader of a run (ADR-0250).",
             "items": {
@@ -26132,6 +26135,7 @@
           "report",
           "guard",
           "warnings",
+          "waiting_for",
           "review"
         ],
         "type": "object"
@@ -26441,6 +26445,48 @@
         ],
         "type": "object"
       },
+      "SyncRunRateReduced": {
+        "description": "What the read of a dataset tells of a source that asked it to slow down by answering 429 or 503 (ADR-0239, ADR-0261): the rest of the read went slower and the dataset is no less complete for it. The numbers are the host's: the smallest settings of the reads that go on at the host. They hold no text of the source.",
+        "properties": {
+          "answers": {
+            "description": "How many answers of 429 or 503 the read had.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "concurrent_from": {
+            "description": "The requests at once the host allowed before. Left out for a caller who may not inspect the source.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "concurrent_to": {
+            "description": "The requests at once the host allowed after (one). Left out for a caller who may not inspect the source.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "requests_per_second_from": {
+            "description": "The requests a second the host allowed before. Left out for no limit, and for a caller who may not inspect the source.",
+            "type": "number"
+          },
+          "requests_per_second_to": {
+            "description": "The requests a second the host allowed after (half, down to one request in five seconds). Left out for no limit, and for a caller who may not inspect the source.",
+            "type": "number"
+          },
+          "status": {
+            "description": "The status of the first answer that asked for it: 429 or 503.",
+            "type": "integer"
+          },
+          "waited_seconds": {
+            "description": "How long the read waited, in seconds, before it sent a request again after such an answer (the Retry-After of the source, or the wait of the reader when the source gave none). Left out when 0, and for a caller who may not inspect the source.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "answers"
+        ],
+        "type": "object"
+      },
       "SyncRunReport": {
         "description": "The report of a run: counts and codes only, never a value of the source. It grows while the run goes on and is final when the run is over.",
         "properties": {
@@ -26643,6 +26689,9 @@
           "post_read": {
             "description": "True when the dataset was read with POST (post_reads): a POST is not retried. Left out for a dataset read with GET or by another adapter.",
             "type": "boolean"
+          },
+          "rate_reduced": {
+            "$ref": "#/components/schemas/SyncRunRateReduced"
           },
           "read": {
             "description": "For a dataset whose receive_mode is incremental: full (read whole, which can find what is gone) or since (read after the cursor the last run left, which never closes a record). Left out for any other dataset.",
@@ -27256,6 +27305,38 @@
         ],
         "type": "object"
       },
+      "SyncRunWaiting": {
+        "description": "The other run of the KG that a run waits for, or null when it waits for none (ADR-0260). The runs of a KG go through one gate, one at a time, the runs of older definitions first; a run that waits for a person is not in that line. A run that is receiving with its source received shows it while it waits for the gate; a run that waits for a person shows it while its confirm would be refused (the confirm of it is then not allowed in allowed_actions, and the call itself answers conflict.state_not_allowed with the same run in params.run_id).",
+        "properties": {
+          "message": {
+            "description": "The reason in words and what a person does about it: wait until that run ends, or cancel it (or discard it when it waits for review).",
+            "type": "string"
+          },
+          "reason": {
+            "description": "kg_busy: that run is at work (computing, applying, writing volatile values or cleaning) and holds the gate. older_definitions: that run reads by older definitions, or by none, and is not over, so it goes first. The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "kg_busy",
+              "older_definitions"
+            ],
+            "type": "string",
+            "x-open-enum": true
+          },
+          "run_id": {
+            "description": "The id of the run that is waited for.",
+            "pattern": "^R-[0-9]{6,}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "reason",
+          "message"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "SyncRunWarning": {
         "description": "Something that went wrong or was left out without changing how the run ended, with why (ADR-0250). The copy of the KG into FalkorDB that failed after the run is one (code graph_copy_failed, no dataset). A warning of one dataset names it. The warnings are kept with the run in the database, so a run reads them after the server is started again and when it is old. A trial does not copy, so it has no graph_copy_failed; it has the warnings of its datasets, made from its report.",
         "properties": {
@@ -27292,7 +27373,7 @@
             ]
           },
           "code": {
-            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, or values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts).",
+            "description": "What the warning is about, as a code a screen may translate: graph_copy_failed, values_not_sent for a dataset that read steps and did not send some values of the steps before in a request (how many and why are in the words of the cause, and report.datasets[].not_sent has the counts), or rate_reduced for a dataset whose read the source slowed down by answering 429 or 503 (the dataset is read whole; the words say how many answers, how long the read waited and the rate before and after, and report.datasets[].rate_reduced has the numbers).",
             "type": "string"
           },
           "dataset": {
@@ -45922,6 +46003,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -60787,6 +60869,7 @@
                       "trigger": "manual",
                       "trigger_ref": null,
                       "updated_at": "2030-01-02T03:04:05Z",
+                      "waiting_for": null,
                       "warnings": []
                     }
                   ],
@@ -60977,6 +61060,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61205,6 +61289,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:06:10Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61378,6 +61463,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61564,6 +61650,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61754,6 +61841,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {
@@ -61971,6 +62059,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "waiting_for": null,
                     "warnings": []
                   },
                   "meta": {

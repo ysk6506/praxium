@@ -3,6 +3,8 @@ package ingest
 import (
 	"strconv"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
 // The outcome of a run: how it ended, why, the lines of its datasets that could not be read, and the warnings that came after it (ADR-0250). One value
@@ -16,6 +18,9 @@ const (
 	// WarnNotSent is a dataset read through steps that took values of the steps before and could not send some of them in a request (a value with a slash for a
 	// path, an encoded separator, a transform that gave nothing): the dataset is not what the source has, and the words say how many and why (ADR-0251).
 	WarnNotSent = "values_not_sent"
+	// WarnRateReduced is a dataset whose read the source slowed down by answering 429 or 503, so that the rest of the read went slower. The dataset is read
+	// whole: the warning says why the run took the time it took, with the status, how many answers, how long the read waited and the rate before and after (ADR-0261).
+	WarnRateReduced = "rate_reduced"
 )
 
 // OutcomeCause is the cause of a failure as the contract says it: Code is the code of the end (a screen translates it), Text the words (nil when the caller
@@ -75,6 +80,27 @@ type RunOutcome struct {
 	End      *OutcomeEnd      `json:"end"`
 	Datasets []OutcomeDataset `json:"-"`
 	Warnings []OutcomeWarning `json:"warnings"`
+	// Waiting is the other run of the KG this run waits for, with why (ADR-0260); nil when it waits for none.
+	Waiting *OutcomeWaiting `json:"waiting_for"`
+}
+
+// OutcomeWaiting is the run a run waits for (its id, R-000007), why, and what a person does about it in words.
+type OutcomeWaiting struct {
+	RunID   string `json:"run_id"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+}
+
+// WaitingOf is the other run of the KG a run waits for as every reader gives it, or nil.
+func WaitingOf(w *RunWait) *OutcomeWaiting {
+	if w == nil || w.Run <= 0 {
+		return nil
+	}
+	ref := kernel.RunRef(w.Run)
+	if w.Reason == WaitOlderDefinitions {
+		return &OutcomeWaiting{RunID: ref, Reason: w.Reason, Message: "the run " + ref + " of this KG reads by older definitions and is not over: it goes first. Wait until it ends, or discard or cancel it."}
+	}
+	return &OutcomeWaiting{RunID: ref, Reason: WaitKGBusy, Message: "the run " + ref + " of this KG is at work: one run of a KG works at a time. Wait until it ends, or cancel it."}
 }
 
 // OutcomeInput is what an outcome is made of: whether the run is over and how it ended (the words of the cause, which the readers who may not read are
@@ -87,14 +113,21 @@ type OutcomeInput struct {
 	CauseHidden bool
 	Report      RunReport
 	Warnings    []OutcomeWarning
+	// Waiting is the run this run waits for (ADR-0260); nil for none.
+	Waiting *RunWait
 }
 
 // OutcomeOf makes the outcome of a run. The cause is taken out of the shapes of a secret once more, so that a caller who gives a text that was not made by
 // CauseText still gives none that holds one.
 func OutcomeOf(in OutcomeInput) RunOutcome {
-	out := RunOutcome{Warnings: append([]OutcomeWarning{}, in.Warnings...)}
+	out := RunOutcome{Warnings: append([]OutcomeWarning{}, in.Warnings...), Waiting: WaitingOf(in.Waiting)}
 	for _, d := range in.Report.Datasets {
 		if w, ok := NotSentWarning(d.Dataset, d.NotSent); ok {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	for _, d := range in.Report.Datasets {
+		if w, ok := RateReducedWarning(d.Dataset, d.RateReduced); ok {
 			out.Warnings = append(out.Warnings, w)
 		}
 	}
@@ -146,4 +179,42 @@ func NotSentWarning(dataset string, notSent []NotSent) (OutcomeWarning, bool) {
 		return WarningOf(WarnNotSent, dataset, WarnNotSent, "", true), true
 	}
 	return DatasetWarning(dataset, WarnNotSent, strings.Join(parts, "; ")), true
+}
+
+// RateReducedWarning is the warning of a dataset whose read the source slowed down: one warning for the dataset, in fixed words and numbers, never a text of the
+// source. For a caller who may not inspect the source the numbers of the connection are not in the report (ConcurrentFrom is 0 then, and is at least 1 in
+// every real value), so the cause is there and is not shown (ADR-0238), as it is for the other causes.
+func RateReducedWarning(dataset string, rr *RateReduced) (OutcomeWarning, bool) {
+	if rr == nil {
+		return OutcomeWarning{}, false
+	}
+	if rr.ConcurrentFrom == 0 {
+		return WarningOf(WarnRateReduced, dataset, WarnRateReduced, "", true), true
+	}
+	return DatasetWarning(dataset, WarnRateReduced, rr.words()), true
+}
+
+// words says what happened and how much it cost: the answers and the first status, the wait, and the rate of the host before and after.
+func (rr *RateReduced) words() string {
+	answers := strconv.Itoa(rr.Answers) + " answer"
+	if rr.Answers != 1 {
+		answers += "s"
+	}
+	text := "the source asked the read to slow down: " + answers + " of 429 or 503, the first was " + strconv.Itoa(rr.Status)
+	if rr.WaitedSeconds > 0 {
+		text += ", and the read waited " + strconv.Itoa(rr.WaitedSeconds) + " seconds before it sent the requests again"
+	}
+	return text + "; the rest of the read went slower: " + ratePair(rr.RequestsPerSecondFrom, rr.RequestsPerSecondTo) + " requests a second, from " +
+		strconv.Itoa(rr.ConcurrentFrom) + " to " + strconv.Itoa(rr.ConcurrentTo) + " requests at once"
+}
+
+// ratePair is two rates as "from A to B": a rate of 0 is no limit.
+func ratePair(from, to float64) string {
+	f := func(r float64) string {
+		if r <= 0 {
+			return "no limit"
+		}
+		return strconv.FormatFloat(r, 'f', -1, 64)
+	}
+	return "from " + f(from) + " to " + f(to)
 }

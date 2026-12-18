@@ -177,7 +177,7 @@ func TestTrialIngestABodyThatIsWrongIsToldAtItsPlace(t *testing.T) {
 		t.Error("a body that is wrong reached the service")
 	}
 	// a body with no source says what a trial needs, at the place of the source
-	if r := e.trSend("POST", "/v1/trial-ingests", `{"kg":"main"}`); r.status != 422 || !strings.Contains(string(r.body), "/source_id") || !strings.Contains(string(r.body), "a trial is of one source") {
+	if r := e.trSend("POST", "/v1/trial-ingests", `{"kg":"main"}`); r.status != 422 || !strings.Contains(string(r.body), "/source_id") || !strings.Contains(string(r.body), "source_id is required") || strings.Contains(string(r.body), "to lay over the head") {
 		t.Errorf("a trial with no source: %d %s", r.status, r.body)
 	}
 	// a trial with no candidate tries the definitions the server holds (ADR-0254 decision 5): it is no wrong body

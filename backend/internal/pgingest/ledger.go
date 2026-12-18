@@ -270,6 +270,9 @@ func (s *Store) AdvanceRun(ctx context.Context, l ingest.RunLease, from, to inge
 			if err := olderSetFirst(ctx, tx, l, from); err != nil {
 				return err
 			}
+			if err := gateFree(ctx, tx, l.No, from); err != nil {
+				return err
+			}
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE "+pgschema.TableSyncRun+" SET "+pgschema.ColStage+" = $3, "+pgschema.ColLeaseUntil+" = "+lease("$5")+
 			", "+pgschema.ColUpdatedAt+" = now() WHERE "+guard()+" AND "+pgschema.ColStage+" = $4", l.No, l.Attempt, string(to), string(from), l.Term.Seconds())
@@ -287,21 +290,15 @@ func (s *Store) AdvanceRun(ctx context.Context, l ingest.RunLease, from, to inge
 }
 
 // olderSetFirst refuses with CodeKGGateTaken the move to computing of a run that keeps a definition set while another run of its KG that
-// is not over keeps an older set, or none (a run opened before the runs kept theirs). A run that keeps no set gives way to nobody.
+// is in flight (not over, and not waiting for a person: ADR-0260) keeps an older set, or none (a run opened before the runs kept theirs). A run that
+// keeps no set gives way to nobody. The error names the run it gives way to (ingest.WaitOf).
 func olderSetFirst(ctx context.Context, tx *sql.Tx, l ingest.RunLease, from ingest.RunStage) error {
-	var older int64
-	err := tx.QueryRowContext(ctx, "SELECT o."+pgschema.ColRunNo+" FROM "+pgschema.TableSyncRun+" r JOIN "+pgschema.TableSyncRunDefinitions+" rd ON rd."+
-		pgschema.ColRunNo+" = r."+pgschema.ColRunNo+" JOIN "+pgschema.TableSyncRun+" o ON o."+pgschema.ColKGID+" = r."+pgschema.ColKGID+" AND o."+
-		pgschema.ColRunNo+" <> r."+pgschema.ColRunNo+" AND o."+notOver()+" LEFT JOIN "+pgschema.TableSyncRunDefinitions+" od ON od."+pgschema.ColRunNo+
-		" = o."+pgschema.ColRunNo+" WHERE r."+pgschema.ColRunNo+" = $1 AND (od."+pgschema.ColRunNo+" IS NULL OR od."+pgschema.ColDefSetNo+" < rd."+
-		pgschema.ColDefSetNo+") ORDER BY o."+pgschema.ColRunNo+" LIMIT 1", l.No).Scan(&older)
-	switch {
-	case isNoRows(err):
-		return nil
-	case err != nil:
-		return dbErr(err, "look for a run of the KG of an older definition set")
+	older, found, err := olderOf(ctx, tx, l.No)
+	if err != nil || !found {
+		return err
 	}
-	return kernel.Errorf(ingest.CodeKGGateTaken, "the run %d of the KG keeps an older definition set and is not over: the run %d stays in %s", older, l.No, from)
+	return ingest.NewGateError(ingest.RunWait{Run: older, Reason: ingest.WaitOlderDefinitions},
+		"the run %d of the KG keeps an older definition set and is not over: the run %d stays in %s", older, l.No, from)
 }
 
 // EndRun ends a run: the stage it ends in, and for a failure the class, the code and the words. The lease is let go.

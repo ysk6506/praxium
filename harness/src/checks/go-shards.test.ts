@@ -157,7 +157,7 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
   };
   const configOf = (root: string) =>
     loadGoConfig(root) as NonNullable<ReturnType<typeof loadGoConfig>>;
-  const split = (root: string): ShardPlan =>
+  const split = (): ShardPlan =>
     plan({
       "internal/kernel": { shard: "s1", seconds: 1 },
       "internal/model": { shard: "s2", seconds: 1 },
@@ -167,8 +167,7 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     const root = goRepo();
     const config = configOf(root);
     const out = scratch();
-    for (const shard of ["s1", "s2"])
-      expect(runShard(root, config, split(root), shard, out)).toBe(0);
+    for (const shard of ["s1", "s2"]) expect(runShard(root, config, split(), shard, out)).toBe(0);
     expect(JSON.parse(readFileSync(path.join(out, "s2.meta.json"), "utf8")).packages).toContain(
       `${MODULE}/cmd/app`,
     );
@@ -185,7 +184,7 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     const root = goRepo();
     const config = configOf(root);
     const out = scratch();
-    expect(runShard(root, config, split(root), "s1", out)).toBe(0);
+    expect(runShard(root, config, split(), "s1", out)).toBe(0);
     process.env[RESULTS_ENV] = out;
     const { violations } = runTests(root, config);
     expect(violations.map((v) => v.code)).toEqual(["GOTEST001"]);
@@ -203,8 +202,8 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     const root = goRepo({ "backend/internal/model/broken_test.go": failing });
     const config = configOf(root);
     const out = scratch();
-    expect(runShard(root, config, split(root), "s1", out)).toBe(0);
-    expect(runShard(root, config, split(root), "s2", out)).toBe(1);
+    expect(runShard(root, config, split(), "s1", out)).toBe(0);
+    expect(runShard(root, config, split(), "s2", out)).toBe(1);
     process.env[RESULTS_ENV] = out;
     const failed = runTests(root, config).violations;
     expect(failed.map((v) => v.code)).toEqual(["GOTEST001"]);
@@ -217,8 +216,7 @@ describe("the Go tests of shards read back as one run (ADR-0258) [REQ-023] [REQ-
     const root = goRepo();
     const config = configOf(root);
     const out = scratch();
-    for (const shard of ["s1", "s2"])
-      expect(runShard(root, config, split(root), shard, out)).toBe(0);
+    for (const shard of ["s1", "s2"]) expect(runShard(root, config, split(), shard, out)).toBe(0);
     const setSeconds = (shard: string, seconds: number): void => {
       const file = path.join(out, `${shard}.meta.json`);
       writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), seconds }));

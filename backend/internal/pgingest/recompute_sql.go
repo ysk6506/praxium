@@ -41,7 +41,12 @@ var rcpKept = "SELECT s.src_no, s.dataset_no, s.key, s.def_no AS feed, COALESCE(
 
 // rcpOwn is the lines of the references of the run for the object o: the cells are the ones of the record of the run (the raw record
 // has what the record was before).
-const rcpOwn = "SELECT c.src_no, c.dataset_no, c.key, f.def_no AS feed, c.rid, c.why, c.fields, c.opened_seq, c.decl_rev FROM {cref} f JOIN {rec} c ON c.rid = f.rid " +
+//
+// The record of a reference is asked by its number, one reference at a time (a lateral probe, ADR-0108, ADR-0259): written as a plain join
+// the server may read the whole table of the records in the order of the numbers once for each object, when it expects one reference
+// in all (the statistics of a table that the run fills lag behind it).
+const rcpOwn = "SELECT c.src_no, c.dataset_no, c.key, f.def_no AS feed, c.rid, c.why, c.fields, c.opened_seq, c.decl_rev FROM {cref} f " +
+	"CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, z.key, z.rid, z.why, z.fields, z.opened_seq, z.decl_rev FROM {rec} z WHERE z.rid = f.rid LIMIT 1) c " +
 	"WHERE f.role = {IDENT} AND f.target_no = o.obj_no AND f.state = {FOUND}"
 
 // rcpCountSQL gives the objects after a number, with how many lines each has (counted up to a limit: an object that has more than the

@@ -32,9 +32,9 @@ type followStore interface {
 	ForgetAccesses()
 }
 
-// runGuard gives a run of the KG that is not over and reads by another definition set than the one of the effective hash given, or 0
-// (ingestsvc.RunWithOtherSet): the definitions of a KG do not move while there is one, since it applies with its own (ADR-0156).
-type runGuard func(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error)
+// runGuard gives a run of the KG that keeps it from moving to the definition set given (its number and effective hash), or 0 (ingestsvc.RunBeforeMoveTo): the definitions of a KG
+// do not move while a run in flight reads by another set of a number that is not above it, since it applies with its own (ADR-0156, ADR-0260).
+type runGuard func(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error)
 
 // followLeaseTTL is how long the lease a move takes lasts: the move is one transaction, and a server that dies in the middle keeps the
 // runs from the KG this long at most.
@@ -115,7 +115,7 @@ func (p pgFollow) moveOne(ctx context.Context, next *held, kg graph.KG) (kgFollo
 	if has && last.SetNo > next.setNo {
 		return left(pgstore.ReasonServerBehind, "the KG writes with D-"+strconv.FormatInt(last.SetNo, 10)+", ahead of the definitions the server holds")
 	}
-	if run, err := p.runOfOtherSet(ctx, kg.ID, next.setHash); err != nil || run != 0 {
+	if run, err := p.runOfOtherSet(ctx, kg.ID, next.setHash, next.setNo); err != nil || run != 0 {
 		if err != nil {
 			return left("", err.Error())
 		}
@@ -134,7 +134,7 @@ func leftFor(kg graph.KGID, code, text string) kgFollowed {
 }
 
 // runOfOtherSet asks the guard of the runs, when there is one.
-func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.Hash) (int64, error) {
+func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error) {
 	if p.runs == nil {
 		return 0, nil
 	}
@@ -142,7 +142,7 @@ func (p pgFollow) runOfOtherSet(ctx context.Context, kg graph.KGID, set kernel.H
 	if g == nil {
 		return 0, nil
 	}
-	return (*g)(ctx, kg, set)
+	return (*g)(ctx, kg, set, setNo)
 }
 
 // bringKG brings one KG to the set of a run (ADR-0156) as settleKG does. The error says why it did not, in the codes the service of the

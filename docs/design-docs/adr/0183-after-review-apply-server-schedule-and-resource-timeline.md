@@ -13,6 +13,9 @@ updates_docs:
   - docs/design-docs/ingestion-service.md
 amends: []
 decision_hash: 85ec6c4dd19e5cd5
+amended_by:
+  - adr: "0260"
+    what: 결정 2의 확인(`:confirm`)이 실행을 계산으로 되돌리는 때와 그때 실행이 잡는 정의 세트
 ---
 # ADR-0183 확인 후 적용, 서버의 소스별 스케줄, 자원별 타임라인
 

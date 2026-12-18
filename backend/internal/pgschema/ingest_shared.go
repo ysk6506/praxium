@@ -110,6 +110,14 @@ func MarkRestoredSourcesSQL(changeBatch string) string {
 		" s SET full_compute = true, full_receive = s.full_receive OR NOT EXISTS (SELECT 1 FROM at WHERE at.set = s.applied_definition_set) WHERE s." + ColKGID + " = $1"
 }
 
+// NewSourceFullComputeSQL is the value of the mark full_compute that a source gets when it is put to a KG (ADR-0098, ADR-0259): the expression
+// is true when no source of the KG has applied a definition set, so that the first run of the KG computes everything (as the first run of
+// a KG does), and false when one has, so that the first run of a new source reads its own records and the ones that wait, as every run does.
+// state is the table of the states of the sources, and kg the expression of the id of the KG.
+func NewSourceFullComputeSQL(state, kg string) string {
+	return "NOT EXISTS (SELECT 1 FROM " + state + " o WHERE o." + ColKGID + " = " + kg + " AND o.applied_definition_set IS NOT NULL)"
+}
+
 // kgDefinitionsLock is the prefix of the key of the lock of the definitions of a KG (LockKGDefinitionsSQL); the key is the prefix and the
 // id of the KG.
 const kgDefinitionsLock = "praxium-kg-definitions:"
@@ -126,12 +134,14 @@ func LockKGDefinitionsSQL(exclusive bool) string {
 	return "SELECT " + fn + "(hashtextextended('" + kgDefinitionsLock + "' || $1, 0))"
 }
 
-// RunOfOtherSetSQL finds a run of the KG $1 that is not over and reads by another definition set than the one of the effective hash $2:
-// the lowest number, or no row. A run that keeps no set (no row of sync_run_definitions) counts as another (ADR-0156).
+// RunOfOtherSetSQL finds a run of the KG $1 that is not over, is not waiting for a person and reads by another definition set than the one of the effective
+// hash $2, the number of which is not above the number $3 the KG moves to: the lowest number, or no row. A run that keeps no set (no row of sync_run_definitions)
+// counts as another (ADR-0156). A run that waits for a person is not one: when it is confirmed it takes the newest set (ADR-0260). A run of a set above the one the KG
+// moves to is not one either: it brings the KG on to its own set when it comes to the gate, which it does after the runs of the sets before it (ADR-0156).
 func RunOfOtherSetSQL() string {
 	return "SELECT r." + ColRunNo + " FROM " + TableSyncRun + " r LEFT JOIN " + TableSyncRunDefinitions + " d ON d." + ColRunNo + " = r." + ColRunNo +
-		" WHERE r." + ColKGID + " = $1 AND r." + ColStage + " NOT IN " + quotedList(RunOver()) + " AND (d." + ColRunNo + " IS NULL OR d." +
-		ColDefSetHash + " <> $2) ORDER BY r." + ColRunNo + " LIMIT 1"
+		" WHERE r." + ColKGID + " = $1 AND r." + ColStage + " NOT IN " + quotedList(RunOver()) + " AND r." + ColStage + " <> '" + RunAwaitingConfirmation + "' AND (d." +
+		ColRunNo + " IS NULL OR d." + ColDefSetHash + " <> $2) AND (d." + ColRunNo + " IS NULL OR d." + ColDefSetNo + " <= $3) ORDER BY r." + ColRunNo + " LIMIT 1"
 }
 
 // KGSetNoSQL reads the number of the definition set the KG $1 writes with: that of the last row of its record of definitions

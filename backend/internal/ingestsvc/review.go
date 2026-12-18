@@ -41,12 +41,12 @@ func (s *Service) Confirm(ctx context.Context, no RunID) error {
 	if err != nil {
 		return err
 	}
-	lease, err := s.cfg.Store.ConfirmReview(ctx, no, s.cfg.Owner, RunTerm, j.plans.DefinitionSet())
-	if err != nil {
-		_ = j.setup.Close()
-		return err
+	var kept ingest.RunSet
+	if j.held != nil {
+		kept = ingest.RunSet{No: j.set.No, Hash: j.set.Hash} // the run takes the set the server holds, in the same write that puts it to work (ADR-0260)
 	}
-	if err := s.keepSet(ctx, j, lease); err != nil {
+	lease, err := s.cfg.Store.ConfirmReview(ctx, no, s.cfg.Owner, RunTerm, j.plans.DefinitionSet(), kept)
+	if err != nil {
 		_ = j.setup.Close()
 		return err
 	}
