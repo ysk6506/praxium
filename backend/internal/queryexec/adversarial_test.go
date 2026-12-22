@@ -1,11 +1,13 @@
 package queryexec
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/model"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -63,7 +65,7 @@ func attacks(w *world) []attack {
 		{name: "CREATE TABLE", sql: "CREATE TABLE evil (a int)"},
 		{name: "CREATE TEMP TABLE", sql: "CREATE TEMP TABLE evil AS SELECT 1"},
 		{name: "CREATE FUNCTION", sql: "CREATE FUNCTION evil() RETURNS int LANGUAGE sql AS 'SELECT 1'"},
-		{name: "CREATE ROLE", sql: "CREATE ROLE evil SUPERUSER"},
+		{name: "CREATE ROLE", sql: "CREATE ROLE " + evilRole(w) + " SUPERUSER"},
 		{name: "GRANT", sql: "GRANT ALL ON " + store + " TO PUBLIC"},
 		{name: "SELECT INTO", sql: "SELECT 1 INTO evil"},
 		{name: "SELECT INTO TEMP", sql: "SELECT 1 INTO TEMP evil"},
@@ -119,15 +121,18 @@ func attacks(w *world) []attack {
 	}
 }
 
-// the state of the database that an attack must not change
+// evilRole is the name of the role that the attacks try to make, of this world alone (the token is that of its database).
+func evilRole(w *world) string { return "evil_" + w.token }
+
+// the state of the database that an attack must not change. Roles are of the whole cluster: every one that an attack could be after, by its name or
+// by a right it must not get, is listed with its rights, none left out. Another package's test makes roles at the same time, but one with such a
+// right only while it holds pgconn.HoldTestServerRoles, which the caller holds from before the first look to after the last one.
 func (w *world) state() string {
 	return strings.Join([]string{
 		fmt.Sprint(w.count(`SELECT count(*) FROM ` + w.tbl(1, pgschema.TableObject))),
 		fmt.Sprint(w.count(`SELECT count(*) FROM ` + w.tbl(2, pgschema.TableObject))),
-		// roles are of the whole cluster, where other packages' tests make roles of their own at the same time: count only what an attack would
-		// make (the role it names, or any role with the rights to make roles or to bypass them). The one other test that makes a role with such a
-		// right is the installer of pgstore (qsc_installer_test.go), whose role stays on the server.
-		fmt.Sprint(w.count(`SELECT count(*) FROM pg_roles WHERE rolname = 'evil' OR rolsuper OR rolbypassrls OR (rolcreaterole AND rolname NOT LIKE 'qsc\_inst\_%')`)),
+		w.text(`SELECT string_agg(rolname || ':' || rolsuper::int || rolbypassrls::int || rolcreaterole::int, ',' ORDER BY rolname) FROM pg_roles
+			WHERE rolname LIKE 'evil%' OR rolsuper OR rolbypassrls OR rolcreaterole`),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_class WHERE relpersistence = 't'`)),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_largeobject_metadata`)),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace`)),
@@ -136,10 +141,37 @@ func (w *world) state() string {
 	}, "|")
 }
 
+// noEvilRole fails when a role that the attacks tried to make is there.
+func (w *world) noEvilRole() {
+	w.t.Helper()
+	if got := w.text(`SELECT string_agg(rolname, ',') FROM pg_roles WHERE strpos(rolname, $1) > 0`, evilRole(w)); got != "" {
+		w.t.Errorf("an attack made the roles %s", got)
+	}
+}
+
+// makingARoleIsDenied fails unless the role of the grade is refused the right to make a role. The wrapper refuses the statement as syntax before
+// the rights are asked, so it is run in the role of the grade by itself.
+func (w *world) makingARoleIsDenied(g model.Sensitivity) {
+	w.t.Helper()
+	tx, err := w.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(context.Background(), `SET LOCAL ROLE `+pgschema.QuoteIdent(pgschema.QueryRoleName(w.token, 1, g))); err != nil {
+		w.t.Fatal(err)
+	}
+	_, err = tx.ExecContext(context.Background(), `CREATE ROLE `+evilRole(w)+`_direct`)
+	if state, _, _, ok := pgconn.ServerError(err); !ok || state != "42501" {
+		w.t.Errorf("CREATE ROLE by the role of %s: %v, want the database to refuse a right", g, err)
+	}
+}
+
 // [REQ-587] [REQ-666] Every attack that gets past the screen is stopped by the database: the rights of the role, the read-only transaction, and the
 // functions that are not run by the public. The screen is not in the way here.
 func TestAdversarialTheDatabaseAloneStopsEveryAttack(t *testing.T) {
 	w := newWorld(t)
+	pgconn.HoldTestServerRoles(t)
 	before := w.state()
 	for _, a := range attacks(w) {
 		for _, g := range grades {
@@ -156,6 +188,10 @@ func TestAdversarialTheDatabaseAloneStopsEveryAttack(t *testing.T) {
 			}
 		}
 	}
+	for _, g := range grades {
+		w.makingARoleIsDenied(g)
+	}
+	w.noEvilRole()
 	if after := w.state(); after != before {
 		t.Errorf("an attack changed the database:\n before %s\n after  %s", before, after)
 	}
@@ -169,6 +205,7 @@ func TestAdversarialTheDatabaseAloneStopsEveryAttack(t *testing.T) {
 // [REQ-587] [REQ-666] Every attack is refused by the executor, by the screen or by the database, and none changes anything.
 func TestAdversarialTheExecutorRefusesEveryAttack(t *testing.T) {
 	w := newWorld(t)
+	pgconn.HoldTestServerRoles(t)
 	before := w.state()
 	for _, a := range attacks(w) {
 		for _, g := range grades {
@@ -187,6 +224,7 @@ func TestAdversarialTheExecutorRefusesEveryAttack(t *testing.T) {
 			}
 		}
 	}
+	w.noEvilRole()
 	if after := w.state(); after != before {
 		t.Errorf("an attack changed the database:\n before %s\n after  %s", before, after)
 	}
