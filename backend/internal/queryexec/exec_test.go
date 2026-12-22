@@ -245,7 +245,7 @@ func TestExecOtherQueriesRunWhileAHeavyOneIsCut(t *testing.T) {
 		_, _ = w.exec.Run(context.Background(), Request{Caller: person("heavy"), Path: PathAdHoc, Channel: ChannelREST, KGNo: 1, Grade: model.SensitivityOpen,
 			SQL: "SELECT count(*) FROM generate_series(1, 100000000000::bigint)", Timeout: time.Second})
 	}()
-	time.Sleep(200 * time.Millisecond)
+	waitUntil(t, "the spin of the free-form pool runs", func() bool { return w.count(spinsRunning) > 0 })
 	start := clk.Now()
 	for i := 0; i < 5; i++ {
 		if r, err := w.saved(ChannelREST, model.SensitivityOpen, "SELECT count(*) FROM machine"); err != nil || r.Rows[0][0] != int64(3) {

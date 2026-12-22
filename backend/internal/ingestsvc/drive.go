@@ -33,7 +33,7 @@ func (s *Service) launch(j *job) error {
 // drive waits for a place and runs the job to its end, or until it is left.
 func (s *Service) drive(j *job, d *driven) {
 	defer s.wg.Done()
-	defer s.forget(j)
+	defer s.forget(j, d)
 	watch, stopWatch := context.WithCancel(s.ctx)
 	waiting := &atomic.Bool{}
 	waiting.Store(true)
@@ -62,10 +62,14 @@ func (s *Service) drive(j *job, d *driven) {
 	s.report(j.lease.No, res, err)
 }
 
-// forget lets go of what the run read by, once it is not driven any more.
-func (s *Service) forget(j *job) {
+// forget lets go of what the run read by, once it is not driven any more. A run that came to its review may be confirmed, and driven again, before the goroutine
+// that brought it there is over: what that goroutine takes out is its own entry only, so that the run stays one the service drives (a cancel is told to its
+// runner, and it is not taken over again).
+func (s *Service) forget(j *job, d *driven) {
 	s.mu.Lock()
-	delete(s.driven, j.lease.No)
+	if s.driven[j.lease.No] == d {
+		delete(s.driven, j.lease.No)
+	}
 	s.mu.Unlock()
 	if err := j.setup.Close(); err != nil {
 		s.cfg.Log.Warn("praxium did not close what a run read by", slog.Int64("run", j.lease.No), slog.String("error", err.Error()))

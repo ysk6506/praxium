@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -360,11 +361,12 @@ func TestKafkaAConsumerThatRestartsGoesOnWhereTheGroupCommitted(t *testing.T) {
 	second := &kfkSink{events: map[string]ingest.ChangeEvent{}}
 	r.start(second, func() []ingest.Source { return []ingest.Source{src} })
 	kfkEventually(t, "the two that came while it was away", func() bool { return len(second.ids()) == 2 })
-	time.Sleep(300 * time.Millisecond)
-	if got, want := strings.Join(second.ids(), ","), strings.Join(kfkIDs(0, 3, 5), ","); got != want {
+	// a partition is read in order: once a message produced now is kept and committed, whatever the consumer was going to read before it has been read
+	r.produce(0, kfkJSON(5))
+	kfkEventually(t, "the commit past the message produced last", func() bool { return r.committed(0) == 6 })
+	if got, want := strings.Join(second.ids(), ","), strings.Join(kfkIDs(0, 3, 6), ","); got != want {
 		t.Errorf("after the restart the consumer read %s, want %s (no message twice, none lost)", got, want)
 	}
-	kfkEventually(t, "the commit of the last two", func() bool { return r.committed(0) == 5 })
 }
 
 // [REQ-1333]
@@ -409,7 +411,9 @@ func TestKafkaAFullBufferStopsTheReadingAndItGoesOnWhenThereIsRoom(t *testing.T)
 		st, _ := kfkState(m)
 		return st.Lag() == 3
 	})
-	time.Sleep(300 * time.Millisecond)
+	// the consumer keeps trying the events the full buffer does not take: two more tries show that it had the chance to commit past them
+	tried := sink.pushCount()
+	kfkEventually(t, "two more tries of the full buffer", func() bool { return sink.pushCount() >= tried+2 })
 	if len(sink.ids()) != 2 || r.committed(0) != 2 {
 		t.Errorf("while the buffer is full %d events are kept and the committed offset is %d", len(sink.ids()), r.committed(0))
 	}
@@ -465,8 +469,10 @@ func TestKafkaAWrongPasswordIsAuthFailedAndNothingIsExposed(t *testing.T) {
 	sink := &kfkSink{events: map[string]ingest.ChangeEvent{}}
 	src := r.source(strings.Replace(kfkSecure, "bus_cred", "bad_cred", 1))
 	m := r.start(sink, func() []ingest.Source { return []ingest.Source{src} })
-	kfkEventually(t, "auth_failed", func() bool { return kfkIs(m, ingest.KafkaFailed, ingest.KafkaReasonAuth) })
-	time.Sleep(300 * time.Millisecond)
+	kfkEventually(t, "auth_failed and a try after it", func() bool {
+		st, _ := kfkState(m)
+		return kfkIs(m, ingest.KafkaFailed, ingest.KafkaReasonAuth) && st.ConnectFailures >= 2
+	})
 	if len(sink.ids()) != 0 || sink.pushCount() != 0 {
 		t.Errorf("a consumer that cannot sign in kept %d events", len(sink.ids()))
 	}
@@ -545,7 +551,9 @@ func TestKafkaASourceThatIsNotAskedForHasNoConsumerAndGoesOnWhenItIsBack(t *test
 	var mu sync.Mutex
 	on := true
 	sink := &kfkSink{events: map[string]ingest.ChangeEvent{}}
+	var looks atomic.Int64
 	m := r.start(sink, func() []ingest.Source {
+		looks.Add(1)
 		mu.Lock()
 		defer mu.Unlock()
 		if on {
@@ -559,8 +567,9 @@ func TestKafkaASourceThatIsNotAskedForHasNoConsumerAndGoesOnWhenItIsBack(t *test
 	mu.Unlock()
 	kfkEventually(t, "no consumer", func() bool { _, ok := kfkState(m); return !ok && len(m.Sources()) == 0 })
 	r.produce(0, kfkJSON(2))
-	time.Sleep(300 * time.Millisecond)
-	if len(sink.ids()) != 2 {
+	seen := looks.Load()
+	kfkEventually(t, "two more looks at the sources", func() bool { return looks.Load() >= seen+2 })
+	if _, ok := kfkState(m); ok || len(sink.ids()) != 2 {
 		t.Errorf("a source that is not asked for was read: %v", sink.ids())
 	}
 	mu.Lock()

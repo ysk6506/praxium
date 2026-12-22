@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
@@ -208,7 +209,10 @@ func gpfStart(t *testing.T) *gpfServer {
 	path := dsnFile(t, pgstore.NewTestDatabase(t))
 	root := wfbBootstrapPG(t, path)
 	s := athServeTuned(t, []string{"-store", "postgres", "-store-dsn-file", path, "-store-data-dir", r.e.dataDir}, nil, nil,
-		func(d *wiring) { d.open = systemOpen }, "-source-ingestion", "-secrets-key-file", r.keyFile, "-source-inbox", t.TempDir(), "-instance-name", "gpf-0",
+		func(d *wiring) {
+			d.open = systemOpen
+			d.callLimits = httpapi.Limits{PerSecond: -1} // as irwServeWith: the clock stands still and the waits of the test ask over and over
+		}, "-source-ingestion", "-secrets-key-file", r.keyFile, "-source-inbox", t.TempDir(), "-instance-name", "gpf-0",
 		"-solo-approval", "-definitions-poll", "0", "-queries", "-queries-harden")
 	ep := s.endpoint
 	editor := wfbUser(t, ep, root, "ed", "editor", "operator")

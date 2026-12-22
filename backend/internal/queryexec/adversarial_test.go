@@ -125,8 +125,9 @@ func (w *world) state() string {
 		fmt.Sprint(w.count(`SELECT count(*) FROM ` + w.tbl(1, pgschema.TableObject))),
 		fmt.Sprint(w.count(`SELECT count(*) FROM ` + w.tbl(2, pgschema.TableObject))),
 		// roles are of the whole cluster, where other packages' tests make roles of their own at the same time: count only what an attack would
-		// make (the role it names, or any role with the rights to make roles or to bypass them)
-		fmt.Sprint(w.count(`SELECT count(*) FROM pg_roles WHERE rolname = 'evil' OR rolsuper OR rolcreaterole OR rolbypassrls`)),
+		// make (the role it names, or any role with the rights to make roles or to bypass them). The one other test that makes a role with such a
+		// right is the installer of pgstore (qsc_installer_test.go), whose role stays on the server.
+		fmt.Sprint(w.count(`SELECT count(*) FROM pg_roles WHERE rolname = 'evil' OR rolsuper OR rolbypassrls OR (rolcreaterole AND rolname NOT LIKE 'qsc\_inst\_%')`)),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_class WHERE relpersistence = 't'`)),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_largeobject_metadata`)),
 		fmt.Sprint(w.count(`SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace`)),

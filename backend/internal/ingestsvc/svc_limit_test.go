@@ -2,6 +2,8 @@ package ingestsvc_test
 
 import (
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +23,8 @@ func TestSvcBeyondFourRunsAStartWaitsForAPlace(t *testing.T) {
 		rd.svcHold()
 		readers = append(readers, rd)
 	}
-	s, stop := e.svcService("srv-a", nil)
+	log := &svcLog{}
+	s, stop := e.svcService("srv-a", func(c *ingestsvc.Config) { c.Log = slog.New(slog.NewTextHandler(log, nil)) })
 	var nos []int64
 	for i := 0; i <= ingestsvc.MaxRunning; i++ {
 		no, err := s.Start(e.ctx, "svc", fmt.Sprintf("src_%d", i), nil)
@@ -54,7 +57,9 @@ func TestSvcBeyondFourRunsAStartWaitsForAPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	// the service says that a run waits for a place once it has found none free, and from then on the run reads nothing until one is
+	held := fmt.Sprintf("msg=\"praxium holds a run until fewer runs are driven\" run=%d ", sixth)
+	svcEventually(t, "the sixth run does not wait for a place", func() bool { return strings.Contains(log.svcText(), held) })
 	if n := readers[ingestsvc.MaxRunning+1].svcReads(); n != 0 {
 		t.Fatalf("the sixth run read %d times while four ran", n)
 	}
