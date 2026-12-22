@@ -111,7 +111,7 @@ func TestExecAQueryPastItsTimeIsCutAndThePoolGivesANewConnection(t *testing.T) {
 			t.Fatalf("the query after the cut: %v", err)
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%' AND pid <> pg_backend_pid()`); n != 0 {
+	if n := w.count(spinsRunning); n != 0 {
 		t.Errorf("%d sessions still run the spin", n)
 	}
 }
@@ -203,7 +203,7 @@ func TestExecAFullPoolAnswersBusyAtOnce(t *testing.T) {
 		}()
 	}
 	deadline := clk.Now().Add(5 * time.Second)
-	for w.count(`SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%' AND pid <> pg_backend_pid()`) < 2 {
+	for w.count(spinsRunning) < 2 {
 		if clk.Now().After(deadline) {
 			t.Fatal("the two spins did not start")
 		}

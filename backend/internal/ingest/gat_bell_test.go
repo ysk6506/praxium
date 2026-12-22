@@ -17,7 +17,17 @@ func TestGatARunThatWaitsForTheGateIsWokenWhenAnotherRunLetsItGo(t *testing.T) {
 		rung, err := bell.sleepOrRing(context.Background(), time.Hour)
 		woken <- rung && err == nil
 	}()
-	time.Sleep(50 * time.Millisecond)
+	// a ring wakes those that listen when it is rung: it is rung once the wait has taken the channel of the next ring, however long the goroutine took to start
+	for listening := false; !listening; {
+		bell.mu.Lock()
+		listening = bell.ch != nil
+		bell.mu.Unlock()
+		select {
+		case <-woken:
+			t.Fatal("the wait ended before the ring")
+		case <-time.After(time.Millisecond):
+		}
+	}
 	bell.ring()
 	select {
 	case ok := <-woken:

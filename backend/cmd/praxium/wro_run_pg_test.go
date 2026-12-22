@@ -44,8 +44,7 @@ func wroAPI(t *testing.T) string {
 	return "127.0.0.1:" + strconv.Itoa(srv.Listener.Addr().(*net.TCPAddr).Port)
 }
 
-// wroEnd waits until the run or the trial at the path is over, as a client does that obeys the answer "too many requests": the source that is refused is read
-// again for some seconds, and a poll that is quicker than the limit of the calls gets no answer for the rest of the wait.
+// wroEnd waits until the run or the trial at the path is over: the source that is refused is read again for some seconds.
 func (s *irwServer) wroEnd(t *testing.T, path string) irwAnswer {
 	t.Helper()
 	var a irwAnswer
@@ -54,11 +53,7 @@ func (s *irwServer) wroEnd(t *testing.T, path string) irwAnswer {
 		if stage, _ := irwAt(a.doc, "data", "stage").(string); a.status == http.StatusOK && (stage == "succeeded" || stage == "failed" || stage == "canceled") {
 			return a
 		}
-		wait := 300 * time.Millisecond
-		if a.status == http.StatusTooManyRequests {
-			wait = 2 * time.Second
-		}
-		time.Sleep(wait)
+		time.Sleep(300 * time.Millisecond)
 	}
 	t.Fatalf("%s is not over: %s", path, a.text)
 	return a
