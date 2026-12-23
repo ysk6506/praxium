@@ -97,3 +97,20 @@ func (s *Service) awaitRun(ctx context.Context, no RunID) (bool, error) {
 		}
 	}
 }
+
+// modeOf is the way a start applies and why: the first run of a source with a set of a high grade is held for its review, which the run of a decision is not.
+func (s *Service) modeOf(ctx context.Context, rs runStart) (mode, reason string, err error) {
+	if rs.trigger == ingest.TriggerDecision {
+		return rs.mode, rs.reason, nil
+	}
+	return s.heldFirst(ctx, rs.source, rs.mode, rs.reason)
+}
+
+// refusedStart answers a start whose run was not opened: it starts once more after the run of a decision that refused it.
+func (s *Service) refusedStart(ctx context.Context, refused error, rs runStart) (RunID, error) {
+	if !s.waitsOutDecision(ctx, refused, rs) {
+		return 0, refused
+	}
+	rs.waited = true
+	return s.startRun(ctx, rs)
+}

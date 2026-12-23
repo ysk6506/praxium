@@ -14,7 +14,7 @@ enforced_by:
   - backend/cmd/praxium/dupdecision_guard_pg_test.go
   - backend/cmd/praxium/merged_records_pg_test.go
   - backend/internal/pgingest/rpc_wait_test.go
-  - backend/internal/pgduplicates/rebind_test.go
+  - backend/cmd/praxium/converge_cases_pg_test.go
 touches_protected:
   - docs/design-docs/adr/0242-duplicate-management-candidates-found-by-evidence-merge-and-split-decided-by-people-and-overlap-warnings-in-the-trial.md
 updates_docs:

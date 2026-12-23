@@ -192,11 +192,9 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	if err != nil {
 		return 0, &acceptError{err}
 	}
-	reason := rs.reason
-	if trigger != ingest.TriggerDecision {
-		if mode, reason, err = s.heldFirst(ctx, source, mode, reason); err != nil {
-			return 0, err
-		}
+	mode, reason, err := s.modeOf(ctx, rs)
+	if err != nil {
+		return 0, err
 	}
 	setup, err := s.cfg.Sources.Begin(ctx)
 	if err != nil {
@@ -222,12 +220,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	lease, err := s.cfg.Store.OpenRunAsked(ctx, open, accepted)
 	if err != nil {
 		_ = setup.Close()
-		err = s.openRefused(ctx, err, j.kg, source)
-		if s.waitsOutDecision(ctx, err, rs) {
-			rs.waited = true
-			return s.startRun(ctx, rs)
-		}
-		return 0, err
+		return s.refusedStart(ctx, s.openRefused(ctx, err, j.kg, source), rs)
 	}
 	j.lease, j.accept, j.unwatched, j.decision = lease, accepted, unwatchedTrigger(trigger), trigger == ingest.TriggerDecision
 	// the rows are written before the run is driven and before the sender is told it was accepted: a failure here ends the run and is the sender's error
@@ -238,19 +231,6 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
 	s.noteStarted(j, source, trigger)
 	return lease.No, s.launch(j)
-}
-
-// rowsNotKept ends a run whose rows could not be written, as failed with CodeRowsNotKept, and gives the error the sender is answered with: the push
-// is not accepted, and the run does not stay open (a source with a run that is not over refuses the next push).
-func (s *Service) rowsNotKept(ctx context.Context, lease ingest.RunLease, j *job, cause error) error {
-	_ = j.setup.Close()
-	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: ingest.EndTransient, Code: string(CodeRowsNotKept),
-		Reason: "the rows of the run could not be written to the database: send them again", Cause: ingest.CauseText(cause)}
-	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
-		s.cfg.Log.Warn("praxium could not end a run whose rows were not kept", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(err)))
-	}
-	s.cfg.Log.Warn("praxium did not accept the rows of a run: they could not be written", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(cause)))
-	return kernel.Wrap(CodeRowsNotKept, cause, "the rows were not accepted: they could not be written to the database; send them again")
 }
 
 // job is a run the service is about to drive: what it reads by, the definition set it took (held is nil for sources that hold none) and
