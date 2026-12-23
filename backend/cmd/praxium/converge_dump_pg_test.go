@@ -193,6 +193,7 @@ func cvgIdentifiers(t *testing.T, ctx context.Context, snap graph.Snapshot, id g
 
 // cvgDiff are the lines only one of the two dumps has: "-" for the KG that was kept up to date and "+" for the one built from nothing.
 func cvgDiff(kept, built []string) []string {
+	kept = cvgMoreRefs(kept, built)
 	count := map[string]int{}
 	for _, l := range kept {
 		count[l]++
@@ -211,4 +212,45 @@ func cvgDiff(kept, built []string) []string {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i][9:] < out[j][9:] })
 	return out
+}
+
+// cvgMoreRefs writes a link of the kept KG as the built one has it where the two differ only in records that the kept link names besides the built one's, each a record that
+// stands under an end of the link. A link names the record that made it: a merge of two objects gives the one link the records of both, a run does not write a link again for
+// the records alone (its content is the same, in any run), and a build from nothing names the record that won (ADR-0265).
+func cvgMoreRefs(kept, built []string) []string {
+	said := map[string][]string{}
+	for _, l := range built {
+		if head, refs, ok := cvgLinkRefs(l); ok {
+			said[head] = refs
+		}
+	}
+	out := append([]string(nil), kept...)
+	for i, l := range out {
+		head, refs, ok := cvgLinkRefs(l)
+		want, has := said[head]
+		if !ok || !has {
+			continue
+		}
+		more := true
+		for _, w := range want {
+			more = more && slices.Contains(refs, w)
+		}
+		for _, r := range refs {
+			part := strings.Split(r, "/") // source/dataset/key
+			more = more && (slices.Contains(want, r) || len(part) == 3 && strings.Contains(head, part[0]+"/"+part[2]))
+		}
+		if more {
+			out[i] = head + " refs=[" + strings.Join(want, " ") + "]"
+		}
+	}
+	return out
+}
+
+// cvgLinkRefs splits the line of a link into what it says of the link and the records it names.
+func cvgLinkRefs(line string) (head string, refs []string, ok bool) {
+	head, rest, found := strings.Cut(line, " refs=[")
+	if !found || !strings.HasPrefix(line, "link ") {
+		return "", nil, false
+	}
+	return head, strings.Fields(strings.TrimSuffix(rest, "]")), true
 }
