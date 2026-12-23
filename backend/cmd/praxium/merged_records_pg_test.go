@@ -168,27 +168,7 @@ func (s *splServer) mrbAbsorbed(t *testing.T, survivor string) string {
 func TestMrbAMergeOfAnEarlierReleaseHasItsRecordsGivenToTheSurvivor(t *testing.T) {
 	s, idB := mrbMerged(t, "b")
 	idA := s.mrbAbsorbed(t, idB)
-	schema := s.mprSchema(t)
-	rref := pgschema.Qualified(schema, pgschema.TableRecordRef)
-	obj := pgschema.Qualified(schema, pgschema.TableObject)
-	var aNo, bNo int64
-	if err := s.db.QueryRow(`SELECT obj_no FROM `+obj+` WHERE ref = $1`, idA).Scan(&aNo); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.db.QueryRow(`SELECT obj_no FROM `+obj+` WHERE ref = $1`, idB).Scan(&bNo); err != nil {
-		t.Fatal(err)
-	}
-	// the state an earlier release left: the records of the first source under the absorbed object, and no mark
-	res, err := s.db.Exec(`UPDATE `+rref+` SET target_no = $1 WHERE role IN (1, 4) AND target_no = $2 AND src_no = (SELECT src_no FROM source_state WHERE source_id = 'src_a')`, aNo, bNo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		t.Fatal("the records of the first source did not stand under the survivor after the merge")
-	}
-	if _, err := s.db.Exec(`UPDATE dup_merge SET rebound = NULL WHERE absorbed = $1`, idA); err != nil {
-		t.Fatal(err)
-	}
+	rref, aNo := s.mrbAge(t, idA, idB)
 	ask := func() {
 		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
 	}
@@ -249,4 +229,35 @@ func TestMrbTheChildrenOfAMergedServerAndTheRecordsOfItsSourcesStayOnTheSurvivor
 		t.Errorf("a run of the first source: the survivor holds %s, wanted %s", got, want)
 	}
 	s.mprHolds(t, "a run of the first source", 2, 2, map[string]string{"c-1": idB, "c-2": idB})
+}
+
+// mrbAge puts the merge of the object a into the object b into the state an earlier release left: the records of the first source under the absorbed object, and no mark. It
+// gives the table of the references and the number of the absorbed object.
+func (s *splServer) mrbAge(t *testing.T, idA, idB string) (rref string, aNo int64) {
+	t.Helper()
+	schema := s.mprSchema(t)
+	rref = pgschema.Qualified(schema, pgschema.TableRecordRef)
+	obj := pgschema.Qualified(schema, pgschema.TableObject)
+	var bNo int64
+	if err := s.db.QueryRow(`SELECT obj_no FROM `+obj+` WHERE ref = $1`, idA).Scan(&aNo); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.QueryRow(`SELECT obj_no FROM `+obj+` WHERE ref = $1`, idB).Scan(&bNo); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.db.Exec(`UPDATE `+rref+` SET target_no = $1 WHERE role IN (1, 4) AND target_no = $2 AND src_no = (SELECT src_no FROM source_state WHERE source_id = 'src_a')`, aNo, bNo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		t.Fatal("the records of the first source did not stand under the survivor after the merge")
+	}
+	// an earlier release marked no record to be read again for a merge
+	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN ($3, $4)`, pgschema.RefResolved, pgschema.RefUnresolved, aNo, bNo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE dup_merge SET rebound = NULL WHERE absorbed = $1`, idA); err != nil {
+		t.Fatal(err)
+	}
+	return rref, aNo
 }

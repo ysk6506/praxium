@@ -1,0 +1,358 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
+)
+
+// The comparison test of ADR-0265. A KG that was kept up to date through a random order of runs, merge decisions, split decisions and upgrades must hold, after every step, what a
+// KG built from nothing from the records the sources give now holds under the same decisions. CI runs one short order; to run more:
+//
+//	go test ./internal/... ./cmd/praxium -run TestCvg -args -cvg.seeds=20 -cvg.steps=12
+var (
+	cvgSeeds = flag.Int("cvg.seeds", 1, "how many random orders the comparison test runs")
+	cvgFirst = flag.Int("cvg.seed", 1, "the seed of the first order")
+	cvgSteps = flag.Int("cvg.steps", 8, "how many steps each order has")
+)
+
+type cvgCase struct {
+	s    *splServer
+	rd   *cvgReader
+	rng  *kernel.SeededRng
+	data cvgData
+	// merges and splits are the decisions applied so far, kgs the KGs the oracle made
+	merges, splits, kgs int
+	// absorbed are the records each absorbed object had when it was merged, for the upgrade step
+	absorbed map[string][]string
+	history  []string
+}
+
+func (c *cvgCase) pick(n int) int { return int(c.rng.Uint64() % uint64(n)) }
+
+func (c *cvgCase) one(of ...string) string { return of[c.pick(len(of))] }
+
+func (c *cvgCase) note(format string, args ...any) {
+	c.history = append(c.history, fmt.Sprintf(format, args...))
+}
+
+// runSource changes what a source says (or nothing) and reads it into the KG.
+func (c *cvgCase) runSource(t *testing.T, source string) {
+	t.Helper()
+	switch source {
+	case "src_a":
+		c.changeA()
+	case "src_b":
+		c.changeB()
+	default:
+		c.changeC()
+	}
+	c.s.cvgPublish(c.data)
+	c.s.cvgRun(t, "main", source)
+}
+
+func (c *cvgCase) changeA() {
+	r := &c.data.a[0]
+	switch c.pick(3) {
+	case 0:
+		r.ip = c.one("192.0.2.10", "192.0.2.11")
+	case 1:
+		r.rf = c.one("rf-a1", "rf-a1x")
+	}
+	c.note("src_a says %+v", *r)
+}
+
+func (c *cvgCase) changeB() {
+	r := &c.data.b[[]int{0, 2}[c.pick(2)]]
+	switch c.pick(4) {
+	case 0:
+		r.host = c.one("h1.example.test", "h1x.example.test", "h1y.example.test")
+	case 1:
+		r.rack = c.one("T1", "T2")
+	case 2:
+		r.rf = c.one("rf-"+r.asset, "rf-"+r.asset+"x")
+	}
+	c.note("src_b says %+v", *r)
+}
+
+func (c *cvgCase) changeC() {
+	switch c.pick(3) {
+	case 0:
+		id := c.one("c-1", "c-2")
+		c.data.vendor[id] = c.one("Acme", "Initech")
+	case 1:
+		c.data.second = c.one("SN-1", "SN-2")
+	}
+	c.note("src_c says vendors %v, c-2 on %s", c.data.vendor, c.data.second)
+}
+
+// servers are the ids of the live servers of the main KG.
+func (c *cvgCase) servers(t *testing.T) map[string]bool {
+	t.Helper()
+	a := c.s.splCall(t, http.MethodPost, "/v1/kgs/main/objects:search", "", `{"object_type":"PhysicalServer","shape":"items","limit":100}`)
+	out := map[string]bool{}
+	list, _ := irwAt(a.doc, "data").([]any)
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		out[fmt.Sprint(m["object_id"])] = true
+	}
+	return out
+}
+
+// candidates are the candidates whose two objects are live servers, in an order that does not depend on the time.
+func (c *cvgCase) candidates(t *testing.T) (ids []string, objects map[string][2]string) {
+	t.Helper()
+	live := c.servers(t)
+	a := c.s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates?limit=50", "", "")
+	list, _ := irwAt(a.doc, "data").([]any)
+	objects = map[string][2]string{}
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		objs, _ := m["objects"].([]any)
+		if len(objs) != 2 {
+			continue
+		}
+		var pair [2]string
+		for i, o := range objs {
+			pair[i] = fmt.Sprint(o.(map[string]any)["object_id"])
+		}
+		if live[pair[0]] && live[pair[1]] {
+			id, _ := m["candidate_id"].(string)
+			ids, objects[id] = append(ids, id), pair
+		}
+	}
+	sort.Strings(ids)
+	return ids, objects
+}
+
+// merge decides that two servers are one thing, with a survivor picked at random.
+func (c *cvgCase) merge(t *testing.T) bool {
+	t.Helper()
+	ids, objects := c.candidates(t)
+	if len(ids) == 0 {
+		return false
+	}
+	id := ids[c.pick(len(ids))]
+	pair := objects[id]
+	keep := c.pick(2)
+	survivor, absorbed := pair[keep], pair[1-keep]
+	records, _ := c.s.cvgRecords(t, "main")
+	body := `{"verdict":"same","reason":"the same chassis, read twice","survivor":"` + survivor + `"}`
+	a := c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-candidates/"+id+":propose", splKeyOf("decide"), body)
+	if a.status != http.StatusCreated || irwAt(a.doc, "data", "state") != "merged" {
+		c.note("merge of %v refused: %d", records[absorbed], a.status)
+		return false
+	}
+	c.note("merge {%s} into {%s}", strings.Join(records[absorbed], " "), strings.Join(records[survivor], " "))
+	c.absorbed[absorbed] = records[absorbed]
+	c.merges++
+	c.s.splApplied(t, "merge", c.merges)
+	return true
+}
+
+// mergedRows are the merges that stand, as survivor and absorbed, in an order that does not depend on the time.
+func (c *cvgCase) mergedRows(t *testing.T) [][2]string {
+	t.Helper()
+	rows, err := c.s.db.Query(`SELECT m.survivor, m.absorbed FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND m.state = 'merged' ORDER BY m.absorbed`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out [][2]string
+	for rows.Next() {
+		var r [2]string
+		if err := rows.Scan(&r[0], &r[1]); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// split reverts one of the merges that stand.
+func (c *cvgCase) split(t *testing.T) bool {
+	t.Helper()
+	rows := c.mergedRows(t)
+	if len(rows) == 0 {
+		return false
+	}
+	r := rows[c.pick(len(rows))]
+	if a := c.s.splRevertWith(t, r[1], ""); a.status != http.StatusCreated {
+		c.note("split of %v refused: %d", c.absorbed[r[1]], a.status)
+		return false
+	}
+	c.note("split {%s} off", strings.Join(c.absorbed[r[1]], " "))
+	c.splits++
+	c.s.splApplied(t, "split", c.splits)
+	return true
+}
+
+// upgrade makes a merge look as an earlier release left it (its records still under the absorbed object, and no mark that the work was done), lets a source be read, which is what
+// loses values, and waits for the server to mend it.
+func (c *cvgCase) upgrade(t *testing.T) bool {
+	t.Helper()
+	rows := c.mergedRows(t)
+	if len(rows) == 0 {
+		return false
+	}
+	r := rows[c.pick(len(rows))]
+	records := c.absorbed[r[1]]
+	// the source read next is one that gave the absorbed object nothing, so that only records of the survivor are read again
+	source := "src_b"
+	if strings.Contains(strings.Join(records, " "), "src_b/") {
+		source = "src_a"
+	}
+	c.note("upgrade of the merge of {%s}, then a changed %s is read", strings.Join(records, " "), source)
+	c.s.cvgAge(t, r[0], r[1], records)
+	c.touch(source)
+	c.s.cvgPublish(c.data)
+	c.s.cvgRun(t, "main", source)
+	return true
+}
+
+// touch changes a value that is no key in every server record of a source.
+func (c *cvgCase) touch(source string) {
+	for i := range c.data.a {
+		if source == "src_a" {
+			c.data.a[i].ip = cvgToggle(c.data.a[i].ip, "0", "1")
+		}
+	}
+	for i := range c.data.b {
+		if source == "src_b" {
+			c.data.b[i].host = cvgToggle(c.data.b[i].host, ".test", ".invalid")
+		}
+	}
+}
+
+// cvgToggle swaps one of the two endings of a value for the other.
+func cvgToggle(v, one, other string) string {
+	if head, ok := strings.CutSuffix(v, one); ok {
+		return head + other
+	}
+	head, _ := strings.CutSuffix(v, other)
+	return head + one
+}
+
+// cvgAge puts the merge of the two objects into the state an earlier release left.
+func (s *splServer) cvgAge(t *testing.T, survivor, absorbed string, records []string) {
+	t.Helper()
+	schema := s.mprSchema(t)
+	rref, obj := pgschema.Qualified(schema, pgschema.TableRecordRef), pgschema.Qualified(schema, pgschema.TableObject)
+	for _, rec := range records {
+		source, key, _ := strings.Cut(rec, "/")
+		if _, err := s.db.Exec(`UPDATE `+rref+` r SET target_no = (SELECT obj_no FROM `+obj+` WHERE ref = $1)
+			WHERE r.role IN (1, 4) AND r.target_no = (SELECT obj_no FROM `+obj+` WHERE ref = $2) AND r.key = $3
+			AND r.src_no = (SELECT ss.src_no FROM source_state ss JOIN kg_catalog k ON k.kg_id = ss.kg_id WHERE k.name = 'main' AND ss.source_id = $4)`, absorbed, survivor, key, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// an earlier release marked no record to be read again for a merge
+	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN (SELECT obj_no FROM `+obj+` WHERE ref IN ($3, $4))`, pgschema.RefResolved, pgschema.RefUnresolved, survivor, absorbed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE dup_merge m SET rebound = NULL FROM kg_catalog k WHERE k.kg_id = m.kg_id AND k.name = 'main' AND m.absorbed = $1`, absorbed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// quiet waits until the server has no work left about the decisions.
+func (c *cvgCase) quiet(t *testing.T) {
+	t.Helper()
+	ask := func() {
+		c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	}
+	splWait(t, "no work is left about the decisions", ask, func() bool {
+		var n int
+		if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND m.state = 'merged' AND (m.moves IS NULL OR NOT COALESCE(m.rebound, false))`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 0
+	})
+}
+
+// built is the dump of a new KG that the three sources are read into once.
+func (c *cvgCase) built(t *testing.T) []string {
+	t.Helper()
+	c.kgs++
+	name := fmt.Sprintf("ref%d", c.kgs)
+	if a := c.s.splCall(t, http.MethodPost, "/v1/kgs", splKeyOf("kg"), `{"name":"`+name+`","role":"test"}`); a.status != http.StatusCreated {
+		t.Fatalf("make the KG: %d %s", a.status, a.text)
+	}
+	for _, source := range []string{"src_a", "src_b", "src_c"} {
+		c.s.cvgRun(t, name, source)
+	}
+	return c.s.cvgDump(t, c.rd, name)
+}
+
+// step does one step picked at random and says what it was.
+func (c *cvgCase) step(t *testing.T) string {
+	t.Helper()
+	for {
+		switch c.pick(12) {
+		case 0, 1:
+			c.runSource(t, "src_a")
+			return "run src_a"
+		case 2, 3:
+			c.runSource(t, "src_b")
+			return "run src_b"
+		case 4:
+			c.runSource(t, "src_c")
+			return "run src_c"
+		case 5, 6, 7:
+			if c.merge(t) {
+				return "merge"
+			}
+		case 8, 9:
+			if c.split(t) {
+				return "split"
+			}
+		default:
+			if c.upgrade(t) {
+				return "upgrade"
+			}
+		}
+	}
+}
+
+// same holds that the kept KG is the one built from nothing, and says where the order of steps got if it is not.
+func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
+	t.Helper()
+	c.quiet(t)
+	diff := cvgDiff(c.s.cvgDump(t, c.rd, "main"), c.built(t))
+	if len(diff) == 0 {
+		return true
+	}
+	if len(diff) > 60 {
+		diff = append(diff[:60], fmt.Sprintf("... and %d more", len(diff)-60))
+	}
+	t.Errorf("seed %d, step %d (%s): the KG is not the one built from nothing\nthe steps:\n  %s\nthe differences:\n  %s", seed, step, what, strings.Join(c.history, "\n  "), strings.Join(diff, "\n  "))
+	return false
+}
+
+// [REQ-2010]
+func TestCvgTheKGIsWhatItWouldBeIfBuiltFromNothingAfterEveryStep(t *testing.T) {
+	for seed := *cvgFirst; seed < *cvgFirst+*cvgSeeds; seed++ {
+		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
+			s := cvgUp(t)
+			c := &cvgCase{s: s, rd: cvgOpen(t, s.dsn), rng: kernel.NewSeededRng(uint64(seed)), data: cvgStart(), absorbed: map[string][]string{}}
+			s.cvgPublish(c.data)
+			for _, source := range []string{"src_a", "src_b", "src_c"} {
+				s.cvgRun(t, "main", source)
+			}
+			if !c.same(t, seed, 0, "the first reads") {
+				return
+			}
+			for step := 1; step <= *cvgSteps; step++ {
+				if what := c.step(t); !c.same(t, seed, step, what) {
+					return
+				}
+			}
+		})
+	}
+}
