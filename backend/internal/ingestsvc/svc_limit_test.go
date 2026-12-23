@@ -60,6 +60,19 @@ func TestSvcBeyondFourRunsAStartWaitsForAPlace(t *testing.T) {
 	// the service says that a run waits for a place once it has found none free, and from then on the run reads nothing until one is
 	held := fmt.Sprintf("msg=\"praxium holds a run until fewer runs are driven\" run=%d ", sixth)
 	svcEventually(t, "the sixth run does not wait for a place", func() bool { return strings.Contains(log.svcText(), held) })
+	// its lease is renewed only while it waits: ten renewals later it still waits and has read nothing
+	var lease time.Time
+	renewals := -1
+	svcEventually(t, "the lease of the sixth run is not renewed while it waits", func() bool {
+		var until time.Time
+		if err := e.admin.QueryRowContext(e.ctx, `SELECT lease_until FROM sync_run WHERE run_no = $1`, sixth).Scan(&until); err != nil {
+			t.Fatal(err)
+		}
+		if until.After(lease) {
+			lease, renewals = until, renewals+1
+		}
+		return renewals >= 10 || readers[ingestsvc.MaxRunning+1].svcReads() != 0
+	})
 	if n := readers[ingestsvc.MaxRunning+1].svcReads(); n != 0 {
 		t.Fatalf("the sixth run read %d times while four ran", n)
 	}

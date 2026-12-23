@@ -411,9 +411,9 @@ func TestKafkaAFullBufferStopsTheReadingAndItGoesOnWhenThereIsRoom(t *testing.T)
 		st, _ := kfkState(m)
 		return st.Lag() == 3
 	})
-	// the consumer keeps trying the events the full buffer does not take: two more tries show that it had the chance to commit past them
+	// the consumer keeps trying the events the full buffer does not take, however often it is refused: ten more tries, or a position that moved
 	tried := sink.pushCount()
-	kfkEventually(t, "two more tries of the full buffer", func() bool { return sink.pushCount() >= tried+2 })
+	kfkEventually(t, "ten more tries of the full buffer", func() bool { return sink.pushCount() >= tried+10 || r.committed(0) != 2 })
 	if len(sink.ids()) != 2 || r.committed(0) != 2 {
 		t.Errorf("while the buffer is full %d events are kept and the committed offset is %d", len(sink.ids()), r.committed(0))
 	}
