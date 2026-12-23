@@ -24,6 +24,20 @@ type hxbTLSListener struct {
 	handshakes atomic.Int64
 	after      atomic.Int64
 	asked      atomic.Int64
+	finished   atomic.Int64 // connections the server is done with: the client has closed them and what it sent is counted
+}
+
+// gone waits until the server is done with n connections: from then on it can see no more of them.
+func (l *hxbTLSListener) gone(t *testing.T, n int64) {
+	t.Helper()
+	hang := time.After(30 * time.Second)
+	for l.finished.Load() < n {
+		select {
+		case <-hang:
+			t.Fatalf("the server is done with %d connections, not %d: the client left one open", l.finished.Load(), n)
+		case <-time.After(time.Millisecond):
+		}
+	}
 }
 
 func hxbListen(t *testing.T, cert tls.Certificate, postgres bool, answer byte) *hxbTLSListener {
@@ -43,6 +57,7 @@ func hxbListen(t *testing.T, cert tls.Certificate, postgres bool, answer byte) *
 				return
 			}
 			go func() {
+				defer out.finished.Add(1)
 				defer c.Close()
 				if postgres {
 					var req [8]byte
@@ -81,7 +96,7 @@ func TestHxbProbeShowsTheCertificateAndSendsNoRequest(t *testing.T) {
 		!sum.NotBefore.Equal(hxbOld) || !sum.NotAfter.Equal(hxbEnd) {
 		t.Errorf("summary %+v", sum)
 	}
-	time.Sleep(100 * time.Millisecond)
+	srv.gone(t, 1)
 	if srv.after.Load() != 0 || srv.handshakes.Load() != 0 || res.total() != 1 {
 		t.Errorf("the server read %d bytes after the hello, finished %d handshakes; %d lookups", srv.after.Load(), srv.handshakes.Load(), res.total())
 	}
@@ -159,7 +174,7 @@ func TestHxbProbeOfAPostgresServerAsksForTLSFirst(t *testing.T) {
 	if sum.SPKISHA256 != hxbPin(t, cert) || srv.asked.Load() != 1 {
 		t.Errorf("summary %+v, %d requests for TLS", sum, srv.asked.Load())
 	}
-	time.Sleep(100 * time.Millisecond)
+	srv.gone(t, 1)
 	if srv.after.Load() != 0 {
 		t.Errorf("%d bytes after the hello", srv.after.Load())
 	}

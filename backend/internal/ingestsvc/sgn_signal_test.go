@@ -42,11 +42,11 @@ func (n *sgnNotes) all() []ingestsvc.SignalNote {
 	return append([]ingestsvc.SignalNote(nil), n.notes...)
 }
 
-// sgnService is a service on the system's clock (the record of runs says when a run began by the clock of the database), with the window of the signals given.
+// sgnService is a service with the window of the signals given. Its clock is the one of svcService, which moves only when a case moves it, and it looks at the
+// marks only when the case asks (AnswerSignals).
 func (e *svcEnv) sgnService(window time.Duration, notes *sgnNotes, set func(*ingestsvc.Config)) *ingestsvc.Service {
 	e.t.Helper()
 	s, _ := e.svcService("srv-a", func(c *ingestsvc.Config) {
-		c.Clock = kernel.SystemClock{}
 		c.ScheduleKG = "svc"
 		c.SignalWindow = window
 		c.Signaled = notes.add
@@ -57,23 +57,36 @@ func (e *svcEnv) sgnService(window time.Duration, notes *sgnNotes, set func(*ing
 	return s
 }
 
-// sgnEnd waits until the run is over, confirming it when a safeguard holds it for review.
+// sgnOn puts the service on the clock of the case.
+func sgnOn(clock *kernel.ManualClock) func(*ingestsvc.Config) {
+	return func(c *ingestsvc.Config) { c.Clock = clock }
+}
+
+// sgnSince sets the clock of the case to d after the start of the run. The record of runs says when a run began by the clock of the database, so whether the
+// window has passed since a run is what the case says, and not a matter of how long the run or the machine took.
+func (e *svcEnv) sgnSince(s *ingestsvc.Service, clock *kernel.ManualClock, no int64, d time.Duration) {
+	e.t.Helper()
+	run, err := s.Get(e.ctx, no)
+	if err != nil || run.StartedAt.IsZero() {
+		e.t.Fatalf("when the run %d began: %v, %v", no, run.StartedAt, err)
+	}
+	clock.Set(run.StartedAt.Add(d))
+}
+
+// sgnEnd waits until the service is done with the run, confirming it when a safeguard holds it for review. It waits for what the service says of the run
+// (Config.Done) and not for a number of looks at the record, which a run of a loaded machine may outlast.
 func (e *svcEnv) sgnEnd(s *ingestsvc.Service, no int64) {
 	e.t.Helper()
-	confirmed := false
-	svcEventually(e.t, "the run did not end", func() bool {
-		run, err := s.Get(e.ctx, no)
-		if err != nil {
+	if done := e.svcAwait(no); done.res.Left == ingest.LeftAwaiting {
+		if err := s.Confirm(e.ctx, no); err != nil {
 			e.t.Fatal(err)
 		}
-		if run.Stage == string(ingest.RunAwaitingConfirmation) && !confirmed {
-			confirmed = true
-			if err := s.Confirm(e.ctx, no); err != nil {
-				e.t.Fatal(err)
-			}
-		}
-		return ingest.RunStage(run.Stage).Over()
-	})
+		e.svcAwait(no)
+	}
+	run, err := s.Get(e.ctx, no)
+	if err != nil || !ingest.RunStage(run.Stage).Over() {
+		e.t.Fatalf("the run did not end: %+v, %v", run, err)
+	}
 }
 
 // [REQ-1919]
@@ -83,7 +96,8 @@ func TestSgnSignalsDuringARunMakeOneMoreRun(t *testing.T) {
 	e := svcOpen(t)
 	rd := e.sgnSource("hooked")
 	notes := &sgnNotes{}
-	s := e.sgnService(300*time.Millisecond, notes, nil)
+	clock := kernel.NewManualClock(svcT0)
+	s := e.sgnService(time.Minute, notes, sgnOn(clock))
 
 	gate := rd.svcHold() // the reads of the source wait, so the first run is open while the signals come
 	if err := s.Signal(e.ctx, "hooked", "nudge", "msg_1"); err != nil {
@@ -102,6 +116,7 @@ func TestSgnSignalsDuringARunMakeOneMoreRun(t *testing.T) {
 		t.Fatalf("no signal waits after the run began: %+v, %v", info.Signal, err)
 	}
 
+	e.sgnSince(s, clock, first, time.Minute) // the window since the start of the first run has passed: from here on only that run can keep the mark waiting
 	for _, msg := range []string{"msg_2", "msg_3", "msg_4"} {
 		if err := s.Signal(e.ctx, "hooked", "nudge", msg); err != nil {
 			t.Fatal(err)
@@ -145,7 +160,9 @@ func TestSgnSignalsDuringARunMakeOneMoreRun(t *testing.T) {
 func TestSgnASignalWithinTheWindowOfTheLastRunWaitsForTheWindow(t *testing.T) {
 	e := svcOpen(t)
 	e.sgnSource("often")
-	s := e.sgnService(5*time.Second, &sgnNotes{}, nil) // a run of a loaded machine may take a few seconds: the window is longer
+	const window = 10 * time.Second
+	clock := kernel.NewManualClock(svcT0)
+	s := e.sgnService(window, &sgnNotes{}, sgnOn(clock))
 	if err := s.Signal(e.ctx, "often", "nudge", "msg_1"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,27 +174,19 @@ func TestSgnASignalWithinTheWindowOfTheLastRunWaitsForTheWindow(t *testing.T) {
 	if err := s.Signal(e.ctx, "often", "nudge", "msg_2"); err != nil {
 		t.Fatal(err)
 	}
+	e.sgnSince(s, clock, first[0], window-time.Nanosecond)
 	if soon, err := s.AnswerSignals(e.ctx); err != nil || len(soon) != 0 {
 		t.Fatalf("the run is over but the window has not passed: %v, %v", soon, err)
 	}
 	if info, _ := s.Source(e.ctx, "often"); info.Signal == nil || !info.Signal.Pending || info.Signal.Refused != nil {
 		t.Fatalf("the signal waits and nothing refuses it: %+v", info.Signal)
 	}
-	clock := kernel.SystemClock{} // the real clock the service runs on
-	deadline := clock.Now().Add(20 * time.Second)
-	for {
-		more, err := s.AnswerSignals(e.ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(more) == 1 {
-			break
-		}
-		if clock.Now().After(deadline) {
-			t.Fatal("the run of the second signal did not start")
-		}
-		time.Sleep(50 * time.Millisecond)
+	e.sgnSince(s, clock, first[0], window)
+	more, err := s.AnswerSignals(e.ctx)
+	if err != nil || len(more) != 1 {
+		t.Fatalf("the run of the second signal did not start once the window had passed: %v, %v", more, err)
 	}
+	e.sgnEnd(s, more[0])
 }
 
 func sgnRuns(notes []ingestsvc.SignalNote) []int64 {
@@ -221,7 +230,9 @@ func TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo(t *testing.T) {
 			notes, logs := &sgnNotes{}, &sgnLog{}
 			var held atomic.Bool
 			var asked atomic.Int64
+			clock := kernel.NewManualClock(svcT0)
 			s := e.sgnService(50*time.Millisecond, notes, func(c *ingestsvc.Config) {
+				c.Clock = clock
 				c.Log = slog.New(slog.NewTextHandler(logs, nil))
 				c.Hold = func(string) bool { asked.Add(1); return held.Load() }
 			})
@@ -231,7 +242,7 @@ func TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo(t *testing.T) {
 					t.Fatal(err)
 				}
 				e.sgnEnd(s, no)
-				time.Sleep(100 * time.Millisecond)
+				e.sgnSince(s, clock, no, time.Second) // the window of the run has passed: what keeps the mark waiting is the hold
 			}
 			held.Store(true)
 			if err := s.Signal(e.ctx, "held", "nudge", "msg_1"); err != nil {
@@ -259,16 +270,14 @@ func TestSgnASignalOfAHeldSourceWaitsAndTakesEffectWhenItIsLetGo(t *testing.T) {
 			}
 
 			held.Store(false)
-			svcEventually(t, "the signal did not take effect when the source was let go", func() bool {
-				started, err := s.AnswerSignals(e.ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if len(started) == 1 {
-					e.sgnEnd(s, started[0])
-				}
-				return len(started) == 1
-			})
+			if _, err := clock.Advance(time.Minute); err != nil { // the wait that followed the refusal is over
+				t.Fatal(err)
+			}
+			started, err := s.AnswerSignals(e.ctx)
+			if err != nil || len(started) != 1 {
+				t.Fatalf("the signal did not take effect when the source was let go: %v, %v", started, err)
+			}
+			e.sgnEnd(s, started[0])
 			if info, _ := s.Source(e.ctx, "held"); info.Signal == nil || info.Signal.Pending || info.Signal.Refused != nil {
 				t.Fatalf("nothing waits and nothing refuses: %+v", info.Signal)
 			}

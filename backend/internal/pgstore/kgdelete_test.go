@@ -299,7 +299,8 @@ func TestKgdATableOfTheComputationThatARunIsWritingIsDroppedOnlyAfterTheTransact
 	go func() { done <- st.DeleteKG(ctx, kg) }()
 	waiting := 0
 	for i := 0; i < 3000 && waiting == 0; i++ {
-		if waiting = sxInt(t, admin, `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = to_regclass($1)`, table); waiting == 0 {
+		if waiting = sxInt(t, admin, `SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = to_regclass($1)`+
+			` AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`, table); waiting == 0 {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}

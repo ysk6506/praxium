@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/definitions"
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/ingestsvc"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
@@ -57,6 +58,9 @@ func irwServeWith(t *testing.T, tune func(*wiring), args ...string) *irwServer {
 	t.Helper()
 	pgconn.TestInParallel(t)
 	d, listeners, cancel := apiDeps(map[string]string{"/dev-token": fakeToken}, nil)
+	// the clock of the test server stands still, so the bucket of the rate would never fill again: an account would have DefaultRequestBurst calls in all, and a
+	// test that polls a run would be refused once the machine made the run slow. No test of this server is about the rate.
+	d.callLimits = httpapi.Limits{PerSecond: -1}
 	if tune != nil {
 		tune(&d)
 	}
@@ -162,18 +166,12 @@ func irwRunID(t *testing.T, a irwAnswer) string {
 func (s *irwServer) irwAwait(t *testing.T, id string) irwAnswer {
 	t.Helper()
 	var a irwAnswer
-	// it polls as a well-behaved client does: a few times a second, and when the server says too many requests it waits the time the
-	// answer gives (the calls of an account are limited, ADR-0184), so that a slow machine does not turn the wait into a refusal
 	for i := 0; i < 600; i++ { // about 30 seconds
 		a = s.irwCall(t, http.MethodGet, "/v1/sync-runs/"+id, "", "")
 		if stage, _ := irwAt(a.doc, "data", "stage").(string); a.status == http.StatusOK && ingest.RunStage(stage).Over() {
 			return a
 		}
-		wait := 50 * time.Millisecond
-		if a.status == http.StatusTooManyRequests {
-			wait = time.Second
-		}
-		time.Sleep(wait)
+		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("the run %s is not over: %s", id, a.text)
 	return a

@@ -14,6 +14,11 @@ import (
 
 const spinRead = "SELECT count(*) FROM generate_series(1, 100000000000::bigint)"
 
+// spinsRunning counts the spins that run on the database of the case. pg_stat_activity is one list for every database of the PostgreSQL server, and the
+// tests of other packages that run at the same time spin the same text on databases of their own.
+const spinsRunning = `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%' AND pid <> pg_backend_pid()` +
+	` AND datname = current_database()`
+
 // spinOnTheReadPool keeps one read of the read pool busy for about three seconds and says when it runs.
 func (w *world) spinOnTheReadPool(t *testing.T, e *Executor) *sync.WaitGroup {
 	t.Helper()
@@ -25,7 +30,7 @@ func (w *world) spinOnTheReadPool(t *testing.T, e *Executor) *sync.WaitGroup {
 			SQL: spinRead, SavedID: "spin", Timeout: 3 * time.Second})
 	}()
 	deadline := clk.Now().Add(5 * time.Second)
-	for w.count(`SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%' AND pid <> pg_backend_pid()`) < 1 {
+	for w.count(spinsRunning) < 1 {
 		if clk.Now().After(deadline) {
 			t.Fatal("the spin did not start")
 		}

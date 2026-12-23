@@ -207,7 +207,7 @@ func (e *svcEnv) svcService(owner string, set func(*ingestsvc.Config)) (*ingests
 // svcAwait waits for the run to come out of a service, and gives how.
 func (e *svcEnv) svcAwait(no int64) svcDone {
 	e.t.Helper()
-	deadline := time.NewTimer(30 * time.Second)
+	deadline := time.NewTimer(svcHang)
 	defer deadline.Stop()
 	for {
 		select {
@@ -224,14 +224,30 @@ func (e *svcEnv) svcAwait(no int64) svcDone {
 	}
 }
 
-// svcEventually waits until cond holds, every 10 milliseconds for five seconds at most, and fails the test with what when it does not.
+// svcHang is how long a test waits for something that must come before it calls the wait a hang. It is not a measure of how fast the thing is: a machine that
+// runs other tests takes as long as it takes.
+const svcHang = 30 * time.Second
+
+// svcPaused waits until the service is done with the run because it came to its review.
+func (e *svcEnv) svcPaused(no int64) {
+	e.t.Helper()
+	if d := e.svcAwait(no); d.err != nil || d.res.Left != ingest.LeftAwaiting {
+		e.t.Fatalf("the run %d was to wait for its review and came out as %+v: %v", no, d.res, d.err)
+	}
+}
+
+// svcEventually waits until cond holds, looking every 10 milliseconds, and fails the test with what when it has not by svcHang. It is for a state the service
+// says nothing of; the end of a run is told by the service (svcAwait).
 func svcEventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for i := 0; !cond(); i++ {
-		if i == 500 {
+	hang := time.NewTimer(svcHang)
+	defer hang.Stop()
+	for !cond() {
+		select {
+		case <-hang.C:
 			t.Fatal(what)
+		case <-time.After(10 * time.Millisecond):
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 

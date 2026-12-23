@@ -1,7 +1,6 @@
 package ingestsvc_test
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +17,16 @@ func (e *svcEnv) rvwScheduled(id, schedule string) {
 	src, m := svcSmallSource(id)
 	src = strings.Replace(src, `"adapter":"file",`, `"adapter":"file","schedule":`+schedule+`,`, 1)
 	e.src.svcAdd(svcPlan(e.t, e.reg, src, m), svcSmallRows(id))
+}
+
+// rvwNewest is the number of the newest run of the source, which has count runs.
+func (e *svcEnv) rvwNewest(s *ingestsvc.Service, source string, count int) int64 {
+	e.t.Helper()
+	recs, err := s.List(e.ctx, ingestsvc.Filter{Source: source})
+	if err != nil || len(recs.Runs) != count {
+		e.t.Fatalf("%d runs of %s were to be there: %d %v", count, source, len(recs.Runs), err)
+	}
+	return recs.Runs[0].ID
 }
 
 // [REQ-121] [REQ-124] [REQ-416]
@@ -45,15 +54,8 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 		t.Fatalf("the first look started %v (%v)", started, err)
 	}
 	// the first run of a source is stopped by the safeguards; a run nobody watches waits for a person
-	var no int64
-	svcEventually(t, "the run of the schedule waits", func() bool {
-		recs, _ := s.List(e.ctx, ingestsvc.Filter{Source: "sch"})
-		if len(recs.Runs) == 1 && recs.Runs[0].Stage == string(ingest.RunAwaitingConfirmation) {
-			no = recs.Runs[0].ID
-			return true
-		}
-		return false
-	})
+	no := e.rvwNewest(s, "sch", 1)
+	e.svcPaused(no)
 	run, _ := s.Get(e.ctx, no)
 	if run.Trigger != ingest.TriggerSchedule || run.Review.Round != 1 || len(run.Guard) == 0 || !run.Guard[0].Stop || e.svcHead(e.kg.ID).Rows != 0 {
 		t.Fatalf("the run a schedule started: %+v", run)
@@ -66,10 +68,7 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := e.svcAwait(no); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
-		// the first await was of the pause; the next of the run itself
-		if d = e.svcAwait(no); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
-			t.Fatalf("the confirmed run: %+v %v", d.res, d.err)
-		}
+		t.Fatalf("the confirmed run: %+v %v", d.res, d.err)
 	}
 	if e.svcHead(e.kg.ID).Rows == 0 {
 		t.Error("the confirmed run applied nothing")
@@ -90,10 +89,10 @@ func TestRvwASourceWithAScheduleIsRunWhenItIsDue(t *testing.T) {
 	if started, _ = s.RunSchedules(e.ctx); !slices.Equal(started, []string{"sch"}) {
 		t.Fatalf("a run was not started when due: %v", started)
 	}
-	svcEventually(t, "the second run is over", func() bool {
-		recs, _ := s.List(e.ctx, ingestsvc.Filter{Source: "sch"})
-		return len(recs.Runs) == 2 && ingestsvc.StageOver(recs.Runs[0].Stage)
-	})
+	second := e.rvwNewest(s, "sch", 2)
+	if d := e.svcAwait(second); !d.res.End.Stage.Over() {
+		t.Fatalf("the second run is over: %+v %v", d.res, d.err)
+	}
 	if n := e.svcInt(`SELECT count(*) FROM sync_run WHERE trigger_kind = 'schedule'`); n != 2 {
 		t.Errorf("%d runs say a schedule started them, not 2", n)
 	}
@@ -112,15 +111,8 @@ func TestRvwAScheduleOfRunsThatComeToNothingIsPaused(t *testing.T) {
 		if started, err := s.RunSchedules(e.ctx); err != nil || len(started) != 1 {
 			t.Fatalf("look %d started %v (%v)", i, started, err)
 		}
-		var no int64
-		svcEventually(t, fmt.Sprintf("run %d waits", i), func() bool {
-			recs, _ := s.List(e.ctx, ingestsvc.Filter{Source: "sch"})
-			if len(recs.Runs) == i && recs.Runs[0].Stage == string(ingest.RunAwaitingConfirmation) {
-				no = recs.Runs[0].ID
-				return true
-			}
-			return false
-		})
+		no := e.rvwNewest(s, "sch", i)
+		e.svcPaused(no)
 		if run, _ := s.Get(e.ctx, no); run.ApplyMode != ingest.ApplyAfterConfirmation {
 			t.Fatalf("the run of the schedule is applied %s", run.ApplyMode)
 		}

@@ -268,10 +268,7 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 	if err != nil || !started {
 		t.Fatalf("the flush: %v %v", started, err)
 	}
-	svcEventually(t, "the run of events waits for a person", func() bool {
-		run, err := s.Get(e.ctx, held)
-		return err == nil && run.Stage == string(ingest.RunAwaitingConfirmation)
-	})
+	e.svcPaused(held)
 	if run, _ := s.Get(e.ctx, held); run.Trigger != ingest.TriggerStream || len(run.Guard) == 0 || !run.Guard[0].Stop || e.svcHead(e.kg.ID).Rows != 0 {
 		t.Fatalf("the held run: %+v", run)
 	}
@@ -285,10 +282,8 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 	if err := s.Confirm(e.ctx, held); err != nil {
 		t.Fatal(err)
 	}
-	for d := e.svcAwait(held); d.res.End.Stage != ingest.RunSucceeded; d = e.svcAwait(held) {
-		if d.err != nil || d.res.Left != ingest.LeftAwaiting { // the first report is the pause, the next the end
-			t.Fatalf("the confirmed run: %+v %v", d.res, d.err)
-		}
+	if d := e.svcAwait(held); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the confirmed run: %+v %v", d.res, d.err)
 	}
 	if n := strings.Count(stmContent(e, e.kg.ID), `"v": "SV`); n != 1 {
 		t.Fatalf("the confirmed run applied the first event only: %d", n)
@@ -310,10 +305,7 @@ func TestStmASafeguardHoldsTheApplyOfTheSourceAndTheGatheringGoesOn(t *testing.T
 	})
 	_, _ = s2.PushEvents(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b1", stmRec("SV1", ""))})
 	h2, _, _ := s2.FlushStream(e2.ctx, "svc", "src_stm")
-	svcEventually(t, "the second run of events waits", func() bool {
-		run, err := s2.Get(e2.ctx, h2)
-		return err == nil && run.Stage == string(ingest.RunAwaitingConfirmation)
-	})
+	e2.svcPaused(h2)
 	_, _ = s2.PushEvents(e2.ctx, "svc", "src_stm", []ingest.ChangeEvent{stmEvent("ds_sv", "b2", stmRec("SV2", ""))})
 	if err := s2.Discard(e2.ctx, h2); err != nil {
 		t.Fatal(err)

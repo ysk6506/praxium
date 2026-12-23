@@ -271,7 +271,7 @@ func TestMprTwoChildrenOfOneKeyUnderTheMergedServersAreRaisedAsACandidateAndNoth
 	s.splRunClean(t, "src_c")
 	s.mprHolds(t, "a run after the merge", 2, 0, nil)
 	s.splDecide(t, pair, "same", cpus["u-1"])
-	s.splAppliedOf(t, "Cpu", "merge", 1)
+	s.splAppliedOf(t, "Cpu", "merge", 2) // the merge of the servers made the first event, this one the second
 	if n := s.splCount(t, "Cpu"); n != 1 {
 		t.Errorf("the KG has %d processors after the person decided they are one, wanted 1", n)
 	}

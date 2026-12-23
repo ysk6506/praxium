@@ -132,12 +132,8 @@ func rstOK(t *testing.T, what string, a irwAnswer, status int) {
 func rstPoll(t *testing.T, s *irwServer, path string, want []string, keys ...string) irwAnswer {
 	t.Helper()
 	var a, last irwAnswer
-	// the calls of an account are limited and the clock of the test server does not move, so the poll is slow and short
 	for i := 0; i < 60; i++ {
 		a = rstDo(t, s, http.MethodGet, path, "")
-		if a.status == http.StatusTooManyRequests {
-			break
-		}
 		last = a
 		got, _ := irwAt(a.doc, keys...).(string)
 		for _, w := range want {

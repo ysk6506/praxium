@@ -27,17 +27,35 @@ func serverLockPools(t *testing.T) (*Pool, *Pool, string) {
 	return out[0], out[1], dsn
 }
 
-// serverLockPID is the backend of the connection that holds the lock now (0: nobody holds it).
+// serverLockPID is the backend of the connection that holds the lock of the database of p now (0: nobody holds it). pg_locks is one list for every
+// database of the PostgreSQL server, and the tests of other packages that run at the same time hold the lock of the same key on databases of their own.
 func serverLockPID(t *testing.T, p *Pool, key int64) int {
 	t.Helper()
 	var pid sql.NullInt64
 	err := p.DB().QueryRowContext(context.Background(), `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 1`+
+		` AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`+
 		` AND classid::oid::bigint = (($1::bigint >> 32) & 4294967295) AND objid::oid::bigint = ($1::bigint & 4294967295)`, key).Scan(&pid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0
 	}
 	noErr(t, "find the holder", err)
 	return int(pid.Int64)
+}
+
+// serverLockNeighbor takes the lock on another database of the same PostgreSQL, as the server of another installation does, and keeps it for the length of
+// the test. It gives the pool of that database and the backend that holds the lock there. pg_locks lists the locks of every database of the server, so a
+// case that reads it has to mean its own database: without a neighbor that holds the lock all along, whether it did was a matter of which other tests ran.
+func serverLockNeighbor(t *testing.T) (*Pool, int) {
+	t.Helper()
+	p, _, _ := serverLockPools(t)
+	held, err := p.TakeServerLock(context.Background(), ServerLockOptions{Wait: -1})
+	noErr(t, "the server of the other installation", err)
+	t.Cleanup(held.Release)
+	pid := serverLockPID(t, p, ServerLockKey)
+	if pid == 0 {
+		t.Fatal("the server of the other installation does not hold its lock")
+	}
+	return p, pid
 }
 
 // [REQ-1190]
@@ -131,7 +149,11 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 // of its own it could ask while the cut connection was still ending, and a machine that runs other tests made the order of the case a matter of time.
 func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 	ctx := context.Background()
+	neighbor, neighborPID := serverLockNeighbor(t)
 	first, _, _ := serverLockPools(t)
+	if pid := serverLockPID(t, first, ServerLockKey); pid != 0 {
+		t.Fatalf("the holder of the lock of another database, %d, is taken for one of this database", pid)
+	}
 	var log noticeLog
 	ticks := make(chan time.Time)
 	held, err := first.TakeServerLock(ctx, ServerLockOptions{Wait: -1, Retry: 20 * time.Millisecond, Notice: log.add, ticks: ticks})
@@ -154,6 +176,9 @@ func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 		t.Fatal("the lock is lost although nobody else took it")
 	default:
 	}
+	if now := serverLockPID(t, neighbor, ServerLockKey); now != neighborPID {
+		t.Fatalf("the server of the other installation was held by %d and is held by %d", neighborPID, now)
+	}
 }
 
 // [REQ-1190]
@@ -162,6 +187,7 @@ func TestAServerThatLosesItsConnectionTakesTheLockAgain(t *testing.T) {
 // again, before a second one that was slow to connect (a machine that runs other tests) had tried.
 func TestAServerStopsWhenAnotherTookTheLockWhileItsConnectionWasCut(t *testing.T) {
 	ctx := context.Background()
+	neighbor, neighborPID := serverLockNeighbor(t)
 	first, second, _ := serverLockPools(t)
 	var log noticeLog
 	ticks := make(chan time.Time)
@@ -190,6 +216,9 @@ func TestAServerStopsWhenAnotherTookTheLockWhileItsConnectionWasCut(t *testing.T
 	}
 	if !errors.Is(held.Err(), ErrServerLockHeld) || !log.has("lost") || !log.has("taken by another") {
 		t.Fatalf("the reason is %v, notices %v", held.Err(), log.what)
+	}
+	if now := serverLockPID(t, neighbor, ServerLockKey); now != neighborPID {
+		t.Fatalf("the server of the other installation was held by %d and is held by %d", neighborPID, now)
 	}
 }
 

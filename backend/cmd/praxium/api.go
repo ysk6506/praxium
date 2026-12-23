@@ -63,6 +63,9 @@ type wiring struct {
 	// sourcesReady is given the assembly of the sources of a server started with -source-ingestion, once it listens
 	// (ADR-0133); nil gives it to no one. The tests take it here.
 	sourcesReady func(*sourceKit)
+	// callLimits are the limits of the calls of one account; zero is the defaults. The tests whose clock stands still turn the rate off (a count that never
+	// fills again is a count of the calls of the whole test).
+	callLimits httpapi.Limits
 	// ingestReady is given the service of the runs of a server started with -source-ingestion, before it takes the runs over
 	// (ADR-0134); nil gives it to no one. The tests take it here.
 	ingestReady func(*ingestsvc.Service)
@@ -457,8 +460,8 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	cfg := httpapi.Config{
-		TotalCap: p.opts.totalCap,
-		Mounts:   mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
+		TotalCap: p.opts.totalCap, Limits: d.callLimits,
+		Mounts: mounts, ReadLimits: src.limits, Registry: reg, Authenticator: kit.authn, Directory: kit.dir, Limiter: kit.limiter, TrustProxy: p.opts.behindProxy,
 		Clock: d.clock, IDs: d.ids, Logger: log, Version: version, Queries: queries, KGs: store, UI: uiFor(p.opts), Events: on.events, EventsFed: runs != nil, Observe: on.observe.service(), Alerts: on.observe.alertDesk().service(), Duplicates: on.dups.service(),
 	}
 	if on.held != nil {
