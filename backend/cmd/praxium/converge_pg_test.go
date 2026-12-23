@@ -31,7 +31,10 @@ type cvgCase struct {
 	merges, splits, kgs int
 	// absorbed are the records each absorbed object had when it was merged, for the upgrade step
 	absorbed map[string][]string
-	history  []string
+	// reads counts the reads of the main KG; opened is when each server record was last read new or changed
+	reads   int
+	opened  map[string]cvgOpened
+	history []string
 }
 
 func (c *cvgCase) pick(n int) int { return int(c.rng.Uint64() % uint64(n)) }
@@ -54,7 +57,7 @@ func (c *cvgCase) runSource(t *testing.T, source string) {
 		c.changeC()
 	}
 	c.s.cvgPublish(c.data)
-	c.s.cvgRun(t, "main", source)
+	c.read(t, source)
 }
 
 func (c *cvgCase) changeA() {
@@ -212,7 +215,7 @@ func (c *cvgCase) upgrade(t *testing.T) bool {
 	c.s.cvgAge(t, r[0], r[1], records)
 	c.touch(source)
 	c.s.cvgPublish(c.data)
-	c.s.cvgRun(t, "main", source)
+	c.read(t, source)
 	return true
 }
 
@@ -276,20 +279,6 @@ func (c *cvgCase) quiet(t *testing.T) {
 	})
 }
 
-// built is the dump of a new KG that the three sources are read into once.
-func (c *cvgCase) built(t *testing.T) []string {
-	t.Helper()
-	c.kgs++
-	name := fmt.Sprintf("ref%d", c.kgs)
-	if a := c.s.splCall(t, http.MethodPost, "/v1/kgs", splKeyOf("kg"), `{"name":"`+name+`","role":"test"}`); a.status != http.StatusCreated {
-		t.Fatalf("make the KG: %d %s", a.status, a.text)
-	}
-	for _, source := range []string{"src_a", "src_b", "src_c"} {
-		c.s.cvgRun(t, name, source)
-	}
-	return c.s.cvgDump(t, c.rd, name)
-}
-
 // step does one step picked at random and says what it was.
 func (c *cvgCase) step(t *testing.T) string {
 	t.Helper()
@@ -340,11 +329,12 @@ func TestCvgTheKGIsWhatItWouldBeIfBuiltFromNothingAfterEveryStep(t *testing.T) {
 	for seed := *cvgFirst; seed < *cvgFirst+*cvgSeeds; seed++ {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
 			s := cvgUp(t)
-			c := &cvgCase{s: s, rd: cvgOpen(t, s.dsn), rng: kernel.NewSeededRng(uint64(seed)), data: cvgStart(), absorbed: map[string][]string{}}
+			c := &cvgCase{s: s, rd: cvgOpen(t, s.dsn), rng: kernel.NewSeededRng(uint64(seed)), data: cvgStart(), absorbed: map[string][]string{}, opened: map[string]cvgOpened{}}
 			s.cvgPublish(c.data)
 			for _, source := range []string{"src_a", "src_b", "src_c"} {
-				s.cvgRun(t, "main", source)
+				c.read(t, source)
 			}
+			defer func() { t.Logf("the steps: %s", strings.Join(c.history, "; ")) }()
 			if !c.same(t, seed, 0, "the first reads") {
 				return
 			}
