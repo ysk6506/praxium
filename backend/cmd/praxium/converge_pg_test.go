@@ -13,12 +13,13 @@ import (
 )
 
 // The comparison test of ADR-0265. A KG that was kept up to date through a random order of runs, merge decisions, split decisions and upgrades must hold, after every step, what a
-// KG built from nothing from the records the sources give now holds under the same decisions. CI runs one short order; to run more:
+// KG built from nothing from the records the sources give now holds under the same decisions. CI runs one short order, seed 15, which has a merge, a split, a merge of a merged
+// server and an upgrade in its 8 steps; to run more:
 //
-//	go test ./internal/... ./cmd/praxium -run TestCvg -args -cvg.seeds=20 -cvg.steps=12
+//	go test ./internal/... ./cmd/praxium -run TestCvg -args -cvg.seed=1 -cvg.seeds=20 -cvg.steps=12
 var (
 	cvgSeeds = flag.Int("cvg.seeds", 1, "how many random orders the comparison test runs")
-	cvgFirst = flag.Int("cvg.seed", 1, "the seed of the first order")
+	cvgFirst = flag.Int("cvg.seed", 15, "the seed of the first order")
 	cvgSteps = flag.Int("cvg.steps", 8, "how many steps each order has")
 )
 
