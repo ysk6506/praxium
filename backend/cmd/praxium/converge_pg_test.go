@@ -256,7 +256,7 @@ func (s *splServer) cvgAge(t *testing.T, survivor, absorbed string, records []st
 	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN (SELECT obj_no FROM `+obj+` WHERE ref IN ($3, $4))`, pgschema.RefResolved, pgschema.RefUnresolved, survivor, absorbed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`UPDATE dup_merge m SET rebound = NULL FROM kg_catalog k WHERE k.kg_id = m.kg_id AND k.name = 'main' AND m.absorbed = $1`, absorbed); err != nil {
+	if _, err := s.db.Exec(`UPDATE dup_merge m SET recomputed = NULL FROM kg_catalog k WHERE k.kg_id = m.kg_id AND k.name = 'main' AND m.absorbed = $1`, absorbed); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -269,7 +269,7 @@ func (c *cvgCase) quiet(t *testing.T) {
 	}
 	splWait(t, "no work is left about the decisions", ask, func() bool {
 		var n int
-		if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND m.state = 'merged' AND (m.moves IS NULL OR NOT COALESCE(m.rebound, false))`).Scan(&n); err != nil {
+		if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND ((m.state = 'merged' AND m.moves IS NULL) OR NOT COALESCE(m.recomputed, false))`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n == 0

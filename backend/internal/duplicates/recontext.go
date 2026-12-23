@@ -71,22 +71,8 @@ func (r *Reconciler) recontext(ctx context.Context, kg graph.KGID, rec MergeReco
 		return err
 	}
 	sum.Recontexted += res.Lines
-	sum.Raised += res.Pairs
 	if res.Lines > 0 || res.Pairs > 0 {
-		r.audit("identity_merge_children_found_again", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "lines_made", res.Lines, "pairs_raised", res.Pairs)
-	}
-	return nil
-}
-
-// rebind gives the survivor the records that stood under the absorbed object, once, and counts what it did into the summary.
-func (r *Reconciler) rebind(ctx context.Context, kg graph.KGID, rec MergeRecord, sum *Summary) error {
-	n, err := r.Ledger.Rebind(ctx, kg, rec)
-	if err != nil {
-		return err
-	}
-	sum.Rebound += n
-	if n > 0 {
-		r.audit("identity_merge_records_followed", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "references_moved", n)
+		r.audit("identity_merge_children_found_again", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "lines_made", res.Lines, "pairs_to_merge", res.Pairs)
 	}
 	return nil
 }
@@ -95,7 +81,7 @@ func (r *Reconciler) rebind(ctx context.Context, kg graph.KGID, rec MergeRecord,
 // and leaves the merge to the next pass when an ingest run has it.
 func (r *Reconciler) mend(ctx context.Context, kg graph.KGID, recs []MergeRecord, sum *Summary) error {
 	for _, rec := range recs {
-		if rec.State != MergeMerged || (rec.Recontexted && rec.Rebound) {
+		if rec.State != MergeMerged || rec.Recontexted {
 			continue
 		}
 		lease, err := r.Writer.Acquire(ctx, kg)
@@ -106,25 +92,13 @@ func (r *Reconciler) mend(ctx context.Context, kg graph.KGID, recs []MergeRecord
 		if err != nil {
 			return err
 		}
-		err = r.mendOne(ctx, kg, rec, sum)
+		err = r.recontext(ctx, kg, rec, sum)
 		if rerr := r.Writer.Release(ctx, lease); err == nil {
 			err = rerr
 		}
 		if err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func (r *Reconciler) mendOne(ctx context.Context, kg graph.KGID, rec MergeRecord, sum *Summary) error {
-	if !rec.Rebound {
-		if err := r.rebind(ctx, kg, rec, sum); err != nil {
-			return err
-		}
-	}
-	if !rec.Recontexted {
-		return r.recontext(ctx, kg, rec, sum)
 	}
 	return nil
 }

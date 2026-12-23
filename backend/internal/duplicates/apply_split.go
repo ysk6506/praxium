@@ -37,37 +37,49 @@ func (r *Reconciler) applySplit(ctx context.Context, kg graph.KGID, w *work, rec
 	return r.splitUnderLease(ctx, lease, w, rec, d, sum)
 }
 
-// splitUnderLease plans the split and writes it, with the lease of the writer of the KG.
+// splitUnderLease splits the merges of children that the merge made, then the merge itself, with the lease of the writer of the KG.
 func (r *Reconciler) splitUnderLease(ctx context.Context, lease graph.Lease, w *work, rec MergeRecord, d Decision, sum *Summary) error {
+	if done, err := r.splitCaused(ctx, lease, w, rec, d, sum); err != nil || !done {
+		return err
+	}
+	seq, done, err := r.splitOne(ctx, lease, w, rec, d, sum)
+	if err != nil || !done {
+		return err
+	}
+	return r.splitDone(ctx, lease.KG, d, rec, seq, sum)
+}
+
+// splitOne plans the split of one merge and writes it; done is false when it is refused, which is told of the pair of the decision.
+func (r *Reconciler) splitOne(ctx context.Context, lease graph.Lease, w *work, rec MergeRecord, d Decision, sum *Summary) (seq int64, done bool, err error) {
 	kg := lease.KG
 	rr, err := kernel.ParseID[graph.ObjectKind](rec.Absorbed)
 	if err != nil {
-		return nil
+		return 0, false, nil
 	}
 	planned, refusal, err := r.planSplit(ctx, kg, w, rec, d)
 	if err != nil {
-		return err
+		return 0, false, err
 	}
 	if refusal != nil {
 		sum.Refused++
-		return r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{*refusal})
+		return 0, false, r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{*refusal})
 	}
 	res, err := r.Writer.Apply(ctx, kg, lease, planned.Batch)
 	if err != nil {
-		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
+		return 0, false, r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	}
 	if err := r.Ledger.MoveLinkRefs(ctx, kg, planned.Moves); err != nil {
-		return err
+		return 0, false, err
 	}
 	if err := r.Ledger.Split(ctx, kg, rec.Absorbed, res.ToSeq); err != nil {
-		return err
+		return 0, false, err
 	}
 	if planned.Ghost {
 		if err := r.retireGhost(ctx, kg, lease, rr); err != nil {
-			return err
+			return 0, false, err
 		}
 	}
-	return r.splitDone(ctx, kg, d, rec, res.ToSeq, sum)
+	return res.ToSeq, true, nil
 }
 
 // planSplit makes the batch of a split, after the key lines that were made while the objects were merged are attributed, with the lines the row of the decision gives to a side.

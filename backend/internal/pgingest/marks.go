@@ -44,9 +44,15 @@ type runMarks struct {
 	// that began before the marks kept a number writes 0, so that the next run computes everything.
 	Rules        int  `json:"rules"`
 	RulesChanged bool `json:"rules_changed"`
+	// Decision is a run that computes again what a decision about duplicates touched (ADR-0265): it reads no source, so it asks for nothing to be computed or received
+	// whole, and its cleaning leaves the marks and the definition set of the source as they are.
+	Decision bool `json:"decision,omitempty"`
 }
 
 func (m runMarks) marks() ingest.SourceMarks {
+	if m.Decision {
+		return ingest.SourceMarks{}
+	}
 	return ingest.SourceMarks{FullReceive: m.FullReceive, FullCompute: m.FullCompute, First: m.First, SetChanged: m.SetChanged, RulesChanged: m.RulesChanged}
 }
 
@@ -63,6 +69,7 @@ func fixMarks(ctx context.Context, tx *sql.Tx, sp pgschema.Space, l ingest.RunLe
 		"'first', s.applied_definition_set IS NULL, "+
 		"'set_changed', s.applied_definition_set IS NOT NULL AND "+setChangedSQL+", "+
 		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
+		"'decision', r."+pgschema.ColTrigger+" = '"+ingest.TriggerDecision+"', "+
 		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
 		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)
 	if err != nil {

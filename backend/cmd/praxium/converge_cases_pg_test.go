@@ -11,7 +11,7 @@ import (
 func (s *splServer) mrbRebound(t *testing.T, absorbed string) bool {
 	t.Helper()
 	var done bool
-	if err := s.db.QueryRow(`SELECT COALESCE(rebound, false) FROM dup_merge WHERE absorbed = $1`, absorbed).Scan(&done); err != nil {
+	if err := s.db.QueryRow(`SELECT COALESCE(recomputed, false) FROM dup_merge WHERE absorbed = $1`, absorbed).Scan(&done); err != nil {
 		t.Fatal(err)
 	}
 	return done
@@ -28,7 +28,7 @@ func TestCvgEveryStartOfTheServerDoesTheWorkAnUpgradeLeft(t *testing.T) {
 	idA := s.mrbAbsorbed(t, idB)
 	s.stop()
 	for i := 1; i <= cvgRestarts; i++ {
-		if _, err := s.db.Exec(`UPDATE dup_merge SET rebound = NULL WHERE absorbed = $1`, idA); err != nil {
+		if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, idA); err != nil {
 			t.Fatal(err)
 		}
 		again, _ := splServe(t, s.args...)
@@ -81,13 +81,13 @@ func TestCvgASplitGivesTheChildrenBack(t *testing.T) {
 	ids := s.splServers(t)
 	idA, idB := ids["a-1"], ids["b-1"]
 	s.splRunClean(t, "src_c")
+	own := s.mprParents(t) // the processors stand on the server of the first source, the deployments on it and on their image
 	s.splDecide(t, s.splCandidate(t, idA, idB), "same", idB)
 	s.splApplied(t, "merge", 1)
 	s.a.set("/servers", splServerA("a-1", "SN-1", "192.0.2.14"))
 	s.splRunClean(t, "src_a", "source_conflict")
 	s.splRevert(t, idA)
 	s.splApplied(t, "split", 1)
-	own := map[string]string{"c-1": idA, "c-2": idA, "d-1": idA, "d-2": idA}
 	s.mprHolds(t, "just after the split", 2, 2, own)
 	for _, source := range []string{"src_a", "src_b", "src_c"} {
 		s.splRunClean(t, source)

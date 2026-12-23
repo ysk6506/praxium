@@ -173,6 +173,8 @@ type runStart struct {
 	whole  bool
 	events *ingest.EventReader
 	via    *readVia
+	// waited is a start that waited out the run of a decision once (waitsOutDecision).
+	waited bool
 }
 
 // startRun is Start of a run that something started.
@@ -191,8 +193,10 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		return 0, &acceptError{err}
 	}
 	reason := rs.reason
-	if mode, reason, err = s.heldFirst(ctx, source, mode, reason); err != nil {
-		return 0, err
+	if trigger != ingest.TriggerDecision {
+		if mode, reason, err = s.heldFirst(ctx, source, mode, reason); err != nil {
+			return 0, err
+		}
 	}
 	setup, err := s.cfg.Sources.Begin(ctx)
 	if err != nil {
@@ -218,9 +222,14 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	lease, err := s.cfg.Store.OpenRunAsked(ctx, open, accepted)
 	if err != nil {
 		_ = setup.Close()
-		return 0, s.openRefused(ctx, err, j.kg, source)
+		err = s.openRefused(ctx, err, j.kg, source)
+		if s.waitsOutDecision(ctx, err, rs) {
+			rs.waited = true
+			return s.startRun(ctx, rs)
+		}
+		return 0, err
 	}
-	j.lease, j.accept, j.unwatched = lease, accepted, unwatchedTrigger(trigger)
+	j.lease, j.accept, j.unwatched, j.decision = lease, accepted, unwatchedTrigger(trigger), trigger == ingest.TriggerDecision
 	// the rows are written before the run is driven and before the sender is told it was accepted: a failure here ends the run and is the sender's error
 	if err := s.keepInput(ctx, lease.No, via); err != nil {
 		return 0, s.rowsNotKept(ctx, lease, j, err)
@@ -261,6 +270,8 @@ type job struct {
 	source string
 	// unwatched is a run no person started (a schedule did): a safeguard that stops it holds it for its review.
 	unwatched bool
+	// decision is a run that computes again what a decision about duplicates touched: no safeguard stops it, since a person decided what it reflects.
+	decision bool
 }
 
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source

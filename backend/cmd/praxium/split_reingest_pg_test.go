@@ -495,8 +495,18 @@ func (s *splServer) splAppliedOf(t *testing.T, objectType, kind string, n int) {
 				c++
 			}
 		}
-		return c >= n
+		return c >= n && s.splComputed(t)
 	})
+}
+
+// splComputed says whether the range of every merge and split was computed again: a decision is applied when it was (ADR-0265).
+func (s *splServer) splComputed(t *testing.T) bool {
+	t.Helper()
+	var left int
+	if err := s.db.QueryRow(`SELECT count(*) FROM dup_merge WHERE NOT COALESCE(recomputed, false)`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	return left == 0
 }
 
 // splDecide proposes the decision about the pair of a candidate; the server approves a proposal of its one person, so the answer says it is merged.

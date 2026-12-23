@@ -17,8 +17,10 @@ import (
 
 // The states of the application of a decision, as a person reads them of the candidate.
 const (
-	ApplyWaiting      = "waiting_for_lease"
-	ApplyApplied      = "applied"
+	ApplyWaiting = "waiting_for_lease"
+	ApplyApplied = "applied"
+	// ApplyRunning is a decision that was applied to the KG and whose range is not computed again yet (ADR-0265).
+	ApplyRunning      = "applying"
 	ApplyTooLarge     = "too_large"
 	ApplyBlocked      = "blocked"
 	ApplyContradicted = "decision_contradicted"
@@ -70,8 +72,19 @@ type MergeRecord struct {
 	Identifiers                     []graph.IdentifierRecord
 	// Recontexted says the children of the absorbed object have had the lines under the survivor that Recontext makes (ADR-0263).
 	Recontexted bool
-	// Rebound says the records that stood under the absorbed object stand under the survivor (ADR-0264): a merge of a release before it has not had that work.
-	Rebound bool
+	// Recomputed says the range of the merge or the split was computed again from the records (ADR-0265); a record of a release before it has not had that work.
+	Recomputed bool
+	// Cause is the absorbed object of the merge of the parents that made this merge of two children with one key; empty for a merge a decision asked for.
+	Cause string
+	// Collisions are the pairs of children that the merge found with one key and that have to be merged.
+	Collisions []Collision
+}
+
+// Collision is a pair of children with one key under the merged parent: Survivor stood under the survivor, Absorbed under the absorbed parent.
+type Collision struct {
+	Type     string `json:"type"`
+	Survivor string `json:"survivor"`
+	Absorbed string `json:"absorbed"`
 }
 
 // ApplyKey is what a pair is kept by in the ledger of the application: the type of its decision and its two objects.
@@ -92,13 +105,13 @@ type Ledger interface {
 	Split(ctx context.Context, kg graph.KGID, absorbed string, seq int64) error
 	// Recontext makes, for the children whose key has the absorbed object of a merged record for a parent, the lines under the survivor (the object the absorbed one went into, at
 	// the end of the chain of merges), and writes the list of what it made in the record, which a split takes away. A line that the survivor has already, of another child, is
-	// not made: the two children are raised as a candidate with the reason EvidenceSameKeyUnderMergedParents. It does nothing for a record that has the list already, so a second call
+	// not made: the two children are written in the record as a collision, which the job merges. It does nothing for a record that has the list already, so a second call
 	// is harmless, and it deletes nothing.
 	Recontext(ctx context.Context, kg graph.KGID, rec MergeRecord, rules KeyRules) (RecontextResult, error)
-	// Rebind gives the survivor (the object the absorbed one went into, at the end of the chain of merges) the references of the records that stand under the absorbed object, so that
-	// the values of the survivor are made from every record of what was merged (ADR-0264). Merged does it for a merge it records; this is for a record that has not had it
-	// (Rebound false). It says how many references it moved and does nothing for a record that has had it.
-	Rebind(ctx context.Context, kg graph.KGID, rec MergeRecord) (int, error)
+	// MarkScope marks the records of the range of the merges and splits as not solved, so that the next run reads them again (ADR-0265).
+	MarkScope(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
+	// Recomputed writes that the ranges were computed again; the decisions that waited for it are applied.
+	Recomputed(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
 	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
 	// whose change made it.
 	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
@@ -136,19 +149,22 @@ type Reconciler struct {
 	MaxLinks  int
 	// KeyHash is how the identification signs a key; with it a split tells the key lines of the two sides apart (ADR-0255). Without it a split gives back the lines the merge moved.
 	KeyHash KeyHasher
-	// Values makes the values of the two objects of a split from the records that stand under them, by the rule of the ingestion (ADR-0255 decision 3). Without it a split
-	// gives back what the KG had before the merge, and the next run makes the values again.
+	// Values makes the values of the two objects of a split and of the merged object from the records that stand under them, by the rule of the ingestion (ADR-0255 decision
+	// 3): what a read sees between the batch of the decision and the computing of the range, and what says that a split gives back an object no record is under.
 	Values ValueComputer
+	// Recompute runs a run that reads no source and computes again the records that are not solved, and applies it; done is false when it cannot be done now (the next pass
+	// tries again). Without it the merges and splits are not computed again.
+	Recompute func(ctx context.Context, kg graph.KGID) (done bool, err error)
 }
 
 // Summary says what a pass did.
 type Summary struct {
 	Merged, Split, Waiting, Refused, Contradicted, Mirrored int
-	// Recontexted is how many lines of the index the pass gave to the children of merged parents, and Raised how many pairs of children it raised as candidates because the
-	// survivor had a child of the same key already (ADR-0263).
-	Recontexted, Raised int
-	// Rebound is how many references of records the pass gave to the survivor of a merge that had not had them (ADR-0264).
-	Rebound int
+	// Recontexted is how many lines of the index the pass gave to the children of merged parents, and Collided how many pairs of children it merged because the survivor had a
+	// child of the same key already (ADR-0263, ADR-0265).
+	Recontexted, Collided int
+	// Recomputed is how many merges and splits had their range computed again (ADR-0265).
+	Recomputed int
 }
 
 func (r *Reconciler) now() time.Time {
@@ -187,7 +203,13 @@ func (r *Reconciler) Pass(ctx context.Context, kg graph.KGID) (Summary, error) {
 			return sum, err
 		}
 	}
-	return sum, r.markUndecided(ctx, kg, w)
+	if w, err = r.collide(ctx, kg, rows, &sum); err != nil {
+		return sum, err
+	}
+	if err := r.markUndecided(ctx, kg, w); err != nil {
+		return sum, err
+	}
+	return sum, r.recompute(ctx, kg, &sum)
 }
 
 // work is what a pass reads once: the rows by pair, and the merges by the object they absorbed.
@@ -305,6 +327,9 @@ func (r *Reconciler) reopenGone(ctx context.Context, kg graph.KGID, want map[str
 // markUndecided gives the state merged_without_decision to the candidates of the merges no row is about now, and takes it from those a row is about.
 func (r *Reconciler) markUndecided(ctx context.Context, kg graph.KGID, w *work) error {
 	for _, rec := range w.absorbed {
+		if rec.Cause != "" {
+			continue // the merge of two children that their parents made: it is not a pair a person is asked about
+		}
 		s, err := kernel.ParseID[graph.ObjectKind](rec.Survivor)
 		if err != nil {
 			continue

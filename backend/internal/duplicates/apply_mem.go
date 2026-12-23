@@ -69,15 +69,26 @@ func (m *MemLedger) Recontext(_ context.Context, _ graph.KGID, rec MergeRecord, 
 	return RecontextResult{}, nil
 }
 
-// Rebind implements Ledger: a memory KG keeps no record of the records that stand under objects.
-func (m *MemLedger) Rebind(_ context.Context, _ graph.KGID, rec MergeRecord) (int, error) {
+// MarkScope implements Ledger: a memory KG keeps no record of the records that stand under objects.
+func (m *MemLedger) MarkScope(context.Context, graph.KGID, []MergeRecord) error { return nil }
+
+// Recomputed implements Ledger.
+func (m *MemLedger) Recomputed(_ context.Context, _ graph.KGID, recs []MergeRecord) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cur, ok := m.records[rec.Absorbed]; ok {
-		cur.Rebound = true
-		m.records[rec.Absorbed] = cur
+	for _, r := range recs {
+		if cur, ok := m.records[r.Absorbed]; ok && cur.State == r.State && cur.MergeSeq == r.MergeSeq {
+			cur.Recomputed = true
+			m.records[r.Absorbed] = cur
+		}
 	}
-	return 0, nil
+	for k, a := range m.applies {
+		if a.State == ApplyRunning {
+			a.State = ApplyApplied
+			m.applies[k] = a
+		}
+	}
+	return nil
 }
 
 // HeldLines implements Ledger: a memory KG has no index.

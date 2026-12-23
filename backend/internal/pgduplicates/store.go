@@ -240,7 +240,7 @@ func (s *Store) StaleExcept(ctx context.Context, kg graph.KGID, obj graph.Object
 	}
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
 		_, e := tx.ExecContext(ctx, `UPDATE dup_candidate SET state = 'stale', stale_at = $3 WHERE kg_id = $1 AND state = 'open' AND (obj_a = $2 OR obj_b = $2)
-			AND NOT evidence @> '[{"name": "`+duplicates.EvidenceSameKeyUnderMergedParents+`"}]'::jsonb AND candidate_id <> ALL (SELECT jsonb_array_elements_text($4::jsonb))`, kg.String(), obj.String(), at.UTC(), jsonText(keep))
+			AND candidate_id <> ALL (SELECT jsonb_array_elements_text($4::jsonb))`, kg.String(), obj.String(), at.UTC(), jsonText(keep))
 		return e
 	})
 	return pgconn.DBErr(err, "make the candidates of an object stale")

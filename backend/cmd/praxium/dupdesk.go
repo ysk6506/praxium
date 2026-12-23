@@ -46,10 +46,12 @@ type dupDesk struct {
 	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
 	// values makes the values of the objects of a split from their records by the rule of the runs (setValues); nil without the service of the runs.
 	values duplicates.ValueComputer
-	log    *slog.Logger
-	base   context.Context
-	clock  kernel.Clock
-	every  time.Duration
+	// recompute runs the run that computes again what a merge or a split touched (setRecompute); nil without the service of the runs.
+	recompute func(context.Context, graph.KGID) (bool, error)
+	log       *slog.Logger
+	base      context.Context
+	clock     kernel.Clock
+	every     time.Duration
 
 	// begin starts the worker (start).
 	begin func()
@@ -227,7 +229,7 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	rec := &duplicates.Reconciler{Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
+	rec := &duplicates.Reconciler{Recompute: o.recomputeOf(), Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}
@@ -236,14 +238,30 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.fail(kg, err)
 		return
 	}
-	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted+sum.Recontexted+sum.Raised+sum.Rebound > 0 {
+	if sum.Merged+sum.Split+sum.Waiting+sum.Refused+sum.Contradicted+sum.Recontexted+sum.Collided+sum.Recomputed > 0 {
 		o.log.Info("the decisions about duplicates were applied", slog.String("kg", kg.String()), slog.Int("merged", sum.Merged), slog.Int("split", sum.Split),
 			slog.Int("waiting_for_lease", sum.Waiting), slog.Int("refused", sum.Refused), slog.Int("contradicted", sum.Contradicted),
-			slog.Int("child_lines_made", sum.Recontexted), slog.Int("child_pairs_raised", sum.Raised), slog.Int("references_given_to_survivors", sum.Rebound))
+			slog.Int("child_lines_made", sum.Recontexted), slog.Int("child_pairs_merged", sum.Collided), slog.Int("decisions_computed_again", sum.Recomputed))
 	}
 	if sum.Waiting > 0 {
 		time.AfterFunc(time.Minute, func() { o.scanSoon(kg) }) // an ingest run holds the lease: look again soon
 	}
+}
+
+// setRecompute is given by the service of the runs: a merge and a split end with a run that computes their range again from the records (ADR-0265).
+func (o *dupDesk) setRecompute(f func(context.Context, graph.KGID) (bool, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.recompute = f
+}
+
+func (o *dupDesk) recomputeOf() func(context.Context, graph.KGID) (bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.recompute
 }
 
 // setKeys is given by the service of the runs, which owns the hash key of the installation (ADR-0244): a merge writes content hashes, and they are the KG's own.

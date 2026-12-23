@@ -43,15 +43,18 @@ type keyLine struct {
 func (s *Store) Records(ctx context.Context, kg graph.KGID) ([]duplicates.MergeRecord, error) {
 	var out []duplicates.MergeRecord
 	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-		rows, e := tx.QueryContext(ctx, `SELECT type_id, survivor, absorbed, state, merge_seq, COALESCE(split_seq, 0), identifiers, moves IS NOT NULL, COALESCE(rebound, false) FROM dup_merge WHERE kg_id = $1 ORDER BY absorbed`, kg.String())
+		rows, e := tx.QueryContext(ctx, `SELECT type_id, survivor, absorbed, state, merge_seq, COALESCE(split_seq, 0), identifiers, moves IS NOT NULL, COALESCE(recomputed, false), COALESCE(cause, ''), COALESCE(collisions, '[]') FROM dup_merge WHERE kg_id = $1 ORDER BY absorbed`, kg.String())
 		if e != nil {
 			return e
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var rec duplicates.MergeRecord
-			var ids []byte
-			if e := rows.Scan(&rec.Type, &rec.Survivor, &rec.Absorbed, &rec.State, &rec.MergeSeq, &rec.SplitSeq, &ids, &rec.Recontexted, &rec.Rebound); e != nil {
+			var ids, collisions []byte
+			if e := rows.Scan(&rec.Type, &rec.Survivor, &rec.Absorbed, &rec.State, &rec.MergeSeq, &rec.SplitSeq, &ids, &rec.Recontexted, &rec.Recomputed, &rec.Cause, &collisions); e != nil {
+				return e
+			}
+			if e := json.Unmarshal(collisions, &rec.Collisions); e != nil {
 				return e
 			}
 			if e := json.Unmarshal(ids, &rec.Identifiers); e != nil {
@@ -83,22 +86,20 @@ func (s *Store) Merged(ctx context.Context, kg graph.KGID, rec duplicates.MergeR
 		if e := moveMergedRefs(ctx, tx, schema, rec.MergeSeq, absorbed); e != nil {
 			return e
 		}
-		if _, e := rebindRecords(ctx, tx, schema, absorbed, survivor); e != nil {
-			return e
-		}
 		ids := rec.Identifiers
 		if ids == nil {
 			ids = []graph.IdentifierRecord{}
 		}
-		_, e = tx.ExecContext(ctx, `INSERT INTO dup_merge (kg_id, type_id, survivor, absorbed, state, merge_seq, keys, identifiers, rebound, applied_at)
-			VALUES ($1, $2, $3, $4, 'merged', $5, $6::jsonb, $7::jsonb, true, now())
+		_, e = tx.ExecContext(ctx, `INSERT INTO dup_merge (kg_id, type_id, survivor, absorbed, state, merge_seq, keys, identifiers, cause, applied_at)
+			VALUES ($1, $2, $3, $4, 'merged', $5, $6::jsonb, $7::jsonb, NULLIF($8, ''), now())
 			ON CONFLICT (kg_id, absorbed) DO UPDATE SET survivor = EXCLUDED.survivor, state = 'merged', split_seq = NULL,
 				merge_seq = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.merge_seq ELSE EXCLUDED.merge_seq END,
 				keys = CASE WHEN jsonb_array_length(EXCLUDED.keys) = 0 AND dup_merge.state = 'merged' THEN dup_merge.keys ELSE EXCLUDED.keys END,
 				identifiers = CASE WHEN jsonb_array_length(EXCLUDED.identifiers) = 0 AND dup_merge.state = 'merged' THEN dup_merge.identifiers ELSE EXCLUDED.identifiers END,
-				moves = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.moves ELSE NULL END, rebound = true,
+				moves = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.moves ELSE NULL END,
+				collisions = CASE WHEN dup_merge.state = 'merged' THEN dup_merge.collisions ELSE NULL END, cause = EXCLUDED.cause, recomputed = NULL,
 				applied_at = now()`,
-			kg.String(), rec.Type, rec.Survivor, rec.Absorbed, rec.MergeSeq, jsonText(keys), jsonText(ids))
+			kg.String(), rec.Type, rec.Survivor, rec.Absorbed, rec.MergeSeq, jsonText(keys), jsonText(ids), rec.Cause)
 		return e
 	})
 	return pgconn.DBErr(err, "write the record of a merge")
@@ -175,7 +176,7 @@ func (s *Store) Split(ctx context.Context, kg graph.KGID, absorbed string, seq i
 		if e := dropMoves(ctx, tx, schema, moves); e != nil {
 			return e
 		}
-		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, moves = '[]'::jsonb, applied_at = now() WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed, seq)
+		_, e = tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, moves = '[]'::jsonb, collisions = NULL, recomputed = NULL, applied_at = now() WHERE kg_id = $1 AND absorbed = $2`, kg.String(), absorbed, seq)
 		return e
 	})
 	return pgconn.DBErr(err, "write the record of a split")

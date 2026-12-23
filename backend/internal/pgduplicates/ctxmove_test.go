@@ -180,8 +180,8 @@ func TestCmvAMergeLetsTheChildrenOfTheAbsorbedParentBeFoundUnderTheSurvivorAndAS
 	if err != nil || sum.Merged != 1 {
 		t.Fatalf("merge: %+v %v", sum, err)
 	}
-	if sum.Recontexted != 2 || sum.Raised != 0 {
-		t.Errorf("the pass says it moved %d lines and raised %d pairs, wanted 2 and 0", sum.Recontexted, sum.Raised)
+	if sum.Recontexted != 2 || sum.Collided != 0 {
+		t.Errorf("the pass says it moved %d lines and merged %d pairs of children, wanted 2 and 0", sum.Recontexted, sum.Collided)
 	}
 	cpu, dep := r.cmvLinesOf(w.cpuID), r.cmvLinesOf(w.depID)
 	if len(cpu) != 2 || len(dep) != 2 {
@@ -227,11 +227,11 @@ func mustHex(t *testing.T, s string) []byte {
 	return b
 }
 
-// The children of the two servers that have one key under the survivor are two objects that a person decides about: the merge does not take the line of one for the other, makes
-// no new object and does not merge them; it raises the pair as a candidate with its reason and counts it.
+// The children of the two servers that have one key under the survivor are one thing by their key, as a build from nothing would make them: the merge of the parents merges them
+// too and counts it, and a split of the parents gives back two children.
 //
-// [REQ-1988]
-func TestCmvTwoChildrenThatHaveOneKeyUnderTheSurvivorAreRaisedAsACandidateAndNeitherIsMerged(t *testing.T) {
+// [REQ-1988] [REQ-1989]
+func TestCmvTwoChildrenThatHaveOneKeyUnderTheSurvivorAreMergedWithTheirParentsAndSplitWithThem(t *testing.T) {
 	r := newRig(t)
 	a, b := r.bySerial("SN-1", "192.0.2.10"), r.byName("srv-1.example.test", "192.0.2.11")
 	aid, _ := graph.NewObjectID(a.Type, a.Key)
@@ -245,29 +245,45 @@ func TestCmvTwoChildrenThatHaveOneKeyUnderTheSurvivorAreRaisedAsACandidateAndNei
 	j, _, _ := r.cmvDecide(a, b, b)
 	j.rows.Set(j.row("same"))
 	sum, err := j.job.Pass(r.ctx, r.kg.ID)
-	if err != nil || sum.Merged != 1 {
+	if err != nil || sum.Merged != 2 {
 		t.Fatalf("merge: %+v %v", sum, err)
 	}
-	if sum.Raised != 1 || sum.Recontexted != 0 {
-		t.Errorf("the pass says it moved %d lines and raised %d pairs, wanted 0 and 1", sum.Recontexted, sum.Raised)
+	if sum.Collided != 1 || sum.Recontexted != 0 {
+		t.Errorf("the pass says it moved %d lines and merged %d pairs of children, wanted 0 and 1", sum.Recontexted, sum.Collided)
 	}
-	if n := len(r.cmvLinesOf(c1id)); n != 1 {
-		t.Errorf("the processor of the absorbed server has %d lines, wanted its own only", n)
+	recs, err := j.store.Records(r.ctx, r.kg.ID)
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("the records: %+v %v", recs, err)
+	}
+	var child duplicates.MergeRecord
+	for _, rec := range recs {
+		if rec.Cause != "" {
+			child = rec
+		}
+	}
+	if child.Cause != aid.String() || child.Absorbed != c1id.String() || child.Survivor != c2id.String() {
+		t.Errorf("the merge of the children is %+v, wanted %s into %s caused by %s", child, c1id, c2id, aid)
 	}
 	cpu, _ := r.fx.Reg.ObjectTypeByName("Cpu")
 	x, y := duplicates.Pair(c1id, c2id)
-	got, ok, err := j.store.Get(r.ctx, r.kg.ID, duplicates.CandidateID(cpu.ID.String(), x, y))
-	if err != nil || !ok {
-		t.Fatalf("no candidate of the two processors: %v", err)
+	if _, ok, err := j.store.Get(r.ctx, r.kg.ID, duplicates.CandidateID(cpu.ID.String(), x, y)); err != nil || ok {
+		t.Errorf("the two processors are a candidate a person is asked about: %v %v", ok, err)
 	}
-	if len(got.Evidence) != 1 || got.Evidence[0].Name != duplicates.EvidenceSameKeyUnderMergedParents || got.State != duplicates.StateOpen || got.Decision != "" {
-		t.Errorf("the candidate is %+v, wanted an open one with the reason %s", got, duplicates.EvidenceSameKeyUnderMergedParents)
+	if sum, err = j.job.Pass(r.ctx, r.kg.ID); err != nil || sum.Collided != 0 || sum.Merged != 0 {
+		t.Fatalf("a pass again merges again: %+v %v", sum, err)
 	}
-	if recs, _ := j.store.Records(r.ctx, r.kg.ID); len(recs) != 1 || recs[0].Type == "" {
-		t.Errorf("the records: %+v", recs)
+	j.rows.Set(j.row("different"))
+	if sum, err = j.job.Pass(r.ctx, r.kg.ID); err != nil || sum.Split != 1 {
+		t.Fatalf("split: %+v %v", sum, err)
 	}
-	if sum, err = j.job.Pass(r.ctx, r.kg.ID); err != nil || sum.Raised != 0 || sum.Merged != 0 {
-		t.Fatalf("a pass again raises it again: %+v %v", sum, err)
+	recs, _ = j.store.Records(r.ctx, r.kg.ID)
+	for _, rec := range recs {
+		if rec.State != duplicates.MergeSplit {
+			t.Errorf("after the split of the parents the merge of %s is %s", rec.Absorbed, rec.State)
+		}
+	}
+	if len(r.cmvLinesOf(c1id)) != 1 || len(r.cmvLinesOf(c2id)) != 1 {
+		t.Errorf("after the split the processors have the lines %v and %v, wanted their own", r.cmvLinesOf(c1id), r.cmvLinesOf(c2id))
 	}
 }
 
@@ -304,7 +320,7 @@ func TestCmvAKgMergedBeforeTheChangeIsMendedOnceAndNothingIsDeleted(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	c3, c3id := r.cmvChild("Cpu", "cpu0 made after", [][2]string{{"lt.part_of", bid.String()}}, map[string]string{"pr.cpu.socket_id": "0"})
+	c3, _ := r.cmvChild("Cpu", "cpu0 made after", [][2]string{{"lt.part_of", bid.String()}}, map[string]string{"pr.cpu.socket_id": "0"})
 	if _, err := r.app.Apply(r.ctx, r.kg.ID, lease, graph.Batch{Objects: []graph.ObjectUpsert{c3}}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,23 +329,21 @@ func TestCmvAKgMergedBeforeTheChangeIsMendedOnceAndNothingIsDeleted(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Recontexted != 1 || sum.Raised != 1 {
-		t.Errorf("the first pass after the upgrade moved %d lines and raised %d pairs, wanted 1 and 1: %+v", sum.Recontexted, sum.Raised, sum)
+	if sum.Recontexted != 1 || sum.Collided != 1 {
+		t.Errorf("the first pass after the upgrade moved %d lines and merged %d pairs of children, wanted 1 and 1: %+v", sum.Recontexted, sum.Collided, sum)
 	}
 	if n := len(r.cmvLinesOf(c2id)); n != 2 {
 		t.Errorf("the second processor has %d lines, wanted its own and one under the survivor", n)
 	}
-	cpu, _ := r.fx.Reg.ObjectTypeByName("Cpu")
-	x, y := duplicates.Pair(c1id, c3id)
-	if _, ok, err := j.store.Get(r.ctx, r.kg.ID, duplicates.CandidateID(cpu.ID.String(), x, y)); err != nil || !ok {
-		t.Errorf("the old and the new processor of the first socket are not raised as a pair: %v", err)
+	if recs, err := j.store.Records(r.ctx, r.kg.ID); err != nil || len(recs) != 2 {
+		t.Errorf("the old and the new processor of the first socket are not merged: %+v %v", recs, err)
 	}
-	for _, id := range []graph.ObjectID{c1id, c2id, c3id} {
+	for _, id := range []graph.ObjectID{c2id} {
 		if len(r.cmvLinesOf(id)) == 0 {
 			t.Errorf("an object lost its lines: %s", id)
 		}
 	}
-	if sum, err = j.job.Pass(r.ctx, r.kg.ID); err != nil || sum.Recontexted != 0 || sum.Raised != 0 {
+	if sum, err = j.job.Pass(r.ctx, r.kg.ID); err != nil || sum.Recontexted != 0 || sum.Collided != 0 {
 		t.Fatalf("a second pass does the work again: %+v %v", sum, err)
 	}
 }
@@ -364,7 +378,7 @@ func TestCmvTheLinesOfTheGrandchildrenOfAMergedObjectAreNotTouched(t *testing.T)
 	x, y := duplicates.Pair(aid, bid)
 	rows.Set(duplicates.Decision{TypeID: a.Type.String(), TypeName: "Site", Row: duplicates.ExceptionRow{Pair: []string{x.String(), y.String()}, Verdict: "same", Survivor: bid.String(), Reason: "one site"}})
 	sum, err := job.Pass(r.ctx, r.kg.ID)
-	if err != nil || sum.Merged != 1 || sum.Recontexted != 1 || sum.Raised != 0 {
+	if err != nil || sum.Merged != 1 || sum.Recontexted != 1 || sum.Collided != 0 {
 		t.Fatalf("merge: %+v %v", sum, err)
 	}
 	if n := len(r.cmvLinesOf(bldID)); n != 2 {
@@ -408,7 +422,7 @@ func TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreRaisedAsTwoPairs(t *t
 		j, _, _ := r.cmvDecide(from, b, b)
 		j.rows.Set(j.row("same"))
 		sum, err := j.job.Pass(r.ctx, r.kg.ID)
-		if err != nil || sum.Merged != 1 || sum.Raised != 1 || sum.Recontexted != 0 {
+		if err != nil || sum.Merged != 1 || sum.Collided != 1 || sum.Recontexted != 0 {
 			t.Fatalf("the merge of %s: %+v %v, wanted one merge and one pair raised", from.Name, sum, err)
 		}
 		store = j.store

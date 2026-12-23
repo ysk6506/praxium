@@ -174,7 +174,7 @@ func TestMrbAMergeOfAnEarlierReleaseHasItsRecordsGivenToTheSurvivor(t *testing.T
 	}
 	splWait(t, "the records are given to the survivor", ask, func() bool {
 		var done bool
-		if err := s.db.QueryRow(`SELECT COALESCE(rebound, false) FROM dup_merge WHERE absorbed = $1`, idA).Scan(&done); err != nil {
+		if err := s.db.QueryRow(`SELECT COALESCE(recomputed, false) FROM dup_merge WHERE absorbed = $1`, idA).Scan(&done); err != nil {
 			t.Fatal(err)
 		}
 		return done
@@ -256,7 +256,7 @@ func (s *splServer) mrbAge(t *testing.T, idA, idB string) (rref string, aNo int6
 	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN ($3, $4)`, pgschema.RefResolved, pgschema.RefUnresolved, aNo, bNo); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`UPDATE dup_merge SET rebound = NULL WHERE absorbed = $1`, idA); err != nil {
+	if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, idA); err != nil {
 		t.Fatal(err)
 	}
 	return rref, aNo
