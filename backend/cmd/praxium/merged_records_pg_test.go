@@ -235,6 +235,22 @@ func TestMrbTheChildrenOfAMergedServerAndTheRecordsOfItsSourcesStayOnTheSurvivor
 // gives the table of the references and the number of the absorbed object.
 func (s *splServer) mrbAge(t *testing.T, idA, idB string) (rref string, aNo int64) {
 	t.Helper()
+	rref, aNo = s.mrbAgeRecords(t, idA, idB)
+	s.mrbUnmark(t, idA)
+	return rref, aNo
+}
+
+// mrbUnmark takes away the mark that the work of the merge was done, so that the server does it.
+func (s *splServer) mrbUnmark(t *testing.T, absorbed string) {
+	t.Helper()
+	if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, absorbed); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mrbAgeRecords puts only the records into that state: the server still takes the work for done and leaves them.
+func (s *splServer) mrbAgeRecords(t *testing.T, idA, idB string) (rref string, aNo int64) {
+	t.Helper()
 	schema := s.mprSchema(t)
 	rref = pgschema.Qualified(schema, pgschema.TableRecordRef)
 	obj := pgschema.Qualified(schema, pgschema.TableObject)
@@ -254,9 +270,6 @@ func (s *splServer) mrbAge(t *testing.T, idA, idB string) (rref string, aNo int6
 	}
 	// an earlier release marked no record to be read again for a merge
 	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN ($3, $4)`, pgschema.RefResolved, pgschema.RefUnresolved, aNo, bNo); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, idA); err != nil {
 		t.Fatal(err)
 	}
 	return rref, aNo

@@ -100,12 +100,14 @@ func TestCvgTheUpgradeBringsBackTheValuesThatWereLost(t *testing.T) {
 	idA := s.mrbAbsorbed(t, idB)
 	// the first source is read once after the merge, so that the merge has left nothing that a later read of it has to do
 	s.splRunClean(t, "src_a", "source_conflict")
-	s.mrbAge(t, idA, idB)
+	// the mark is taken away only after the loss: the earlier release lost the value before the upgrade, and a server that could do the work already might do it first
+	s.mrbAgeRecords(t, idA, idB)
 	s.b.set("/servers", splServerB("srvB1", "uuid-b1", "192.0.2.10", "gpu-b1x.example.test"))
 	s.splRunClean(t, "src_b", "source_conflict")
 	if o := s.splGet(t, idB); o.attrs["serial_number"] != "" {
 		t.Fatalf("the run in the state of the earlier release did not lose the value: %s", s.mrbValues(t, idB))
 	}
+	s.mrbUnmark(t, idA)
 	ask := func() {
 		s.splCall(t, "POST", "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
 	}
