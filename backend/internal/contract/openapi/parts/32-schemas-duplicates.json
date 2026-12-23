@@ -160,10 +160,11 @@
           },
           "apply_state": {
             "type": "string",
-            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applying: the decision is applied and the values, links and identifiers it touches are being computed again from the records; a read in between may show the ones from before. applied: done. Empty when no decision asks anything.",
             "enum": [
               "",
               "waiting_for_lease",
+              "applying",
               "applied",
               "too_large",
               "blocked",
@@ -822,6 +823,12 @@
           "revertible": {
             "type": "boolean",
             "description": "True for a merge nobody has split: the revert of it can be proposed."
+          },
+          "cause": {
+            "type": "string",
+            "enum": ["parent_merge"],
+            "x-open-enum": true,
+            "description": "Present only on a merge no decision asked for: parent_merge for two children with one key that were merged because their parents were (a split of the parents gives them back). The list may grow: a client keeps a value it does not know."
           },
           "link_map": {
             "type": "array",

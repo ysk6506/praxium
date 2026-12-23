@@ -148,7 +148,7 @@ func (s *Service) watch(ctx context.Context, l ingest.RunLease, d *driven, waiti
 // flow is the runner of the job.
 func (s *Service) flow(j *job) *ingest.Flow {
 	var guard ingest.Guard
-	if s.cfg.Guards != nil {
+	if s.cfg.Guards != nil && !j.decision {
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: j.keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,

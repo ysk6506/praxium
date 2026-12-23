@@ -141,6 +141,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	on.dups.setValues(service.ObjectValues)
+	on.dups.setRecompute(service.Recompute)
 	if on.follow != nil {
 		on.follow.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error) {
 			return ingestsvc.RunBeforeMoveTo(ctx, runs, kg, ingestsvc.Definitions{No: setNo, Hash: set}, 0)
@@ -272,6 +273,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
+		on.dups.start()               // after the sources: the decisions are applied with what they give
 	}
 	if err != nil {
 		closeDups()

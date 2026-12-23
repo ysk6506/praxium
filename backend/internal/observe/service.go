@@ -311,6 +311,8 @@ type HealthView struct {
 	ByState map[string]int
 	Hidden  *int
 	AnyHid  bool
+	// Waiting is the rows of the KG that wait for a source that is not collected, by that source; nil for a caller that does not see the whole KG.
+	Waiting []WaitingRows
 }
 
 // Health reads the health of a KG for the scope.
@@ -342,6 +344,9 @@ func (s *Service) Health(ctx context.Context, kgRef string, sc Scope) (HealthVie
 	v.AnyHid = hidden > 0
 	if sc.Exact() {
 		v.Hidden = &hidden
+		if v.Waiting, err = s.waitingOfKG(ctx, kg.ID.String()); err != nil {
+			return HealthView{}, err
+		}
 	}
 	return v, nil
 }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
-	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
@@ -19,9 +18,6 @@ import (
 // The lines of the index that hang from a merged parent (ADR-0263): the ledger makes, for each child whose key has the absorbed object for a parent, a line under the survivor, and
 // writes the lines it made in the record of the merge (dup_merge.moves) so that a split takes them away. Nothing is moved or deleted: the lines the children had stay, so a
 // split finds the index as it was before the merge.
-
-// reasonScore is the score of a candidate that a merge raised: two children of one key under one parent are very likely one thing, but only a person says so.
-const reasonScore = 0.9
 
 // pendingLine is a line the merge is to make for a child.
 type pendingLine struct {
@@ -35,10 +31,10 @@ func (p pendingLine) key() keyLine {
 	return keyLine{TypeNo: p.typeNo, CtxNo: p.ctxNo, SigHash: hex.EncodeToString(p.sig)}
 }
 
-// pairOfChildren are two children of the same type that have one key under the survivor.
+// pairOfChildren are two children of the same type that have one key under the survivor: the one that stood under the survivor and the one under the absorbed object.
 type pairOfChildren struct {
-	typeNo int
-	a, b   int64
+	typeNo      int
+	kept, moved int64
 }
 
 // Recontext implements duplicates.Ledger.
@@ -61,7 +57,7 @@ func (s *Store) Recontext(ctx context.Context, kg graph.KGID, rec duplicates.Mer
 		if _, e := tx.ExecContext(ctx, `UPDATE dup_merge SET moves = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, kg.String(), rec.Absorbed, jsonText(list)); e != nil {
 			return e
 		}
-		return w.raise(pairs)
+		return w.collisions(pairs)
 	})
 	return res, pgconn.DBErr(err, "give the children of a merged object their lines under the survivor")
 }
@@ -319,7 +315,7 @@ func (w *recontextWork) insert(lines []pendingLine) ([]pendingLine, []pairOfChil
 }
 
 func pairKey(p pairOfChildren) string {
-	return string(rune(p.typeNo)) + "/" + string(rune(p.a)) + "/" + string(rune(p.b))
+	return strconv.Itoa(p.typeNo) + "/" + strconv.FormatInt(p.kept, 10) + "/" + strconv.FormatInt(p.moved, 10)
 }
 
 // clash says whether the line that is there belongs to another live object than the child, and the pair they make.
@@ -334,42 +330,30 @@ func (w *recontextWork) clash(l pendingLine) (pairOfChildren, bool, error) {
 	if err != nil {
 		return pairOfChildren{}, false, err
 	}
-	a, b := min(l.obj, other), max(l.obj, other)
-	return pairOfChildren{typeNo: l.typeNo, a: a, b: b}, true, nil
+	return pairOfChildren{typeNo: l.typeNo, kept: other, moved: l.obj}, true, nil
 }
 
-// raise writes the pairs as open candidates with the reason; a pair that has a candidate gets the reason and keeps its state, a decision of a person stays.
-func (w *recontextWork) raise(pairs []pairOfChildren) error {
-	reason := jsonText([]evidenceJSON{{Name: duplicates.EvidenceSameKeyUnderMergedParents}})
+// collisions writes in the record of the merge the pairs of children that have one key under the survivor: a person said the parents are one thing, so the children are one by
+// their key, as a build from nothing would make them, and the work of the duplicates merges them (ADR-0265).
+func (w *recontextWork) collisions(pairs []pairOfChildren) error {
+	list := []duplicates.Collision{}
+	q := `SELECT ref FROM ` + pgschema.Qualified(w.schema, pgschema.TableObject) + ` WHERE obj_no = $1`
 	for _, p := range pairs {
 		typeID, ok := w.rules.TypeID(p.typeNo)
 		if !ok {
 			continue
 		}
-		var ra, rb string
-		q := `SELECT ref FROM ` + pgschema.Qualified(w.schema, pgschema.TableObject) + ` WHERE obj_no = $1`
-		if err := w.tx.QueryRowContext(w.ctx, q, p.a).Scan(&ra); err != nil {
+		c := duplicates.Collision{Type: typeID}
+		if err := w.tx.QueryRowContext(w.ctx, q, p.kept).Scan(&c.Survivor); err != nil {
 			return err
 		}
-		if err := w.tx.QueryRowContext(w.ctx, q, p.b).Scan(&rb); err != nil {
+		if err := w.tx.QueryRowContext(w.ctx, q, p.moved).Scan(&c.Absorbed); err != nil {
 			return err
 		}
-		a, errA := kernel.ParseID[graph.ObjectKind](ra)
-		b, errB := kernel.ParseID[graph.ObjectKind](rb)
-		if errA != nil || errB != nil {
-			continue
-		}
-		a, b = duplicates.Pair(a, b)
-		if _, err := w.tx.ExecContext(w.ctx, `INSERT INTO dup_candidate (kg_id, `+candidateColumns+`) VALUES ($1, $2, $3, $4, $5, 'possibly_same', $6, $7::jsonb, '[]', $8, $8, 'open', '', NULL)
-			ON CONFLICT (kg_id, candidate_id) DO UPDATE SET
-				evidence = CASE WHEN dup_candidate.evidence @> $7::jsonb THEN dup_candidate.evidence ELSE dup_candidate.evidence || $7::jsonb END,
-				state = CASE WHEN dup_candidate.state = 'stale' THEN 'open' ELSE dup_candidate.state END,
-				stale_at = CASE WHEN dup_candidate.state = 'stale' THEN NULL ELSE dup_candidate.stale_at END`,
-			w.kg.String(), duplicates.CandidateID(typeID, a, b), typeID, a.String(), b.String(), reasonScore, reason, w.rec.MergeSeq); err != nil {
-			return err
-		}
+		list = append(list, c)
 	}
-	return nil
+	_, err := w.tx.ExecContext(w.ctx, `UPDATE dup_merge SET collisions = $3::jsonb WHERE kg_id = $1 AND absorbed = $2`, w.kg.String(), w.rec.Absorbed, jsonText(list))
+	return err
 }
 
 // dropMoves takes away the lines a merge made for the children, as a split does. It does the same again without harm.

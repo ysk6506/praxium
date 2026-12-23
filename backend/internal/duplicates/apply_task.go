@@ -87,18 +87,21 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 	case err != nil:
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	case plan.Done:
-		return r.recoverMerge(ctx, kg, d, snap, [2]graph.ObjectID{si, ri}, sum)
+		return r.recoverMerge(ctx, kg, d, snap, pendingMerge{survivor: si, absorbed: ri}, sum)
 	case plan.TooLarge:
 		sum.Refused++
 		return r.setApply(ctx, kg, d, ApplyTooLarge, nil)
 	}
-	return r.applyMerge(ctx, kg, d, si, ri, sum)
+	return r.applyMerge(ctx, kg, d, pendingMerge{survivor: si, absorbed: ri, under: w.under(MergeRecord{Absorbed: rr}, []string{s})}, sum)
 }
 
 func (r *Reconciler) setApply(ctx context.Context, kg graph.KGID, d Decision, state string, problems []ApplyProblem) error {
 	a, b, err := pairIDs(d.Row)
 	if err != nil {
 		return nil
+	}
+	if state == ApplyApplied && r.Recompute != nil {
+		state = ApplyRunning
 	}
 	return r.Ledger.SetApply(ctx, kg, ApplyKey{TypeID: d.TypeID, A: a, B: b}, state, problems)
 }
@@ -109,9 +112,18 @@ func (r *Reconciler) refuse(ctx context.Context, kg graph.KGID, d Decision, kind
 	return r.setApply(ctx, kg, d, ApplyBlocked, []ApplyProblem{{Kind: kind, Location: why}})
 }
 
+// pendingMerge is a merge that is about to be applied: the two objects and the objects whose records make the values of the merged one.
+type pendingMerge struct {
+	survivor, absorbed graph.ObjectID
+	under              []string
+	// cause is the absorbed parent whose merge made this merge of two children; empty for a decision's.
+	cause string
+}
+
 // applyMerge takes the lease of the KG, plans the merge again on what the KG is then, applies it and writes the record of it. A lease an ingest run holds is waited for: the
 // pair is told as waiting_for_lease and the next pass tries again.
-func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, s, rr graph.ObjectID, sum *Summary) error {
+func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, m pendingMerge, sum *Summary) error {
+	s, rr := m.survivor, m.absorbed
 	lease, err := r.Writer.Acquire(ctx, kg)
 	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
 		sum.Waiting++
@@ -125,7 +137,9 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 	if err != nil {
 		return err
 	}
-	plan, err := r.job(snap).Plan(ctx, s, rr)
+	job := r.job(snap)
+	job.Values, job.KG, job.Under = r.Values, kg, m.under
+	plan, err := job.Plan(ctx, s, rr)
 	if err != nil || plan.Done || plan.TooLarge {
 		return err // the KG moved on between the look and the lease: the next pass decides again
 	}
@@ -133,7 +147,7 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 	if err != nil {
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
 	}
-	rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: res.FromSeq, Identifiers: plan.Identifiers}
+	rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: res.FromSeq, Identifiers: plan.Identifiers, Cause: m.cause}
 	if err := r.Ledger.Merged(ctx, kg, rec); err != nil {
 		return err
 	}
@@ -141,7 +155,10 @@ func (r *Reconciler) applyMerge(ctx context.Context, kg graph.KGID, d Decision, 
 	if err := r.recontext(ctx, kg, rec, sum); err != nil {
 		return err
 	}
-	r.audit("identity_merge_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "links_moved", plan.Links, "change_seq", res.ToSeq)
+	r.audit("identity_merge_applied", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "links_moved", plan.Links, "change_seq", res.ToSeq, "cause_parent", rec.Cause)
+	if rec.Cause != "" {
+		return nil // no decision is about the two children
+	}
 	r.audit("duplicate_decision_applied", "kg", kg.String(), "definition_set", d.Set, "pair", d.Row.Pair, "verdict", d.Row.Verdict, "reason_length", utf8.RuneCountInString(d.Row.Reason))
 	return r.setApply(ctx, kg, d, ApplyApplied, differingProblems(plan.Differing))
 }
@@ -157,8 +174,8 @@ func differingProblems(list []Differing) []ApplyProblem {
 
 // recoverMerge finishes a merge whose batch was applied and whose record was not written (the server died between): the identity history says the object went into the
 // survivor, so the record is written from it.
-func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, pair [2]graph.ObjectID, sum *Summary) error {
-	s, rr := pair[0], pair[1]
+func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, m pendingMerge, sum *Summary) error {
+	s, rr := m.survivor, m.absorbed
 	events, err := snap.IdentityEvents(ctx)
 	if err != nil {
 		return err
@@ -168,11 +185,15 @@ func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision
 		if e.Kind != graph.EventMerge || e.Retired != rr || e.Into != s {
 			continue
 		}
-		rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: e.Seq}
+		rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: e.Seq, Cause: m.cause}
 		if err := r.Ledger.Merged(ctx, kg, rec); err != nil {
 			return err
 		}
 		sum.Merged++
+		if m.cause != "" {
+			sum.Collided++
+			return r.recontext(ctx, kg, rec, sum)
+		}
 		return r.setApply(ctx, kg, d, ApplyApplied, nil)
 	}
 	return r.refuse(ctx, kg, d, ProblemMergeRefused, "object_gone", sum)

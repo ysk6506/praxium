@@ -306,6 +306,29 @@
             "description": "How many resources.",
             "minimum": 0
           },
+          "waiting": {
+            "type": "array",
+            "description": "The rows of the whole KG that wait for a source that is not collected yet, by the source waited for and the reason it is not collected: the sum over the newest report of every source (a row that waits for two sources is in both). Empty when nothing waits. Only for a caller who sees the whole KG.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_id": {
+                  "type": "string",
+                  "description": "The source waited for."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why it is not collected, as in the waiting_sources of a run report."
+                },
+                "rows": {
+                  "type": "integer",
+                  "description": "How many rows wait for it.",
+                  "minimum": 0
+                }
+              },
+              "required": ["source_id", "reason", "rows"]
+            }
+          },
           "by_state": {
             "type": "object",
             "description": "How many are in each state.",

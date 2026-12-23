@@ -952,9 +952,16 @@
           },
           "trigger": {
             "type": "string",
-            "enum": ["manual", "schedule", "push", "refresh", "webhook_signal"],
+            "enum": [
+              "manual",
+              "schedule",
+              "push",
+              "refresh",
+              "webhook_signal",
+              "duplicate_decision"
+            ],
             "x-open-enum": true,
-            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run)."
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run), and duplicate_decision the server's own run after a decision about duplicates, which reads no source and computes again what the decision touched."
           },
           "trigger_ref": {
             "type": ["string", "null"],

@@ -127,7 +127,7 @@ func (r *identRun) decideRange(ctx context.Context, tx *sql.Tx, lo, hi int64) er
 		// be a line for every record of a chain)
 		c := &st.Counts
 		leave := unitStep{"leave the records of the groups that are not whole", "WITH " + leftSQL(st.Unsettled, neighbors) +
-			"up AS (SELECT DISTINCT sk.rid, sk.feed_no FROM sk JOIN gone ON gone.label = sk.label) " + refUnresolved("up"), []*int{&c.Unsettled, &c.Unresolved}, false}
+			"up AS (SELECT DISTINCT sk.rid, sk.feed_no FROM sk JOIN gone ON gone.label = sk.label) " + refUnresolved("up"), []*int{&c.Unsettled}, false}
 		before := c.Unsettled
 		if err := r.run(ctx, tx, leave, lo, hi); err != nil {
 			return err
@@ -183,7 +183,7 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 			" JOIN kt ON kt.type_no = s.type_no AND kt.ctx_no = s.ctx_no AND kt.sig_hash = s.sig_hash WHERE hx.hit IS NULL " +
 			"GROUP BY s.rid, s.feed_no HAVING max(kt.c) = 1 AND count(DISTINCT kt.obj) = 1", nil, false},
 		{"bind the new keys", r.newKeysSQL(pl), []*int{&c.NewKeys, &c.Dropped}, true},
-		{"leave the records that are not bound", r.unboundSQL(pl), []*int{&c.Unresolved}, false},
+		{"leave the records that are not bound", r.unboundSQL(pl), nil, false},
 	}
 }
 

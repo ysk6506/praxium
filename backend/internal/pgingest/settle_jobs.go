@@ -150,6 +150,9 @@ func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 	if err := r.census(ctx, tx); err != nil {
 		return err
 	}
+	if r.marks.Decision {
+		return nil
+	}
 	if _, err := r.exec(ctx, tx, "write the definition set the source applied", "UPDATE "+pgschema.TableSourceState+" AS s SET applied_definition_set = $2, "+
 		pgschema.ColAppliedRules+" = $3 WHERE s."+pgschema.ColSrcNo+" = $1", r.srcNo, r.defSet, r.marks.Rules); err != nil {
 		return err

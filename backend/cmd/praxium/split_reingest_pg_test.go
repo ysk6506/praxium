@@ -72,6 +72,8 @@ type splServer struct {
 	// c is the third source, for the tests that have one (splStartWith); r is the rig whose folder holds the definitions
 	c *splAPI
 	r *srkRig
+	// args are the flags the server was started with, to start it again
+	args []string
 }
 
 const (
@@ -145,15 +147,24 @@ func splStartWith(t *testing.T, definitionB func(b *splAPI) (source, mapping str
 	if c != nil {
 		r.srkPutToken("sec_c", "src_c", c.hostPort(), srkTok3)
 	}
+	s := splBoot(t, r)
+	s.a, s.b, s.c = a, b, c
+	return s
+}
+
+// splBoot starts the server on a new database for the definitions and the tokens the rig holds.
+func splBoot(t *testing.T, r *srkRig) *splServer {
+	t.Helper()
 	dsn := pgstore.NewTestDatabase(t)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s, clock := splServe(t, "-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile,
-		"-instance-name", "spl-owner-0", "-dev-roles", "viewer,editor,approver,operator,ingester", "-solo-approval")
-	return &splServer{irwServer: s, clock: clock, a: a, b: b, c: c, db: db, dsn: dsn, r: r}
+	args := []string{"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile,
+		"-instance-name", "spl-owner-0", "-dev-roles", "viewer,editor,approver,operator,ingester,admin", "-solo-approval"}
+	s, clock := splServe(t, args...)
+	return &splServer{irwServer: s, clock: clock, db: db, dsn: dsn, r: r, args: args}
 }
 
 // splServe is irwServe with the clock of the server given back: the clock of these tests stands still, so the limit of the calls of an account (ADR-0184) never fills up
@@ -186,7 +197,7 @@ func splServe(t *testing.T, args ...string) (*irwServer, *kernel.ManualClock) {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
-	t.Cleanup(func() {
+	s.stop = sync.OnceFunc(func() {
 		cancel()
 		select {
 		case <-done:
@@ -194,6 +205,7 @@ func splServe(t *testing.T, args ...string) (*irwServer, *kernel.ManualClock) {
 			t.Error("the server did not stop")
 		}
 	})
+	t.Cleanup(s.stop)
 	return s, clock
 }
 
@@ -483,8 +495,18 @@ func (s *splServer) splAppliedOf(t *testing.T, objectType, kind string, n int) {
 				c++
 			}
 		}
-		return c >= n
+		return c >= n && s.splComputed(t)
 	})
+}
+
+// splComputed says whether the range of every merge and split was computed again: a decision is applied when it was (ADR-0265).
+func (s *splServer) splComputed(t *testing.T) bool {
+	t.Helper()
+	var left int
+	if err := s.db.QueryRow(`SELECT count(*) FROM dup_merge WHERE NOT COALESCE(recomputed, false)`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	return left == 0
 }
 
 // splDecide proposes the decision about the pair of a candidate; the server approves a proposal of its one person, so the answer says it is merged.

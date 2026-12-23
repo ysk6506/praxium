@@ -71,9 +71,8 @@ func (r *Reconciler) recontext(ctx context.Context, kg graph.KGID, rec MergeReco
 		return err
 	}
 	sum.Recontexted += res.Lines
-	sum.Raised += res.Pairs
 	if res.Lines > 0 || res.Pairs > 0 {
-		r.audit("identity_merge_children_found_again", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "lines_made", res.Lines, "pairs_raised", res.Pairs)
+		r.audit("identity_merge_children_found_again", "kg", kg.String(), "survivor", rec.Survivor, "absorbed", rec.Absorbed, "lines_made", res.Lines, "pairs_to_merge", res.Pairs)
 	}
 	return nil
 }

@@ -18,10 +18,6 @@ const (
 	StateStale   = "stale"
 )
 
-// EvidenceSameKeyUnderMergedParents is the reason of a candidate that a merge of parents raised: the two objects are children of the two parents that were merged and have the same
-// key under the survivor, so a source that names the parent finds one of them and not the other (ADR-0263). It is no value of an object: the candidate has no hash with it.
-const EvidenceSameKeyUnderMergedParents = "same_key_under_merged_parents"
-
 // VerdictDecided is the verdict of a pair a person decided that the scan never found: there is no evidence to show, only the decision.
 const VerdictDecided = "none"
 
