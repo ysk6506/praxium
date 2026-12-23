@@ -19,7 +19,7 @@ var identityListDef = &listDef{
 	filters:   map[string][]string{"kind": {"equals"}, "object_id": {"equals"}},
 	sorts:     []string{"change_seq"},
 	defSort:   []string{"-change_seq"},
-	outFields: []string{"event_id", "kind", "change_seq", "object_type", "retired", "into", "links_moved", "revertible"},
+	outFields: []string{"event_id", "kind", "change_seq", "object_type", "retired", "into", "links_moved", "revertible", "cause"},
 }
 
 func identityEventRoutes() []routeSpec {

@@ -28,6 +28,13 @@ type IdentityEventItem struct {
 	Reverted bool
 	// KeyLines are the key lines of the merge, each with the object the split gives it to (the read of one event of a merge that can be reverted).
 	KeyLines []duplicates.KeyLine
+	// ForParentMerge says the merge is the one of two children that the merge of their parents made (ADR-0265): no decision is about the two.
+	ForParentMerge bool
+}
+
+// IdentityEventCauses is what a book of the history also gives: of the merges at the change numbers, the ones a merge of parents made.
+type IdentityEventCauses interface {
+	MergeCauses(ctx context.Context, kg graph.KGID, seqs []int64) (map[int64]string, error)
 }
 
 // IdentityEventListInput is a list of events: the filters and where the page before it ended (the id of the last event).
@@ -174,7 +181,34 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 		}
 		out = append(out, it)
 	}
+	if p := s.eventCauses(ctx, req, out); p != nil {
+		return nil, nil, p
+	}
 	return out, meta, nil
+}
+
+// eventCauses marks the merges that a merge of parents made.
+func (s *Service) eventCauses(ctx context.Context, req Request, items []IdentityEventItem) *Problem {
+	book, ok := s.Duplicates.(IdentityEventCauses)
+	if !ok || len(items) == 0 {
+		return nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return p
+	}
+	seqs := make([]int64, len(items))
+	for i, it := range items {
+		seqs[i] = it.Event.Seq
+	}
+	causes, err := book.MergeCauses(ctx, kg, seqs)
+	if err != nil {
+		return s.Refuse(req, err)
+	}
+	for i := range items {
+		items[i].ForParentMerge = items[i].Event.Kind == graph.EventMerge && causes[items[i].Event.Seq] != ""
+	}
+	return nil
 }
 
 // readEnds are the two objects of an event as the caller reads them: the absorbed object of a merge as it stood before the merge, and the survivor, when it went into another
@@ -295,6 +329,9 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 	retired, into := duplicateObject(it.Event.Retired.String(), it.Objects[0], ""), duplicateObject(it.Event.Into.String(), it.Objects[1], "")
 	out := map[string]any{"event_id": it.ID, "kind": string(it.Event.Kind), "change_seq": it.Event.Seq, "object_type": it.TypeName, "retired": retired, "into": into,
 		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted}
+	if it.ForParentMerge {
+		out["cause"] = "parent_merge"
+	}
 	if full {
 		out["link_map"] = moved
 		if len(it.KeyLines) > 0 {

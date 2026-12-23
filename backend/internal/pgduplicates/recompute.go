@@ -84,3 +84,29 @@ func markText(stmt, schema, scope string) string {
 		"{IDENT}", n(pgschema.RefRoleIdentity), "{FROM}", n(pgschema.RefRoleLinkFrom), "{TO}", n(pgschema.RefRoleLinkTo),
 		"{RESOLVED}", n(pgschema.RefResolved), "{UNRESOLVED}", n(pgschema.RefUnresolved)).Replace(stmt)
 }
+
+// MergeCauses are, of the merges applied at the change numbers given, the ones a merge of parents made: the absorbed parent by the change number.
+func (s *Store) MergeCauses(ctx context.Context, kg graph.KGID, seqs []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	list := make([]string, len(seqs))
+	for i, n := range seqs {
+		list[i] = strconv.FormatInt(n, 10)
+	}
+	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+		rows, e := tx.QueryContext(ctx, `SELECT merge_seq, cause FROM dup_merge WHERE kg_id = $1 AND cause IS NOT NULL AND merge_seq = ANY($2::bigint[])`, kg.String(), textArray(list))
+		if e != nil {
+			return e
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var seq int64
+			var cause string
+			if e := rows.Scan(&seq, &cause); e != nil {
+				return e
+			}
+			out[seq] = cause
+		}
+		return rows.Err()
+	})
+	return out, pgconn.DBErr(err, "read why merges were made")
+}

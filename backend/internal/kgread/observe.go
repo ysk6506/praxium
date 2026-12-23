@@ -313,7 +313,11 @@ func summaryOf(v observe.HealthView, matching int, byKind map[string]int) map[st
 	for _, st := range healthStates {
 		states[st] = v.ByState[st]
 	}
-	return map[string]any{"total": len(v.Rows), "by_state": states, "matching": matching, "by_kind": byKind}
+	out := map[string]any{"total": len(v.Rows), "by_state": states, "matching": matching, "by_kind": byKind}
+	if v.Waiting != nil {
+		out["waiting"] = v.Waiting
+	}
+	return out
 }
 
 // HealthSummary is the summary of the health the caller sees, in the form the question health gives it (total, by_state, matching, by_kind): REST and the tool

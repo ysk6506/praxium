@@ -10799,10 +10799,11 @@
         "description": "Two objects of one type that may be one thing. The scan found them by evidence (ADR-0242); it never merges them. A caller sees a candidate only when it reads both objects.",
         "properties": {
           "apply_state": {
-            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applied: done. Empty when no decision asks anything.",
+            "description": "How far the application of the decision is, in the list and in the read of one candidate. waiting_for_lease: an ingest run holds the lease of the KG. too_large: the absorbed object has more links than merge_max_links. blocked: the merge or the split was refused (see problems; a split refused with key_origin_unclear lists the key lines to give in key_assignments). decision_contradicted: a pair decided to be different has a strong key in common now. applying: the decision is applied and the values, links and identifiers it touches are being computed again from the records; a read in between may show the ones from before. applied: done. Empty when no decision asks anything.",
             "enum": [
               "",
               "waiting_for_lease",
+              "applying",
               "applied",
               "too_large",
               "blocked",
@@ -14948,6 +14949,33 @@
             "description": "How many resources.",
             "minimum": 0,
             "type": "integer"
+          },
+          "waiting": {
+            "description": "The rows of the whole KG that wait for a source that is not collected yet, by the source waited for and the reason it is not collected: the sum over the newest report of every source (a row that waits for two sources is in both). Empty when nothing waits. Only for a caller who sees the whole KG.",
+            "items": {
+              "properties": {
+                "reason": {
+                  "description": "Why it is not collected, as in the waiting_sources of a run report.",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "How many rows wait for it.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "source_id": {
+                  "description": "The source waited for.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_id",
+                "reason",
+                "rows"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -15078,6 +15106,14 @@
       "IdentityEvent": {
         "description": "A merge, a split or a revival of an object (kg-model 10.4). The history is never rewound.",
         "properties": {
+          "cause": {
+            "description": "Present only on a merge no decision asked for: parent_merge for two children with one key that were merged because their parents were (a split of the parents gives them back). The list may grow: a client keeps a value it does not know.",
+            "enum": [
+              "parent_merge"
+            ],
+            "type": "string",
+            "x-open-enum": true
+          },
           "change_seq": {
             "description": "The change number the event was written at.",
             "type": "integer"
@@ -26081,13 +26117,14 @@
             "type": "array"
           },
           "trigger": {
-            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run).",
+            "description": "What started the run (the list may grow: a client keeps a value it does not know); manual is a person's call of this API or of the command line, push an envelope that was received (or a webhook of the kind records), refresh a targeted read of the records a call named, and webhook_signal a signal of a receiving webhook of the kind signal (the run reads the source again; signals that came while a run was going on or soon after one are one run), and duplicate_decision the server's own run after a decision about duplicates, which reads no source and computes again what the decision touched.",
             "enum": [
               "manual",
               "schedule",
               "push",
               "refresh",
-              "webhook_signal"
+              "webhook_signal",
+              "duplicate_decision"
             ],
             "type": "string",
             "x-open-enum": true

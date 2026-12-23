@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -136,4 +138,19 @@ func TestCvgASplitGivesTheValuesTheSourceSaysNow(t *testing.T) {
 	s.splApplied(t, "split", 1)
 	s.splIs(t, "just after the split", idS, "src_a", "name=srvA1", "manufacturer=Acme", "serial_number=SNA-1", "hostname=", "system_uuid=")
 	s.splIs(t, "just after the split", idR, "src_b", "name=srvB2", "manufacturer=", "hostname=gpu-b1x.example.test", "system_uuid=uuid-b1")
+}
+
+// The rows of the whole KG that wait for a source that is not collected are told by one read of the KG, and are gone from it once the source is collected.
+//
+// [REQ-2020]
+func TestCvgTheHealthOfTheKgTellsTheRowsThatWait(t *testing.T) {
+	s := mprUp(t, mprChildren)
+	s.splRun(t, "src_c")
+	waiting := func() string {
+		a := s.splCall(t, "GET", "/v1/kgs/main/health", "", "")
+		return fmt.Sprint(irwAt(a.doc, "meta", "summary", "waiting"))
+	}
+	splWait(t, "the health tells what waits", nil, func() bool { return strings.Contains(waiting(), "source_id:src_a") })
+	s.splRun(t, "src_a")
+	splWait(t, "the source that was collected is not waited for", nil, func() bool { return !strings.Contains(waiting(), "source_id:src_a") })
 }
