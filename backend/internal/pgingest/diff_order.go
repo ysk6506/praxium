@@ -122,6 +122,15 @@ func (r *diffRun) analyzeOrder(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+// analyzeDiff measures the difference once every row of it is written and before a chunk of it is read. The database takes the statistics of a table by itself at any moment of a long
+// step, and statistics taken while only the first chunk was there make the read of a chunk a read of every row (ADR-0265).
+func (r *diffRun) analyzeDiff(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "ANALYZE "+r.sp.Ref(pgschema.TableIngestDiff)); err != nil {
+		return dbErr(err, "measure the difference")
+	}
+	return nil
+}
+
 // nextPlanned moves the order to the next kind and type of the plan, or to the print when there is none.
 func (r *diffRun) nextPlanned(ctx context.Context, tx *sql.Tx) error {
 	var kind, typ int16
@@ -131,7 +140,7 @@ func (r *diffRun) nextPlanned(ctx context.Context, tx *sql.Tx) error {
 	err := tx.QueryRowContext(ctx, q, r.st.Kind, r.st.Type).Scan(&kind, &typ, &lines)
 	if isNoRows(err) {
 		r.st.Phase = ingest.DiffPhasePrint
-		return nil
+		return r.analyzeDiff(ctx, tx)
 	}
 	if err != nil {
 		return dbErr(err, "find the next kind and type of the plan")

@@ -93,6 +93,8 @@ func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond
 	if dormant == "" {
 		return nil
 	}
+	// only the records of the run's own source: a report counts its run's range (ADR-0265)
+	dormant = "x.src_no = " + strconv.FormatInt(r.srcNo, 10) + " AND " + dormant
 	// a record that the run received again is a record of the run: its wait is set aside and counted by the computation, so it is not counted here as well (ADR-0264 decision 2)
 	query := "SELECT x.src_no, (x.role IN (" + strconv.Itoa(int(pgschema.RefRoleLinkFrom)) + ", " + strconv.Itoa(int(pgschema.RefRoleLinkTo)) + ")), x.def_no, " +
 		"count(DISTINCT (x.dataset_no, x.key)) FROM " + ref + " x WHERE " + dormant + " AND x.src_no = ANY(" + srcs + ") AND " + strings.ReplaceAll(cond, "(src_no,", "(x.src_no,") +

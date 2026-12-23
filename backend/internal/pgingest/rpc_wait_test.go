@@ -57,12 +57,11 @@ func TestRpcALineThatWaitsForAParentIsCountedOnceAsUnresolvedAndAsWaitingAndNotA
 	}
 }
 
-// What waits is counted for the whole KG and what is unresolved for the source of the run: the lines of another source that wait for the same source are waiting in the report of a
-// run that does not read them, and they are not its unresolved lines. So the unresolved lines of a source are its problems of the code (none here) and its own lines that went to
-// waiting, and the waiting count is that and the lines of the other sources that the run left unread.
+// What waits and what is unresolved are both counted for the source of the run (ADR-0265): the lines of another source that wait for the same source are in neither number of this
+// run's report. So the unresolved lines of a source are its problems of the code (none here) and its own lines that went to waiting.
 //
 // [REQ-1997]
-func TestRpcTheWaitingOfAReportCountsTheLinesOfOtherSourcesThatItsUnresolvedDoesNotCount(t *testing.T) {
+func TestRpcTheWaitingOfAReportDoesNotCountTheLinesOfOtherSources(t *testing.T) {
 	k := rpcWaitWorld(t)
 	other := prkRun(t, k.vb, rpcLimits("M1,slurm,c9,P9,quota"), 0).Report
 	if n, p, w := rpcFigures(other); n != 1 || p != 0 || w != 1 {
@@ -70,15 +69,15 @@ func TestRpcTheWaitingOfAReportCountsTheLinesOfOtherSourcesThatItsUnresolvedDoes
 	}
 	r := prkRun(t, k.va, rpcLimits("L1,slurm,c1,P1,quota"), 1).Report
 	n, p, w := rpcFigures(r)
-	if n != 1 || p != 0 || w != 2 {
-		t.Errorf("the run of the first source: %d unresolved, %d problems, %d waiting; want 1, 0 and 2 (its own line and the line of the other source)", n, p, w)
+	if n != 1 || p != 0 || w != 1 {
+		t.Errorf("the run of the first source: %d unresolved, %d problems, %d waiting; want 1, 0 and 1 (its own line)", n, p, w)
 	}
 	if got := n - p; got != 1 {
 		t.Errorf("the own lines that went to waiting are %d, wanted 1", got)
 	}
 	// the same again: nothing grows
 	r = prkRun(t, k.va, rpcLimits("L1,slurm,c1,P1,quota"), 2).Report
-	if n, p, w := rpcFigures(r); n != 1 || p != 0 || w != 2 {
-		t.Errorf("the run of the first source again: %d unresolved, %d problems, %d waiting; want 1, 0 and 2", n, p, w)
+	if n, p, w := rpcFigures(r); n != 1 || p != 0 || w != 1 {
+		t.Errorf("the run of the first source again: %d unresolved, %d problems, %d waiting; want 1, 0 and 1", n, p, w)
 	}
 }

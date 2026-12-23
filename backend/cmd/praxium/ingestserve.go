@@ -272,6 +272,7 @@ func serveRuns(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on *s
 	closeSources, err := serveSources(ctx, p, d, addr, *on)
 	if err == nil {
 		observing.alertDesk().start() // after the sources: the first heartbeat goes out by what they put together
+		on.dups.start()               // after the sources: the decisions are applied with what they give
 	}
 	if err != nil {
 		closeDups()

@@ -51,13 +51,16 @@ type dupDesk struct {
 	clock  kernel.Clock
 	every  time.Duration
 
+	// begin starts the worker (start).
+	begin func()
+
 	mu      sync.Mutex
 	pending map[string]graph.KGID
 	wake    chan struct{}
 	done    chan struct{}
 }
 
-// serveDuplicates makes the scan over the pool and the store of the KGs, and starts the worker. It gives nil for a store that cannot be scanned (not PostgreSQL). The
+// serveDuplicates makes the scan over the pool and the store of the KGs; the worker starts with start. It gives nil for a store that cannot be scanned (not PostgreSQL). The
 // function it gives stops the worker; the pool is the caller's.
 func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn.Pool, dir string) (*dupDesk, func()) {
 	reader, ok := on.store.(interface {
@@ -76,10 +79,20 @@ func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn
 			return graph.NewApplier(on.store, o.reg(), keys, d.clock, d.ids, graph.Options{Semantic: ingestsvc.Semantic})
 		}
 	}
-	go o.work(stop)
+	var once sync.Once
+	o.begin = func() { once.Do(func() { go o.work(stop) }) }
 	return o, func() {
 		close(stop)
+		once.Do(func() { close(o.done) }) // the worker that was never started
 		<-o.done
+	}
+}
+
+// start starts the worker. The server calls it when the service of the runs is there: what a decision is applied with (setKeys, setValues) comes from that service, and a pass
+// made before it left the decisions, and the merges of an earlier release, unapplied without a word (ADR-0265 decision 5).
+func (o *dupDesk) start() {
+	if o != nil {
+		o.begin()
 	}
 }
 
@@ -201,6 +214,7 @@ func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
 func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 	keysFor := o.keysOf()
 	if o.head == nil || keysFor == nil {
+		o.log.Debug("the decisions about duplicates are not applied: the server has no definitions or does not ingest from sources", slog.String("kg", kg.String()))
 		return
 	}
 	keys, err := keysFor(ctx, kg)
