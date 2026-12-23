@@ -114,6 +114,7 @@ Go 프로그램은 한 번 빌드해 임시 디렉터리에서 실행한다. 인
 
 - 일반 변경: `lint-types`(Biome와 타입), `go-test`(Go 시험을 조각(shard) 여러 개로 나눠 서로 다른 러너에서 동시에 돌린다. 조각 이름은 `backend/ci-shards.json`이 정하고, 조각마다 자기 일회용 PostgreSQL과 커버리지로 돌아 결과를 산출물로 남긴다, ADR-0258), `test`(조각의 결과를 받아 합치고 TypeScript 시험과 커버리지를 실행해, 그 커버리지로 구조 검사 전체를 실행한다). 조각의 결과는 환경 변수 `PRAXIUM_GO_RESULTS`가 가리키는 폴더에서 읽는다. 변수가 없으면 구조 검사가 `go test`를 직접 돌린다(로컬).
 - Go 시험 조각의 계획 다시 만들기(ADR-0258): 시험이 늘거나 조각의 시간이 어긋나면 CI의 산출물 `go-test-<조각>`의 `<조각>.json`을 모두 내려받아 `pnpm tsx harness/src/checks/go-shards.ts plan <json 파일>... --write`를 돌린다. 걸린 시간이 긴 패키지부터 가장 가벼운 조각에 넣는다(조각 개수는 `--shards 5`처럼 바꾼다). `backend/ci-shards.json`에 없는 패키지는 기본 조각에서 돌아 빠지지 않는다. 시험은 이 파일이 가리키는 패키지가 없으면 실패해서 지운 패키지가 계획에 남지 않게 한다. 한 조각만 로컬에서 보려면 `scripts/with-postgres.sh pnpm tsx harness/src/checks/go-shards.ts run <조각> --out <폴더>`를 돌린다.
+- 패키지 하나가 조각 하나를 채우면(ADR-0265): `backend/ci-shards.json`의 `splits`에 패키지, 시험 이름의 식(`tests`, `/` 없이), 조각을 적으면 그 조각은 `-run`으로, 패키지의 원래 조각은 `-skip`으로 돈다. 시험마다 정확히 한 번 돈다. 계획 명령은 `<조각>.json` 옆의 `<조각>.meta.json`에서 부분별 시간을 읽으므로 둘을 같은 폴더에 둔다.
 - `go-sum`: `backend/go.sum`의 줄을 공식 체크섬 데이터베이스에 다시 묻는다(`scripts/verify-go-sum.sh`, ADR-0032). 외부 모듈을 처음 들일 때 데이터베이스를 거치지 않았기 때문이다.
 - 문서(`*.md`)만 바뀐 풀 리퀘스트: `docs`(구조 검사만).
 - `.github/workflows/entropy.yml`은 아무도 푸시하지 않아도 주 1회 구조 검사를 실행한다. 문서는 시간이 지나면 오래된 것이 되고 부채는 기한이 도래한다.

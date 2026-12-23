@@ -9,21 +9,30 @@ enforced_by:
   - backend/internal/pgingest/dfi_stats_test.go
   - backend/cmd/praxium/merged_parent_pg_test.go
   - backend/cmd/praxium/merged_name_pg_test.go
+  - harness/src/checks/go-shards-split.test.ts
   - backend/internal/pgduplicates/ctxmove_test.go
 touches_protected:
+  - harness/src/checks/go-shards.ts
+  - harness/src/checks/go-results.ts
+  - harness/src/checks/go-shards-split.test.ts
+  - docs/design-docs/adr/0258-go-tests-in-ci-run-in-shard-jobs-at-once-and-their-results-are-merged-before-the-structure-checks.md
   - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
   - docs/design-docs/adr/0263-the-children-of-a-parent-that-a-duplicate-merge-absorbed-are-found-again-by-lines-the-merge-adds-and-a-split-takes-away.md
   - docs/design-docs/adr/0264-the-unresolved-count-of-a-report-is-its-own-sources-records-counted-once-at-the-end-and-a-merged-object-shows-the-name-its-winning-value-gives.md
 updates_docs:
   - docs/product-specs/requirements-ingestion.md
+  - docs/product-specs/requirements-operations.md
+  - docs/design-docs/harness-guide.md
 amends:
+  - adr: "0258"
+    what: 한 패키지를 시험 이름으로 두 조각에 나눠 돌릴 수 있다. 두 부분이 한 번씩 돈 패키지는 "두 조각에서 돈 패키지"가 아니고, 그런 조각은 `go test`를 차례로 여러 번 돌리며 조각의 한도는 그 합에 적용된다
   - adr: "0255"
     what: 분리는 두 객체의 값과 링크를 따로 계산해 되돌리지 않고, 영향 범위의 레코드를 다시 읽어 계산한다. 다음 실행에 맡기던 것(하위 개체, 식별자)도 분리 때 끝낸다
   - adr: "0263"
     what: 옮긴 색인 줄은 유지하고, 병합과 분리 뒤에 하위 개체의 링크와 값도 그때 다시 계산한다. 결정 4(같은 키의 자식은 후보로 올려 사람이 정한다)는 뒤집어, 부모와 함께 병합한다
   - adr: "0264"
     what: 결정 3의 waiting은 이 소스의 줄만 센다. 결정 9(레코드를 남는 객체에 걸기)와 결정 10(읽는 쪽에서 사슬 따라가기)은 범위 다시 계산이 대신한다
-decision_hash: eb4ce5d6a7c06006
+decision_hash: 7e8f42715157825d
 ---
 # ADR-0265 병합, 분리, 업그레이드 정리는 영향 범위를 레코드에서 다시 계산해, 빈 KG에서 처음부터 만든 것과 같은 상태로 끝난다
 
@@ -149,6 +158,15 @@ ADR-0263 결정 4는 합친 두 부모 아래에 같은 키의 자식이 따로 
 - `rpc_wait_test.go`: 다른 소스의 줄을 `waiting`에 세지 않는다(결정 7).
 - `ctxmove_test.go`, `merged_parent_pg_test.go`: 합친 부모 아래 같은 키의 자식은 후보로 올리지 않고 합친다.
 - `merged_name_pg_test.go`: 같은 소스의 두 프로세서를 사람이 따로 합치던 것을, 서버를 합치면 함께 합쳐지는 것으로 바꿨다. 어느 서버를 남기든 이름이 같고 다음 실행에도 그대로라는 요구(REQ-1995)는 그대로 본다.
+
+## CI의 Go 시험: 패키지 하나를 시험 이름으로 나눈다
+
+`cmd/praxium` 패키지 하나가 조각 하나를 혼자 채워, 느린 러너에서 701초로 조각의 이른 한도(630초, ADR-0258)를 넘었다. 병합·분리를 확인하는 시험이 늘었고, 이 결정 앞에서도 이 패키지는 413~509초였다. 한도는 올리지 않고 시험도 덜지 않는다.
+
+- `backend/ci-shards.json`의 `splits`에 패키지, 시험 이름의 식(`tests`), 조각을 적는다. 그 조각은 `go test -run <식>`, 패키지의 원래 조각은 `go test -skip <식>`을 돈다. 두 선택은 서로의 나머지라 시험마다 정확히 한 번 돌고, 새 시험도 빠지지 않는다. 식에 `/`가 있으면 둘이 나머지 관계가 아니어서 거절한다.
+- 결과를 합칠 때 나눈 패키지는 두 부분이 한 번씩, 같은 식으로 돌아야 한다. 하나라도 없거나 두 번이거나 식이 다르면 실패다. 커버리지는 지금처럼 구간별로 합치므로 한 번에 돌린 것과 같다.
+- 조각 안의 `go test`는 차례로 돌고, 남은 시간만 다음 실행에 준다(조각의 한도 900초는 그대로).
+- 계획 명령은 조각 기록(`<조각>.meta.json`)의 부분별 시간으로 각 부분을 패키지처럼 나눈다. 조각은 5개로 늘린다.
 
 ## 결과
 

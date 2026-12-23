@@ -10,7 +10,8 @@
  * a developer does (go-cover.ts). This file only reads and merges; it runs nothing but `go list`.
  *
  * A result that cannot be trusted is a problem, never a pass: no shard, a shard of another commit, a shard that failed, a
- * package that no shard ran, a package two shards ran. A package that the plan does not know still runs, in the default
+ * package that no shard ran, a package two shards ran. A package split by the names of its tests (ADR-0265) is run once it has
+ * both its parts, each once and with one expression. A package that the plan does not know still runs, in the default
  * shard (go-shards.ts), and so it is found here like any other.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -20,6 +21,15 @@ import { readEvents, type TestEvent } from "./go-test-json";
 /** The environment variable that names the folder of shard results. */
 export const RESULTS_ENV = "PRAXIUM_GO_RESULTS";
 
+/** One part of a split package that a shard ran (ADR-0265): the tests `-run` or `-skip` matched by the expression. */
+export interface ShardPart {
+  /** The import path of the package. */
+  readonly package: string;
+  readonly mode: "run" | "skip";
+  readonly tests: string;
+  readonly seconds: number;
+}
+
 /** What a shard writes next to its events and its profile. */
 export interface ShardMeta {
   readonly shard: string;
@@ -27,6 +37,8 @@ export interface ShardMeta {
   readonly commit: string;
   /** The import paths the shard gave to `go test`. */
   readonly packages: readonly string[];
+  /** The parts of split packages among them; a package named here did not run whole. */
+  readonly parts?: readonly ShardPart[];
   /** The time of the shard's `go test`, in seconds. */
   readonly seconds: number;
   /** `go test` ended with status 0. */
@@ -111,6 +123,8 @@ interface Gathered {
   profiles: string[];
   /** The shard that ran each package. */
   owner: Map<string, string>;
+  /** The parts of split packages that ran, by package, each with its shard. */
+  parts: Map<string, (ShardPart & { shard: string })[]>;
   problems: string[];
 }
 
@@ -147,12 +161,42 @@ function gather(into: Gathered, dir: string, name: string, head: string | undefi
   into.byShard.set(meta.shard, [...stream.events]);
   into.plain.push(...stream.plain);
   into.profiles.push(readFileSync(`${base}.cover`, "utf8"));
-  for (const pkg of packagesRun(stream.events)) {
+  const ran = packagesRun(stream.events);
+  for (const part of meta.parts ?? []) {
+    if (!ran.delete(part.package) && !into.parts.has(part.package)) continue;
+    const seen = into.parts.get(part.package) ?? [];
+    into.parts.set(part.package, [...seen, { ...part, shard: meta.shard }]);
+  }
+  for (const pkg of ran) {
     const other = into.owner.get(pkg);
     if (other !== undefined && other !== meta.shard)
       into.problems.push(`package ${pkg} ran in the shards ${other} and ${meta.shard}`);
     into.owner.set(pkg, meta.shard);
   }
+}
+
+/** What is wrong with the parts of a split package: it must have run each of its two parts once, with one expression. */
+function partProblems(pkg: string, parts: readonly (ShardPart & { shard: string })[]): string[] {
+  const out: string[] = [];
+  for (const mode of ["run", "skip"] as const) {
+    const of = parts.filter((p) => p.mode === mode);
+    if (of.length === 0) out.push(`package ${pkg} is split, and no shard ran its -${mode} part`);
+    if (of.length > 1)
+      out.push(
+        `package ${pkg} ran its -${mode} part in the shards ${of.map((p) => p.shard).join(" and ")}`,
+      );
+  }
+  if (new Set(parts.map((p) => p.tests)).size > 1)
+    out.push(`package ${pkg} was split by different expressions, so a test may not have run`);
+  return out;
+}
+
+/** What is wrong with the split packages of the gathered results. */
+function splitProblems(got: Gathered): string[] {
+  return [...got.parts].flatMap(([pkg, parts]) => [
+    ...(got.owner.has(pkg) ? [`package ${pkg} ran whole and in parts`] : []),
+    ...partProblems(pkg, parts),
+  ]);
 }
 
 /**
@@ -176,13 +220,15 @@ export function collectResults(
     plain: [],
     profiles: [],
     owner: new Map(),
+    parts: new Map(),
     problems:
       names.length === 0
         ? [`no shard left its results in ${dir} (the files <shard>.meta.json)`]
         : [],
   };
   for (const name of names) gather(got, dir, name, head);
-  const missing = (expected ?? []).filter((pkg) => !got.owner.has(pkg));
+  got.problems.push(...splitProblems(got));
+  const missing = (expected ?? []).filter((pkg) => !got.owner.has(pkg) && !got.parts.has(pkg));
   if (missing.length > 0)
     got.problems.push(
       `no shard has a result for ${missing.length} package(s): ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ", …" : ""}`,
