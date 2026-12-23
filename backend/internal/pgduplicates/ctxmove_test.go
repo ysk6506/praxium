@@ -394,11 +394,11 @@ func TestCmvTheLinesOfTheGrandchildrenOfAMergedObjectAreNotTouched(t *testing.T)
 
 var _ = pgduplicates.NewStore
 
-// Three servers merged one after the other, each with a processor of one key (socket 0): the merges raise a pair each (the processor under the survivor and the one of the server
-// absorbed), so a person decides two pairs for three processors, one at a time, and nothing is merged or made by the pass (ADR-0264, the guide of the operation).
+// Three servers merged one after the other, each with a processor of one key (socket 0): each merge of servers merges the processor of the absorbed one into the survivor's, so
+// the three are one as their key says (ADR-0265).
 //
 // [REQ-1989]
-func TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreRaisedAsTwoPairs(t *testing.T) {
+func TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreOneProcessor(t *testing.T) {
 	r := newRig(t)
 	a, b := r.bySerial("SN-1", "192.0.2.10"), r.byName("srv-1.example.test", "192.0.2.11")
 	c := r.byName("srv-2.example.test", "192.0.2.12")
@@ -422,21 +422,26 @@ func TestCmvThreeChildrenOfOneKeyUnderThreeMergedServersAreRaisedAsTwoPairs(t *t
 		j, _, _ := r.cmvDecide(from, b, b)
 		j.rows.Set(j.row("same"))
 		sum, err := j.job.Pass(r.ctx, r.kg.ID)
-		if err != nil || sum.Merged != 1 || sum.Collided != 1 || sum.Recontexted != 0 {
-			t.Fatalf("the merge of %s: %+v %v, wanted one merge and one pair raised", from.Name, sum, err)
+		if err != nil || sum.Merged != 2 || sum.Collided != 1 || sum.Recontexted != 0 {
+			t.Fatalf("the merge of %s: %+v %v, wanted the merge of the servers and the one of their processors", from.Name, sum, err)
 		}
 		store = j.store
 	}
-	cpu, _ := r.fx.Reg.ObjectTypeByName("Cpu")
 	survivor := ids["cpu of "+b.Name]
+	recs, err := store.Records(r.ctx, r.kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged := map[string]string{}
+	for _, rec := range recs {
+		merged[rec.Absorbed] = rec.Survivor
+	}
 	for _, other := range []string{a.Name, c.Name} {
-		x, y := duplicates.Pair(survivor, ids["cpu of "+other])
-		got, ok, err := store.Get(r.ctx, r.kg.ID, duplicates.CandidateID(cpu.ID.String(), x, y))
-		if err != nil || !ok || got.State != duplicates.StateOpen {
-			t.Errorf("the processor of %s and the one under the survivor are not an open pair: %+v %v %v", other, got, ok, err)
+		if got := merged[ids["cpu of "+other].String()]; got != survivor.String() {
+			t.Errorf("the processor of %s went into %q, wanted the one under the survivor %s", other, got, survivor)
 		}
 	}
-	if n := len(r.cmvLinesOf(survivor)); n != 1 {
-		t.Errorf("the processor under the survivor has %d lines, wanted its own only", n)
+	if n := len(r.cmvLinesOf(survivor)); n < 1 {
+		t.Errorf("the processor under the survivor has %d lines, wanted at least its own", n)
 	}
 }

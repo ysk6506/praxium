@@ -69,8 +69,7 @@ func fixMarks(ctx context.Context, tx *sql.Tx, sp pgschema.Space, l ingest.RunLe
 		"'first', s.applied_definition_set IS NULL, "+
 		"'set_changed', s.applied_definition_set IS NOT NULL AND "+setChangedSQL+", "+
 		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
-		"'decision', r."+pgschema.ColTrigger+" = '"+ingest.TriggerDecision+"', "+
-		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
+		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1)) || CASE WHEN r."+pgschema.ColTrigger+" = '"+ingest.TriggerDecision+"' THEN '{\"decision\": true}'::jsonb ELSE '{}'::jsonb END) FROM "+state+
 		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)
 	if err != nil {
 		return runMarks{}, dbErr(err, "keep the marks of the source")

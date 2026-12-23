@@ -29,15 +29,6 @@ func rclCtxParent(h string) string {
 	return "(('x' || encode(substring(" + h + " from 9 for 8), 'hex'))::bit(64)::bigint)"
 }
 
-// rclCtxLive is the live object that stands for the parent (the expression p) of a context's end: the parent itself, or, when it was merged into another object (and that one into a
-// third), the last of them. The reference of a child that the run only reads again keeps the number of the parent it was made with, so a link of the child ends at the object that holds
-// what was merged, as the link of a key does (ADR-0255 decision 3, rclLiveSQL). It has no row when no live object stands for the parent, and the parent stays what it was.
-func rclCtxLive(p string) string {
-	return "WITH RECURSIVE f(obj, n) AS (SELECT " + p + ", 0 UNION ALL SELECT m.into_obj_no, f.n + 1 FROM f JOIN {obj} x ON x.obj_no = f.obj AND x.retired_seq IS NOT NULL " +
-		"CROSS JOIN LATERAL (SELECT e.event_kind, e.into_obj_no FROM {idev} e WHERE e.retired_obj_no = f.obj ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) m " +
-		"WHERE m.event_kind = 'merge' AND f.n < 64) SELECT o.obj_no FROM f JOIN {obj} o ON o.obj_no = f.obj AND o.retired_seq IS NULL ORDER BY f.n DESC LIMIT 1"
-}
-
 func rclCtxSeveral(h string) string { return "(get_byte(" + h + ", 0) = 1)" }
 
 // ctxKeys is the keys of the context's definitions, as the CTE ckeys: the source, the feed, the place of the key in the feed's keys, which of the
