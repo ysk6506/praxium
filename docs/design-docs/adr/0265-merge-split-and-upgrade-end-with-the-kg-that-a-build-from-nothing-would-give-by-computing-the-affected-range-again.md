@@ -8,6 +8,7 @@ enforced_by:
   - backend/internal/pgingest/rpc_own_test.go
   - backend/internal/pgingest/dfi_stats_test.go
   - backend/cmd/praxium/merged_parent_pg_test.go
+  - backend/cmd/praxium/merged_name_pg_test.go
   - backend/internal/pgduplicates/ctxmove_test.go
 touches_protected:
   - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
@@ -22,7 +23,7 @@ amends:
     what: 옮긴 색인 줄은 유지하고, 병합과 분리 뒤에 하위 개체의 링크와 값도 그때 다시 계산한다. 결정 4(같은 키의 자식은 후보로 올려 사람이 정한다)는 뒤집어, 부모와 함께 병합한다
   - adr: "0264"
     what: 결정 3의 waiting은 이 소스의 줄만 센다. 결정 9(레코드를 남는 객체에 걸기)와 결정 10(읽는 쪽에서 사슬 따라가기)은 범위 다시 계산이 대신한다
-decision_hash: b9e47f6d70e5a204
+decision_hash: eb4ce5d6a7c06006
 ---
 # ADR-0265 병합, 분리, 업그레이드 정리는 영향 범위를 레코드에서 다시 계산해, 빈 KG에서 처음부터 만든 것과 같은 상태로 끝난다
 
@@ -142,6 +143,12 @@ ADR-0263 결정 4는 합친 두 부모 아래에 같은 키의 자식이 따로 
 - 실행의 `trigger`에 `duplicate_decision`이 더해진다. 소스의 실행 목록에 이 실행이 보인다.
 - 부모를 합치면 같은 키의 자식이 후보로 오르지 않고 합쳐진다.
 - 합친 객체에 같은 종류의 식별자가 둘이면 병합 적용이 끝날 때 하나만 남고, 분리하면 다시 생긴다.
+
+## 요구사항이 바뀌어 기대를 고친 시험
+
+- `rpc_wait_test.go`: 다른 소스의 줄을 `waiting`에 세지 않는다(결정 7).
+- `ctxmove_test.go`, `merged_parent_pg_test.go`: 합친 부모 아래 같은 키의 자식은 후보로 올리지 않고 합친다.
+- `merged_name_pg_test.go`: 같은 소스의 두 프로세서를 사람이 따로 합치던 것을, 서버를 합치면 함께 합쳐지는 것으로 바꿨다. 어느 서버를 남기든 이름이 같고 다음 실행에도 그대로라는 요구(REQ-1995)는 그대로 본다.
 
 ## 결과
 

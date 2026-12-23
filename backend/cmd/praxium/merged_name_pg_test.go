@@ -55,14 +55,14 @@ func TestMnmTheNameOfAMergedServerIsTheSameAfterTheMergeAndAfterEveryRun(t *test
 	}
 }
 
-// Two objects made of records of one source (the processors of the first socket that one source gives by two keys) are merged by a decision, whichever of the two stays, and
-// the name they show is the same, and a run that reads the source again leaves it as it is: the merge asks for the values by the rule a run uses (ADR-0264). The pair is a
-// candidate the key clash of the merged servers raises, so it reaches a person in the product.
+// Two objects made of records of one source (the processors of the first socket that one source gives by two keys) become one when a decision merges their servers
+// (ADR-0265), whichever of the two servers stays, and the name they show is the same, and a run that reads the source again leaves it as it is: a merge asks for the values by
+// the rule a run uses (ADR-0264).
 //
 // [REQ-1995]
 func TestMnmTwoObjectsOfOneSourceKeepTheSameValueWhicheverStaysAndAfterARun(t *testing.T) {
 	var shown []string
-	for _, stays := range []string{"c-1", "u-1"} {
+	for _, stays := range []string{"a-1", "b-1"} {
 		s := mprUp(t, mprKeyClash)
 		s.c.set("/cpus", `{"cpu_id":"c-1","mfr":"Acme","serial":"SN-1","socket":"0","vendor":"Acme"}`)
 		s.c.set("/cpus_u", `{"cpu_id":"u-1","uuid":"uuid-1","socket":"0"}`)
@@ -70,20 +70,26 @@ func TestMnmTwoObjectsOfOneSourceKeepTheSameValueWhicheverStaysAndAfterARun(t *t
 		s.splRun(t, "src_b")
 		ids := s.splServers(t)
 		s.splRunClean(t, "src_c")
-		cpus := s.splList(t, "Cpu")
-		s.splDecide(t, s.splCandidate(t, ids["a-1"], ids["b-1"]), "same", ids["b-1"])
+		s.splDecide(t, s.splCandidate(t, ids["a-1"], ids["b-1"]), "same", ids[stays])
 		s.splApplied(t, "merge", 1)
-		s.splDecide(t, s.splCandidate(t, cpus["c-1"], cpus["u-1"]), "same", cpus[stays])
-		s.splAppliedOf(t, "Cpu", "merge", 2)
-		splWait(t, "one processor is left", nil, func() bool { return s.splCount(t, "Cpu") == 1 })
-		after := s.splGet(t, cpus[stays]).attrs["name"]
-		s.splRunClean(t, "src_c")
-		if again := s.splGet(t, cpus[stays]).attrs["name"]; again != after {
-			t.Errorf("the survivor %s: the name after the merge is %q and after a run %q", stays, after, again)
+		s.splAppliedOf(t, "Cpu", "merge", 1)
+		left := s.splList(t, "Cpu")
+		if len(left) != 1 {
+			t.Fatalf("the processors that are left: %v", left)
+		}
+		var id, after string
+		for _, v := range left {
+			id = v
+			after = s.splGet(t, id).attrs["name"]
+		}
+		// the two records say two names for one processor, which the run tells
+		s.splRunClean(t, "src_c", "source_conflict")
+		if again := s.splGet(t, id).attrs["name"]; again != after {
+			t.Errorf("the server %s stays: the name of the processor after the merge is %q and after a run %q", stays, after, again)
 		}
 		shown = append(shown, after)
 	}
 	if shown[0] != shown[1] {
-		t.Errorf("the name of the merged processor is %q when the first stays and %q when the second does", shown[0], shown[1])
+		t.Errorf("the name of the merged processor is %q when the first server stays and %q when the second does", shown[0], shown[1])
 	}
 }
