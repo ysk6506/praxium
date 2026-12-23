@@ -41,6 +41,36 @@ func NewTestDatabase(tb TB) string {
 	return makeTestDatabase(tb, base, admin, "")
 }
 
+// testServerRolesLock is the key of the advisory lock, in the maintenance database, of the tests that have to do with the roles of
+// the server that may do what a query may not (superuser, CREATEROLE, BYPASSRLS).
+var testServerRolesLock = testTemplateLock("praxium-test-server-roles")
+
+// HoldTestServerRoles returns when no other test of the server holds it, and lets go when the test ends. Roles belong to the
+// cluster, which the test processes of all packages share: a test that makes such a role holds this for as long as the role is
+// there and drops the role before the test ends, and a test that checks that no such role was made holds it while it looks. Then
+// a role of that kind that appears while it looks is of its own doing, and it can compare every one of them and leave none out.
+func HoldTestServerRoles(tb TB) {
+	tb.Helper()
+	_, admin := openTestServer(tb)
+	if admin == nil {
+		return
+	}
+	conn, err := admin.Conn(context.Background())
+	if err == nil {
+		tb.Cleanup(func() { _ = conn.Close() })
+		_, err = conn.ExecContext(context.Background(), `SELECT pg_advisory_lock($1)`, testServerRolesLock)
+	}
+	if err != nil {
+		tb.Fatalf("%s", testServerError("cannot take the lock of the roles of the test server", err))
+		return
+	}
+	tb.Cleanup(func() {
+		if _, err := conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock($1)`, testServerRolesLock); err != nil {
+			tb.Logf("cannot let go of the lock of the roles of the test server")
+		}
+	})
+}
+
 // openTestServer is the DSN of the test server and a handle on its maintenance database, closed when the test ends;
 // a nil handle means the test has failed.
 func openTestServer(tb TB) (string, *sql.DB) {

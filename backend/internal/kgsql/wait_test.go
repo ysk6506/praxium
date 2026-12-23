@@ -91,6 +91,29 @@ func TestAWaitEndsWhenTheRequestEnds(t *testing.T) {
 	}
 }
 
+// waitForSpin waits until the spinning read runs on the database of the case, so that it holds the place of the queries before the crowd comes: how long it
+// takes to get there is a matter of the machine. pg_stat_activity lists every database of the PostgreSQL server, and other packages spin the same text.
+func waitForSpin(t *testing.T, p *pgconn.Pool, over <-chan struct{}) {
+	t.Helper()
+	ctx := context.Background()
+	for {
+		var n int
+		err := p.DB().QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 100000000000%'`+
+			` AND pid <> pg_backend_pid() AND datname = current_database()`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		select {
+		case <-over: // the read is bounded by its time limit, so this wait is too
+			t.Fatal("the spinning read ended before it was seen to run")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 // [REQ-222] [REQ-584]
 // A server with a read pool of two does not stall when many callers come at once: one read takes the place of the queries and holds its connection, and
 // a crowd of waits for a change number and of reads arrives. Every one of them ends in a time the server bounds: a read is told "busy" (429) at once, a wait
@@ -123,7 +146,7 @@ func TestACrowdOfWaitsAndReadsOnASmallPoolEndsWithoutAStall(t *testing.T) {
 		_, _ = exec.Run(ctx, queryexec.Request{Caller: queryexec.Caller{Account: "spinner"}, Path: queryexec.PathSaved, Channel: queryexec.ChannelREST, KGNo: target.No,
 			Grade: model.SensitivityConfidential, SQL: "SELECT count(*) FROM generate_series(1, 100000000000::bigint)", SavedID: "spin", Timeout: 4 * time.Second})
 	}()
-	time.Sleep(500 * time.Millisecond)
+	waitForSpin(t, r.pool, spinning)
 
 	const callers = 150
 	var (

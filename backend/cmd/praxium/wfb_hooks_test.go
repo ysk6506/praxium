@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/httpapi"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
 )
@@ -74,6 +75,8 @@ func wfbSourceRigOf(t *testing.T, hooks string, realClock bool) *wfbRig {
 	s := athServeTuned(t, []string{"-store", "postgres", "-store-dsn-file", path, "-store-data-dir", r.e.dataDir}, nil, nil,
 		func(d *wiring) {
 			d.open = systemOpen
+			// as irwServeWith: with the clock standing still the bucket of the rate never fills again, and the waits of these tests ask over and over
+			d.callLimits = httpapi.Limits{PerSecond: -1}
 			if realClock {
 				d.clock = kernel.SystemClock{}
 			}
