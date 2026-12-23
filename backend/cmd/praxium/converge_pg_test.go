@@ -27,14 +27,16 @@ type cvgCase struct {
 	rd   *cvgReader
 	rng  *kernel.SeededRng
 	data cvgData
-	// merges and splits are the decisions applied so far, kgs the KGs the oracle made
-	merges, splits, kgs int
+	// splits are the splits applied so far, kgs the KGs the oracle made
+	splits, kgs int
 	// absorbed are the records each absorbed object had when it was merged, for the upgrade step
 	absorbed map[string][]string
 	// reads counts the reads of the main KG; opened is when each server record was last read new or changed
 	reads   int
 	opened  map[string]cvgOpened
 	history []string
+	// refused is the dump of the KG before a merge it refused; the order ends there
+	refused []string
 }
 
 func (c *cvgCase) pick(n int) int { return int(c.rng.Uint64() % uint64(n)) }
@@ -146,17 +148,37 @@ func (c *cvgCase) merge(t *testing.T) bool {
 	keep := c.pick(2)
 	survivor, absorbed := pair[keep], pair[1-keep]
 	records, _ := c.s.cvgRecords(t, "main")
+	before := c.s.cvgDump(t, c.rd, "main")
 	body := `{"verdict":"same","reason":"the same chassis, read twice","survivor":"` + survivor + `"}`
 	a := c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-candidates/"+id+":propose", splKeyOf("decide"), body)
 	if a.status != http.StatusCreated || irwAt(a.doc, "data", "state") != "merged" {
 		c.note("merge of %v refused: %d", records[absorbed], a.status)
 		return false
 	}
-	c.note("merge {%s} into {%s}", strings.Join(records[absorbed], " "), strings.Join(records[survivor], " "))
+	what := fmt.Sprintf("merge {%s} into {%s}", strings.Join(records[absorbed], " "), strings.Join(records[survivor], " "))
+	if c.settled(t, id) == "blocked" {
+		// the KG cannot hold the two as one now (e.g. the merged server would stand in two racks): the decision stays and nothing is merged
+		c.note("%s, which the KG refuses", what)
+		c.refused = before
+		return true
+	}
+	c.note("%s", what)
 	c.absorbed[absorbed] = records[absorbed]
-	c.merges++
-	c.s.splApplied(t, "merge", c.merges)
 	return true
+}
+
+// settled waits until the server has applied the decision about the candidate, the computing of the range included, or has refused it, and says which.
+func (c *cvgCase) settled(t *testing.T, id string) (state string) {
+	t.Helper()
+	ask := func() {
+		c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	}
+	splWait(t, "the decision is applied or refused", ask, func() bool {
+		a := c.s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+id, "", "")
+		state, _ = irwAt(a.doc, "data", "apply_state").(string)
+		return state == "applied" || state == "blocked"
+	})
+	return state
 }
 
 // mergedRows are the merges that stand, as survivor and absorbed, in an order that does not depend on the time.
@@ -313,7 +335,12 @@ func (c *cvgCase) step(t *testing.T) string {
 func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
 	t.Helper()
 	c.quiet(t)
-	diff := cvgDiff(c.s.cvgDump(t, c.rd, "main"), c.built(t))
+	want := c.refused
+	if want == nil {
+		want = c.built(t)
+	}
+	// a merge the KG refused is no part of what a build from nothing gives (ADR-0265): all it is held to is that it changed nothing
+	diff := cvgDiff(c.s.cvgDump(t, c.rd, "main"), want)
 	if len(diff) == 0 {
 		return true
 	}
@@ -339,7 +366,7 @@ func TestCvgTheKGIsWhatItWouldBeIfBuiltFromNothingAfterEveryStep(t *testing.T) {
 				return
 			}
 			for step := 1; step <= *cvgSteps; step++ {
-				if what := c.step(t); !c.same(t, seed, step, what) {
+				if what := c.step(t); !c.same(t, seed, step, what) || c.refused != nil {
 					return
 				}
 			}
