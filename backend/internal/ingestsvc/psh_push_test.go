@@ -140,13 +140,7 @@ func TestPshAnEnvelopeThatTheSafeguardsStopWaitsForAPersonAndAnEventThatCameToNo
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting := func(no int64) func() bool {
-		return func() bool {
-			r, err := s.Get(e.ctx, no)
-			return err == nil && r.Stage == string(ingest.RunAwaitingConfirmation)
-		}
-	}
-	svcEventually(t, "the run of the envelope waits for its review", waiting(first.Run))
+	e.svcPaused(first.Run)
 	if e.svcHead(e.kg.ID).Rows != 0 {
 		t.Fatal("the run was applied before its review")
 	}
@@ -156,10 +150,9 @@ func TestPshAnEnvelopeThatTheSafeguardsStopWaitsForAPersonAndAnEventThatCameToNo
 	if err := s.Confirm(e.ctx, first.Run); err != nil {
 		t.Fatal(err)
 	}
-	svcEventually(t, "the confirmed run succeeds", func() bool {
-		r, err := s.Get(e.ctx, first.Run)
-		return err == nil && r.Stage == string(ingest.RunSucceeded)
-	})
+	if d := e.svcAwait(first.Run); d.err != nil || d.res.End.Stage != ingest.RunSucceeded {
+		t.Fatalf("the confirmed run came out as %+v: %v", d.res, d.err)
+	}
 	if e.svcHead(e.kg.ID).Rows == 0 {
 		t.Error("the confirmed run applied nothing: its rows were lost")
 	}
@@ -170,7 +163,7 @@ func TestPshAnEnvelopeThatTheSafeguardsStopWaitsForAPersonAndAnEventThatCameToNo
 	if err != nil {
 		t.Fatal(err)
 	}
-	svcEventually(t, "the run of the other source waits for its review", waiting(one.Run))
+	e.svcPaused(one.Run)
 	if err := s.Discard(e.ctx, one.Run); err != nil {
 		t.Fatal(err)
 	}
