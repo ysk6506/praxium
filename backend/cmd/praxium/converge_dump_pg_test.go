@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/model"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 	"github.com/ysk6506/praxium/backend/internal/pgstore"
@@ -119,8 +120,59 @@ func (s *splServer) cvgDump(t *testing.T, rd *cvgReader, kg string) []string {
 		lines = append(lines, fmt.Sprintf("%s grade=%v basis=%v refs=%v", line, l.Grade, l.Basis, cvgSorted(l.SourceRefs)))
 		lines = append(lines, rd.values("value of "+line, l.Attrs)...)
 	}
+	lines = append(lines, s.cvgKept(t, kg, names)...)
 	sort.Strings(lines)
 	return lines
+}
+
+// cvgKept are the lines of what a KG keeps beside the graph: the problems of the records, the identifiers open on objects a merge closed, and the lines of the
+// identification index of the live objects.
+func (s *splServer) cvgKept(t *testing.T, kg string, names map[graph.ObjectID]string) []string {
+	t.Helper()
+	var id string
+	var no int64
+	if err := s.db.QueryRow(`SELECT kg_id, kg_no FROM kg_catalog WHERE name = $1`, kg).Scan(&id, &no); err != nil {
+		t.Fatal(err)
+	}
+	schema := pgschema.SchemaName(no)
+	of := func(table string) string { return pgschema.Qualified(schema, table) }
+	var out []string
+	add := func(query string, line func(a, b, c string) string, args ...any) {
+		rows, err := s.db.Query(query, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var a, b, c string
+			if err := rows.Scan(&a, &b, &c); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, line(a, b, c))
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(`SELECT ss.source_id, p.key, p.kind FROM `+of(pgschema.TableRecordProblem)+` p JOIN source_state ss ON ss.kg_id = $1 AND ss.src_no = p.src_no`,
+		func(source, key, kind string) string { return "problem of " + source + "/" + key + ": " + kind }, id)
+	add(`SELECT o.ref, i.value, '' FROM `+of(pgschema.TableObjectIdentifier)+` i JOIN `+of(pgschema.TableObject)+` o ON o.obj_no = i.obj_no JOIN dup_merge m ON m.kg_id = $1 AND m.absorbed = o.ref AND m.state = 'merged' WHERE i.seq_to IS NULL AND o.retired_seq IS NOT NULL`,
+		func(_, value, _ string) string { return "identifier open on an object a merge closed: " + value }, id)
+	add(`SELECT o.ref, COALESCE(p.ref, ''), k.type_no || ' ' || encode(k.sig_hash, 'hex') FROM `+of(pgschema.TableObjectKey)+` k JOIN `+of(pgschema.TableObject)+` o ON o.obj_no = k.obj_no
+		LEFT JOIN `+of(pgschema.TableObject)+` p ON p.obj_no = k.ctx_no WHERE o.retired_seq IS NULL`, func(obj, parent, key string) string {
+		named := func(ref string) string {
+			if ref == "" {
+				return ""
+			}
+			oid, err := kernel.ParseID[graph.ObjectKind](ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return names[oid]
+		}
+		return "index " + key + " under " + named(parent) + " -> " + named(obj)
+	})
+	return out
 }
 
 func (rd *cvgReader) typeName(no int) string {
@@ -193,7 +245,12 @@ func cvgIdentifiers(t *testing.T, ctx context.Context, snap graph.Snapshot, id g
 
 // cvgDiff are the lines only one of the two dumps has: "-" for the KG that was kept up to date and "+" for the one built from nothing.
 func cvgDiff(kept, built []string) []string {
-	kept = cvgMoreRefs(kept, built)
+	// a KG keeps the lines of the index of the values its records had before; every line a build from nothing has must be there
+	said := map[string]bool{}
+	for _, l := range built {
+		said[l] = true
+	}
+	kept = slices.DeleteFunc(cvgMoreRefs(kept, built), func(l string) bool { return strings.HasPrefix(l, "index ") && !said[l] })
 	count := map[string]int{}
 	for _, l := range kept {
 		count[l]++

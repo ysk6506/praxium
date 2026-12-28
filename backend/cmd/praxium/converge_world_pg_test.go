@@ -21,6 +21,10 @@ type cvgData struct {
 	// vendor is the maker the third source gives each processor; second is the serial number of the server the processor c-2 stands on.
 	vendor map[string]string
 	second string
+	// socket is the one the processor c-1 sits in: in the one of u-1 the two are one by their key once their servers are merged
+	socket string
+	// gone are the server records that are not in their source now
+	gone map[string]bool
 }
 
 func cvgStart() cvgData {
@@ -36,6 +40,8 @@ func cvgStart() cvgData {
 		},
 		vendor: map[string]string{"c-1": "Acme", "c-2": "Acme", "u-1": "Acme"},
 		second: "SN-1",
+		socket: "0",
+		gone:   map[string]bool{},
 	}
 }
 
@@ -91,10 +97,10 @@ func cvgWithLinks(mapping string) string { return mapping[:len(mapping)-1] + cvg
 // cvgPublish makes the fake sources answer what the data says.
 func (s *splServer) cvgPublish(d cvgData) {
 	var a, b []string
-	for _, r := range d.a {
+	for _, r := range d.records("src_a") {
 		a = append(a, fmt.Sprintf(`{"asset_id":%q,"serial_number":%q,"manufacturer":"Acme","ip":%q,"rf":%q}`, r.asset, r.key, r.ip, r.rf))
 	}
-	for _, r := range d.b {
+	for _, r := range d.records("src_b") {
 		b = append(b, fmt.Sprintf(`{"asset_id":%q,"uuid":%q,"ip":%q,"host":%q,"rf":%q,"rack":%q}`, r.asset, r.key, r.ip, r.host, r.rf, r.rack))
 	}
 	s.a.set("/servers", a...)
@@ -104,7 +110,7 @@ func (s *splServer) cvgPublish(d cvgData) {
 	cpu := func(id, serial, socket string) string {
 		return fmt.Sprintf(`{"cpu_id":%q,"mfr":"Acme","serial":%q,"socket":%q,"vendor":%q}`, id, serial, socket, d.vendor[id])
 	}
-	s.c.set("/cpus", cpu("c-1", "SN-1", "0"), cpu("c-2", d.second, "1"))
+	s.c.set("/cpus", cpu("c-1", "SN-1", d.socket), cpu("c-2", d.second, "1"))
 	s.c.set("/cpus_u", `{"cpu_id":"u-1","uuid":"uuid-1","socket":"2"}`)
 	s.c.set("/deps", `{"dep_id":"d-1","digest":"sha256:0001","mfr":"Acme","serial":"SN-1","strat":"rolling"}`)
 }
@@ -112,7 +118,7 @@ func (s *splServer) cvgPublish(d cvgData) {
 // cvgRun reads a source once into a KG and waits until the run succeeded.
 func (s *splServer) cvgRun(t *testing.T, kg, source string) {
 	t.Helper()
-	a := s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"`+kg+`","source_id":"`+source+`","accept":["first_apply","definitions_changed"]}`)
+	a := s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"`+kg+`","source_id":"`+source+`","accept":["first_apply","definitions_changed","mass_loss"]}`)
 	done := s.splAwait(t, irwRunID(t, a))
 	if irwAt(done.doc, "data", "stage") != "succeeded" {
 		t.Fatalf("the run of %s into %s did not succeed: %s", source, kg, done.text)

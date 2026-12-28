@@ -18,13 +18,14 @@ type cvgOpened struct {
 
 // records are the server records the data holds for a source; the third source has none whose order matters.
 func (d cvgData) records(source string) []cvgRecord {
+	var all []cvgRecord
 	switch source {
 	case "src_a":
-		return d.a
+		all = d.a
 	case "src_b":
-		return d.b
+		all = d.b
 	}
-	return nil
+	return slices.DeleteFunc(slices.Clone(all), func(r cvgRecord) bool { return d.gone[r.asset] })
 }
 
 // read reads a source into the main KG and notes which of its server records the read opened.
@@ -32,6 +33,11 @@ func (c *cvgCase) read(t *testing.T, source string) {
 	t.Helper()
 	c.s.cvgRun(t, "main", source)
 	c.reads++
+	for asset := range c.data.gone {
+		if c.data.gone[asset] {
+			delete(c.opened, source+"/"+asset) // a record that comes back is opened anew
+		}
+	}
 	for _, r := range c.data.records(source) {
 		id, content := source+"/"+r.asset, fmt.Sprintf("%+v", r)
 		if c.opened[id].content != content {
@@ -66,8 +72,8 @@ func (c *cvgCase) openings(source string) []int {
 	return slices.Compact(out)
 }
 
-// built is the dump of a new KG that the three sources are read into from nothing.
-func (c *cvgCase) built(t *testing.T) []string {
+// build makes a new KG that the three sources are read into from nothing, and gives its name.
+func (c *cvgCase) build(t *testing.T) string {
 	t.Helper()
 	c.kgs++
 	name := fmt.Sprintf("ref%d", c.kgs)
@@ -81,5 +87,5 @@ func (c *cvgCase) built(t *testing.T) []string {
 		}
 	}
 	c.s.cvgPublish(c.data)
-	return c.s.cvgDump(t, c.rd, name)
+	return name
 }

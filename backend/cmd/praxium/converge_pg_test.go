@@ -4,10 +4,13 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
@@ -36,6 +39,8 @@ type cvgCase struct {
 	reads   int
 	opened  map[string]cvgOpened
 	history []string
+	// upgraded says a merge was made to look as an earlier release left it
+	upgraded bool
 	// refused is the dump of the KG before a merge it refused; the order ends there
 	refused []string
 }
@@ -88,14 +93,65 @@ func (c *cvgCase) changeB() {
 }
 
 func (c *cvgCase) changeC() {
-	switch c.pick(3) {
+	switch c.pick(4) {
+	case 3:
+		c.data.socket = c.one("0", "2")
 	case 0:
 		id := c.one("c-1", "c-2")
 		c.data.vendor[id] = c.one("Acme", "Initech")
 	case 1:
 		c.data.second = c.one("SN-1", "SN-2")
 	}
-	c.note("src_c says vendors %v, c-2 on %s", c.data.vendor, c.data.second)
+	c.note("src_c says vendors %v, c-2 on %s, c-1 in socket %s", c.data.vendor, c.data.second, c.data.socket)
+}
+
+// remove takes a server record out of its source, or puts one back, and reads the source. The records taken are ones no processor or deployment stands on: what a parent
+// that is gone leaves of its children is an exception of ADR-0265.
+func (c *cvgCase) remove(t *testing.T) {
+	t.Helper()
+	of := c.one("b-2", "b-3")
+	c.data.gone[of] = !c.data.gone[of]
+	c.note("src_b: %s is gone=%v", of, c.data.gone[of])
+	c.s.cvgPublish(c.data)
+	// a record is closed once whole reads in a row did not give it, over a day
+	c.read(t, "src_b")
+	if _, err := c.s.clock.Advance(ingest.UnseenSpan); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < ingest.UnseenRuns; i++ {
+		c.read(t, "src_b")
+	}
+}
+
+// rekey changes the key that identifies a server record, or changes it back, and reads the source.
+func (c *cvgCase) rekey(t *testing.T) {
+	t.Helper()
+	source, i := "src_b", 1+c.pick(2)
+	rec := &c.data.b[i]
+	if c.pick(3) == 0 {
+		source, rec = "src_a", &c.data.a[1]
+	}
+	rec.key = cvgToggle(rec.key, "x", "")
+	c.note("%s: %s has the key %s", source, rec.asset, rec.key)
+	c.s.cvgPublish(c.data)
+	c.read(t, source)
+}
+
+// apart decides that two servers are two things.
+func (c *cvgCase) apart(t *testing.T) bool {
+	t.Helper()
+	ids, objects := c.candidates(t)
+	if len(ids) == 0 {
+		return false
+	}
+	id := ids[c.pick(len(ids))]
+	records, _ := c.s.cvgRecords(t, "main")
+	a := c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-candidates/"+id+":propose", splKeyOf("decide"), `{"verdict":"different","reason":"two chassis"}`)
+	if a.status != http.StatusCreated {
+		return false
+	}
+	c.note("{%s} and {%s} are decided to be two", strings.Join(records[objects[id][0]], " "), strings.Join(records[objects[id][1]], " "))
+	return true
 }
 
 // servers are the ids of the live servers of the main KG.
@@ -236,6 +292,7 @@ func (c *cvgCase) upgrade(t *testing.T) bool {
 	}
 	c.note("upgrade of the merge of {%s}, then a changed %s is read", strings.Join(records, " "), source)
 	c.s.cvgAge(t, r[0], r[1], records)
+	c.upgraded = true
 	c.touch(source)
 	c.s.cvgPublish(c.data)
 	c.read(t, source)
@@ -306,7 +363,7 @@ func (c *cvgCase) quiet(t *testing.T) {
 func (c *cvgCase) step(t *testing.T) string {
 	t.Helper()
 	for {
-		switch c.pick(12) {
+		switch c.pick(16) {
 		case 0, 1:
 			c.runSource(t, "src_a")
 			return "run src_a"
@@ -324,6 +381,19 @@ func (c *cvgCase) step(t *testing.T) string {
 			if c.split(t) {
 				return "split"
 			}
+		case 12:
+			c.remove(t)
+			return "remove or restore a record"
+		case 13:
+			c.rekey(t)
+			return "change a key"
+		case 14:
+			if c.apart(t) {
+				return "different"
+			}
+		case 15:
+			c.runSource(t, "src_c")
+			return "run src_c"
 		default:
 			if c.upgrade(t) {
 				return "upgrade"
@@ -332,18 +402,35 @@ func (c *cvgCase) step(t *testing.T) string {
 	}
 }
 
+// cvgSettles is how many times the two KGs are compared before they are said to differ.
+const cvgSettles = 60
+
 // same holds that the kept KG is the one built from nothing, and says where the order of steps got if it is not.
 func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
 	t.Helper()
 	c.quiet(t)
-	want := c.refused
-	if want == nil {
-		want = c.built(t)
+	ref := ""
+	if c.refused == nil {
+		ref = c.build(t)
 	}
-	// a merge the KG refused is no part of what a build from nothing gives (ADR-0265): all it is held to is that it changed nothing
-	diff := cvgDiff(c.s.cvgDump(t, c.rd, "main"), want)
-	if len(diff) == 0 {
-		return true
+	// the decisions are applied to each KG in the server's own time: the two are compared until they agree, or for long enough
+	var diff []string
+	for i := 0; i < cvgSettles; i++ {
+		// a merge the KG refused is no part of what a build from nothing gives (ADR-0265): all it is held to is that it changed nothing
+		want := c.refused
+		if want == nil {
+			want = c.s.cvgDump(t, c.rd, ref)
+		}
+		diff = cvgDiff(c.s.cvgDump(t, c.rd, "main"), want)
+		if c.upgraded {
+			// a run of the earlier release may have opened an identifier on the object the merge had closed: it stays (an exception of ADR-0265)
+			diff = slices.DeleteFunc(diff, func(l string) bool { return strings.Contains(l, "identifier open on an object a merge closed") })
+		}
+		if len(diff) == 0 {
+			return true
+		}
+		time.Sleep(200 * time.Millisecond)
+		c.quiet(t)
 	}
 	if len(diff) > 60 {
 		diff = append(diff[:60], fmt.Sprintf("... and %d more", len(diff)-60))
