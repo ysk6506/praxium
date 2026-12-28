@@ -33,6 +33,15 @@ var markScopeSQL = []string{
 		WHERE f.role = {FROM} AND f.src_no = x.src_no AND f.dataset_no = x.dataset_no AND f.key = x.key AND f.lookup_hash IS NOT NULL AND t.target_no IN ({scope})) AND {readable}`,
 }
 
+// Computing implements duplicates.Ledger. A run whose lease ran out has no worker: it is not waited for.
+func (s *Store) Computing(ctx context.Context, kg graph.KGID) (bool, error) {
+	var busy bool
+	err := s.pool.Tx(ctx, pgconn.RoleApplier, true, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sync_run WHERE kg_id = $1 AND stage = 'computing' AND lease_until > now())`, kg.String()).Scan(&busy)
+	})
+	return busy, pgconn.DBErr(err, "look for a run that is computing")
+}
+
 // MarkScope implements duplicates.Ledger.
 func (s *Store) MarkScope(ctx context.Context, kg graph.KGID, recs []duplicates.MergeRecord) error {
 	ids := make([]string, 0, 2*len(recs))

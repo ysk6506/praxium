@@ -69,6 +69,9 @@ func (m *MemLedger) Recontext(_ context.Context, _ graph.KGID, rec MergeRecord, 
 	return RecontextResult{}, nil
 }
 
+// Computing implements Ledger: nothing runs beside a memory KG.
+func (m *MemLedger) Computing(context.Context, graph.KGID) (bool, error) { return false, nil }
+
 // MarkScope implements Ledger: a memory KG keeps no record of the records that stand under objects.
 func (m *MemLedger) MarkScope(context.Context, graph.KGID, []MergeRecord) error { return nil }
 

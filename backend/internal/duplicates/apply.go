@@ -113,6 +113,9 @@ type Ledger interface {
 	Recontext(ctx context.Context, kg graph.KGID, rec MergeRecord, rules KeyRules) (RecontextResult, error)
 	// MarkScope marks the records of the range of the merges and splits as not solved, so that the next run reads them again (ADR-0265).
 	MarkScope(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
+	// Computing says a run of the KG is computing its changes now. Such a run holds no lease of the KG and may have looked at the KG before a merge: the range of a merge
+	// is marked after it, so that what it applies is computed again too.
+	Computing(ctx context.Context, kg graph.KGID) (bool, error)
 	// Recomputed writes that the ranges were computed again; the decisions that waited for it are applied.
 	Recomputed(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
 	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source

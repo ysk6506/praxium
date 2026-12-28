@@ -128,12 +128,19 @@ func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary)
 	if err != nil {
 		return err
 	}
-	err = r.Ledger.MarkScope(ctx, kg, pending)
+	busy, err := r.Ledger.Computing(ctx, kg)
+	if err == nil && !busy {
+		err = r.Ledger.MarkScope(ctx, kg, pending)
+	}
 	if rerr := r.Writer.Release(ctx, lease); err == nil {
 		err = rerr
 	}
 	if err != nil {
 		return err
+	}
+	if busy {
+		sum.Waiting++
+		return nil
 	}
 	done, err := r.Recompute(ctx, kg)
 	if err != nil || !done {
