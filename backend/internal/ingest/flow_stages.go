@@ -131,7 +131,7 @@ func (r *flowRun) setAsideWaiting() error {
 		return nil
 	}
 	if refs := r.f.Plans.WaitingRefs(); len(refs) > 0 {
-		if _, err := k.SetAsideWaiting(r.work, r.lease, refs); err != nil {
+		if _, err := k.SetAsideWaiting(r.work, r.lease, refs, r.f.Plans.WaitedRefs()); err != nil {
 			return err
 		}
 	}

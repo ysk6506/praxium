@@ -72,12 +72,32 @@ type Waited struct {
 	Reason string
 }
 
+// WaitedRef is a reference that waits and one source it waits for: what the run keeps of the waiting of the whole KG, so that a read can count the rows that wait now.
+type WaitedRef struct {
+	Src    int64  `json:"src"`
+	Def    int    `json:"def"`
+	Link   bool   `json:"link"`
+	Source string `json:"source"`
+	Reason string `json:"reason"`
+}
+
+// WaitedRefs are the references of the bundle that wait, one for each source each waits for.
+func (b *PlanBundle) WaitedRefs() []WaitedRef {
+	var out []WaitedRef
+	for _, r := range b.WaitingRefs() {
+		for _, w := range b.WaitedFor(r) {
+			out = append(out, WaitedRef{Src: r.SrcNo, Def: r.Def, Link: r.Link, Source: w.Source, Reason: w.Reason})
+		}
+	}
+	return out
+}
+
 // WaitingKeeper sets the problems aside: it takes the problems of the three kinds (a value with no object, a link whose end is not there,
 // a parent that is not there) that the computation wrote for the feeds and link definitions given, out of the problems of the run, counts them
 // by kind and by reference (WaitingRef.Key) in the record of the run, and gives the counts by kind. It is an optional port of the store of the
 // runs, so a store that does not have it keeps every problem.
 type WaitingKeeper interface {
-	SetAsideWaiting(ctx context.Context, lease RunLease, refs []WaitingRef) (map[string]int, error)
+	SetAsideWaiting(ctx context.Context, lease RunLease, refs []WaitingRef, waited []WaitedRef) (map[string]int, error)
 }
 
 // WithUncollected tells the bundle the plans of the sources the definitions have that the KG has not collected (no run of them has been applied to

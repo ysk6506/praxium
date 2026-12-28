@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/lineage"
 	"github.com/ysk6506/praxium/backend/internal/model"
@@ -40,6 +41,8 @@ type Config struct {
 	// OnTransition is told the transitions of the health an evaluation made, in order: the place the alerts take them from (ADR-0203 decision 9). It runs on the
 	// goroutine of the evaluation, may not fail it and keeps its own failures.
 	OnTransition func([]Transition)
+	// Waiting counts the rows of a KG that wait for a source that is not collected, as they are now; without it they are added up from the newest report of each source.
+	Waiting func(ctx context.Context, kg graph.KGID) ([]ingest.WaitingFor, error)
 	// OnSignals is told the signals that were just kept, in the order they were: the place the events of the metrics that moved are made from (ADR-0224). It runs on the
 	// goroutine of the call, may not fail it and must be quick.
 	OnSignals func([]Signal)
@@ -344,7 +347,7 @@ func (s *Service) Health(ctx context.Context, kgRef string, sc Scope) (HealthVie
 	v.AnyHid = hidden > 0
 	if sc.Exact() {
 		v.Hidden = &hidden
-		if v.Waiting, err = s.waitingOfKG(ctx, kg.ID.String()); err != nil {
+		if v.Waiting, err = s.waiting(ctx, kg.ID); err != nil {
 			return HealthView{}, err
 		}
 	}
