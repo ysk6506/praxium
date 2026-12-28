@@ -96,6 +96,8 @@ func (ix *Index) FindEach(ctx context.Context, asks []duplicates.Ask, limit int)
 	for from := 0; from < len(asks); from += findBatch {
 		now := asks[from:min(len(asks), from+findBatch)]
 		err = ix.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+			// lookups of one shape are one statement: the database makes its plan once for them, which costs more than a lookup by an index
+			made := map[string]*sql.Stmt{}
 			for i, a := range now {
 				q, args, err := findQuery(reg, schema, a, limit)
 				if err != nil {
@@ -104,7 +106,18 @@ func (ix *Index) FindEach(ctx context.Context, asks []duplicates.Ask, limit int)
 				if q == "" {
 					continue
 				}
-				if out[from+i], err = refsOf(ctx, tx, q, args); err != nil {
+				st := made[q]
+				if st == nil {
+					if st, err = tx.PrepareContext(ctx, q); err != nil {
+						return err
+					}
+					made[q] = st
+				}
+				rows, err := st.QueryContext(ctx, args...)
+				if err != nil {
+					return err
+				}
+				if out[from+i], err = refsFrom(rows); err != nil {
 					return err
 				}
 			}
@@ -123,6 +136,11 @@ func refsOf(ctx context.Context, tx *sql.Tx, q string, args []any) ([]graph.Obje
 	if err != nil {
 		return nil, err
 	}
+	return refsFrom(rows)
+}
+
+// refsFrom reads the objects of the rows of a lookup and closes them.
+func refsFrom(rows *sql.Rows) ([]graph.ObjectID, error) {
 	defer func() { _ = rows.Close() }()
 	var out []graph.ObjectID
 	for rows.Next() {

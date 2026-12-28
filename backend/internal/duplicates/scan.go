@@ -117,7 +117,7 @@ func (s *Scanner) Pass(ctx context.Context, kg graph.KGID) (PassResult, error) {
 	pc := s.newPass(kg, snap, mark, opts, &res)
 	watermark := st.Watermark
 	for i, g := range groups {
-		if err := s.judgeAll(ctx, pc, g.ids); err != nil {
+		if _, err := s.judgeAll(ctx, pc, g.ids, nil); err != nil {
 			return res, err
 		}
 		watermark = g.seq
@@ -213,24 +213,6 @@ func (s *Scanner) changed(ctx context.Context, kg graph.KGID, after, through int
 		}
 	}
 	return groups, mark, false, nil
-}
-
-// judgeAll judges the objects, reading ahead for some hundreds at a time.
-func (s *Scanner) judgeAll(ctx context.Context, pc *pass, ids []graph.ObjectID) error {
-	for len(ids) > 0 {
-		now := ids[:min(len(ids), scanAhead)]
-		ids = ids[len(now):]
-		if err := s.readAhead(ctx, pc, now); err != nil {
-			return err
-		}
-		for _, id := range now {
-			if err := s.judgeObject(ctx, pc, id); err != nil {
-				return err
-			}
-			pc.res.Seen++
-		}
-	}
-	return nil
 }
 
 // pass is what the judgement of the objects of one pass shares.

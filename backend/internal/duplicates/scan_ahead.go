@@ -61,6 +61,28 @@ func (s *Scanner) readAhead(ctx context.Context, pc *pass, ids []graph.ObjectID)
 	return nil
 }
 
+// judgeAll judges the objects, reading ahead for some hundreds at a time. After each one it asks full (when there is one) whether to stop, and gives the object it
+// stopped at; the zero ID means all were judged.
+func (s *Scanner) judgeAll(ctx context.Context, pc *pass, ids []graph.ObjectID, full func() bool) (graph.ObjectID, error) {
+	for len(ids) > 0 {
+		now := ids[:min(len(ids), scanAhead)]
+		ids = ids[len(now):]
+		if err := s.readAhead(ctx, pc, now); err != nil {
+			return graph.ObjectID{}, err
+		}
+		for _, id := range now {
+			if err := s.judgeObject(ctx, pc, id); err != nil {
+				return graph.ObjectID{}, err
+			}
+			pc.res.Seen++
+			if full != nil && full() {
+				return id, nil
+			}
+		}
+	}
+	return graph.ObjectID{}, nil
+}
+
 // read reads the rows and the identifiers of the objects that are not read yet.
 func (pc *pass) read(ctx context.Context, ids []graph.ObjectID) error {
 	bulk, ok := pc.snap.(graph.BulkReader)
