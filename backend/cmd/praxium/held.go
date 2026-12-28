@@ -134,7 +134,8 @@ func (h *holder) setHash() kernel.Hash { return h.cur.Load().setHash }
 
 // models is the model provider of the PostgreSQL store (ADR-0152): for the hash of a set that runs that are not over read by, the model
 // of their bundle (ADR-0162); for every other hash, the model of the bundle a following brings the KGs to, or else of the bundle the
-// server holds, with the number and the effective hash of its set. A server holds one model (ADR-0142 decision 14) besides the ones its
+// server holds, with the number and the effective hash of its set; its OfSet gives the model of the set of a hash itself, which a KG
+// is made from. A server holds one model (ADR-0142 decision 14) besides the ones its
 // runs still read by; a KG that writes with another set is still read, and whether it opens and which of the two is ahead is the store's
 // judgement (ADR-0149). Before anything is held there is no model.
 func (h *holder) models(hash kernel.Hash) (pgstore.SchemaModel, error) {
@@ -142,12 +143,24 @@ func (h *holder) models(hash kernel.Hash) (pgstore.SchemaModel, error) {
 		return t.store, nil
 	}
 	if s := h.staged.Load(); s != nil {
-		return s.store, nil
+		m := s.store
+		m.OfSet = h.ofSet
+		return m, nil
 	}
 	if c := h.cur.Load(); c != nil {
 		return c.store, nil
 	}
 	return pgstore.SchemaModel{}, kernel.Errorf(kernel.CodeInternal, "the server holds no definitions yet")
+}
+
+// ofSet is the model of the set of hash, of the bundle the server holds or follows; an error when it has neither.
+func (h *holder) ofSet(hash kernel.Hash) (pgstore.SchemaModel, error) {
+	for _, b := range []*held{h.cur.Load(), h.staged.Load()} {
+		if b != nil && b.setHash == hash {
+			return b.store, nil
+		}
+	}
+	return pgstore.SchemaModel{}, kernel.Errorf(kernel.CodeInvalidValue, "the definition set of the KG is not the model the server holds")
 }
 
 // heldReader reads the head of the definitions of a data folder and puts its bundle together (ADR-0142 decision 15 (나)): the

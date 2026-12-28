@@ -52,6 +52,10 @@ type SchemaModel struct {
 	// is this build's, which is what a server holds; a test of the order of two builds sets another. The rows of the record of
 	// definitions this store writes say it, and with the same set it tells which of two builds is ahead.
 	Standard kernel.Hash
+	// OfSet gives the model of exactly the set of a hash. A provider that may answer a hash with the model of another set sets it: a
+	// server does that while it brings its KGs to a new set (ADR-0142 decision 15), and a KG of the set it still holds is made through
+	// this (ADR-0265). Nil is a provider whose answer is the only one it has.
+	OfSet ModelProvider
 	// token is the token of the installation that the executor reads from the database before it plans, for the names of the roles of
 	// the query schema (ADR-0113). A caller does not give it.
 	token string

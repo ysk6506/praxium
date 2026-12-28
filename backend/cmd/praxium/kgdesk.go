@@ -87,7 +87,7 @@ func (g *kgDesk) CreateKG(ctx context.Context, in httpapi.KGCreate) (graph.KG, e
 	if err != nil {
 		return graph.KG{}, err
 	}
-	kg, err := g.cat.CreateKG(ctx, graph.KG{ID: id, Name: in.Name, Role: in.Role, State: graph.StateBuilding, DefinitionSetHash: g.set(), CreatedAt: g.clock.Now()})
+	kg, err := createOfHeld(ctx, g.cat, g.set, graph.KG{ID: id, Name: in.Name, Role: in.Role, State: graph.StateBuilding, CreatedAt: g.clock.Now()})
 	if err != nil {
 		return graph.KG{}, err
 	}

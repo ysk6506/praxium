@@ -91,6 +91,9 @@ func (s *Store) CreateKG(ctx context.Context, kg graph.KG) (graph.KG, error) {
 // organisation properties says which set its model is of (SchemaModel.DefinitionSet).
 func (s *Store) madeFrom(set kernel.Hash) (SchemaModel, error) {
 	m, err := s.models(set)
+	if err == nil && m.definitionSet() != set && m.OfSet != nil {
+		m, err = m.OfSet(set)
+	}
 	if err != nil {
 		return SchemaModel{}, err
 	}
