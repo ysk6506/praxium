@@ -1,0 +1,99 @@
+package duplicates
+
+import (
+	"context"
+
+	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
+)
+
+// The objects of a decision in a KG (ADR-0265). The collection of a source joins no two keys for a decision of same: the apply of the decision is the one way two objects
+// become one, so that a decision of different can always take it back. A row names its objects by id; a KG that was collected anew may have given an object another id (the
+// id follows the first key the object was made with), so an object the KG does not have is found by the keys the row keeps of it.
+
+// liveObject says the KG holds the object now.
+func liveObject(ctx context.Context, snap graph.Snapshot, id string) (bool, error) {
+	oid, err := kernel.ParseID[graph.ObjectKind](id)
+	if err != nil {
+		return false, nil
+	}
+	row, ok, err := snap.Object(ctx, oid)
+	return ok && row.SeqTo == 0, err
+}
+
+// find is the object of the KG that the row means by id: id itself when the KG has it or merged it, else the one object that holds the keys the row keeps of it (id again
+// when none or more than one does).
+func (r *Reconciler) find(ctx context.Context, kg graph.KGID, w *work, snap graph.Snapshot, d Decision, id string) (string, error) {
+	if _, merged := w.absorbed[id]; merged {
+		return id, nil
+	}
+	if live, err := liveObject(ctx, snap, id); err != nil || live || r.KeyHash == nil {
+		return id, err
+	}
+	tid, err := kernel.ParseID[model.ObjectTypeKind](d.TypeID)
+	if err != nil {
+		return id, nil
+	}
+	ot, ok := r.Reg().ObjectType(tid)
+	if !ok {
+		return id, nil
+	}
+	var sigs []string
+	for _, k := range d.Row.Keys {
+		if h, ok := r.KeyHash(k.Scheme, k.Value); ok && k.Object == id {
+			sigs = append(sigs, h)
+		}
+	}
+	if len(sigs) == 0 {
+		return id, nil
+	}
+	holders, err := r.Ledger.KeyHolders(ctx, kg, ot.TypeNo, sigs)
+	if err != nil || len(holders) != 1 {
+		return id, err
+	}
+	return holders[0], nil
+}
+
+// mergeByKeys finds the merge of the objects of a row whose ids this KG does not have: the merge whose two objects held, before it, a key the row keeps of each side.
+func (r *Reconciler) mergeByKeys(ctx context.Context, kg graph.KGID, w *work, d Decision) (MergeRecord, bool, error) {
+	tid, err := kernel.ParseID[model.ObjectTypeKind](d.TypeID)
+	if err != nil || len(d.Row.Keys) == 0 || len(d.Row.Pair) != 2 {
+		return MergeRecord{}, false, nil
+	}
+	for _, id := range w.absorbedIDs() {
+		rec := w.absorbed[id]
+		if rec.Type != d.TypeID || rec.Cause != "" {
+			continue
+		}
+		snap, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
+		if err != nil {
+			return MergeRecord{}, false, err
+		}
+		ids, err := objectIDs([]string{rec.Survivor, rec.Absorbed})
+		if err != nil {
+			return MergeRecord{}, false, err
+		}
+		held, err := StrongKeysOf(ctx, r.Reg(), snap, tid, ids...)
+		if err != nil {
+			return MergeRecord{}, false, err
+		}
+		if acrossBoth(d.Row, held) {
+			return rec, true, nil
+		}
+	}
+	return MergeRecord{}, false, nil
+}
+
+// acrossBoth says the keys held include one the row keeps of each of its two objects.
+func acrossBoth(row ExceptionRow, held []ExceptionKey) bool {
+	found := map[string]bool{}
+	for _, k := range row.Keys {
+		for _, h := range held {
+			if k.Scheme == h.Scheme && k.Value == h.Value {
+				found[k.Object] = true
+			}
+		}
+	}
+	return found[row.Pair[0]] && found[row.Pair[1]]
+}

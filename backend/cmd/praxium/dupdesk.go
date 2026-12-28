@@ -357,6 +357,26 @@ func dupKeyHash(name, value string) (string, bool) {
 	return hex.EncodeToString(h[:]), ok
 }
 
+// ParentMerge implements kgread.DuplicateSplitScout.
+func (o *dupDesk) ParentMerge(ctx context.Context, kg graph.KGID, a, b string) (string, error) {
+	recs, err := o.Store.Records(ctx, kg)
+	if err != nil {
+		return "", err
+	}
+	standing := map[string]duplicates.MergeRecord{}
+	for _, rec := range recs {
+		if rec.State == duplicates.MergeMerged {
+			standing[rec.Absorbed] = rec
+		}
+	}
+	for _, rec := range standing {
+		if _, ok := standing[rec.Cause]; ok && duplicates.PairKey(rec.Survivor, rec.Absorbed) == duplicates.PairKey(a, b) {
+			return rec.Cause, nil
+		}
+	}
+	return "", nil
+}
+
 // MergeKeyLines are the key lines of a merge, each with the object the split gives it to (kgread.DuplicateSplitScout): the lines a person gives in the decision of different
 // (ADR-0255 decision 4).
 func (o *dupDesk) MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error) {

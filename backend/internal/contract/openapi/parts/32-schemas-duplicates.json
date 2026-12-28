@@ -533,6 +533,10 @@
             "type": "string",
             "description": "The grade of the value that lost; empty for the other kinds."
           },
+          "fix": {
+            "type": "string",
+            "description": "What to do about the problem, as a sentence."
+          },
           "key_lines": {
             "type": "array",
             "description": "Only in the read of one candidate, and for the refusal key_origin_unclear of a split: each key line that was made while the two objects were merged and that nothing tells the owner of (owner null). Give each of them to one of the two objects in the key_assignments of the proposal to revert the merge.",
@@ -541,7 +545,7 @@
             }
           }
         },
-        "required": ["kind", "location", "grade"]
+        "required": ["kind", "location", "grade", "fix"]
       },
       "DuplicateKeyLine": {
         "type": "object",

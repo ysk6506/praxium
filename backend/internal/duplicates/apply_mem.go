@@ -102,6 +102,11 @@ func (m *MemLedger) SetKeys(context.Context, graph.KGID, MergeRecord, []LateLine
 // MoveLinkRefs implements Ledger: a memory KG keeps no record of the records that stand under links.
 func (m *MemLedger) MoveLinkRefs(context.Context, graph.KGID, []LinkMove) error { return nil }
 
+// KeyHolders implements Ledger: a memory KG has no index.
+func (m *MemLedger) KeyHolders(context.Context, graph.KGID, int, []string) ([]string, error) {
+	return nil, nil
+}
+
 // SetApply implements Ledger.
 func (m *MemLedger) SetApply(_ context.Context, _ graph.KGID, k ApplyKey, state string, problems []ApplyProblem) error {
 	m.mu.Lock()

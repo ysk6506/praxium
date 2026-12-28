@@ -33,6 +33,9 @@ const (
 	ProblemMergeRefused        = "merge_refused"
 )
 
+// RefusedParentMerged is the reason (the place of merge_refused) a decision of different about two children is refused with while their parents are one object.
+const RefusedParentMerged = "parent_merged"
+
 // StateMergedWithoutDecision is the state of a candidate whose objects were merged and whose decision is no longer in the definitions (the row was taken out): the merge stays
 // (definitions 8-2) and a split needs a decision of different.
 const StateMergedWithoutDecision = "merged_without_decision"
@@ -122,6 +125,8 @@ type Ledger interface {
 	MoveLinkRefs(ctx context.Context, kg graph.KGID, moves []LinkMove) error
 	// SetApply says how far the application of a pair is; an empty state forgets it.
 	SetApply(ctx context.Context, kg graph.KGID, key ApplyKey, state string, problems []ApplyProblem) error
+	// KeyHolders are the live objects of the type that the index of the identification gives a key with one of the signatures (in hexadecimal).
+	KeyHolders(ctx context.Context, kg graph.KGID, typeNo int, sigs []string) ([]string, error)
 	// MarkMergedWithoutDecision sets or clears the state of a candidate of a merged pair that no decision asks for.
 	MarkMergedWithoutDecision(ctx context.Context, kg graph.KGID, typeID string, a, b graph.ObjectID, on bool) error
 }
@@ -203,9 +208,11 @@ func (r *Reconciler) Pass(ctx context.Context, kg graph.KGID) (Summary, error) {
 			return sum, err
 		}
 	}
+	asked := w.asked
 	if w, err = r.collide(ctx, kg, rows, &sum); err != nil {
 		return sum, err
 	}
+	w.asked = asked
 	if err := r.markUndecided(ctx, kg, w); err != nil {
 		return sum, err
 	}
@@ -217,10 +224,22 @@ type work struct {
 	rows     []Decision
 	byPair   map[string]Decision
 	absorbed map[string]MergeRecord
+	// asked are the absorbed objects of the merges a decision is about.
+	asked map[string]bool
+}
+
+// absorbedIDs are the absorbed objects of the merges that stand, in a fixed order.
+func (w *work) absorbedIDs() []string {
+	out := make([]string, 0, len(w.absorbed))
+	for id := range w.absorbed {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func newWork(rows []Decision, recs []MergeRecord) *work {
-	w := &work{rows: rows, byPair: map[string]Decision{}, absorbed: map[string]MergeRecord{}}
+	w := &work{rows: rows, byPair: map[string]Decision{}, absorbed: map[string]MergeRecord{}, asked: map[string]bool{}}
 	for _, d := range rows {
 		w.byPair[d.Row.Key()] = d
 	}
@@ -339,7 +358,7 @@ func (r *Reconciler) markUndecided(ctx context.Context, kg graph.KGID, w *work) 
 			continue
 		}
 		_, has := w.byPair[PairKey(rec.Survivor, rec.Absorbed)]
-		if err := r.Ledger.MarkMergedWithoutDecision(ctx, kg, rec.Type, s, a, !has); err != nil {
+		if err := r.Ledger.MarkMergedWithoutDecision(ctx, kg, rec.Type, s, a, !has && !w.asked[rec.Absorbed]); err != nil {
 			return err
 		}
 	}

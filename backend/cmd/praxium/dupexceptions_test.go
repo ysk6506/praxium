@@ -19,7 +19,7 @@ func TestAKeyBothObjectsHoldGivesNoEdgeBetweenItselfAndItself(t *testing.T) {
 	}
 	row.Keys = append(row.Keys, duplicates.ExceptionKey{Object: "obj_a", Scheme: "pr.physical_server.system_uuid", Value: "uuid-2"})
 	got := edgesOf(1, row)
-	if len(got) != 1 || got[0].Same {
+	if len(got) != 1 {
 		t.Fatalf("edges: %+v", got)
 	}
 }

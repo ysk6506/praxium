@@ -14,8 +14,8 @@ import (
 // maxCollisionDepth is how many levels of children one pass merges; a deeper level is left to the next pass.
 const maxCollisionDepth = 8
 
-// collide merges the pairs of children that the merges of parents found with one key, level by level (the merge of two children may find two of theirs). A pair a person decided
-// to be different stays two objects. It gives the work as the KG is afterwards.
+// collide merges the pairs of children that the merges of parents found with one key, level by level (the merge of two children may find two of theirs). One key under one
+// parent is one object whatever is decided of the pair: a decision of different is refused (RefusedParentMerged). It gives the work as the KG is afterwards.
 func (r *Reconciler) collide(ctx context.Context, kg graph.KGID, rows []Decision, sum *Summary) (*work, error) {
 	for depth := 0; ; depth++ {
 		recs, err := r.Ledger.Records(ctx, kg)
@@ -42,11 +42,8 @@ func (r *Reconciler) collide(ctx context.Context, kg graph.KGID, rows []Decision
 	}
 }
 
-// mergeChildren merges one pair of children, unless it is one object already or a person decided they are different.
+// mergeChildren merges one pair of children, unless it is one object already.
 func (r *Reconciler) mergeChildren(ctx context.Context, kg graph.KGID, w *work, parent MergeRecord, c Collision, sum *Summary) error {
-	if d, ok := w.byPair[PairKey(c.Survivor, c.Absorbed)]; ok && d.Row.Verdict == VerdictDifferent {
-		return nil
-	}
 	s, a := w.canon(c.Survivor), w.canon(c.Absorbed)
 	if _, gone := w.absorbed[c.Absorbed]; gone || s == a {
 		return nil

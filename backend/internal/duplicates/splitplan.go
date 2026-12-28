@@ -124,15 +124,16 @@ func (j SplitJob) plan(ctx context.Context, rec MergeRecord, chain []graph.Objec
 	if err != nil {
 		return SplitPlan{Batch: b}, err
 	}
-	if b.Identifiers, err = identifierWrites(rec, c.rr, live); err != nil {
+	if b.Identifiers, err = identifierWrites(rec, live); err != nil {
 		return SplitPlan{Batch: b}, err
 	}
 	v, asked := made[c.rr]
 	return SplitPlan{Batch: b, Moves: moves, Ghost: asked && !v.Made && v.Lines == 0 && v.Retirable && len(c.mine) > 0}, nil
 }
 
-// identifierWrites close the identifiers the merge moved on the objects that hold them and open them on the absorbed object again.
-func identifierWrites(rec MergeRecord, rr graph.ObjectID, chain []graph.ObjectID) ([]graph.IdentifierWrite, error) {
+// identifierWrites close the identifiers the merge moved on the objects that hold them. None is opened on the absorbed object from what the merge kept: the computing of
+// the range gives each object the identifiers its records claim now (ADR-0265), and an identifier a record claimed then may name another object by now.
+func identifierWrites(rec MergeRecord, chain []graph.ObjectID) ([]graph.IdentifierWrite, error) {
 	var out []graph.IdentifierWrite
 	for _, id := range rec.Identifiers {
 		scheme, err := kernel.ParseID[model.IdentifierSchemeKind](id.Scheme)
@@ -142,7 +143,6 @@ func identifierWrites(rec MergeRecord, rr graph.ObjectID, chain []graph.ObjectID
 		for _, holder := range chain {
 			out = append(out, graph.IdentifierWrite{Object: holder, Scheme: scheme, Value: id.Value, Scope: id.Scope, Close: true})
 		}
-		out = append(out, graph.IdentifierWrite{Object: rr, Scheme: scheme, Value: id.Value, Scope: id.Scope})
 	}
 	return out, nil
 }

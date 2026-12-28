@@ -325,6 +325,32 @@ func textArray(ids []string) string {
 // It is exported so that the test of its plan asks the database about the same text.
 const SurvivorHopSQL = `SELECT absorbed, survivor FROM dup_merge WHERE kg_id = $1 AND absorbed = ANY($2::text[]) AND merge_seq <= $3 AND (state = 'merged' OR split_seq > $3)`
 
+// KeyHolders implements duplicates.Ledger.
+func (s *Store) KeyHolders(ctx context.Context, kg graph.KGID, typeNo int, sigs []string) ([]string, error) {
+	var out []string
+	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
+		schema, e := schemaOf(ctx, tx, kg)
+		if e != nil {
+			return e
+		}
+		rows, e := tx.QueryContext(ctx, `SELECT DISTINCT o.ref FROM `+pgschema.Qualified(schema, pgschema.TableObjectKey)+` k JOIN `+pgschema.Qualified(schema, pgschema.TableObject)+` o ON o.obj_no = k.obj_no
+			WHERE k.type_no = $1 AND k.ctx_no = 0 AND k.sig_hash IN (SELECT decode(x, 'hex') FROM unnest($2::text[]) x) ORDER BY 1`, typeNo, textArray(sigs))
+		if e != nil {
+			return e
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var ref string
+			if e := rows.Scan(&ref); e != nil {
+				return e
+			}
+			out = append(out, ref)
+		}
+		return rows.Err()
+	})
+	return out, pgconn.DBErr(err, "find the objects that hold a key")
+}
+
 // SurvivorsOf implements kgread.SurvivorBook: the object each old id stands for by the merges of the ledger, followed through the chain of merges (duplicates.FollowMerges), for the ids that
 // were merged. at is the change number of the read, or 0 for the head. A merge that was split is not followed.
 func (s *Store) SurvivorsOf(ctx context.Context, kg graph.KGID, ids []string, at int64) (map[string]string, error) {

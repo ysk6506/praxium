@@ -387,7 +387,7 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 // revertRefused says why a merge cannot be reverted: when its survivor went into another object since, and its survivor cannot be read, the merge that has to be
 // reverted first is named by its event id; otherwise an object of the pair is gone.
 func (s *Service) revertRefused(ctx context.Context, req Request, id string, it IdentityEventItem) *Problem {
-	params := map[string]any{"resource": "identity_event", "id": id, "reason": "object_gone"}
+	params := map[string]any{"resource": "identity_event", "id": id, "reason": "object_gone", "fix": fixObjectGone}
 	if book, p := s.ReadyIdentityEvents(); p == nil {
 		if all, p := s.eventsOf(ctx, req, book); p == nil {
 			for _, n := range all {

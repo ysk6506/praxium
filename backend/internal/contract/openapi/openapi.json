@@ -11433,6 +11433,10 @@
       "DuplicateProblem": {
         "description": "A thing the application of a decision found: where and how sure, never the value.",
         "properties": {
+          "fix": {
+            "description": "What to do about the problem, as a sentence.",
+            "type": "string"
+          },
           "grade": {
             "description": "The grade of the value that lost; empty for the other kinds.",
             "type": "string"
@@ -11461,7 +11465,8 @@
         "required": [
           "kind",
           "location",
-          "grade"
+          "grade",
+          "fix"
         ],
         "type": "object"
       },

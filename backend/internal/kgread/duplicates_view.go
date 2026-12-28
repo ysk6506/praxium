@@ -134,7 +134,7 @@ func (s *Service) evidenceProperties(typeID, name string) []string {
 func problemViews(list []duplicates.ApplyProblem, lines bool) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, p := range list {
-		view := map[string]any{"kind": p.Kind, "location": p.Location, "grade": p.Grade}
+		view := map[string]any{"kind": p.Kind, "location": p.Location, "grade": p.Grade, "fix": duplicates.FixOf(p)}
 		if lines && len(p.Lines) > 0 {
 			view["key_lines"] = p.Lines
 		}

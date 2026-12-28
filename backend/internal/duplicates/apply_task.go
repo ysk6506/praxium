@@ -21,13 +21,34 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 	if d.Row.Verdict == VerdictSame {
 		return r.applySame(ctx, kg, w, d, sum)
 	}
-	if rec, merged := w.mergeOf(d.Row); merged {
+	rec, merged, err := r.mergeOfDecision(ctx, kg, w, d)
+	if err != nil {
+		return err
+	}
+	if merged {
+		if _, parent := w.absorbed[rec.Cause]; parent {
+			// one key under a merged parent is one object by the definition of the key: the two are taken apart when their parents are
+			return r.refuse(ctx, kg, d, ProblemMergeRefused, RefusedParentMerged, sum)
+		}
 		return r.applySplit(ctx, kg, w, rec, d, sum)
 	}
 	if w.gone(a) || w.gone(b) {
 		return r.setApply(ctx, kg, d, "", nil) // an object that was merged into another has no keys of its own to contradict a decision
 	}
 	return r.checkContradiction(ctx, kg, d, a, b, sum)
+}
+
+// mergeOfDecision is the merge that put the two objects of a decision together, by their ids or by their keys, and marks it as one a decision is about.
+func (r *Reconciler) mergeOfDecision(ctx context.Context, kg graph.KGID, w *work, d Decision) (MergeRecord, bool, error) {
+	rec, merged := w.mergeOf(d.Row)
+	if !merged {
+		var err error
+		if rec, merged, err = r.mergeByKeys(ctx, kg, w, d); err != nil || !merged {
+			return rec, false, err
+		}
+	}
+	w.asked[rec.Absorbed] = true
+	return rec, true, nil
 }
 
 // gone says the object was merged into another and is not live.
@@ -76,23 +97,51 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 		return row.SeqFrom
 	}
 	sid, rid := d.Row.SurvivorOf(made)
+	for _, id := range []*string{&sid, &rid} {
+		if *id, err = r.find(ctx, kg, w, snap, d, *id); err != nil {
+			return err
+		}
+	}
 	s, rr := w.canon(sid), w.canon(rid)
 	if s == rr {
-		return nil // the two are one object already
+		return r.alreadyOne(ctx, kg, w, d, s)
 	}
 	si, _ := kernel.ParseID[graph.ObjectKind](s)
 	ri, _ := kernel.ParseID[graph.ObjectKind](rr)
+	for _, id := range []string{s, rr} {
+		if live, err := liveObject(ctx, snap, id); err != nil {
+			return err
+		} else if !live {
+			return r.recoverMerge(ctx, kg, d, snap, pendingMerge{survivor: si, absorbed: ri}, sum)
+		}
+	}
 	plan, err := r.job(snap).Plan(ctx, si, ri)
 	switch {
 	case err != nil:
 		return r.refuse(ctx, kg, d, ProblemMergeRefused, string(kernel.CodeOf(err)), sum)
-	case plan.Done:
-		return r.recoverMerge(ctx, kg, d, snap, pendingMerge{survivor: si, absorbed: ri}, sum)
 	case plan.TooLarge:
 		sum.Refused++
 		return r.setApply(ctx, kg, d, ApplyTooLarge, nil)
 	}
 	return r.applyMerge(ctx, kg, d, pendingMerge{survivor: si, absorbed: ri, under: w.under(MergeRecord{Absorbed: rr}, []string{s})}, sum)
+}
+
+// alreadyOne is a decision of same whose objects are one object. A merge put them together and its state is kept; else one record says the keys of both, and the decision
+// is applied with nothing to do.
+func (r *Reconciler) alreadyOne(ctx context.Context, kg graph.KGID, w *work, d Decision, one string) error {
+	a, b, err := pairIDs(d.Row)
+	if err != nil {
+		return nil
+	}
+	if _, merged, err := r.mergeOfDecision(ctx, kg, w, d); err != nil || merged {
+		return err
+	}
+	for _, rec := range w.absorbed {
+		if rec.Survivor == one && !rec.Recomputed {
+			return nil // the range of a merge into it is not computed again yet
+		}
+	}
+	return r.Ledger.SetApply(ctx, kg, ApplyKey{TypeID: d.TypeID, A: a, B: b}, ApplyApplied, nil)
 }
 
 func (r *Reconciler) setApply(ctx context.Context, kg graph.KGID, d Decision, state string, problems []ApplyProblem) error {
@@ -196,7 +245,7 @@ func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision
 		}
 		return r.setApply(ctx, kg, d, ApplyApplied, nil)
 	}
-	return r.refuse(ctx, kg, d, ProblemMergeRefused, "object_gone", sum)
+	return r.setApply(ctx, kg, d, "", nil) // the KG has one of the two or neither: there is nothing to merge, as in a KG collected now
 }
 
 // attribute gives the key lines of the chain to the two sides of the split and puts the ones of the absorbed side in the record of the merge. assigned are the lines a person gave to

@@ -7,21 +7,15 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// The decisions of people about pairs of objects (ADR-0242 decision 3) reach the identification as edges between two keys: a pair that was decided to be one thing
-// joins a key of each of the two objects, as two keys of one row do, and a pair that was decided to be two things never lets a record hold a key of each. A KG that
-// is built again from the sources thus makes the same objects as the one the people decided on.
+// The decisions of people about pairs of objects (ADR-0242 decision 3) reach the identification as pairs of keys: a pair that was decided to be two things never lets a
+// record hold a key of each. A pair that was decided to be one thing is merged by the apply of the decision, not here (ADR-0265).
 
-// IdentityException is one edge: two identifier keys of one type, by the signature the identification keeps keys by.
+// IdentityException is a pair of identifier keys of one type, by the signature the identification keeps keys by, that are of two things: no record may hold both.
 type IdentityException struct {
 	// TypeNo is the number of the object type of the keys.
 	TypeNo int
-	// A and B are the signatures of the two keys (ExceptionKeyHash), A the smaller.
+	// A and B are the signatures of the two keys (ExceptionKeyHash).
 	A, B KeyHash
-	// Same says that the two keys are one thing (an edge); false says they are two (no record may hold both).
-	Same bool
-	// Prefer are the keys of the object that stays when the pair is one thing (its keys, by ExceptionKeyHash): the object a group of both is made as is the one of a
-	// record of these keys, so that a KG made again keeps the id of the survivor. It is empty when no survivor was named.
-	Prefer []KeyHash
 }
 
 // ExceptionKeyHash is the signature of a key a decision of people keeps of an object: the name of the key the model's table of the same things has (an identifier scheme, or

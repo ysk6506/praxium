@@ -48,6 +48,8 @@ func assignmentRows(list []DuplicateKeyAssignment) []duplicates.KeyAssignment {
 
 // DuplicateSplitScout is what a place that applies the decisions also gives: the key lines of a merge (the object retired went into the object into), each with the object the split gives it to. A book without it gives no line, and a decision cannot assign any.
 type DuplicateSplitScout interface {
+	// ParentMerge is the absorbed object of the merge of the parents that made the merge of the two objects, when that merge of the parents stands; else empty.
+	ParentMerge(ctx context.Context, kg graph.KGID, a, b string) (string, error)
 	MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
 }
 
@@ -75,9 +77,12 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	var zero Result[DuplicateDraft]
 	it := got.Data
 	if needBoth && (it.Objects[0] == nil || it.Objects[1] == nil) {
-		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone"}}
+		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone", "fix": fixObjectGone}}
 	}
 	if p := checkDecision(it.Candidate, d); p != nil {
+		return zero, p
+	}
+	if p := s.checkParentMerge(ctx, req, it.Candidate, d); p != nil {
 		return zero, p
 	}
 	if p := s.checkAssignments(ctx, req, it.Candidate, d); p != nil {
@@ -94,6 +99,52 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	row.KeyAssignments = assignmentRows(d.KeyAssignments)
 	out := DuplicateDraft{Item: it, Row: row, TypeName: it.TypeName, Preview: s.MergePreview(it)}
 	return Result[DuplicateDraft]{Data: out, Meta: got.Meta, Reads: got.Reads, Count: got.Count}, nil
+}
+
+// fixObjectGone is what to do about a decision or a revert whose object is not there.
+const fixObjectGone = "One of the two objects is not in the KG now. Read the sources that report it again, or take a candidate of two objects that are there."
+
+// checkParentMerge refuses a decision of different about two children that are one because their parents are merged: they have one key under one parent (ADR-0265).
+func (s *Service) checkParentMerge(ctx context.Context, req Request, c duplicates.Candidate, d DuplicateDecision) *Problem {
+	sc, ok := s.Duplicates.(DuplicateSplitScout)
+	if !ok || d.Verdict != duplicates.VerdictDifferent {
+		return nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return p
+	}
+	parent, err := sc.ParentMerge(ctx, kg, c.A.String(), c.B.String())
+	if err != nil {
+		return s.Refuse(req, err)
+	}
+	if parent == "" {
+		return nil
+	}
+	params := map[string]any{"resource": "duplicate_candidate", "id": c.ID, "reason": "parent_merged_first",
+		"fix": duplicates.FixOf(duplicates.ApplyProblem{Kind: duplicates.ProblemMergeRefused, Location: duplicates.RefusedParentMerged})}
+	if event := s.mergeEventOf(ctx, req, parent); event != "" {
+		params["revert_first"] = event
+	}
+	return &Problem{Code: "conflict.state_not_allowed", Params: params}
+}
+
+// mergeEventOf is the id of the newest merge in which the object went into another, empty when the caller cannot be told.
+func (s *Service) mergeEventOf(ctx context.Context, req Request, retired string) string {
+	book, p := s.ReadyIdentityEvents()
+	if p != nil {
+		return ""
+	}
+	all, p := s.eventsOf(ctx, req, book)
+	if p != nil {
+		return ""
+	}
+	for _, n := range all {
+		if n.ev.Kind == graph.EventMerge && n.ev.Retired.String() == retired {
+			return n.id
+		}
+	}
+	return ""
 }
 
 // checkAssignments judges the key lines a decision gives to a side: a decision that gives none is as it was (a split that cannot tell a line is refused when it is applied, and says

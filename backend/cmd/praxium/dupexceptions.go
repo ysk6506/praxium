@@ -9,10 +9,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// identityExceptionsOf are the decisions of people the identification reads (ADR-0242 decision 3), made of the items of the exceptions among items: for each row, the keys
-// of its objects that are identifiers of a scheme. A pair that is one thing gives one edge, between the first key of each of its two objects; a pair that is two things gives
-// every pair of one key of each, so that no record may hold both. A row whose objects have no such key gives nothing: it is carried out by the job that applies the
-// decisions alone.
+// identityExceptionsOf are the decisions of people the identification reads (ADR-0242 decision 3), made of the items of the exceptions among items: for each row of a pair
+// that is two things, every pair of one key of each of its objects, of the keys that are identifiers of a scheme, so that no record may hold both. A pair that is one thing
+// gives nothing: the apply of the decision alone merges, so that there is one way two objects become one and a decision of different can take it back (ADR-0265).
 func identityExceptionsOf(reg *model.Registry, items []definitions.ResolvedItem) []ingest.IdentityException {
 	var out []ingest.IdentityException
 	for _, it := range items {
@@ -49,19 +48,12 @@ func edgesOf(typeNo int, row duplicates.ExceptionRow) []ingest.IdentityException
 		sort.Slice(hs, func(i, j int) bool { return string(hs[i][:]) < string(hs[j][:]) })
 		return hs
 	}
+	if row.Verdict == duplicates.VerdictSame {
+		return nil
+	}
 	a, b := keysOf(row.Pair[0]), keysOf(row.Pair[1])
 	if len(a) == 0 || len(b) == 0 {
 		return nil
-	}
-	if row.Verdict == duplicates.VerdictSame {
-		e := ingest.IdentityException{TypeNo: typeNo, A: a[0], B: b[0], Same: true}
-		switch row.Survivor {
-		case row.Pair[0]:
-			e.Prefer = a
-		case row.Pair[1]:
-			e.Prefer = b
-		}
-		return []ingest.IdentityException{e}
 	}
 	return noLinkEdges(typeNo, a, b)
 }
