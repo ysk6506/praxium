@@ -251,6 +251,8 @@ func cvgDiff(kept, built []string) []string {
 	for _, l := range built {
 		said[l] = true
 	}
+	// the names of a link's records may be more on either side (cvgMoreRefs)
+	built = cvgMoreRefs(built, cvgMoreRefs(kept, built))
 	kept = slices.DeleteFunc(cvgMoreRefs(kept, built), func(l string) bool { return strings.HasPrefix(l, "index ") && !said[l] })
 	count := map[string]int{}
 	for _, l := range kept {
@@ -272,9 +274,10 @@ func cvgDiff(kept, built []string) []string {
 	return out
 }
 
-// cvgMoreRefs writes a link of the kept KG as the built one has it where the two differ only in records that the kept link names besides the built one's, each a record that
-// stands under an end of the link. A link names the record that made it: a merge of two objects gives the one link the records of both, a run does not write a link again for
-// the records alone (its content is the same, in any run), and a build from nothing names the record that won (ADR-0265).
+// cvgMoreRefs writes a link of one dump as the other has it where the two differ only in records that the first names besides the other's, each a record that stands under
+// an end of the link. A link names the record that made it: a merge of two objects gives the one link the records of both, a run does not write a link again for
+// the records alone (its content is the same, in any run). Which of the two KGs names more depends on whether the two ends were one already when the records were read, in a
+// build from nothing too: the server applies decisions while the sources are read (ADR-0265).
 func cvgMoreRefs(kept, built []string) []string {
 	said := map[string][]string{}
 	for _, l := range built {
@@ -289,7 +292,7 @@ func cvgMoreRefs(kept, built []string) []string {
 		if !ok || !has {
 			continue
 		}
-		more := true
+		more := len(want) > 0
 		for _, w := range want {
 			more = more && slices.Contains(refs, w)
 		}
