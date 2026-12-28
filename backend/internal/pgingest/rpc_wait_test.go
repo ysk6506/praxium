@@ -1,6 +1,9 @@
 package pgingest
 
 import (
+	"database/sql"
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -80,4 +83,74 @@ func TestRpcTheWaitingOfAReportDoesNotCountTheLinesOfOtherSources(t *testing.T) 
 	if n, p, w := rpcFigures(r); n != 1 || p != 0 || w != 1 {
 		t.Errorf("the run of the first source again: %d unresolved, %d problems, %d waiting; want 1, 0 and 1", n, p, w)
 	}
+}
+
+// The statement that ends the identification says which parent each waiting record does not find. It reads that once for each record, by the index, whatever the database
+// expects of the sizes: as a second set joined to the records it read all of it again for each one, and a first run of a hundred thousand waiting records did not end.
+//
+// [REQ-2038]
+func TestRpcWhatIsReadToSayTheMissingParentsDoesNotGrowWithTheSquareOfTheWaitingRecords(t *testing.T) {
+	k := rpcWaitWorld(t)
+	const waiting = 1500
+	rows := make([]string, waiting)
+	for i := range rows {
+		rows[i] = "L" + strconv.Itoa(i) + ",slurm,c1,P" + strconv.Itoa(i) + ",quota"
+	}
+	most := 0.0
+	k.a.e.st.identSeen = func(tx *sql.Tx, _, query string, args []any) {
+		if !strings.Contains(query, "string_agg") {
+			return
+		}
+		most = max(most, rpcJoinedRows(t, tx, query, args))
+	}
+	defer func() { k.a.e.st.identSeen = nil }()
+	if n, _, w := rpcFigures(prkRun(t, k.va, rpcLimits(rows...), 0).Report); n != waiting || w != waiting {
+		t.Fatalf("%d unresolved and %d waiting, wanted %d", n, w, waiting)
+	}
+	if most == 0 || most > 100*waiting {
+		t.Errorf("the statement read %.0f rows out of its joins for %d records", most, waiting)
+	}
+}
+
+// rpcJoinedRows runs a statement as the database would with nested loops only and gives the rows its joins threw away and its reads of a set it made gave, loops counted.
+// What the statement wrote is rolled back.
+func rpcJoinedRows(t *testing.T, tx *sql.Tx, query string, args []any) float64 {
+	t.Helper()
+	var doc []byte
+	for _, s := range []string{"SAVEPOINT rpc_plan", "SET LOCAL enable_hashjoin = off", "SET LOCAL enable_mergejoin = off"} {
+		if _, err := tx.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.QueryRow("EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, FORMAT JSON) "+query, args...).Scan(&doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("ROLLBACK TO SAVEPOINT rpc_plan"); err != nil {
+		t.Fatal(err)
+	}
+	var top []struct{ Plan map[string]any }
+	if err := json.Unmarshal(doc, &top); err != nil {
+		t.Fatal(err)
+	}
+	read := 0.0
+	var walk func(map[string]any)
+	walk = func(node map[string]any) {
+		loops, _ := node["Actual Loops"].(float64)
+		removed, _ := node["Rows Removed by Join Filter"].(float64)
+		if node["Node Type"] == "CTE Scan" {
+			actual, _ := node["Actual Rows"].(float64)
+			removed += actual
+		}
+		read += removed * loops
+		kids, _ := node["Plans"].([]any)
+		for _, kid := range kids {
+			if m, ok := kid.(map[string]any); ok {
+				walk(m)
+			}
+		}
+	}
+	for _, p := range top {
+		walk(p.Plan)
+	}
+	return read
 }
