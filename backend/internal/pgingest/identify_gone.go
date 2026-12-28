@@ -50,9 +50,14 @@ const unreadSQL = "WITH {feeds} DELETE FROM {xkey} g WHERE g.kind = {XG} AND EXI
 	"AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.src_no = s.src_no AND f.feed_no = s.def_no AND NOT f.creates) " +
 	"AND NOT EXISTS (SELECT 1 FROM {rec} c WHERE c.src_no = s.src_no AND c.dataset_no = s.dataset_no AND c.key = s.key))"
 
+// staleSQL notes the marked objects a parent may be found by: only their lines are taken from the index when no record gives them. A line of another object finds
+// nothing, and some of them are lines a merge added.
+const staleSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XS}::smallint, g.key_no, ''::bytea FROM {xkey} g JOIN {obj} o ON o.obj_no = g.key_no " +
+	"WHERE g.kind = {XG} AND o.type_no = ANY({parents}) ON CONFLICT DO NOTHING"
+
 func (r *identRun) goneQuery(query string) string {
 	closed := expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
-	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{XG}", expNum(xkGone),
+	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{XG}", expNum(xkGone), "{XS}", expNum(xkStale),
 		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(),
 		"{ctxtypes}", r.contextTypeSQL(), "{parents}", r.parentTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord),
 		"{ds}", pgschema.TableSourceDataset, "{sources}", r.planSources()).Replace(query))
@@ -143,6 +148,9 @@ func (r *identRun) seedStanding(ctx context.Context, tx *sql.Tx) (int, error) {
 		return 0, err
 	}
 	if _, err := r.exec(ctx, tx, "leave the objects with a record that is not read", r.goneQuery(unreadSQL)); err != nil {
+		return 0, err
+	}
+	if _, err := r.exec(ctx, tx, "note the marked objects that may be parents", r.goneQuery(staleSQL)); err != nil {
 		return 0, err
 	}
 	r.st.Counts.Seeded += added

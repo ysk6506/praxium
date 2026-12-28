@@ -46,6 +46,7 @@ const (
 	// the two the identification writes (identify_gone.go), which the expansion reads and never writes
 	xkGone    int16 = 8  // an object a record moved away from, or one that stands on such an object (identify_gone.go)
 	xkRevived int16 = 9  // a closed object a record of the run is bound to
+	xkStale   int16 = 11 // an object of xkGone of a type that may be a parent: a line of it that no record gives is taken from the index
 	xkHeld    int16 = 10 // a key (the signature) that a record bound in the run gives an object of xkGone
 )
 

@@ -127,7 +127,7 @@ func diffKeysSQL(last bool) string {
 func diffUnheldSQL() string {
 	h := pgschema.KeyRowHashExpr("k")
 	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash, ctx_no, sig_hash) SELECT {KK}, k.type_no, o.ref, " + h + ", k.obj_no, {CR}, " + h +
-		", k.ctx_no, k.sig_hash FROM {xkey} g JOIN {okey} k ON k.obj_no = g.key_no JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.kind = " + expNum(xkGone) +
+		", k.ctx_no, k.sig_hash FROM {xkey} g JOIN {okey} k ON k.obj_no = g.key_no JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.kind = " + expNum(xkStale) +
 		" AND " + isoHas("{cref}", "x.role = {IDENT} AND x.target_no = g.key_no AND x.state = {FOUND}") +
 		" AND NOT " + isoHas("{xkey}", "x.kind = "+expNum(xkHeld)+" AND x.key_no = k.obj_no AND x.key_hash = k.sig_hash") +
 		" AND NOT " + isoHas("{newkey}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash") + diffReturning

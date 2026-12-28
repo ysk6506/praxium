@@ -187,3 +187,15 @@ func TestCvgAMergedServerKeepsOnlyTheChildrenOfTheKeysItsRecordsGiveNow(t *testi
 	c.note("b-1 is split off")
 	c.same(t, 1, 7, "split")
 }
+
+// [REQ-2039]
+func TestCvgAChildOfTwoParentsKeepsTheLineAMergeAddedWhenAKeyOfOneParentChanges(t *testing.T) {
+	c := cvgWorld(t)
+	// the deployment d-1 has two parents, an image and the server of SN-1, which is merged into the server of b-3
+	c.cvgMerge(t, "b-3", "a-1")
+	c.data.b[2].key = "uuid-3x"
+	c.note("src_b: the key of b-3 is uuid-3x")
+	c.s.cvgPublish(c.data)
+	c.read(t, "src_b")
+	c.same(t, 1, 1, "a key of the server that stays changed")
+}
