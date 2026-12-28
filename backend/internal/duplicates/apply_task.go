@@ -97,7 +97,7 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 		return row.SeqFrom
 	}
 	sid, rid := d.Row.SurvivorOf(made)
-	s, rr, overruled, err := r.sides(ctx, kg, w, snap, d, sid, rid)
+	s, rr, overruled, err := r.sides(ctx, kg, w, snap, d, [2]string{sid, rid})
 	if err != nil {
 		return err
 	}

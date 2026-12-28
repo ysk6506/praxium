@@ -119,26 +119,11 @@ func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary)
 	if len(pending) == 0 {
 		return nil
 	}
-	// the marks are written with the lease of the writer: a run that is applying would write over them
-	lease, err := r.Writer.Acquire(ctx, kg)
-	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
-		sum.Waiting++
-		return nil
-	}
+	marked, err := r.mark(ctx, kg, pending)
 	if err != nil {
 		return err
 	}
-	busy, err := r.Ledger.Computing(ctx, kg)
-	if err == nil && !busy {
-		err = r.Ledger.MarkScope(ctx, kg, pending)
-	}
-	if rerr := r.Writer.Release(ctx, lease); err == nil {
-		err = rerr
-	}
-	if err != nil {
-		return err
-	}
-	if busy {
+	if !marked {
 		sum.Waiting++
 		return nil
 	}
@@ -149,4 +134,24 @@ func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary)
 	}
 	sum.Recomputed += len(pending)
 	return r.Ledger.Recomputed(ctx, kg, pending)
+}
+
+// mark marks the records of the ranges of the pending merges; marked is false when it cannot be done now: the marks are written with the lease of the writer, since a run
+// that is applying would write over them, and only while no run is computing (Ledger.Computing).
+func (r *Reconciler) mark(ctx context.Context, kg graph.KGID, pending []MergeRecord) (marked bool, err error) {
+	lease, err := r.Writer.Acquire(ctx, kg)
+	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	busy, err := r.Ledger.Computing(ctx, kg)
+	if err == nil && !busy {
+		err = r.Ledger.MarkScope(ctx, kg, pending)
+	}
+	if rerr := r.Writer.Release(ctx, lease); err == nil {
+		err = rerr
+	}
+	return err == nil && !busy, err
 }

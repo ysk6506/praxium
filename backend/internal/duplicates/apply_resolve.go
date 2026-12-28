@@ -44,9 +44,9 @@ func (r *Reconciler) find(ctx context.Context, kg graph.KGID, w *work, snap grap
 
 // sides are the objects of the KG that a row of same is about, the survivor first. The keys may find, for an id the KG does not have, the very object a decision of
 // different holds that id apart from: the id does not mean that object, and the row is left alone (ADR-0265).
-func (r *Reconciler) sides(ctx context.Context, kg graph.KGID, w *work, snap graph.Snapshot, d Decision, sid, rid string) (s, rr string, overruled bool, err error) {
+func (r *Reconciler) sides(ctx context.Context, kg graph.KGID, w *work, snap graph.Snapshot, d Decision, ids [2]string) (s, rr string, overruled bool, err error) {
 	var found [2]string
-	for i, id := range []string{sid, rid} {
+	for i, id := range ids {
 		if found[i], err = r.find(ctx, kg, w, snap, d, id); err != nil {
 			return "", "", false, err
 		}
