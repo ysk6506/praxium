@@ -124,11 +124,25 @@ func TestCvgAChangedDecisionIsNotToldAsAppliedBeforeItIs(t *testing.T) {
 			// the merge count is read after the answer: a split in between makes it none, not one
 			t.Fatalf("the decision is told as applied while %d merge stands", standing)
 		}
-		if decision == "different" && standing == 0 && state != "applying" {
+		if decision == "different" && standing == 0 && state == "applied" {
+			s.cvgStaysApplied(t, candidate)
 			return
 		}
 	}
 	t.Fatal("the split was never applied")
+}
+
+// cvgStaysApplied reads the decision of different for a while, over passes of the job that applies decisions: what it says stays.
+func (s *splServer) cvgStaysApplied(t *testing.T, candidate string) {
+	t.Helper()
+	s.cvgRun(t, "main", "src_b")
+	for range 300 {
+		a := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", "")
+		if state := irwAt(a.doc, "data", "apply_state"); state != "applied" {
+			t.Fatalf("the decision of different was told as applied and is now told as %v", state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // cvgState tells what the KGs keep of the decisions, for the report of a test that did not get there.
