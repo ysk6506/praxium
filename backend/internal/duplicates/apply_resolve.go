@@ -42,6 +42,21 @@ func (r *Reconciler) find(ctx context.Context, kg graph.KGID, w *work, snap grap
 	return holders[0], nil
 }
 
+// sides are the objects of the KG that a row of same is about, the survivor first. The keys may find, for an id the KG does not have, the very object a decision of
+// different holds that id apart from: the id does not mean that object, and the row is left alone (ADR-0265).
+func (r *Reconciler) sides(ctx context.Context, kg graph.KGID, w *work, snap graph.Snapshot, d Decision, sid, rid string) (s, rr string, overruled bool, err error) {
+	var found [2]string
+	for i, id := range []string{sid, rid} {
+		if found[i], err = r.find(ctx, kg, w, snap, d, id); err != nil {
+			return "", "", false, err
+		}
+		if apart, ok := w.byPair[PairKey(found[i], id)]; ok && found[i] != id && apart.Row.Verdict == VerdictDifferent {
+			overruled = true
+		}
+	}
+	return w.canon(found[0]), w.canon(found[1]), overruled, nil
+}
+
 // keysOfRow are the type of a decision and the signatures of the keys its row keeps of the object id.
 func (r *Reconciler) keysOfRow(d Decision, id string) (typeNo int, sigs []string) {
 	tid, err := kernel.ParseID[model.ObjectTypeKind](d.TypeID)

@@ -97,12 +97,13 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 		return row.SeqFrom
 	}
 	sid, rid := d.Row.SurvivorOf(made)
-	for _, id := range []*string{&sid, &rid} {
-		if *id, err = r.find(ctx, kg, w, snap, d, *id); err != nil {
-			return err
-		}
+	s, rr, overruled, err := r.sides(ctx, kg, w, snap, d, sid, rid)
+	if err != nil {
+		return err
 	}
-	s, rr := w.canon(sid), w.canon(rid)
+	if overruled {
+		return r.setApply(ctx, kg, d, "", nil)
+	}
 	if s == rr {
 		return r.alreadyOne(ctx, kg, w, d, s)
 	}
