@@ -7,25 +7,36 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// What stands on an object whose records are gone (ADR-0265). A KG built from nothing has no object whose key begins with a parent no record makes, so when the last record of
-// a parent is closed, the objects that have it in a key are no longer what their records say: their records are identified again with the run, where the parent is not found,
-// and the objects nothing is bound to again are retired (expRetirable). A parent that a record of the run is bound to, in whatever round, is found again.
+// What stands on an object by a key that no record holds any more (ADR-0265). A KG built from nothing finds a parent only by a key that a record of the parent gives now. So
+// when a record of an object is closed, or changed so that the object no longer has the lines of its keys, the other records of the object and of what stands on it are
+// identified again with the run: the object is marked under xkGone, a mark under which a parent is found only by a key that a record bound to it in this run gives (xkHeld),
+// an object nothing is bound to is retired (expRetirable), and a line that no record gives is taken from the index by the apply.
 
-// The objects the records closed by the run stood for that nothing else holds: a feed that retires made them, and no record that is not closed and whose feed makes objects
-// has a solved reference to them. goneSQL writes them, and the objects that have one of them in a key, and so on, under xkGone.
-const goneSQL = "WITH RECURSIVE {feeds}, lost AS (SELECT DISTINCT x.target_no AS obj_no FROM {rec} c JOIN {rref} x ON x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key " +
-	"WHERE c.why IN ({CLOSED}) AND x.role = {IDENT} AND x.state = {FOUND} AND x.target_no IS NOT NULL " +
-	"AND (EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = x.target_no) OR x.retirable) " +
-	"AND NOT EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = x.target_no AND s.role = {IDENT} AND s.state = {FOUND} " +
-	"AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.src_no = s.src_no AND f.feed_no = s.def_no AND NOT f.creates) " +
-	"AND NOT EXISTS (SELECT 1 FROM {rec} g WHERE g.src_no = s.src_no AND g.dataset_no = s.dataset_no AND g.key = s.key AND g.why IN ({CLOSED})))), " +
-	// what has the object for a parent: the keys of the index (the first context), and the links the contexts make (every context)
-	"down(obj_no) AS (SELECT obj_no FROM lost UNION SELECT s.obj_no FROM down d CROSS JOIN LATERAL (SELECT k.obj_no FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = d.obj_no " +
+// movedSQL writes under xkGone the objects that the records of a range have moved away from: a record that is closed, or changed with a key of its feed missing or not
+// among the lines of its object. Only an object that a feed that retires made, and that is of a type that may be a parent or has something standing on it, is written.
+const movedSQL = "WITH {feeds} INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT {XG}::smallint, x.target_no, ''::bytea FROM {rec} c " +
+	"CROSS JOIN LATERAL (SELECT y.target_no, y.def_no, y.retirable FROM {rref} y WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key " +
+	"AND y.role = {IDENT} AND y.state = {FOUND} AND y.target_no IS NOT NULL OFFSET 0) x " +
+	"WHERE c.rid > $1 AND c.rid <= $2 AND (c.why IN ({CLOSED}) OR (c.why = {CHANGED} AND " +
+	"(SELECT count(*) FROM kord o WHERE o.src_no = c.src_no AND o.feed_no = x.def_no) > " +
+	"(SELECT count(*) FROM {key} k WHERE k.rid = c.rid AND k.feed_no = x.def_no AND EXISTS (SELECT 1 FROM {okey} l WHERE l.obj_no = x.target_no " +
+	"AND l.type_no = k.type_no AND l.sig_hash = k.sig_hash)))) " +
+	"AND (x.retirable OR EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = x.target_no)) " +
+	"AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = x.target_no AND a.type_no = ANY({parents})) " +
+	"OR EXISTS (SELECT 1 FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = x.target_no) " +
+	"OR EXISTS (SELECT 1 FROM {link} l WHERE l.dst = x.target_no AND l.type_no = ANY({ctxlinks}))) " +
+	"ON CONFLICT DO NOTHING"
+
+// downSQL writes under xkGone what has an object of xkGone for a parent, and so on: by the keys of the index (the first context) and by the links the contexts make
+// (every context).
+const downSQL = "WITH RECURSIVE down(obj_no) AS (SELECT key_no FROM {xkey} WHERE kind = {XG} UNION SELECT s.obj_no FROM down d CROSS JOIN LATERAL (" +
+	"SELECT k.obj_no FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = d.obj_no " +
 	"UNION ALL SELECT l.src FROM {link} l WHERE l.dst = d.obj_no AND l.type_no = ANY({ctxlinks})) s) " +
-	"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XG}, obj_no, ''::bytea FROM down ON CONFLICT DO NOTHING"
+	"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XG}::smallint, obj_no, ''::bytea FROM down ON CONFLICT DO NOTHING"
 
 // goneRecordsSQL makes the open records bound to an object of xkGone records of the run, as the records that are not solved are.
 const goneRecordsSQL = "WITH u AS (SELECT DISTINCT s.src_no, s.dataset_no, s.key FROM {xkey} g JOIN {rref} s ON s.target_no = g.key_no AND s.role = {IDENT} AND s.state = {FOUND} " +
@@ -33,18 +44,25 @@ const goneRecordsSQL = "WITH u AS (SELECT DISTINCT s.src_no, s.dataset_no, s.key
 	"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} FROM u JOIN {raw} w ON w.src_no = u.src_no AND w.dataset_no = u.dataset_no AND w.key = u.key " +
 	"JOIN {ds} d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev WHERE w.src_no = ANY({sources}) ON CONFLICT (src_no, dataset_no, key) DO NOTHING"
 
+// unreadSQL takes the mark from an object that has a record the run cannot read again (another declaration of its dataset, a source with no plan): what that record
+// gives is not known, so the object is left as it is.
+const unreadSQL = "WITH {feeds} DELETE FROM {xkey} g WHERE g.kind = {XG} AND EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = g.key_no AND s.role = {IDENT} AND s.state = {FOUND} " +
+	"AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.src_no = s.src_no AND f.feed_no = s.def_no AND NOT f.creates) " +
+	"AND NOT EXISTS (SELECT 1 FROM {rec} c WHERE c.src_no = s.src_no AND c.dataset_no = s.dataset_no AND c.key = s.key))"
+
 func (r *identRun) goneQuery(query string) string {
 	closed := expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
-	return r.q(strings.NewReplacer("{CLOSED}", closed, "{IDENT}", roleIdent, "{FOUND}", stateFound, "{XG}", expNum(xkGone), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved)),
-		"{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(), "{ctxtypes}", r.contextTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
-		"{sources}", r.planSources()).Replace(query))
+	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{XG}", expNum(xkGone),
+		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(),
+		"{ctxtypes}", r.contextTypeSQL(), "{parents}", r.parentTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord),
+		"{ds}", pgschema.TableSourceDataset, "{sources}", r.planSources()).Replace(query))
 }
 
-// contextLinkSQL is the numbers of the link types the contexts of the keys of the feeds are of.
-func (r *identRun) contextLinkSQL() string {
+// numbersSQL is the array of the numbers that of gives for the feeds, each once.
+func (r *identRun) numbersSQL(of func(ingest.IdentifyFeed) []int) string {
 	var nos []string
 	for _, f := range r.st.Feeds {
-		for _, n := range f.ContextLinks {
+		for _, n := range of(f) {
 			if s := strconv.Itoa(n); !slices.Contains(nos, s) {
 				nos = append(nos, s)
 			}
@@ -53,46 +71,93 @@ func (r *identRun) contextLinkSQL() string {
 	return "'{" + strings.Join(nos, ",") + "}'::smallint[]"
 }
 
+// contextLinkSQL is the numbers of the link types the contexts of the keys of the feeds are of.
+func (r *identRun) contextLinkSQL() string {
+	return r.numbersSQL(func(f ingest.IdentifyFeed) []int { return f.ContextLinks })
+}
+
+// parentTypeSQL is the numbers of the types the contexts of the keys of the feeds name as parents.
+func (r *identRun) parentTypeSQL() string {
+	return r.numbersSQL(func(f ingest.IdentifyFeed) []int { return f.ContextParents })
+}
+
 // contextTypeSQL is the numbers of the types of the feeds whose keys begin with a context: the only types whose lines have a parent's number, by which the index of the
 // keys is probed.
 func (r *identRun) contextTypeSQL() string {
-	var nos []string
-	for _, f := range r.st.Feeds {
-		if s := strconv.Itoa(f.TypeNo); len(f.ContextLinks) > 0 && !slices.Contains(nos, s) {
-			nos = append(nos, s)
+	return r.numbersSQL(func(f ingest.IdentifyFeed) []int {
+		if len(f.ContextLinks) == 0 {
+			return nil
 		}
-	}
-	return "'{" + strings.Join(nos, ",") + "}'::smallint[]"
+		return []int{f.TypeNo}
+	})
 }
 
-// seedGone is the end of the seeding: a run that closed no record has no parent to lose and reads nothing.
-func (r *identRun) seedGone(ctx context.Context, tx *sql.Tx) error {
-	closed, err := r.scanInt(ctx, tx, "look for a record the run closed", "SELECT count(*) FROM (SELECT 1 FROM "+r.t(pgschema.TableCalcRecord)+" c WHERE "+notIdentified("c")+" LIMIT 1) x")
-	if err != nil || closed == 0 {
-		return err
+// gone is a unit of the marking of what stands on keys that no record may hold any more: a range of the records of the run at a time finds the objects they moved away
+// from, and the last unit, when there are some, finds what stands on them and makes its records records of the run, whose keys Go makes next. The places are Cur (the
+// records done) and Cur2 (the last record when the marking began).
+func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
+	st := r.st
+	if st.Cur < st.Cur2 {
+		hi := st.Cur + int64(st.Size)
+		n, err := r.exec(ctx, tx, "find the objects the records moved away from", r.goneQuery(movedSQL), st.Cur, hi)
+		if err != nil {
+			return err
+		}
+		st.Lost += n
+		st.Cur = hi
+		return nil
 	}
-	n, err := r.exec(ctx, tx, "find what stands on the objects whose records are gone", r.goneQuery(goneSQL))
-	if err != nil || n == 0 {
-		return err
+	st.Marked = true
+	if st.Lost == 0 {
+		return r.toSlot(ctx, tx)
 	}
-	// the next statement reads from these: without their number the database may read all the references for them
-	if err := r.analyze(ctx, tx, pgschema.TableCalcXKey); err != nil {
-		return err
-	}
-	added, err := r.exec(ctx, tx, "add the records that stand on the objects whose records are gone", r.goneQuery(goneRecordsSQL))
+	added, err := r.seedStanding(ctx, tx)
 	if err != nil {
 		return err
 	}
-	r.st.Counts.Seeded += added
+	if added == 0 {
+		return r.toSlot(ctx, tx)
+	}
+	last, err := r.scanInt(ctx, tx, "read the last record", "SELECT max(rid) FROM "+r.t(pgschema.TableCalcRecord))
+	if err != nil {
+		return err
+	}
+	st.Phase, st.Cur, st.MaxRid = phaseRebuild, st.Cur2, int64(last)
 	return r.analyze(ctx, tx, pgschema.TableCalcRecord)
 }
 
-// holdAgain ends a round: an object a record of the round was bound to is held again, and a closed one is found as a parent.
-func (r *identRun) holdAgain(ctx context.Context, tx *sql.Tx) error {
-	if _, err := r.exec(ctx, tx, "hold again the objects the round bound", r.q("DELETE FROM {xkey} g USING {bind} b WHERE g.kind = "+expNum(xkGone)+" AND g.key_no = b.obj_no AND b.round_no = {R}")); err != nil {
-		return err
+// seedStanding makes the records of the marked objects and of what stands on them records of the run, and says how many it added.
+func (r *identRun) seedStanding(ctx context.Context, tx *sql.Tx) (int, error) {
+	// the statements read from the marks: without their number the database may read all of a table for them
+	if err := r.analyze(ctx, tx, pgschema.TableCalcXKey); err != nil {
+		return 0, err
 	}
-	_, err := r.exec(ctx, tx, "note the closed objects the round bound", r.q("INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT "+expNum(xkRevived)+
-		"::smallint, b.obj_no, ''::bytea FROM {bind} b JOIN {obj} o ON o.obj_no = b.obj_no AND o.retired_seq IS NOT NULL WHERE b.round_no = {R} ON CONFLICT DO NOTHING"))
-	return err
+	if _, err := r.exec(ctx, tx, "find what stands on the marked objects", r.goneQuery(downSQL)); err != nil {
+		return 0, err
+	}
+	if err := r.analyze(ctx, tx, pgschema.TableCalcXKey); err != nil {
+		return 0, err
+	}
+	added, err := r.exec(ctx, tx, "add the records of the marked objects", r.goneQuery(goneRecordsSQL))
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.exec(ctx, tx, "leave the objects with a record that is not read", r.goneQuery(unreadSQL)); err != nil {
+		return 0, err
+	}
+	r.st.Counts.Seeded += added
+	return added, nil
+}
+
+// boundStep is the statement of a unit for what its pairs (ps, which pl gives) were bound to: the keys a marked object is given by them are keys a parent is found by,
+// and a closed object that is bound is found as a parent.
+func (r *identRun) boundStep(pl string) unitStep {
+	held := ""
+	if r.st.Lost > 0 {
+		held = "h AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT " + expNum(xkHeld) + "::smallint, b.obj_no, s.sig_hash FROM ps s" + bindOf("s", "b") +
+			probe("1 AS one", "{xkey}", "g", "x.kind = "+expNum(xkGone)+" AND x.key_no = b.obj_no") + " ON CONFLICT DO NOTHING), "
+	}
+	return unitStep{"note the objects the unit bound", "WITH " + pl + ", " + held + "u AS (SELECT DISTINCT b.obj_no FROM ps s" + bindOf("s", "b") + "), " +
+		"c AS (SELECT u.obj_no FROM u" + probe("1 AS one", "{obj}", "o", "x.obj_no = u.obj_no AND x.retired_seq IS NOT NULL") + ") " +
+		"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT " + expNum(xkRevived) + "::smallint, c.obj_no, ''::bytea FROM c ON CONFLICT DO NOTHING", nil, false}
 }

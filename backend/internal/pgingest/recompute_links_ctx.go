@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -60,9 +61,22 @@ var rclCtxEndsSQL = "WITH {ckeys} INSERT INTO {end} (rid, def_no, side, lookup_h
 	" WHERE k.rid > $1 AND k.rid <= $2 AND k.anc_types IS NOT NULL) x " +
 	"WHERE x.p IS NOT NULL AND x.p <> 0 AND NOT EXISTS (SELECT 1 FROM {end} e WHERE e.rid = x.rid AND e.side = {FROM} AND e.def_no = x.def_no) GROUP BY x.rid, x.def_no"
 
+// rclCtxLostSQL gives a record of the range ($1, $2] that is identified again only because of a mark (its row was not received) the end its
+// context had, when that parent is retired or the run retires it: as for a record that is only read again, so that the lost link is told.
+const rclCtxLostSQL = "WITH {defs} INSERT INTO {end} (rid, def_no, side, lookup_hash, held) SELECT c.rid, r.def_no, r.role, r.lookup_hash, false FROM {rec} c " +
+	"JOIN {rref} r ON r.src_no = c.src_no AND r.dataset_no = c.dataset_no AND r.key = c.key JOIN defs d ON d.src_no = r.src_no AND d.def_no = r.def_no AND d.ctx " +
+	"WHERE c.why = {UNSOLVEDWHY} AND c.rid > $1 AND c.rid <= $2 AND r.role = {FROM} AND r.lookup_hash IS NOT NULL " +
+	"AND (EXISTS (SELECT 1 FROM {objrun} o WHERE o.obj_no = %[1]s AND o.why = {RETIRE}) OR EXISTS (SELECT 1 FROM {obj} g WHERE g.obj_no = %[1]s AND g.retired_seq IS NOT NULL)) " +
+	"AND NOT EXISTS (SELECT 1 FROM {end} e WHERE e.rid = c.rid AND e.side = r.role AND e.def_no = r.def_no)"
+
 // putContext gives the records of the page's range the ends their contexts declare.
 func (r *rclRun) putContext(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLinksPage) error {
 	n, err := r.exec(ctx, tx, "give the records the ends their contexts declare", rclCtxEndsSQL, r.st.Cur.Rid, page.Through.Rid)
 	r.st.Counts.Contexts += n
+	if err != nil {
+		return err
+	}
+	n, err = r.exec(ctx, tx, "give the records of a retired parent the end they had", fmt.Sprintf(rclCtxLostSQL, rclCtxParent("r.lookup_hash")), r.st.Cur.Rid, page.Through.Rid)
+	r.st.Counts.Carried += n
 	return err
 }

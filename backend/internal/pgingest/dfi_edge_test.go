@@ -27,6 +27,8 @@ func dfiAllWant(m isoModel) []string {
 		fmt.Sprintf("2 %d l-changed 1", l), fmt.Sprintf("2 %d l-iso 2", l), fmt.Sprintf("2 %d l-new 0", l), fmt.Sprintf("2 %d l-retiring 2", l),
 		fmt.Sprintf("2 %d l-retiring2 2", l), fmt.Sprintf("2 %d l-run 2", l),
 		fmt.Sprintf("3 %d s-changed", s), fmt.Sprintf("3 %d s-changed", s), fmt.Sprintf("3 %d s-new 0", s), fmt.Sprintf("3 %d s-new 0", s),
+		// the identifier of the server that is retired is closed with it (ADR-0265)
+		fmt.Sprintf("3 %d s-retiring 2", s),
 	}
 	// the chunks: two rows at most, and a chunk ends where the kind or the type does
 	out := make([]string, len(rows))
@@ -76,7 +78,7 @@ func TestDfiEveryChangeOfEverySourceIsARowAndWhatIsTheSameIsNone(t *testing.T) {
 		{`SELECT string_agg(ref, ' ' ORDER BY ref) FROM {k}.object WHERE retired_seq IS NOT NULL`, "r-retiring s-gone s-retiring"},
 		{`SELECT string_agg(ref, ' ' ORDER BY ref) FROM {k}.link`, "l-bare l-changed l-kept l-new l-same"},
 		{`SELECT string_agg(o.ref || '=' || i.value, ' ' ORDER BY o.ref || '=' || i.value COLLATE "C") FROM {k}.object_identifier i JOIN {k}.object o ON o.obj_no = i.obj_no WHERE i.seq_to IS NULL`,
-			"s-changed=sn-changed-new s-kg=sn-kg s-new=sn-new s-new=sn-new-b s-retiring=sn-retiring s-same=sn-same"},
+			"s-changed=sn-changed-new s-kg=sn-kg s-new=sn-new s-new=sn-new-b s-same=sn-same"},
 		{`SELECT count(*)::text FROM {k}.object_key`, "5"},
 	} {
 		if got := f.s.e.text(t, f.dfiQ(c.query)); got != c.want {

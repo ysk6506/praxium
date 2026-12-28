@@ -136,7 +136,8 @@ func (r *identRun) decideRange(ctx context.Context, tx *sql.Tx, lo, hi int64) er
 			st.LeftRound = st.Round
 		}
 	}
-	for _, s := range r.decideSteps(pairsSQL(leaving)) {
+	pl := pairsSQL(leaving)
+	for _, s := range append(r.decideSteps(pl), r.boundStep(pl)) {
 		if err := r.run(ctx, tx, s, lo, hi); err != nil {
 			return err
 		}

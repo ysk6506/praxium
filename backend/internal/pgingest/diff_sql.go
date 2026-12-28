@@ -122,6 +122,17 @@ func diffKeysSQL(last bool) string {
 		isoHas("{okey}", "x.type_no = n.type_no AND x.ctx_no = n.ctx_no AND x.sig_hash = n.sig_hash") + diffReturning
 }
 
+// The lines of the index that a marked object has and no record gives it any more are taken away (identify_gone.go): an object that a record is bound to keeps the lines a
+// record bound in this run gives (xkHeld) and the ones the run binds; an object nothing is bound to keeps its lines, by which its record finds it when it is back.
+func diffUnheldSQL() string {
+	h := pgschema.KeyRowHashExpr("k")
+	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash, ctx_no, sig_hash) SELECT {KK}, k.type_no, o.ref, " + h + ", k.obj_no, {CR}, " + h +
+		", k.ctx_no, k.sig_hash FROM {xkey} g JOIN {okey} k ON k.obj_no = g.key_no JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.kind = " + expNum(xkGone) +
+		" AND " + isoHas("{cref}", "x.role = {IDENT} AND x.target_no = g.key_no AND x.state = {FOUND}") +
+		" AND NOT " + isoHas("{xkey}", "x.kind = "+expNum(xkHeld)+" AND x.key_no = k.obj_no AND x.key_hash = k.sig_hash") +
+		" AND NOT " + isoHas("{newkey}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash") + diffReturning
+}
+
 // The order: the plan is written from the counts, and the rows of a kind and a type ($1, $2) after the place ($3, $4) are numbered in the
 // order of their id and tie, $5 being how many of them are numbered already and $6 the most rows of a chunk; the row $5 rows after the place
 // (diffEndSQL) ends a unit that is not the last ($7, $8). The first kind and type of the plan is the one after the place (-1, -1).

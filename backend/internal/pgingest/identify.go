@@ -43,6 +43,9 @@ const (
 // phaseSeedAll comes after phaseSeed in the identification of everything: every open record joins the records of the run (ADR-0130).
 const phaseSeedAll = "seed_all"
 
+// phaseGone comes after the keys: what stands on the objects the records of the run moved away from joins the records of the run (ADR-0265, identify_gone.go).
+const phaseGone = "gone"
+
 // identState is the place of the identification and what it counts, kept under "identify" in the counts of the run.
 type identState struct {
 	// Full is the identification of everything (ingest.IdentifyStart.Full).
@@ -85,9 +88,12 @@ type identState struct {
 	// key with them (ADR-0116). It is set once, so every unit of a later round sees the same.
 	LeftRound int `json:"left_round"`
 	// Skipped says that Go did not end the search for the groups of the round because they were more than it holds.
-	Skipped bool                  `json:"skipped"`
-	AskLeft int                   `json:"ask_left"`
-	Counts  ingest.IdentifyCounts `json:"counts"`
+	Skipped bool `json:"skipped"`
+	AskLeft int  `json:"ask_left"`
+	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
+	Marked bool                  `json:"marked,omitempty"`
+	Lost   int                   `json:"lost,omitempty"`
+	Counts ingest.IdentifyCounts `json:"counts"`
 }
 
 type identDataset struct {
@@ -381,29 +387,12 @@ func (s *Store) IdentifyStep(ctx context.Context, lease ingest.RunLease) error {
 
 // unit does one unit of the phase the place is at and moves the place.
 func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
-	switch r.st.Phase {
-	case phaseSeed:
-		return r.seed(ctx, tx)
-	case phaseSeedAll:
-		return r.seedAll(ctx, tx)
-	case phaseKeys:
-		return r.copyKeys(ctx, tx)
-	case phaseSlot:
-		return r.slot(ctx, tx)
-	case phaseKLabels:
-		return r.keyLabels(ctx, tx)
-	case phaseLabels:
-		return r.labels(ctx, tx)
-	case phaseCopy:
-		return r.copyLabels(ctx, tx)
-	case phaseDecide:
-		return r.decide(ctx, tx)
-	case phaseLookup:
-		return r.lookup(ctx, tx)
-	case phaseClaims:
-		return r.claims(ctx, tx)
-	case phaseFinish:
-		return r.finish(ctx, tx)
+	units := map[string]func(context.Context, *sql.Tx) error{
+		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseSlot: r.slot, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
+		phaseCopy: r.copyLabels, phaseDecide: r.decide, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
+	}
+	if unit, ok := units[r.st.Phase]; ok {
+		return unit(ctx, tx)
 	}
 	return kernel.Errorf(kernel.CodeInternal, "the identification has no unit for %q", r.st.Phase)
 }

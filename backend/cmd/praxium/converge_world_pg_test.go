@@ -25,6 +25,8 @@ type cvgData struct {
 	socket string
 	// gone are the server records that are not in their source now
 	gone map[string]bool
+	// late says that the third source also reports the processor u-2 of the server uuid-1, which it does not report at first
+	late bool
 }
 
 func cvgStart() cvgData {
@@ -111,7 +113,11 @@ func (s *splServer) cvgPublish(d cvgData) {
 		return fmt.Sprintf(`{"cpu_id":%q,"mfr":"Acme","serial":%q,"socket":%q,"vendor":%q}`, id, serial, socket, d.vendor[id])
 	}
 	s.c.set("/cpus", cpu("c-1", "SN-1", d.socket), cpu("c-2", d.second, "1"))
-	s.c.set("/cpus_u", `{"cpu_id":"u-1","uuid":"uuid-1","socket":"2"}`)
+	parts := []string{`{"cpu_id":"u-1","uuid":"uuid-1","socket":"2"}`}
+	if d.late {
+		parts = append(parts, `{"cpu_id":"u-2","uuid":"uuid-1","socket":"3"}`)
+	}
+	s.c.set("/cpus_u", parts...)
 	s.c.set("/deps", `{"dep_id":"d-1","digest":"sha256:0001","mfr":"Acme","serial":"SN-1","strat":"rolling"}`)
 }
 

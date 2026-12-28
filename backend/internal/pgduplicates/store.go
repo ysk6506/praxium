@@ -251,6 +251,37 @@ func (s *Store) StaleExcept(ctx context.Context, kg graph.KGID, obj graph.Object
 	return pgconn.DBErr(err, "make the candidates of an object stale")
 }
 
+// OpenOf implements duplicates.OpenBook.
+func (s *Store) OpenOf(ctx context.Context, kg graph.KGID, ids []graph.ObjectID) (map[graph.ObjectID]bool, error) {
+	refs := make([]string, len(ids))
+	for i, id := range ids {
+		refs[i] = id.String()
+	}
+	out := map[graph.ObjectID]bool{}
+	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+		rows, e := tx.QueryContext(ctx, `WITH asked AS (SELECT jsonb_array_elements_text($2::jsonb) AS ref)
+			SELECT obj_a FROM dup_candidate WHERE kg_id = $1 AND state = 'open' AND obj_a IN (SELECT ref FROM asked)
+			UNION SELECT obj_b FROM dup_candidate WHERE kg_id = $1 AND state = 'open' AND obj_b IN (SELECT ref FROM asked)`, kg.String(), jsonText(refs))
+		if e != nil {
+			return e
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var ref string
+			if e := rows.Scan(&ref); e != nil {
+				return e
+			}
+			id, e := kernel.ParseID[graph.ObjectKind](ref)
+			if e != nil {
+				return e
+			}
+			out[id] = true
+		}
+		return rows.Err()
+	})
+	return out, pgconn.DBErr(err, "find the objects that are in an open candidate")
+}
+
 // Purge implements duplicates.Store.
 func (s *Store) Purge(ctx context.Context, kg graph.KGID, before time.Time) (int, error) {
 	var n int64

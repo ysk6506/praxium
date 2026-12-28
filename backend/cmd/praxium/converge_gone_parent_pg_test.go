@@ -136,3 +136,54 @@ func TestCvgTheUpgradeClosesWhatAnEarlierReleaseKeptOnAClosedServer(t *testing.T
 	c.read(t, "src_c")
 	c.same(t, 1, 1, "upgraded and the parts read")
 }
+
+// [REQ-2036]
+func TestCvgTheChildrenOfAKeyNoRecordGivesAnyMoreAreClosedAndComeBackWithIt(t *testing.T) {
+	c := cvgWorld(t)
+	// the processor u-1 stands on the server of the key uuid-1: its record stays, but its key is another one
+	c.data.b[0].key = "uuid-1x"
+	c.note("src_b: the key of b-1 is uuid-1x")
+	c.s.cvgPublish(c.data)
+	c.read(t, "src_b")
+	if !c.same(t, 1, 1, "the key of the parent changed") {
+		return
+	}
+	c.data.b[0].key = "uuid-1"
+	c.note("src_b: the key of b-1 is uuid-1 again")
+	c.s.cvgPublish(c.data)
+	c.read(t, "src_b")
+	c.same(t, 1, 2, "the key of the parent is back")
+}
+
+// [REQ-2037]
+func TestCvgAMergedServerKeepsOnlyTheChildrenOfTheKeysItsRecordsGiveNow(t *testing.T) {
+	c := cvgWorld(t)
+	absorbed := c.cvgMerge(t, "a-1", "b-1")
+	step := 0
+	moved := func(what, source string, key *string, to string) bool {
+		step++
+		*key = to
+		c.note("%s: %s", source, what)
+		c.s.cvgPublish(c.data)
+		c.read(t, source)
+		return c.same(t, 1, step, what)
+	}
+	// the key of the absorbed record changes, then the one of the record that stays
+	if !moved("the key of b-1 is uuid-1x", "src_b", &c.data.b[0].key, "uuid-1x") || !moved("the key of b-1 is uuid-1 again", "src_b", &c.data.b[0].key, "uuid-1") ||
+		!moved("the serial number of a-1 is SN-1x", "src_a", &c.data.a[0].key, "SN-1x") || !moved("the serial number of a-1 is SN-1 again", "src_a", &c.data.a[0].key, "SN-1") {
+		return
+	}
+	// the record that stays is gone while the absorbed one feeds the server: what stands on the key of the one that is gone has no parent
+	c.takeOrPut(t, "src_a", "a-1")
+	if !c.same(t, 1, 5, "a-1 is gone while b-1 is merged into it") {
+		return
+	}
+	c.takeOrPut(t, "src_a", "a-1")
+	if !c.same(t, 1, 6, "a-1 is back") {
+		return
+	}
+	c.s.splRevert(t, absorbed)
+	c.s.splApplied(t, "split", 1)
+	c.note("b-1 is split off")
+	c.same(t, 1, 7, "split")
+}

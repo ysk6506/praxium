@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -112,6 +113,31 @@ func (sn *kgSnapshot) IdentifiersOf(ctx context.Context, id graph.ObjectID) ([]g
 		var err error
 		out, err = collect(ctx, tx, scanIdentifier, "read the identifiers of an object", sn.identifierQuery(
 			`o.ref = $1 AND i.seq_from <= $2 AND (i.seq_to IS NULL OR $2 < i.seq_to)`, `i.seq_from, i.scheme, i.value, i.scope`), id.String(), sn.info.Seq)
+		return err
+	})
+	return out, err
+}
+
+// IdentifiersOfEach implements graph.BulkIdentifierLister.
+func (sn *kgSnapshot) IdentifiersOfEach(ctx context.Context, ids []graph.ObjectID) (map[graph.ObjectID][]graph.IdentifierRecord, error) {
+	out := map[graph.ObjectID][]graph.IdentifierRecord{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	refs := make([]string, len(ids))
+	for i, id := range ids {
+		refs[i] = id.String()
+	}
+	list, err := json.Marshal(refs)
+	if err != nil {
+		return nil, err
+	}
+	err = sn.read(ctx, func(tx *sql.Tx, _ bool) error {
+		recs, err := collect(ctx, tx, scanIdentifier, "read the identifiers of objects", sn.identifierQuery(
+			`o.ref IN (SELECT jsonb_array_elements_text($1::jsonb)) AND i.seq_from <= $2 AND (i.seq_to IS NULL OR $2 < i.seq_to)`, `i.seq_from, i.scheme, i.value, i.scope`), string(list), sn.info.Seq)
+		for _, r := range recs {
+			out[r.Object] = append(out[r.Object], r)
+		}
 		return err
 	})
 	return out, err

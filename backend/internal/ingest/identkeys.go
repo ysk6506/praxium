@@ -37,6 +37,9 @@ func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {
 				if !slices.Contains(f.ContextLinks, c.link.LinkTypeNo) {
 					f.ContextLinks = append(f.ContextLinks, c.link.LinkTypeNo)
 				}
+				if !slices.Contains(f.ContextParents, c.parent.TypeNo) {
+					f.ContextParents = append(f.ContextParents, c.parent.TypeNo)
+				}
 			}
 			f.Keys = append(f.Keys, k)
 		}

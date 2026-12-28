@@ -59,6 +59,8 @@ type IdentifyFeed struct {
 	// ContextLinks are the numbers of the link types the contexts of the keys are of: what stands on a parent is told by these links too, since the index of the keys
 	// holds only the parent of the first context (ADR-0262, ADR-0265).
 	ContextLinks []int `json:",omitempty"`
+	// ContextParents are the numbers of the types the contexts of the keys name as parents.
+	ContextParents []int `json:",omitempty"`
 }
 
 // IdentifyStart is what begins the identification: the feeds, the limits and the sizes of a unit (0 is the default). The feeds are the

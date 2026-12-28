@@ -111,7 +111,9 @@ func TestCtlTheLinkOfAContextFollowsItsObjectAndItsParentAndTheSameCaptureAgainC
 	for range ingest.UnseenRuns {
 		run(noRoom)
 	}
-	same("a room that retired", noRoom, ctlLinesWith(wantMoved, "LOCATED_IN Rack:rack b>Room:R1 declared [src_ctl/ds_racks/K2]", "",
+	// the row that gave the building its site last is gone with the room of the second floor: the link names a row that is there (ADR-0265)
+	wantNoRoom := ctlLinesWith(wantMoved, "LOCATED_IN Building:B1>Site:HQ declared [src_ctl/ds_places/3]", "LOCATED_IN Building:B1>Site:HQ declared [src_ctl/ds_places/2]")
+	same("a room that retired", noRoom, ctlLinesWith(wantNoRoom, "LOCATED_IN Rack:rack b>Room:R1 declared [src_ctl/ds_racks/K2]", "",
 		"LOCATED_IN Rack:rack a>Room:R2 declared [src_ctl/ds_racks/K1]", "LOCATED_IN Rack:rack c>Room:R2 declared [src_ctl/ds_racks/K3]",
 		"LOCATED_IN Room:R2>Floor:F2 declared [src_ctl/ds_places/3]", "LOCATED_IN Floor:F2>Building:B1 declared [src_ctl/ds_places/3]"))
 	if got := ctlProblems(s, t); !strings.Contains(got, "ds_racks/K1/link_target_missing") || !strings.Contains(got, "ds_racks/K3/link_target_missing") {

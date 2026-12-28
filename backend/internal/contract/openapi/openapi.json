@@ -14956,7 +14956,7 @@
             "type": "integer"
           },
           "waiting": {
-            "description": "The rows of the whole KG that wait for a source that is not collected yet, by the source waited for and the reason it is not collected: the sum over the newest report of every source (a row that waits for two sources is in both). Empty when nothing waits. Only for a caller who sees the whole KG.",
+            "description": "The rows of the whole KG that wait for a source that is not collected yet, by the source waited for and the reason it is not collected: the records that are not solved now, told by the mapping of the last successful run of each source, not a sum of run reports (a row that waits for two sources is in both). Empty when nothing waits. Only for a caller who sees the whole KG.",
             "items": {
               "properties": {
                 "reason": {

@@ -117,11 +117,8 @@ func (s *Scanner) Pass(ctx context.Context, kg graph.KGID) (PassResult, error) {
 	pc := s.newPass(kg, snap, mark, opts, &res)
 	watermark := st.Watermark
 	for i, g := range groups {
-		for _, id := range g.ids {
-			if err := s.judgeObject(ctx, pc, id); err != nil {
-				return res, err
-			}
-			res.Seen++
+		if err := s.judgeAll(ctx, pc, g.ids); err != nil {
+			return res, err
 		}
 		watermark = g.seq
 		if i+1 < len(groups) && s.now().Sub(started) >= opts.MaxTime {
@@ -136,7 +133,16 @@ func (s *Scanner) Pass(ctx context.Context, kg graph.KGID) (PassResult, error) {
 }
 
 func (s *Scanner) newPass(kg graph.KGID, snap graph.Snapshot, seq int64, opts Options, res *PassResult) *pass {
-	return &pass{kg: kg, snap: snap, facts: NewFacts(s.Reg, snap), seq: seq, opts: opts, res: res, now: s.now(), counts: map[string]int{}, capped: map[string]bool{}}
+	pc := &pass{kg: kg, snap: snap, facts: NewFacts(s.Reg, snap), seq: seq, opts: opts, res: res, now: s.now(), counts: map[string]int{}, capped: map[string]bool{}}
+	if one := pc.facts.idents; one != nil {
+		pc.facts.idents = func(ctx context.Context, id graph.ObjectID) ([]graph.IdentifierRecord, error) {
+			if recs, ok := pc.ahead.idents[id]; ok {
+				return recs, nil
+			}
+			return one(ctx, id)
+		}
+	}
+	return pc
 }
 
 // passEnd is where a pass ended: the change number it read to, when it began, and whether objects are left for the next one.
@@ -209,6 +215,24 @@ func (s *Scanner) changed(ctx context.Context, kg graph.KGID, after, through int
 	return groups, mark, false, nil
 }
 
+// judgeAll judges the objects, reading ahead for some hundreds at a time.
+func (s *Scanner) judgeAll(ctx context.Context, pc *pass, ids []graph.ObjectID) error {
+	for len(ids) > 0 {
+		now := ids[:min(len(ids), scanAhead)]
+		ids = ids[len(now):]
+		if err := s.readAhead(ctx, pc, now); err != nil {
+			return err
+		}
+		for _, id := range now {
+			if err := s.judgeObject(ctx, pc, id); err != nil {
+				return err
+			}
+			pc.res.Seen++
+		}
+	}
+	return nil
+}
+
 // pass is what the judgement of the objects of one pass shares.
 type pass struct {
 	kg    graph.KGID
@@ -223,29 +247,22 @@ type pass struct {
 	capped map[string]bool
 	// hash is the hash of the evidence values, made when the first candidate of the pass needs it.
 	hash func(typeID, name, value string) string
+	// ahead is what was read for the objects judged next.
+	ahead ahead
 }
 
 // judgeObject judges one changed object against the objects that share a fact with it. An object that is no longer in the KG, or whose evidence is gone, has
 // no open candidate left.
 func (s *Scanner) judgeObject(ctx context.Context, pc *pass, id graph.ObjectID) error {
-	row, ok, err := pc.live(ctx, id)
+	j, row, mine, ok, err := s.factsOf(ctx, pc, id)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return s.Store.StaleExcept(ctx, pc.kg, id, nil, pc.now)
-	}
-	ot, ok := s.Reg.ObjectTypeByNo(row.TypeNo)
-	if !ok {
-		return nil
-	}
-	j, ok := s.Reg.IdentityJudgeOf(ot.ID)
-	if !ok {
-		return nil
-	}
-	mine, err := pc.facts.Of(ctx, j, row)
-	if err != nil {
-		return err
+		if _, there, err := pc.live(ctx, id); err != nil || there {
+			return err
+		}
+		return s.stale(ctx, pc, id, nil)
 	}
 	others, err := s.sharing(ctx, pc, j, mine, id)
 	if err != nil {
@@ -261,7 +278,26 @@ func (s *Scanner) judgeObject(ctx context.Context, pc *pass, id graph.ObjectID) 
 			keep = append(keep, cid)
 		}
 	}
-	return s.Store.StaleExcept(ctx, pc.kg, id, keep, pc.now)
+	return s.stale(ctx, pc, id, keep)
+}
+
+// factsOf are the judge, the row and the facts of an object; ok is false for an object that is not there or whose type has no judge.
+func (s *Scanner) factsOf(ctx context.Context, pc *pass, id graph.ObjectID) (model.IdentityJudge, graph.ObjectRow, model.IdentityFacts, bool, error) {
+	var none model.IdentityFacts
+	row, ok, err := pc.live(ctx, id)
+	if err != nil || !ok {
+		return model.IdentityJudge{}, row, none, false, err
+	}
+	ot, ok := s.Reg.ObjectTypeByNo(row.TypeNo)
+	if !ok {
+		return model.IdentityJudge{}, row, none, false, nil
+	}
+	j, ok := s.Reg.IdentityJudgeOf(ot.ID)
+	if !ok {
+		return j, row, none, false, nil
+	}
+	mine, err := pc.facts.Of(ctx, j, row)
+	return j, row, mine, err == nil, err
 }
 
 // pairFacts is an object of a pair with what is known of it.
@@ -285,6 +321,12 @@ func (s *Scanner) judgePair(ctx context.Context, pc *pass, j model.IdentityJudge
 
 // live reads an object that is in the KG at the read point of the pass.
 func (pc *pass) live(ctx context.Context, id graph.ObjectID) (graph.ObjectRow, bool, error) {
+	if got, known := pc.ahead.rows[id]; known {
+		if got == nil {
+			return graph.ObjectRow{}, false, nil
+		}
+		return *got, got.SeqTo == 0, nil
+	}
 	row, ok, err := pc.snap.Object(ctx, id)
 	return row, ok && row.SeqTo == 0, err
 }
@@ -292,15 +334,15 @@ func (pc *pass) live(ctx context.Context, id graph.ObjectID) (graph.ObjectRow, b
 // blocks collects the objects that share a value with an object, and leaves out a value that too many objects share.
 type blocks struct {
 	s      *Scanner
-	typeID model.ObjectTypeID
+	pc     *pass
 	self   graph.ObjectID
 	limit  int
 	found  map[string]graph.ObjectID
 	shared int
 }
 
-func (b *blocks) ask(ctx context.Context, fact, value string) error {
-	ids, err := b.s.Index.Find(ctx, b.typeID, fact, value, b.limit+1)
+func (b *blocks) ask(ctx context.Context, a Ask) error {
+	ids, err := b.s.find(ctx, b.pc, a, b.limit+1)
 	if err != nil {
 		return err
 	}
@@ -316,26 +358,12 @@ func (b *blocks) ask(ctx context.Context, fact, value string) error {
 	return nil
 }
 
-// sharing finds the objects that have a value in common with the facts, and counts the values that too many objects share. It asks for the keys of the
-// lines and for the signs that can make a candidate alone (model.IdentityJudge.SearchEvidence): the others are judged when the pair is found by those.
+// sharing finds the objects that have a value in common with the facts, and counts the values that too many objects share.
 func (s *Scanner) sharing(ctx context.Context, pc *pass, j model.IdentityJudge, mine model.IdentityFacts, self graph.ObjectID) ([]graph.ObjectID, error) {
-	b := &blocks{s: s, typeID: j.Type, self: self, limit: pc.opts.MaxBlock, found: map[string]graph.ObjectID{}}
-	for _, line := range j.Groups {
-		for _, ka := range line {
-			for _, v := range mine.Keys[ka] {
-				for _, kb := range line {
-					if err := b.ask(ctx, KeyFact(kb), v); err != nil {
-						return nil, err
-					}
-				}
-			}
-		}
-	}
-	for _, ev := range j.SearchEvidence() {
-		for _, v := range mine.Evidence[ev.ID] {
-			if err := b.ask(ctx, SignFact(ev.ID), v); err != nil {
-				return nil, err
-			}
+	b := &blocks{s: s, pc: pc, self: self, limit: pc.opts.MaxBlock, found: map[string]graph.ObjectID{}}
+	for _, a := range asksOf(j, mine) {
+		if err := b.ask(ctx, a); err != nil {
+			return nil, err
 		}
 	}
 	pc.res.Shared += b.shared
@@ -387,6 +415,9 @@ func (s *Scanner) record(ctx context.Context, pc *pass, t model.ObjectTypeID, x,
 		return "", fmt.Errorf("keep the candidate: %w", err)
 	}
 	pc.res.Candidates++
+	if pc.ahead.open != nil && c.State == StateOpen {
+		pc.ahead.open[c.A], pc.ahead.open[c.B] = true, true
+	}
 	return c.ID, nil
 }
 

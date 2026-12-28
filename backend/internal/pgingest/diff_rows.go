@@ -166,6 +166,9 @@ func (r *diffRun) keys(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if last {
+		if err := r.written(ctx, tx, "compare the keys no record gives", diffUnheldSQL()); err != nil {
+			return err
+		}
 		r.st.Phase = ingest.DiffPhasePlan
 		return nil
 	}

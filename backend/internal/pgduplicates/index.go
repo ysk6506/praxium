@@ -67,37 +67,83 @@ func (ix *Index) Find(ctx context.Context, typeID model.ObjectTypeID, fact, valu
 	if err != nil {
 		return nil, err
 	}
-	q, args, err := findQuery(ix.reg(), schema, typeID, fact, value, limit)
+	q, args, err := findQuery(ix.reg(), schema, duplicates.Ask{Type: typeID, Fact: fact, Value: value}, limit)
 	if err != nil || q == "" {
 		return nil, err
 	}
 	var out []graph.ObjectID
 	err = ix.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
-		rows, e := tx.QueryContext(ctx, q, args...)
-		if e != nil {
-			return e
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var ref string
-			if e := rows.Scan(&ref); e != nil {
-				return e
-			}
-			id, e := kernel.ParseID[graph.ObjectKind](ref)
-			if e != nil {
-				return e
-			}
-			out = append(out, id)
-		}
-		return rows.Err()
+		var err error
+		out, err = refsOf(ctx, tx, q, args)
+		return err
 	})
 	return out, pgconn.DBErr(err, "find the objects that have a value")
 }
 
+// findBatch is how many lookups FindEach makes in one transaction.
+const findBatch = 500
+
+var _ duplicates.BulkIndex = (*Index)(nil)
+
+// FindEach implements duplicates.BulkIndex: the lookups of Find, many in one transaction, so that a lookup costs one round trip and not the four of its own.
+func (ix *Index) FindEach(ctx context.Context, asks []duplicates.Ask, limit int) ([][]graph.ObjectID, error) {
+	schema, err := ix.schemaName(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]graph.ObjectID, len(asks))
+	reg := ix.reg()
+	for from := 0; from < len(asks); from += findBatch {
+		now := asks[from:min(len(asks), from+findBatch)]
+		err = ix.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
+			for i, a := range now {
+				q, args, err := findQuery(reg, schema, a, limit)
+				if err != nil {
+					return err
+				}
+				if q == "" {
+					continue
+				}
+				if out[from+i], err = refsOf(ctx, tx, q, args); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, pgconn.DBErr(err, "find the objects that have a value")
+		}
+	}
+	return out, nil
+}
+
+// refsOf are the objects a lookup finds.
+func refsOf(ctx context.Context, tx *sql.Tx, q string, args []any) ([]graph.ObjectID, error) {
+	rows, err := tx.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []graph.ObjectID
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			return nil, err
+		}
+		id, err := kernel.ParseID[graph.ObjectKind](ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // findQuery is the statement that finds the refs of up to limit objects of the type and its subtypes that have the value for the fact, in the order of the refs; it
 // is empty when nothing can have the value (no key of the fact is held by a table).
-func findQuery(reg *model.Registry, schema string, typeID model.ObjectTypeID, fact, value string, limit int) (string, []any, error) {
-	keys, err := keysOfFact(reg, typeID, fact)
+func findQuery(reg *model.Registry, schema string, ask duplicates.Ask, limit int) (string, []any, error) {
+	typeID, value := ask.Type, ask.Value
+	keys, err := keysOfFact(reg, typeID, ask.Fact)
 	if err != nil || len(keys) == 0 {
 		return "", nil, err
 	}

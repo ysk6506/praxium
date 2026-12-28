@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"testing"
 
@@ -38,9 +37,9 @@ func (c *cvgCase) cvgHold(t *testing.T) (waiting, release func()) {
 	return waiting, release
 }
 
-// A run of a collection that looked at the KG before a merge applies what it computed after the merge: here it read a changed record of the server that is absorbed, so it
-// writes that record as bound to it, over any mark made while it computed. The range of the merge is marked and computed by a run that computes after that one, so the
-// record, its values and its link are on the server that stays.
+// A run of a collection that looked at the KG before a merge applies what it computed after the merge. Here it reads a processor of the server that is absorbed for the
+// first time, so no mark made while it computed could name its record: it puts the processor on the server that is gone. The range of the merge is marked and computed
+// by a run that computes after that one, so the processor is on the server that stays.
 //
 // [REQ-2035]
 func TestCvgWhatARunComputedBeforeAMergeAndAppliedAfterItIsComputedAgain(t *testing.T) {
@@ -48,9 +47,9 @@ func TestCvgWhatARunComputedBeforeAMergeAndAppliedAfterItIsComputedAgain(t *test
 	ids := c.s.splServers(t)
 	candidate := c.s.splCandidate(t, ids["a-1"], ids["b-1"])
 	waiting, release := c.cvgHold(t)
-	c.data.b[0].host, c.data.b[0].rack = "h1x.example.test", "T2"
+	c.data.late = true
 	c.s.cvgPublish(c.data)
-	run := irwRunID(t, c.s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"main","source_id":"src_b"}`))
+	run := irwRunID(t, c.s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"main","source_id":"src_c"}`))
 	waiting()
 	c.s.splDecide(t, candidate, "same", ids["a-1"])
 	splWait(t, "the merge is applied while the run computes", nil, func() bool {
@@ -65,9 +64,8 @@ func TestCvgWhatARunComputedBeforeAMergeAndAppliedAfterItIsComputedAgain(t *test
 		t.Fatalf("the run of the collection: %s", done.text)
 	}
 	c.reads++
-	c.opened["src_b/b-1"] = cvgOpened{content: fmt.Sprintf("%+v", c.data.b[0]), at: c.reads}
 	c.absorbed[ids["b-1"]] = []string{"src_b/b-1"}
-	c.note("b-1 has another host and rack, read while it is merged into a-1")
+	c.note("src_c reports a second processor of uuid-1, read while b-1 is merged into a-1")
 	c.s.splApplied(t, "merge", 1)
 	c.same(t, 1, 1, "merged while a run computed")
 }

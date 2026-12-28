@@ -44,8 +44,9 @@ const (
 	xkClaim    int16 = 6 // an identifier a record claims: the objects that claim it
 	xkIdent    int16 = 7 // an object the identification put in the run that the rule old judged: whether it is a candidate (ADR-0121)
 	// the two the identification writes (identify_gone.go), which the expansion reads and never writes
-	xkGone    int16 = 8 // an object nothing holds: the records that made it are gone, or it stands on such an object
-	xkRevived int16 = 9 // a closed object a record of the run is bound to
+	xkGone    int16 = 8  // an object a record moved away from, or one that stands on such an object (identify_gone.go)
+	xkRevived int16 = 9  // a closed object a record of the run is bound to
+	xkHeld    int16 = 10 // a key (the signature) that a record bound in the run gives an object of xkGone
 )
 
 // expRange is the records of the run of the range of a unit.

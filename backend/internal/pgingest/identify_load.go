@@ -121,9 +121,6 @@ func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond
 
 // endSeed moves on to the keys once the records of the run are all in.
 func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
-	if err := r.seedGone(ctx, tx); err != nil {
-		return err
-	}
 	r.st.Phase, r.st.Cur, r.st.Cur2, r.st.CurKey = phaseKeys, 0, 0, ""
 	// the receiving wrote the rows of the run a moment ago and the server has not measured them: a plan made without it joins the
 	// whole of one side with the whole of the other for each unit
@@ -131,6 +128,21 @@ func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	return r.analyzeStage(ctx, tx)
+}
+
+// endRebuild is the end of the keys Go makes: the marking comes next, and after it (when it added records, after their keys) the first round.
+func (r *identRun) endRebuild(ctx context.Context, tx *sql.Tx) error {
+	if r.st.Marked {
+		return r.toSlot(ctx, tx)
+	}
+	r.st.Phase, r.st.Cur, r.st.Cur2 = phaseGone, 0, r.st.MaxRid
+	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey)
+}
+
+// toSlot begins the first round.
+func (r *identRun) toSlot(ctx context.Context, tx *sql.Tx) error {
+	r.st.Phase, r.st.Cur, r.st.Cur2, r.st.Round, r.st.Turn = phaseSlot, 0, 0, 1, 0
+	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim)
 }
 
 // seedAll adds every open record of the sources whose plan was given, kept under the declaration its dataset has now, to the records of the
@@ -295,8 +307,7 @@ func (s *Store) PutRebuilt(ctx context.Context, lease ingest.RunLease, unit int,
 		st.Counts.Rebuilt += len(rows)
 		st.Cur += int64(st.Size)
 		if st.Cur >= st.MaxRid {
-			st.Phase, st.Cur, st.Cur2, st.Round, st.Turn = phaseSlot, 0, 0, 1, 0
-			if err := r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim); err != nil {
+			if err := r.endRebuild(ctx, tx); err != nil {
 				return err
 			}
 		}

@@ -314,6 +314,9 @@ func (c *stagedChunk) keys() {
 		WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CA}
 		ORDER BY d.{type_no}, d.{ctx_no}, d.{sig_hash}
 		ON CONFLICT (type_no, ctx_no, sig_hash) DO NOTHING`), c.from.NextChunk, c.seq)
+	// a line no record of its object gives any more (ADR-0265)
+	c.exec("unbind the keys", c.q(`DELETE FROM {object_key} o USING {ingest_diff} d WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CR}
+		AND o.type_no = d.{type_no} AND o.ctx_no = d.{ctx_no} AND o.sig_hash = d.{sig_hash} AND o.obj_no = d.{entity_no}`), c.from.NextChunk)
 }
 
 // identifiers closes the identifiers the difference withdraws and opens the new ones. A row of the difference names
