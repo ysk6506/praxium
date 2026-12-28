@@ -92,7 +92,8 @@ func TestCvgADecisionMadeBeforeTheFirstReadCanBeTakenBack(t *testing.T) {
 	s.splRevert(t, idB)
 	rd := cvgOpen(t, s.dsn)
 	var diff []string
-	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	for i := 0; i < 300; i++ {
+		time.Sleep(200 * time.Millisecond)
 		if s.cvgStanding(t, "later") != 0 || s.cvgStanding(t, "main") != 0 {
 			continue
 		}
@@ -114,7 +115,8 @@ func TestCvgAChangedDecisionIsNotToldAsAppliedBeforeItIs(t *testing.T) {
 	s.splDecide(t, candidate, "same", idA)
 	s.splApplied(t, "merge", 1)
 	s.splRevert(t, idB)
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for i := 0; i < 3000; i++ {
+		time.Sleep(10 * time.Millisecond)
 		a := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", "")
 		decision, state := irwAt(a.doc, "data", "decision"), irwAt(a.doc, "data", "apply_state")
 		standing := s.cvgStanding(t, "main")

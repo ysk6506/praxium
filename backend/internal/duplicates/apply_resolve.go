@@ -31,28 +31,33 @@ func (r *Reconciler) find(ctx context.Context, kg graph.KGID, w *work, snap grap
 	if live, err := liveObject(ctx, snap, id); err != nil || live || r.KeyHash == nil {
 		return id, err
 	}
+	typeNo, sigs := r.keysOfRow(d, id)
+	if len(sigs) == 0 {
+		return id, nil
+	}
+	holders, err := r.Ledger.KeyHolders(ctx, kg, typeNo, sigs)
+	if err != nil || len(holders) != 1 {
+		return id, err
+	}
+	return holders[0], nil
+}
+
+// keysOfRow are the type of a decision and the signatures of the keys its row keeps of the object id.
+func (r *Reconciler) keysOfRow(d Decision, id string) (typeNo int, sigs []string) {
 	tid, err := kernel.ParseID[model.ObjectTypeKind](d.TypeID)
 	if err != nil {
-		return id, nil
+		return 0, nil
 	}
 	ot, ok := r.Reg().ObjectType(tid)
 	if !ok {
-		return id, nil
+		return 0, nil
 	}
-	var sigs []string
 	for _, k := range d.Row.Keys {
 		if h, ok := r.KeyHash(k.Scheme, k.Value); ok && k.Object == id {
 			sigs = append(sigs, h)
 		}
 	}
-	if len(sigs) == 0 {
-		return id, nil
-	}
-	holders, err := r.Ledger.KeyHolders(ctx, kg, ot.TypeNo, sigs)
-	if err != nil || len(holders) != 1 {
-		return id, err
-	}
-	return holders[0], nil
+	return ot.TypeNo, sigs
 }
 
 // mergeByKeys finds the merge of the objects of a row whose ids this KG does not have: the merge whose two objects held, before it, a key the row keeps of each side.
