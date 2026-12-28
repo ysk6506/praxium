@@ -42,7 +42,7 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 	if w.gone(a) || w.gone(b) {
 		return r.setApply(ctx, kg, d, "", nil) // an object that was merged into another has no keys of its own to contradict a decision
 	}
-	return r.checkContradiction(ctx, kg, w, d, a, b, sum)
+	return r.checkContradiction(ctx, kg, w, d, [2]graph.ObjectID{a, b}, sum)
 }
 
 // recordJoin writes the record of a join of the two that an earlier release made without one, when there is such a join. made says it was written; held says the join is
@@ -447,7 +447,8 @@ func (w *work) under(rec MergeRecord, chain []string) []string {
 
 // checkContradiction reports a pair that was decided to be different and has a strong key in common now (one of the two gained it): it is not raised as a candidate, it is a
 // problem a person looks at again (decision_contradicted). A pair that has none is as the decision says: it is told as applied, so that the state does not go away after a split.
-func (r *Reconciler) checkContradiction(ctx context.Context, kg graph.KGID, w *work, d Decision, a, b graph.ObjectID, sum *Summary) error {
+func (r *Reconciler) checkContradiction(ctx context.Context, kg graph.KGID, w *work, d Decision, pair [2]graph.ObjectID, sum *Summary) error {
+	a, b := pair[0], pair[1]
 	snap, err := r.snapshot(ctx, kg)
 	if err != nil {
 		return err
@@ -461,7 +462,7 @@ func (r *Reconciler) checkContradiction(ctx context.Context, kg graph.KGID, w *w
 		return err
 	}
 	if len(shared) == 0 {
-		return r.heldApart(ctx, kg, w, d, snap, a, b)
+		return r.heldApart(ctx, kg, w, d, snap, pair)
 	}
 	sum.Contradicted++
 	problems := make([]ApplyProblem, 0, len(shared))
@@ -473,8 +474,8 @@ func (r *Reconciler) checkContradiction(ctx context.Context, kg graph.KGID, w *w
 
 // heldApart says how far a decision of different is whose two objects have nothing in common: applied when the KG has both, nothing when it does not. While the range of a
 // split of one of them is not computed again, the state stays as the split left it (applying).
-func (r *Reconciler) heldApart(ctx context.Context, kg graph.KGID, w *work, d Decision, snap graph.Snapshot, a, b graph.ObjectID) error {
-	for _, id := range []string{a.String(), b.String()} {
+func (r *Reconciler) heldApart(ctx context.Context, kg graph.KGID, w *work, d Decision, snap graph.Snapshot, pair [2]graph.ObjectID) error {
+	for _, id := range []string{pair[0].String(), pair[1].String()} {
 		if live, err := liveObject(ctx, snap, id); err != nil {
 			return err
 		} else if !live {
