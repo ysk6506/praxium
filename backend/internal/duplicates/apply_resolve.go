@@ -86,11 +86,16 @@ func (r *Reconciler) mergeByKeys(ctx context.Context, kg graph.KGID, w *work, d 
 		if rec.Type != d.TypeID || rec.Cause != "" {
 			continue
 		}
-		snap, err := r.Reader.Snapshot(ctx, graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1})
+		// before a merge the two objects held a key each; a born merge has no state before it, and the object that holds both holds them now
+		at, sides := graph.ReadPoint{KG: kg, Kind: graph.ReadSeq, Seq: rec.MergeSeq - 1}, []string{rec.Survivor, rec.Absorbed}
+		if rec.Born {
+			at, sides = graph.ReadPoint{KG: kg, Kind: graph.ReadLatest}, []string{w.canon(rec.Survivor)}
+		}
+		snap, err := r.Reader.Snapshot(ctx, at)
 		if err != nil {
 			return MergeRecord{}, false, err
 		}
-		ids, err := objectIDs([]string{rec.Survivor, rec.Absorbed})
+		ids, err := objectIDs(sides)
 		if err != nil {
 			return MergeRecord{}, false, err
 		}

@@ -101,7 +101,7 @@ func (r *diffRun) objects(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	return r.written(ctx, tx, "compare the identifiers of the staged objects", diffIdentsSQL, lo, hi)
 }
 
-// retire writes the objects of a range the run retires that the KG has open, a type at a time, and closes the links at them.
+// retire writes the objects of a range the run retires that the KG has open, a type at a time, and closes their identifiers and the links at them.
 func (r *diffRun) retire(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	types, err := r.typesOf(ctx, tx, "read the types of the objects that retire", diffRetireTypesSQL, lo, hi)
 	if err != nil {
@@ -112,6 +112,9 @@ func (r *diffRun) retire(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 			return err
 		}
 	}
+	if err := r.written(ctx, tx, "close the identifiers of the objects that retire", diffRetireIdentsSQL, lo, hi); err != nil {
+		return err
+	}
 	return r.written(ctx, tx, "close the links of the objects that retire", diffRetireLinksSQL, lo, hi)
 }
 
@@ -120,9 +123,13 @@ func (r *diffRun) links(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	return r.written(ctx, tx, "compare the staged links", diffLinksSQL, lo, hi)
 }
 
-// refLinks closes the links of the KG that the records of a range of the run made and that neither the run staged again nor stay.
+// refLinks closes the links of the KG that the records of a range of the run made and that neither the run staged again nor stay, and writes again the ones that stay and
+// name a record that does not make them any more.
 func (r *diffRun) refLinks(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
-	return r.written(ctx, tx, "close the links the records of the run made", diffRefLinksSQL, lo, hi)
+	if err := r.written(ctx, tx, "close the links the records of the run made", diffRefLinksSQL, lo, hi); err != nil {
+		return err
+	}
+	return r.written(ctx, tx, "take the records that do not make a link any more out of its list", diffGoneRefsSQL, lo, hi)
 }
 
 // isoLinks closes the links of the KG of a range the isolation took out.

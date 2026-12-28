@@ -25,6 +25,13 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 	if err != nil {
 		return err
 	}
+	if !merged {
+		// a join an earlier release made without a record, whose decision was changed to different since (born.go)
+		var held bool
+		if rec, merged, held, err = r.recordJoin(ctx, kg, w, d, [2]string{a.String(), b.String()}, sum); err != nil || held {
+			return err
+		}
+	}
 	if merged {
 		if _, parent := w.absorbed[rec.Cause]; parent {
 			// one key under a merged parent is one object by the definition of the key: the two are taken apart when their parents are
@@ -36,6 +43,20 @@ func (r *Reconciler) decide(ctx context.Context, kg graph.KGID, w *work, d Decis
 		return r.setApply(ctx, kg, d, "", nil) // an object that was merged into another has no keys of its own to contradict a decision
 	}
 	return r.checkContradiction(ctx, kg, d, a, b, sum)
+}
+
+// recordJoin writes the record of a join of the two that an earlier release made without one, when there is such a join. made says it was written; held says the join is
+// there and its record cannot be written now, so the row is left for another pass.
+func (r *Reconciler) recordJoin(ctx context.Context, kg graph.KGID, w *work, d Decision, ids [2]string, sum *Summary) (rec MergeRecord, made, held bool, err error) {
+	old, found, err := r.joinedWithoutRecord(ctx, kg, w, d, ids)
+	if err != nil || !found {
+		return old, false, false, err
+	}
+	rec, made, err = r.recordBorn(ctx, kg, w, old, sum)
+	if made {
+		w.asked[rec.Absorbed] = true
+	}
+	return rec, made, !made, err
 }
 
 // mergeOfDecision is the merge that put the two objects of a decision together, by their ids or by their keys, and marks it as one a decision is about.
@@ -105,7 +126,7 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 		return r.setApply(ctx, kg, d, "", nil)
 	}
 	if s == rr {
-		return r.alreadyOne(ctx, kg, w, d, s)
+		return r.alreadyOne(ctx, kg, w, d, s, sum)
 	}
 	si, _ := kernel.ParseID[graph.ObjectKind](s)
 	ri, _ := kernel.ParseID[graph.ObjectKind](rr)
@@ -127,14 +148,21 @@ func (r *Reconciler) applySame(ctx context.Context, kg graph.KGID, w *work, d De
 	return r.applyMerge(ctx, kg, d, pendingMerge{survivor: si, absorbed: ri, under: w.under(MergeRecord{Absorbed: rr}, []string{s})}, sum)
 }
 
-// alreadyOne is a decision of same whose objects are one object. A merge put them together and its state is kept; else one record says the keys of both, and the decision
-// is applied with nothing to do.
-func (r *Reconciler) alreadyOne(ctx context.Context, kg graph.KGID, w *work, d Decision, one string) error {
+// alreadyOne is a decision of same whose objects are one object. A merge put them together and its state is kept (a born one, which the run that made it left nothing to do
+// for, is applied). Else an earlier release joined them without a record, which is written now (born.go), or one record says the keys of both, and the decision is applied with
+// nothing to do.
+func (r *Reconciler) alreadyOne(ctx context.Context, kg graph.KGID, w *work, d Decision, one string, sum *Summary) error {
 	a, b, err := pairIDs(d.Row)
 	if err != nil {
 		return nil
 	}
-	if _, merged, err := r.mergeOfDecision(ctx, kg, w, d); err != nil || merged {
+	if rec, merged, err := r.mergeOfDecision(ctx, kg, w, d); err != nil || merged {
+		if err == nil && rec.Born && rec.Recomputed {
+			return r.Ledger.SetApply(ctx, kg, ApplyKey{TypeID: d.TypeID, A: a, B: b}, ApplyApplied, nil)
+		}
+		return err
+	}
+	if _, _, held, err := r.recordJoin(ctx, kg, w, d, [2]string{a.String(), b.String()}, sum); err != nil || held {
 		return err
 	}
 	for _, rec := range w.absorbed {
@@ -294,8 +322,8 @@ func (r *Reconciler) MergeKeyLines(ctx context.Context, kg graph.KGID, retired, 
 	}
 	w := newWork(nil, recs)
 	rec, ok := w.absorbed[retired]
-	if !ok || rec.Survivor != into {
-		return nil, nil
+	if !ok || rec.Survivor != into || rec.Born {
+		return nil, nil // a born merge moved no key line: its split computes both objects again
 	}
 	job, err := r.splitJob(ctx, kg, rec)
 	if err != nil {

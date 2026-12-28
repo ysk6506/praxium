@@ -27,7 +27,7 @@ const (
 
 // diffIdentsSQL is the identifiers of the objects of a range the run staged: one the staged identifiers have and the KG has not open is
 // added, one the KG has open and the staged identifiers have not is retired. A row names the identifier by its hash (IdentRowHash), which is
-// the tie of the rows of one object too. The identifiers of an object the run does not stage (one it retires, one it left) stay as they are.
+// the tie of the rows of one object too. The identifiers of an object the run leaves stay as they are, and the ones of an object it retires are closed (diffRetireIdentsSQL).
 var diffIdentsSQL = "WITH o AS (SELECT obj_no, ref, type_no FROM {stobj} WHERE obj_no > $1 AND obj_no <= $2), " +
 	"n AS (SELECT o.obj_no, o.ref, o.type_no, s.scheme, s.value, s.scope FROM o CROSS JOIN LATERAL (SELECT s.scheme, s.value, s.scope FROM {stid} s WHERE s.obj_no = o.obj_no OFFSET 0) s), " +
 	"k AS (SELECT o.obj_no, o.ref, o.type_no, i.scheme, i.value, i.scope FROM o CROSS JOIN LATERAL (SELECT i.scheme, i.value, i.scope FROM {ident} i WHERE i.obj_no = o.obj_no AND i.seq_to IS NULL OFFSET 0) i), " +
@@ -44,6 +44,12 @@ var (
 		"SELECT {KO}, $3, t.ref, t.obj_no, {CR}, t.content_hash FROM {objrun} c CROSS JOIN LATERAL (SELECT t.obj_no, t.ref, t.content_hash FROM {T} t WHERE t.obj_no = c.obj_no OFFSET 0) t " +
 		"WHERE c.why = {RETIRE} AND c.obj_no > $1 AND c.obj_no <= $2 AND (SELECT o.type_no FROM {obj} o WHERE o.obj_no = c.obj_no) = $3 AND NOT " + isoStaged("c.obj_no") + diffReturning
 )
+
+// diffRetireIdentsSQL closes the identifiers of the objects of a range the run retires: a closed object has none, as a KG built from nothing has no such object (ADR-0265).
+var diffRetireIdentsSQL = "WITH h AS (SELECT o.obj_no, o.ref, o.type_no, " + pgschema.IdentRowHashExpr("i") + " AS h FROM {objrun} c CROSS JOIN LATERAL (SELECT o.obj_no, o.ref, o.type_no FROM {obj} o " +
+	"WHERE o.obj_no = c.obj_no OFFSET 0) o CROSS JOIN LATERAL (SELECT i.scheme, i.value, i.scope FROM {ident} i WHERE i.obj_no = c.obj_no AND i.seq_to IS NULL OFFSET 0) i " +
+	"WHERE c.why = {RETIRE} AND c.obj_no > $1 AND c.obj_no <= $2 AND NOT " + isoStaged("c.obj_no") + ") " +
+	"INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash) SELECT {KI}, type_no, ref, h, obj_no, {CR}, h FROM h" + diffReturning
 
 // diffCloseLinks closes the links of the KG in k (link_no) that the run did not stage and that do not stay (isoKGLinkStays, the condition
 // the check of the cardinality counts the places of the KG by). A link may be found by more than one source, or twice by one: it is written
@@ -66,11 +72,39 @@ var (
 		isoHas("{rref}", "x.role = {FROM} AND x.target_no = l.link_no AND x.state = {FOUND}") + ") " + diffCloseLinks
 )
 
-// diffLinksSQL is the links of a range the run staged that are new or whose content is not the one the KG has open.
-const diffLinksSQL = "INSERT INTO {drow} (kind, type_no, ref, entity_no, change_kind, old_hash, new_hash) " +
+// diffLinksSQL is the links of a range the run staged that are new, whose content is not the one the KG has open, or whose list of records names one that does not make
+// the link any more (diffGoneRef). The list is not part of the content, so a list that only says more records (a merge puts two together) is left as it is.
+var diffLinksSQL = "INSERT INTO {drow} (kind, type_no, ref, entity_no, change_kind, old_hash, new_hash) " +
 	"SELECT {KL}, d.type_no, d.ref, d.link_no, CASE WHEN d.old IS NULL THEN {CA} ELSE {CC} END, d.old, d.content_hash FROM (" +
-	"SELECT l.link_no, l.ref, l.type_no, l.content_hash, (SELECT k.content_hash FROM {link} k WHERE k.link_no = l.link_no) AS old FROM {stlink} l " +
-	"WHERE l.link_no > $1 AND l.link_no <= $2) d WHERE d.old IS NULL OR d.old <> d.content_hash" + diffReturning
+	"SELECT l.link_no, l.ref, l.type_no, l.content_hash, (SELECT k.content_hash FROM {link} k WHERE k.link_no = l.link_no) AS old, " +
+	"EXISTS (SELECT 1 FROM {link} k CROSS JOIN LATERAL jsonb_array_elements_text(k.source_refs) e(v) WHERE k.link_no = l.link_no AND k.source_refs <> l.source_refs AND " +
+	diffGoneRef("e.v", "k.link_no") + ") AS refs FROM {stlink} l WHERE l.link_no > $1 AND l.link_no <= $2) d WHERE d.old IS NULL OR d.old <> d.content_hash OR d.refs" + diffReturning
+
+// diffGoneRef is the condition that the reference ref (the id of the source, then the dataset and the key of a record) is of a record that the run saw change or end and
+// that does not make the link link_no now: what the link says it comes from is not so any more (ADR-0265).
+func diffGoneRef(ref, link string) string {
+	why := expNum(pgschema.CalcWhyChanged) + ", " + expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
+	return "EXISTS (SELECT 1 FROM {srcst} s CROSS JOIN LATERAL (SELECT c.rid FROM {ds} d CROSS JOIN LATERAL (SELECT c.rid FROM {rec} c WHERE c.src_no = s.src_no " +
+		"AND c.dataset_no = d.dataset_no AND c.key = replace(substr(" + ref + ", length(split_part(" + ref + ", '/', 1)) + length(split_part(" + ref + ", '/', 2)) + 3), '|', chr(31)) " +
+		"AND c.why IN (" + why + ") OFFSET 0) c WHERE d.dataset_id = split_part(" + ref + ", '/', 2) OFFSET 0) c WHERE s.source_id = split_part(" + ref + ", '/', 1) " +
+		"AND NOT EXISTS (SELECT 1 FROM {cref} x WHERE x.rid = c.rid AND x.role = {FROM} AND x.target_no = " + link + "))"
+}
+
+// diffGoneRefsSQL is the links the records of a range made that the run did not stage and that stay, and whose list of records names one that does not make them any more:
+// the name is taken out of the list, and a list that is empty then names a record that makes the link and that the run did not read. The link is staged so and written as
+// changed.
+var diffGoneRefsSQL = "WITH k AS (SELECT DISTINCT f.target_no AS link_no FROM {rec} c CROSS JOIN LATERAL (SELECT f.target_no FROM {rref} f WHERE f.src_no = c.src_no " +
+	"AND f.dataset_no = c.dataset_no AND f.key = c.key AND f.role = {FROM} AND f.state = {FOUND} AND f.target_no IS NOT NULL OFFSET 0) f WHERE c.rid > $1 AND c.rid <= $2), " +
+	"g AS (SELECT l.* FROM k CROSS JOIN LATERAL (SELECT l.* FROM {link} l WHERE l.link_no = k.link_no OFFSET 0) l WHERE NOT " + isoHas("{stlink}", "x.link_no = l.link_no") +
+	" AND " + isoKGLinkStays("l") + " AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(l.source_refs) e(v) WHERE " + diffGoneRef("e.v", "l.link_no") + ")), " +
+	"n AS (SELECT g.*, COALESCE((SELECT jsonb_agg(e.v ORDER BY e.i) FROM jsonb_array_elements_text(g.source_refs) WITH ORDINALITY e(v, i) WHERE NOT " + diffGoneRef("e.v", "g.link_no") + "), " +
+	"(SELECT jsonb_build_array(s.source_id || '/' || d.dataset_id || '/' || replace(f.key, chr(31), '|')) FROM {rref} f JOIN {srcst} s ON s.src_no = f.src_no " +
+	"JOIN {ds} d ON d.dataset_no = f.dataset_no WHERE f.role = {FROM} AND f.target_no = g.link_no AND f.state = {FOUND} AND NOT EXISTS (SELECT 1 FROM {rec} c " +
+	"WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) ORDER BY f.src_no, f.dataset_no, f.key LIMIT 1), g.source_refs) AS refs FROM g), " +
+	"ins AS (INSERT INTO {stlink} (link_no, ref, def_no, type_no, src, dst, discriminator, grade, basis, doc, source_refs, content_hash, row_hash) " +
+	"SELECT link_no, ref, 0, type_no, src, dst, discriminator, grade, basis, doc, refs, content_hash, row_hash FROM n WHERE refs <> source_refs " +
+	"ON CONFLICT (link_no) DO NOTHING RETURNING link_no, type_no, ref, content_hash) " +
+	"INSERT INTO {drow} (kind, type_no, ref, entity_no, change_kind, old_hash, new_hash) SELECT {KL}, type_no, ref, link_no, {CC}, content_hash, content_hash FROM ins" + diffReturning
 
 // The keys the run binds (calc_newkey) that the index of the KG does not have: the key $4 keys after the place ($1, $2, $3) ends a unit, and
 // a key row names the key by its hash (KeyRowHash), which is the tie of the rows of one object too.

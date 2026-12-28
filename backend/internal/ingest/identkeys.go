@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,6 +34,9 @@ func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {
 			k := IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd}
 			for _, c := range fp.keys[ord].ctxs() {
 				k.Contexts = append(k.Contexts, c.link.Name+" "+c.parent.Name+" by "+c.key.name)
+				if !slices.Contains(f.ContextLinks, c.link.LinkTypeNo) {
+					f.ContextLinks = append(f.ContextLinks, c.link.LinkTypeNo)
+				}
 			}
 			f.Keys = append(f.Keys, k)
 		}

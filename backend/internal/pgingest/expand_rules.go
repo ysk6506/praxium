@@ -43,6 +43,9 @@ const (
 	xkLimitIn  int16 = 5 // an object: its links that end at it
 	xkClaim    int16 = 6 // an identifier a record claims: the objects that claim it
 	xkIdent    int16 = 7 // an object the identification put in the run that the rule old judged: whether it is a candidate (ADR-0121)
+	// the two the identification writes (identify_gone.go), which the expansion reads and never writes
+	xkGone    int16 = 8 // an object nothing holds: the records that made it are gone, or it stands on such an object
+	xkRevived int16 = 9 // a closed object a record of the run is bound to
 )
 
 // expRange is the records of the run of the range of a unit.

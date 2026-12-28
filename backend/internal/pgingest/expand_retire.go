@@ -23,7 +23,7 @@ import (
 //     is not known (the source has no plan in the run) is kept as a support: what it stands for is not known, and the object is not
 //     retired for want of knowing, and
 //  3. the object is marked retirable for good (it is in object_retire: a feed that retires made it once), or a reference to it that is
-//     kept now says so.
+//     kept now says so, or it stands on an object whose records are gone (identify_gone.go, ADR-0265).
 //
 // The third is the old flow's "once on, always on": the mark is of the object, so that an object that two feeds make, only one of which
 // retires, is retired when the last record of the other feed is gone, whichever feed lets go of it first (ADR-0118). The references that
@@ -61,6 +61,8 @@ func expRetirable(obj string) string {
 		" AND NOT " + valueOnly("b", "c.src_no") + ")" +
 		" AND NOT EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = " + obj + " AND s.role = " + roleIdent + " AND s.state = " + stateFound + " AND NOT " + replaced + " AND NOT " + valueOnly("s", "s.src_no") + ")" +
 		" AND (EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = " + obj + ")" +
+		// what stands on an object whose records are gone goes with it, whether or not its own feed retires (identify_gone.go)
+		" OR EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = " + obj + ")" +
 		" OR EXISTS (SELECT 1 FROM {rref} t WHERE t.target_no = " + obj + " AND t.role = " + roleIdent + " AND t.retirable)))"
 }
 

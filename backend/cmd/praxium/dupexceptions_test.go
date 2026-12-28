@@ -14,12 +14,12 @@ func TestAKeyBothObjectsHoldGivesNoEdgeBetweenItselfAndItself(t *testing.T) {
 		{Object: "obj_a", Scheme: "pr.physical_server.system_uuid", Value: "uuid-1"},
 		{Object: "obj_b", Scheme: "pr.physical_server.system_uuid", Value: "uuid-1"},
 	}}
-	if got := edgesOf(1, row); len(got) != 0 {
+	if got := edgesOf(1, "ot_x", row); len(got) != 0 {
 		t.Fatalf("edges of a key that both hold: %+v", got)
 	}
 	row.Keys = append(row.Keys, duplicates.ExceptionKey{Object: "obj_a", Scheme: "pr.physical_server.system_uuid", Value: "uuid-2"})
-	got := edgesOf(1, row)
-	if len(got) != 1 {
+	got := edgesOf(1, "ot_x", row)
+	if len(got) != 1 || got[0].Same {
 		t.Fatalf("edges: %+v", got)
 	}
 }

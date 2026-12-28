@@ -9,9 +9,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// identityExceptionsOf are the decisions of people the identification reads (ADR-0242 decision 3), made of the items of the exceptions among items: for each row of a pair
-// that is two things, every pair of one key of each of its objects, of the keys that are identifiers of a scheme, so that no record may hold both. A pair that is one thing
-// gives nothing: the apply of the decision alone merges, so that there is one way two objects become one and a decision of different can take it back (ADR-0265).
+// identityExceptionsOf are the decisions of people the identification reads (ADR-0242 decision 3), made of the items of the exceptions among items: for each row, the keys
+// of its objects that are identifiers of a scheme. A pair that is one thing gives one edge, between the first key of each of its two objects; a pair that is two things gives
+// every pair of one key of each, so that no record may hold both. A row whose objects have no such key gives nothing: it is carried out by the job that applies the
+// decisions alone.
 func identityExceptionsOf(reg *model.Registry, items []definitions.ResolvedItem) []ingest.IdentityException {
 	var out []ingest.IdentityException
 	for _, it := range items {
@@ -24,14 +25,14 @@ func identityExceptionsOf(reg *model.Registry, items []definitions.ResolvedItem)
 			continue
 		}
 		for _, row := range duplicates.SettleKeys(doc.Rows) {
-			out = append(out, edgesOf(ot.TypeNo, row)...)
+			out = append(out, edgesOf(ot.TypeNo, ot.ID.String(), row)...)
 		}
 	}
 	return out
 }
 
 // edgesOf are the edges one row gives.
-func edgesOf(typeNo int, row duplicates.ExceptionRow) []ingest.IdentityException {
+func edgesOf(typeNo int, typeID string, row duplicates.ExceptionRow) []ingest.IdentityException {
 	if len(row.Pair) != 2 {
 		return nil
 	}
@@ -48,12 +49,22 @@ func edgesOf(typeNo int, row duplicates.ExceptionRow) []ingest.IdentityException
 		sort.Slice(hs, func(i, j int) bool { return string(hs[i][:]) < string(hs[j][:]) })
 		return hs
 	}
-	if row.Verdict == duplicates.VerdictSame {
-		return nil
+	// the object that stays comes first: the one the row names, else the first of the pair (the job that applies the decision chooses the older one, which the definitions do
+	// not say)
+	first, second := row.Pair[0], row.Pair[1]
+	if row.Survivor == second {
+		first, second = second, first
 	}
-	a, b := keysOf(row.Pair[0]), keysOf(row.Pair[1])
+	a, b := keysOf(first), keysOf(second)
 	if len(a) == 0 || len(b) == 0 {
 		return nil
+	}
+	if row.Verdict == duplicates.VerdictSame {
+		e := ingest.IdentityException{TypeNo: typeNo, TypeID: typeID, Pair: [2]string{first, second}, A: a[0], B: b[0], Same: true}
+		if row.Survivor != "" {
+			e.Prefer = a
+		}
+		return []ingest.IdentityException{e}
 	}
 	return noLinkEdges(typeNo, a, b)
 }

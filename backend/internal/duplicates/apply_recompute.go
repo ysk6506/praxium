@@ -101,14 +101,34 @@ func (r *Reconciler) splitCaused(ctx context.Context, lease graph.Lease, w *work
 	return true, nil
 }
 
-// recompute computes again the range of every merge and split that has not had it, with one run.
+// recompute computes again the range of every merge and split that has not had it, with one run, which marks their records itself (Scope).
 func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary) error {
 	if r.Recompute == nil {
 		return nil
 	}
+	pending, err := r.pendingRanges(ctx, kg)
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+	done, err := r.Recompute(ctx, kg)
+	if err != nil || !done {
+		sum.Waiting++
+		return err
+	}
+	settled, err := r.settle(ctx, kg, pending)
+	if err != nil || !settled {
+		sum.Waiting++
+		return err
+	}
+	sum.Recomputed += len(pending)
+	return nil
+}
+
+// pendingRanges are the merges and splits whose ranges are not computed again yet.
+func (r *Reconciler) pendingRanges(ctx context.Context, kg graph.KGID) ([]MergeRecord, error) {
 	recs, err := r.Ledger.Records(ctx, kg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var pending []MergeRecord
 	for _, rec := range recs {
@@ -116,42 +136,41 @@ func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary)
 			pending = append(pending, rec)
 		}
 	}
-	if len(pending) == 0 {
-		return nil
-	}
-	marked, err := r.mark(ctx, kg, pending)
-	if err != nil {
-		return err
-	}
-	if !marked {
-		sum.Waiting++
-		return nil
-	}
-	done, err := r.Recompute(ctx, kg)
-	if err != nil || !done {
-		sum.Waiting++
-		return err
-	}
-	sum.Recomputed += len(pending)
-	return r.Ledger.Recomputed(ctx, kg, pending)
+	return pending, nil
 }
 
-// mark marks the records of the ranges of the pending merges; marked is false when it cannot be done now: the marks are written with the lease of the writer, since a run
-// that is applying would write over them, and only while no run is computing (Ledger.Computing).
-func (r *Reconciler) mark(ctx context.Context, kg graph.KGID, pending []MergeRecord) (marked bool, err error) {
-	lease, err := r.Writer.Acquire(ctx, kg)
-	if kernel.CodeOf(err) == graph.CodeLeaseHeld {
-		return false, nil
-	}
-	if err != nil {
+// settle does what is left of merges and splits once a run that marked their records applied them: it retires what no record is under and writes that the ranges were
+// computed. settled is false when that cannot be done now.
+func (r *Reconciler) settle(ctx context.Context, kg graph.KGID, pending []MergeRecord) (settled bool, err error) {
+	if retired, err := r.retireUnfed(ctx, kg, pending); err != nil || !retired {
 		return false, err
 	}
-	busy, err := r.Ledger.Computing(ctx, kg)
-	if err == nil && !busy {
-		err = r.Ledger.MarkScope(ctx, kg, pending)
+	return true, r.Ledger.Recomputed(ctx, kg, pending)
+}
+
+// Scope is what every run of the KG does for the ranges that are not computed again yet, the run of a collection as the run of a decision: the run calls it when it begins
+// to compute, holding the gate of the KG, so that no other run writes over the marks; the run computes the marked records, and what Scope gives is called when it has
+// applied them (nil: nothing waits). A range does not wait for a turn: the next run that computes takes it, however the runs follow one another (ADR-0265). set is the
+// number of the definition set the run works by (0 when it is not told): a run that began before the latest decision does not compute its range.
+func (r *Reconciler) Scope(ctx context.Context, kg graph.KGID, set int64) (func(context.Context) error, error) {
+	pending, err := r.pendingRanges(ctx, kg)
+	if err != nil || len(pending) == 0 {
+		return nil, err
 	}
-	if rerr := r.Writer.Release(ctx, lease); err == nil {
-		err = rerr
+	rows, err := r.Decisions.Rows(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return err == nil && !busy, err
+	for _, d := range rows {
+		if set > 0 && int64(d.Set) > set {
+			return nil, nil
+		}
+	}
+	if err := r.Ledger.MarkScope(ctx, kg, pending); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error {
+		_, err := r.settle(ctx, kg, pending)
+		return err
+	}, nil
 }

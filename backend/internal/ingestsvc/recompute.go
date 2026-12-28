@@ -18,6 +18,16 @@ import (
 // recomputePoll is how often the service looks whether the run that computes again is over.
 const recomputePoll = 100 * time.Millisecond
 
+// SetDecisionScope is given by the one who applies the decisions about duplicates: every run of the service takes the ranges that are not computed again yet (ADR-0265).
+func (s *Service) SetDecisionScope(f ingest.DecisionScope) { s.scope.Store(&f) }
+
+func (s *Service) decisionScope() ingest.DecisionScope {
+	if f := s.scope.Load(); f != nil {
+		return *f
+	}
+	return nil
+}
+
 // Recompute runs a run that computes again the records of the KG that are not solved, and waits for it to end. done is true when it was applied, or when no source of the KG
 // has been applied (there is nothing to compute from); false when it cannot run now (every source has a run that is not over, or it did not succeed): the caller tries again.
 func (s *Service) Recompute(ctx context.Context, kg graph.KGID) (bool, error) {

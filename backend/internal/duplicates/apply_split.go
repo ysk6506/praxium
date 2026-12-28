@@ -7,6 +7,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // applySplit gives the absorbed object of a merge back: it comes alive again (the identity history says split), the lines of the index and the identifiers the merge moved
@@ -91,6 +92,12 @@ func (r *Reconciler) planSplit(ctx context.Context, kg graph.KGID, w *work, rec 
 	}
 	chain := w.chainOf(rec)
 	job.Under = w.under(rec, chain)
+	if rec.Born {
+		if planned, err = r.bornBatch(ctx, job, rec, chain); err != nil {
+			return planned, &ApplyProblem{Kind: ProblemMergeRefused, Location: string(kernel.CodeOf(err))}, nil
+		}
+		return planned, nil, nil
+	}
 	var unclear *OriginUnclearError
 	if err := r.attribute(ctx, kg, job, rec, chain, AssignmentsOf(d.Row, rec)); errors.As(err, &unclear) {
 		return planned, &ApplyProblem{Kind: ProblemMergeRefused, Location: "key_origin_unclear", Lines: unclear.Lines}, nil
@@ -199,6 +206,20 @@ func (r *Reconciler) retireGhost(ctx context.Context, kg graph.KGID, lease graph
 				seen[l.ID] = true
 				b.RetireLinks = append(b.RetireLinks, l.ID)
 			}
+		}
+	}
+	// a closed object has no identifier (ADR-0265)
+	if lister, ok := snap.(graph.IdentifierLister); ok {
+		recs, err := lister.IdentifiersOf(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, rec := range recs {
+			scheme, err := kernel.ParseID[model.IdentifierSchemeKind](rec.Scheme)
+			if err != nil {
+				return err
+			}
+			b.Identifiers = append(b.Identifiers, graph.IdentifierWrite{Object: id, Scheme: scheme, Value: rec.Value, Scope: rec.Scope, Close: true})
 		}
 	}
 	_, err = r.Writer.Apply(ctx, kg, lease, b)

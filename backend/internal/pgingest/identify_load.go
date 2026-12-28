@@ -121,6 +121,9 @@ func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond
 
 // endSeed moves on to the keys once the records of the run are all in.
 func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
+	if err := r.seedGone(ctx, tx); err != nil {
+		return err
+	}
 	r.st.Phase, r.st.Cur, r.st.Cur2, r.st.CurKey = phaseKeys, 0, 0, ""
 	// the receiving wrote the rows of the run a moment ago and the server has not measured them: a plan made without it joins the
 	// whole of one side with the whole of the other for each unit

@@ -87,6 +87,7 @@ func (c *stagedChunk) run() {
 	}
 	c.objectEntries()
 	c.keys()
+	c.joins()
 	c.links()
 	c.identifiers()
 	c.digestAndBatch()

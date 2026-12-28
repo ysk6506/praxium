@@ -303,7 +303,7 @@ func (r *rclRun) q(query string) string {
 		"{rref}", r.t(pgschema.TableRecordRef), "{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{newobj}", r.t(pgschema.TableCalcNewObj), "{link}", r.t(pgschema.TableLink),
 		"{tokey}", r.t(pgschema.TableCalcToKey), "{win}", r.t(pgschema.TableCalcLinkWin), "{lost}", r.t(pgschema.TableCalcLinkLost), "{stlink}", r.t(pgschema.TableStageLink),
 		"{stobj}", r.t(pgschema.TableStageObject), "{prob}", r.t(pgschema.TableCalcProblem), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState, "{defs}", r.defs(),
-		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(),
+		"{key}", r.t(pgschema.TableCalcKey), "{okey}", r.t(pgschema.TableObjectKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{ckeys}", r.ctxKeys(), "{xkey}", r.t(pgschema.TableCalcXKey),
 		"{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)), "{FROM}", strconv.Itoa(int(pgschema.RefRoleLinkFrom)), "{TO}", strconv.Itoa(int(pgschema.RefRoleLinkTo)), "{IDENT}", roleIdent,
 		"{RES}", strconv.Itoa(int(pgschema.RefResolved)), "{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{HELD}", strconv.Itoa(int(pgschema.RefHeld)),
 		// a problem of a link keeps the number of its definition as a link definition's (ADR-0128)

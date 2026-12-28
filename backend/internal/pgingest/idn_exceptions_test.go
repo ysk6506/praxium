@@ -57,9 +57,11 @@ func joinValues(values []string) string {
 }
 
 // [REQ-1706]
-func TestIdnKeysOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain(t *testing.T) {
+func TestIdnTwoKeysOfAPairThatIsOneThingJoinAndOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain(t *testing.T) {
 	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "Q,sn5,Zorvane,u5", "P,snP,Zorvane,u5"}
 	exc := []ingest.IdentityException{
+		// A and B were decided to be one thing: a key of each is an edge
+		{TypeNo: idnServerTypeNo(t), A: idnKey(t, idnUUIDKey, "u1"), B: idnKey(t, idnUUIDKey, "u2"), Same: true},
 		// the serial of Q (tidied as the model tidies it) and the uuid it also gives are of two things: a record may not hold both
 		{TypeNo: idnServerTypeNo(t), A: idnKey(t, idnSerialKey, "Zorvane", "SN5"), B: idnKey(t, idnUUIDKey, "u5")},
 	}
@@ -74,10 +76,13 @@ func TestIdnKeysOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain(t *testin
 	s = rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
 	counts := idnWithExceptions(s, t, idnServers(rows...), exc)
 	bs := idnBounds(s, t)
+	if idnRefOf(bs, "ds_s", "A") == "" || idnRefOf(bs, "ds_s", "A") != idnRefOf(bs, "ds_s", "B") {
+		t.Errorf("A and B were decided to be one thing and are %s and %s", idnRefOf(bs, "ds_s", "A"), idnRefOf(bs, "ds_s", "B"))
+	}
 	if q, p := idnRefOf(bs, "ds_s", "Q"), idnRefOf(bs, "ds_s", "P"); q == "" || p == "" || q == p {
 		t.Errorf("Q and P were decided to be two things and are %s and %s", q, p)
 	}
-	if counts.NewObjects != 4 {
+	if counts.NewObjects != 3 {
 		t.Errorf("%+v", counts)
 	}
 	if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem p JOIN "s_%d".calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict' AND c.key = 'Q'`, s.ref.KGNo, s.ref.KGNo)); n != 1 {
@@ -134,8 +139,8 @@ func idnContent(t *testing.T, s *rdfSetup, reg *model.Registry) []string {
 }
 
 // [REQ-1706]
-// A KG made again from the sources takes a decision of same by the same apply as the KG the decision was made on (ADR-0265): the identification joins nothing by it, and
-// after the apply the pair is one object with the keys and the values of both, and the survivor keeps its id.
+// A KG made again from the sources, with the decisions of people given to the identification, has the content of the KG a merge of the job that applies the decisions made: the pair
+// that was decided to be one thing is one object with the keys and the values of both, and the survivor keeps its id.
 func TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision(t *testing.T) {
 	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3"}
 	plan := func() *ingest.Plan { return pgiPlan(t, idnServerSource, idnKeyedMapping) }
@@ -181,15 +186,29 @@ func TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision(t *te
 		t.Fatalf("the KG after the merge has %d objects: %v", len(merged), merged)
 	}
 
-	// the same sources, a KG made from nothing, the decision applied to it
+	// the same sources, a KG made from nothing, the decision read by the identification
+	var edge ingest.IdentityException
+	edge.TypeNo, edge.Same = server.TypeNo, true
+	var mine, theirs []ingest.KeyHash
+	for _, k := range keys {
+		h, ok := ingest.ExceptionKeyHash(k.Scheme, k.Value)
+		if !ok {
+			continue
+		}
+		if k.Object == x.String() {
+			mine = append(mine, h)
+		} else {
+			theirs = append(theirs, h)
+		}
+	}
+	if len(mine) == 0 || len(theirs) == 0 {
+		t.Fatalf("the pair has no key the identification finds: %v", keys)
+	}
+	edge.A, edge.B, edge.Prefer = mine[0], theirs[0], mine
 	again := rdfNew(t, plan())
 	w := flwServerOf(again, t, "server-b", nil)
+	w.plans.WithExceptions([]ingest.IdentityException{edge})
 	flwWhole(w, t, idnServers(rows...), rdfT0)
-	redo := &duplicates.Reconciler{Reg: func() *model.Registry { return reg }, Reader: again.e.pst, Writer: w.app, Decisions: decisions, Ledger: duplicates.NewMemLedger(),
-		Cands: duplicates.NewMemStore(), Clock: w.clock}
-	if sum, err := redo.Pass(again.e.ctx, again.kg.ID); err != nil || sum.Merged != 1 {
-		t.Fatalf("the merge of the KG made again: %+v %v", sum, err)
-	}
 	rebuilt := idnContent(t, again, reg)
 	if !slices.Equal(merged, rebuilt) {
 		t.Errorf("the KG made again is not the KG the decision made:\n merged  %v\n rebuilt %v", merged, rebuilt)

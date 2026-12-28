@@ -8,32 +8,37 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/graph"
 )
 
-// busyLedger is a memory ledger beside a run that computes or not.
-type busyLedger struct {
-	*duplicates.MemLedger
-	busy bool
-}
-
-func (l *busyLedger) Computing(context.Context, graph.KGID) (bool, error) { return l.busy, nil }
-
 // [REQ-2027]
-// The range of a merge is computed again only when no run is computing: such a run may have looked at the KG before the merge, and what it applies has to be in the range.
-func TestTheRangeOfAMergeWaitsForARunThatIsComputing(t *testing.T) {
+// A range does not wait for a turn of its own: while the runs of collections follow one another and no run of a decision gets to start, the next run that computes takes
+// the range, and the decision is applied when that run has applied it. A run that works by definitions from before the decision leaves it alone.
+func TestTheRangeOfAMergeIsTakenByTheNextRunThatComputes(t *testing.T) {
 	j, a, b := newJobRig(t)
-	ledger := &busyLedger{MemLedger: j.ledger, busy: true}
-	ran := 0
-	j.rec.Ledger, j.rec.Recompute = ledger, func(context.Context, graph.KGID) (bool, error) { ran++; return true, nil }
+	j.rec.Recompute = func(context.Context, graph.KGID) (bool, error) { return false, nil } // every source has a run that is not over, pass after pass
 	j.decide(a, b, duplicates.VerdictSame)
 	if err := j.a.Release(j.ctx, j.lease); err != nil {
 		t.Fatal(err)
 	}
-	sum, err := j.rec.Pass(j.ctx, j.kg.ID)
-	if err != nil || sum.Merged != 1 || sum.Waiting != 1 || ran != 0 {
-		t.Fatalf("while a run computes: %+v, ran %d, %v", sum, ran, err)
+	for range 3 {
+		if sum, err := j.rec.Pass(j.ctx, j.kg.ID); err != nil || sum.Recomputed != 0 || sum.Waiting == 0 {
+			t.Fatalf("while no run of a decision can start: %+v, %v", sum, err)
+		}
 	}
-	ledger.busy = false
-	if sum, err = j.rec.Pass(j.ctx, j.kg.ID); err != nil || sum.Recomputed != 1 || ran != 1 {
-		t.Fatalf("once no run computes: %+v, ran %d, %v", sum, ran, err)
+	rows, err := j.rec.Decisions.Rows(j.ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("the rows: %+v %v", rows, err)
+	}
+	if settle, err := j.rec.Scope(j.ctx, j.kg.ID, int64(rows[0].Set)-1); err != nil || settle != nil {
+		t.Fatalf("a run of older definitions took the range: %v", err)
+	}
+	settle, err := j.rec.Scope(j.ctx, j.kg.ID, int64(rows[0].Set))
+	if err != nil || settle == nil {
+		t.Fatalf("the run of a collection takes the range: %v", err)
+	}
+	if err := settle(j.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if settle, err = j.rec.Scope(j.ctx, j.kg.ID, int64(rows[0].Set)); err != nil || settle != nil {
+		t.Fatalf("the range is still to do: %v", err)
 	}
 }
 

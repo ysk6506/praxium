@@ -81,6 +81,8 @@ type MergeRecord struct {
 	Cause string
 	// Collisions are the pairs of children that the merge found with one key and that have to be merged.
 	Collisions []Collision
+	// Born says the identification of a run made one object of the keys of the two (ADR-0242 decision 3): no object was moved into another (born.go).
+	Born bool
 }
 
 // Collision is a pair of children with one key under the merged parent: Survivor stood under the survivor, Absorbed under the absorbed parent.
@@ -113,11 +115,13 @@ type Ledger interface {
 	Recontext(ctx context.Context, kg graph.KGID, rec MergeRecord, rules KeyRules) (RecontextResult, error)
 	// MarkScope marks the records of the range of the merges and splits as not solved, so that the next run reads them again (ADR-0265).
 	MarkScope(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
-	// Computing says a run of the KG is computing its changes now. Such a run holds no lease of the KG and may have looked at the KG before a merge: the range of a merge
-	// is marked after it, so that what it applies is computed again too.
-	Computing(ctx context.Context, kg graph.KGID) (bool, error)
 	// Recomputed writes that the ranges were computed again; the decisions that waited for it are applied.
 	Recomputed(ctx context.Context, kg graph.KGID, recs []MergeRecord) error
+	// Born records a join that was made without a record (born.go): the absorbed object in the registry, the identity event and the record. made is false when there is
+	// nothing to record (the absorbed object lives, or a merge of it stands).
+	Born(ctx context.Context, kg graph.KGID, rec MergeRecord) (made bool, err error)
+	// Unfed are the objects, of the ids given, that no record is under.
+	Unfed(ctx context.Context, kg graph.KGID, ids []string) ([]string, error)
 	// HeldLines are the lines of the index the objects of the chain hold, each with whether the record of the merge has it, whether it was made after the merge and the source
 	// whose change made it.
 	HeldLines(ctx context.Context, kg graph.KGID, rec MergeRecord, chain []string) ([]HeldLine, error)
@@ -227,6 +231,8 @@ type work struct {
 	rows     []Decision
 	byPair   map[string]Decision
 	absorbed map[string]MergeRecord
+	// records are the merges of the ledger in any state, by the object they absorbed.
+	records map[string]MergeRecord
 	// asked are the absorbed objects of the merges a decision is about.
 	asked map[string]bool
 }
@@ -242,11 +248,12 @@ func (w *work) absorbedIDs() []string {
 }
 
 func newWork(rows []Decision, recs []MergeRecord) *work {
-	w := &work{rows: rows, byPair: map[string]Decision{}, absorbed: map[string]MergeRecord{}, asked: map[string]bool{}}
+	w := &work{rows: rows, byPair: map[string]Decision{}, absorbed: map[string]MergeRecord{}, records: map[string]MergeRecord{}, asked: map[string]bool{}}
 	for _, d := range rows {
 		w.byPair[d.Row.Key()] = d
 	}
 	for _, rec := range recs {
+		w.records[rec.Absorbed] = rec
 		if rec.State == MergeMerged {
 			w.absorbed[rec.Absorbed] = rec
 		}

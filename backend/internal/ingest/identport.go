@@ -56,6 +56,9 @@ type IdentifyFeed struct {
 	// (the feed gives no name, or reads a dataset a refinement makes).
 	NameCol int
 	Keys    []IdentifyKey
+	// ContextLinks are the numbers of the link types the contexts of the keys are of: what stands on a parent is told by these links too, since the index of the keys
+	// holds only the parent of the first context (ADR-0262, ADR-0265).
+	ContextLinks []int `json:",omitempty"`
 }
 
 // IdentifyStart is what begins the identification: the feeds, the limits and the sizes of a unit (0 is the default). The feeds are the

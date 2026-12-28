@@ -96,7 +96,7 @@ func (r *diffRun) q(query string) string {
 	code := func(v int16) string { return strconv.Itoa(int(v)) }
 	own := strings.NewReplacer(
 		"{drow}", t(pgschema.TableCalcDiffRow), "{dplan}", t(pgschema.TableCalcDiffPlan), "{diff}", t(pgschema.TableIngestDiff),
-		"{okey}", t(pgschema.TableObjectKey), "{newkey}", t(pgschema.TableCalcNewKey),
+		"{okey}", t(pgschema.TableObjectKey), "{newkey}", t(pgschema.TableCalcNewKey), "{cref}", t(pgschema.TableCalcRef), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState,
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)

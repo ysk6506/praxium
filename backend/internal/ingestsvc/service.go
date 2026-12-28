@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -29,6 +30,8 @@ type Service struct {
 	// driven are the runs this service drives now, by number.
 	driven map[int64]*driven
 	wg     sync.WaitGroup
+	// scope is what every run does for the ranges of the decisions about duplicates (SetDecisionScope).
+	scope atomic.Pointer[ingest.DecisionScope]
 	// breaker keeps the sources that failed again and again from being reached for a while (REQ-112); it is in memory.
 	breaker *ingest.Breaker
 	// health is how the last check of each source came out (CheckSources); it is in memory.

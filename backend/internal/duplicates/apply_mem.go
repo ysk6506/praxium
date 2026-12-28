@@ -69,9 +69,6 @@ func (m *MemLedger) Recontext(_ context.Context, _ graph.KGID, rec MergeRecord, 
 	return RecontextResult{}, nil
 }
 
-// Computing implements Ledger: nothing runs beside a memory KG.
-func (m *MemLedger) Computing(context.Context, graph.KGID) (bool, error) { return false, nil }
-
 // MarkScope implements Ledger: a memory KG keeps no record of the records that stand under objects.
 func (m *MemLedger) MarkScope(context.Context, graph.KGID, []MergeRecord) error { return nil }
 
@@ -85,6 +82,11 @@ func (m *MemLedger) Recomputed(_ context.Context, _ graph.KGID, recs []MergeReco
 			m.records[r.Absorbed] = cur
 		}
 	}
+	for _, rec := range m.records {
+		if !rec.Recomputed {
+			return nil
+		}
+	}
 	for k, a := range m.applies {
 		if a.State == ApplyRunning {
 			a.State = ApplyApplied
@@ -93,6 +95,14 @@ func (m *MemLedger) Recomputed(_ context.Context, _ graph.KGID, recs []MergeReco
 	}
 	return nil
 }
+
+// Born implements Ledger.
+func (m *MemLedger) Born(ctx context.Context, kg graph.KGID, rec MergeRecord) (bool, error) {
+	return true, m.Merged(ctx, kg, rec)
+}
+
+// Unfed implements Ledger: a memory KG keeps no record of the records that stand under objects.
+func (m *MemLedger) Unfed(context.Context, graph.KGID, []string) ([]string, error) { return nil, nil }
 
 // HeldLines implements Ledger: a memory KG has no index.
 func (m *MemLedger) HeldLines(context.Context, graph.KGID, MergeRecord, []string) ([]HeldLine, error) {

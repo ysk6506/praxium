@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -39,8 +38,6 @@ type cvgCase struct {
 	reads   int
 	opened  map[string]cvgOpened
 	history []string
-	// upgraded says a merge was made to look as an earlier release left it
-	upgraded bool
 	// refused is the dump of the KG before a merge it refused; the order ends there
 	refused []string
 }
@@ -105,21 +102,25 @@ func (c *cvgCase) changeC() {
 	c.note("src_c says vendors %v, c-2 on %s, c-1 in socket %s", c.data.vendor, c.data.second, c.data.socket)
 }
 
-// remove takes a server record out of its source, or puts one back, and reads the source. The records taken are ones no processor or deployment stands on: what a parent
-// that is gone leaves of its children is an exception of ADR-0265.
+// remove takes a server record out of its source, or puts one back, and reads the source.
 func (c *cvgCase) remove(t *testing.T) {
 	t.Helper()
-	of := c.one("b-2", "b-3")
-	c.data.gone[of] = !c.data.gone[of]
-	c.note("src_b: %s is gone=%v", of, c.data.gone[of])
+	c.takeOrPut(t, "src_b", c.one("b-2", "b-3"))
+}
+
+// takeOrPut takes a server record out of its source, or puts it back, and reads the source.
+func (c *cvgCase) takeOrPut(t *testing.T, source, asset string) {
+	t.Helper()
+	c.data.gone[asset] = !c.data.gone[asset]
+	c.note("%s: %s is gone=%v", source, asset, c.data.gone[asset])
 	c.s.cvgPublish(c.data)
 	// a record is closed once whole reads in a row did not give it, over a day
-	c.read(t, "src_b")
+	c.read(t, source)
 	if _, err := c.s.clock.Advance(ingest.UnseenSpan); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i < ingest.UnseenRuns; i++ {
-		c.read(t, "src_b")
+		c.read(t, source)
 	}
 }
 
@@ -292,7 +293,6 @@ func (c *cvgCase) upgrade(t *testing.T) bool {
 	}
 	c.note("upgrade of the merge of {%s}, then a changed %s is read", strings.Join(records, " "), source)
 	c.s.cvgAge(t, r[0], r[1], records)
-	c.upgraded = true
 	c.touch(source)
 	c.s.cvgPublish(c.data)
 	c.read(t, source)
@@ -422,10 +422,6 @@ func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
 			want = c.s.cvgDump(t, c.rd, ref)
 		}
 		diff = cvgDiff(c.s.cvgDump(t, c.rd, "main"), want)
-		if c.upgraded {
-			// a run of the earlier release may have opened an identifier on the object the merge had closed: it stays (an exception of ADR-0265)
-			diff = slices.DeleteFunc(diff, func(l string) bool { return strings.Contains(l, "identifier open on an object a merge closed") })
-		}
 		if len(diff) == 0 {
 			return true
 		}

@@ -23,7 +23,8 @@ func (r *identRun) q(query string) string {
 		"{newobj}", r.t(pgschema.TableCalcNewObj), "{ask}", r.t(pgschema.TableCalcAsk), "{ref}", r.t(pgschema.TableCalcRef),
 		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey),
 		"{rec}", r.t(pgschema.TableCalcRecord), "{claim}", r.t(pgschema.TableCalcClaim), "{ident}", r.t(pgschema.TableObjectIdentifier),
-		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(),
+		"{xkey}", r.t(pgschema.TableCalcXKey),
+		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(), "{pref}", r.preferSQL(),
 	}
 	return strings.NewReplacer(pairs...).Replace(query)
 }
@@ -32,6 +33,16 @@ func (r *identRun) q(query string) string {
 func lookupSQL(typ, ctx, sig string) string {
 	return "COALESCE((SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "), " +
 		"(SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "))"
+}
+
+// standingSQL is the object a key of a parent stands for: lookupSQL, but an object nothing holds any more is not found, as in a KG built from nothing (ADR-0265). Those are
+// the objects of xkGone (the parents whose records are all gone in this run and what stands on them, until a record of the run is bound to them) and the objects the KG has
+// closed that no record of the run has been bound to (xkRevived).
+func standingSQL(typ, ctx, sig string) string {
+	return "COALESCE((SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig +
+		" AND NOT EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = o.obj_no)" +
+		" AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = o.obj_no AND a.retired_seq IS NULL) OR EXISTS (SELECT 1 FROM {xkey} v WHERE v.kind = " + expNum(xkRevived) +
+		" AND v.key_no = o.obj_no))), (SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "))"
 }
 
 // chainSQL is the lateral joins that find the parents of a key (alias k, with anc_types and anc_sigs), from the farthest down to the
@@ -62,7 +73,7 @@ func chainSQL() string {
 				cond += " AND (" + n + " < " + strconv.Itoa(i+1) + " OR l" + strconv.Itoa(br) + strconv.Itoa(i+1) + ".o IS NOT NULL)"
 			}
 			idx := off + " + " + strconv.Itoa(i)
-			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", lookupSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
+			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", standingSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
 		}
 	}
 	return b.String()
@@ -222,6 +233,9 @@ func (r *identRun) toLookup() error {
 
 // nextRound closes a round and begins the next one.
 func (r *identRun) nextRound(ctx context.Context, tx *sql.Tx) error {
+	if err := r.holdAgain(ctx, tx); err != nil {
+		return err
+	}
 	st := r.st
 	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft = st.Round+1, 0, 0, 0, false, false, 0
 	st.Phase = phaseSlot

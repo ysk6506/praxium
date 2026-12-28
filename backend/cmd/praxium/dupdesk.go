@@ -262,28 +262,63 @@ func (o *dupDesk) scanAgain(kg graph.KGID) {
 	nudge(o.wake)
 }
 
-// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It runs beside the scan: a candidate the
-// scan keeps after its pair was decided keeps the decided state.
-func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
+// scope is ingest.DecisionScope: what a run of the KG does for the ranges of the decisions that are not computed again yet (ADR-0265). It does not fail the run: a range
+// that cannot be taken or written as done stays for another run, and the failure is said in the log.
+func (o *dupDesk) scope(ctx context.Context, kg graph.KGID, set int64) (func(context.Context) error, error) {
+	if o == nil {
+		return nil, nil
+	}
+	rec, err := o.reconciler(ctx, kg)
+	var settle func(context.Context) error
+	if err == nil && rec != nil {
+		settle, err = rec.Scope(ctx, kg, set)
+	}
+	if err != nil {
+		o.left(kg, err)
+	}
+	if settle == nil {
+		return nil, nil
+	}
+	return func(ctx context.Context) error {
+		if err := settle(ctx); err != nil {
+			o.left(kg, err)
+		}
+		return nil
+	}, nil
+}
+
+// reconciler puts the decisions of one KG in line with it; nil when the server has no definitions or does not ingest from sources.
+func (o *dupDesk) reconciler(ctx context.Context, kg graph.KGID) (*duplicates.Reconciler, error) {
 	keysFor := o.keysOf()
 	if o.head == nil || keysFor == nil {
-		o.log.Debug("the decisions about duplicates are not applied: the server has no definitions or does not ingest from sources", slog.String("kg", kg.String()))
-		return
+		return nil, nil
 	}
 	keys, err := keysFor(ctx, kg)
 	if err != nil {
-		o.fail(kg, err)
-		return
+		return nil, err
 	}
 	writer, err := o.newWriter(keys)
+	if err != nil {
+		return nil, err
+	}
+	return &duplicates.Reconciler{Recompute: o.recomputeOf(), Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
+		Audit: func(event string, attrs ...any) {
+			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
+		}}, nil
+}
+
+// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It runs beside the scan: a candidate the
+// scan keeps after its pair was decided keeps the decided state.
+func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
+	rec, err := o.reconciler(ctx, kg)
 	if err != nil {
 		o.fail(kg, err)
 		return
 	}
-	rec := &duplicates.Reconciler{Recompute: o.recomputeOf(), Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
-		Audit: func(event string, attrs ...any) {
-			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
-		}}
+	if rec == nil {
+		o.log.Debug("the decisions about duplicates are not applied: the server has no definitions or does not ingest from sources", slog.String("kg", kg.String()))
+		return
+	}
 	sum, err := rec.Pass(ctx, kg)
 	if err != nil {
 		o.fail(kg, err)
@@ -382,6 +417,13 @@ func (o *dupDesk) fail(kg graph.KGID, err error) {
 		return
 	}
 	o.log.Warn("the scan for duplicates of a KG failed and goes on at the next round", slog.String("kg", kg.String()), slog.String("error", err.Error()))
+}
+
+// left says in the log that a run could not take or finish the range of a decision: the range stays for another run.
+func (o *dupDesk) left(kg graph.KGID, err error) {
+	if o.base.Err() == nil {
+		o.log.Warn("the range of a decision about duplicates is left for another run", slog.String("kg", kg.String()), slog.String("error", err.Error()))
+	}
 }
 
 // IdentityEvents is the identity history of the KG (kgread.IdentityEventBook).
