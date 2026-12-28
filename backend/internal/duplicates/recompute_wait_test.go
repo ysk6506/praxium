@@ -55,14 +55,15 @@ func TestKeysDoNotFindTheObjectADecisionHoldsAnIDApartFrom(t *testing.T) {
 	for name, apart := range map[string]bool{"held apart": true, "not held apart": false} {
 		j, a, b := newJobRig(t)
 		j.rec.Ledger, j.rec.KeyHash = &keyLedger{MemLedger: j.ledger, holder: a.String()}, func(_, value string) (string, bool) { return value, true }
-		row := func(id string, verdict string, keys ...duplicates.ExceptionKey) {
+		row := func(id, verdict string, keys ...duplicates.ExceptionKey) duplicates.Decision {
 			pair := []string{min(id, ghost), max(id, ghost)}
-			j.rows.Set(duplicates.Decision{TypeID: j.typeID, TypeName: "PhysicalServer", Set: 7, Row: duplicates.ExceptionRow{Pair: pair, Verdict: verdict, Survivor: id, Reason: "synthetic", Keys: keys}})
+			return duplicates.Decision{TypeID: j.typeID, TypeName: "PhysicalServer", Set: 7, Row: duplicates.ExceptionRow{Pair: pair, Verdict: verdict, Survivor: id, Reason: "synthetic", Keys: keys}}
 		}
-		row(b.String(), duplicates.VerdictSame, duplicates.ExceptionKey{Object: ghost, Scheme: "pr.example", Value: "v1"})
+		rows := []duplicates.Decision{row(b.String(), duplicates.VerdictSame, duplicates.ExceptionKey{Object: ghost, Scheme: "pr.example", Value: "v1"})}
 		if apart {
-			row(a.String(), duplicates.VerdictDifferent)
+			rows = append(rows, row(a.String(), duplicates.VerdictDifferent))
 		}
+		j.rows.Set(rows...)
 		if err := j.a.Release(j.ctx, j.lease); err != nil {
 			t.Fatal(err)
 		}
