@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"sort"
@@ -114,20 +115,27 @@ func (s *splServer) cvgDump(t *testing.T, rd *cvgReader, kg string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the second parent of a key with two contexts, by the object: a deployment names its image first and its server second
+	second := map[string]graph.ObjectID{}
 	for _, l := range links {
 		lt, _ := rd.reg.LinkTypeByNo(l.TypeNo)
+		if lt.Name == "RUNS_ON" {
+			second[l.Src.String()] = l.Dst
+		}
 		line := fmt.Sprintf("link %s %s -> %s %q", lt.Name, names[l.Src], names[l.Dst], l.Discriminator)
 		lines = append(lines, fmt.Sprintf("%s grade=%v basis=%v refs=%v", line, l.Grade, l.Basis, cvgSorted(l.SourceRefs)))
 		lines = append(lines, rd.values("value of "+line, l.Attrs)...)
 	}
-	lines = append(lines, s.cvgKept(t, kg, names)...)
+	lines = append(lines, s.cvgKept(t, kg, names, second)...)
 	sort.Strings(lines)
 	return lines
 }
 
 // cvgKept are the lines of what a KG keeps beside the graph: the problems of the records, the identifiers open on objects a merge closed, and the lines of the
-// identification index of the live objects.
-func (s *splServer) cvgKept(t *testing.T, kg string, names map[graph.ObjectID]string) []string {
+// identification index of the live objects. The signature of a key with two contexts has the id of the second parent mixed in (ADR-0262), and a server keeps its id when its
+// key changes while a KG built from nothing gives it the id of the new key: the mix of the parent the object is linked to is taken out, and the parent is named instead. A
+// line mixed with any other parent still differs.
+func (s *splServer) cvgKept(t *testing.T, kg string, names map[graph.ObjectID]string, second map[string]graph.ObjectID) []string {
 	t.Helper()
 	var id string
 	var no int64
@@ -171,7 +179,17 @@ func (s *splServer) cvgKept(t *testing.T, kg string, names map[graph.ObjectID]st
 			}
 			return names[oid]
 		}
-		return "index " + key + " under " + named(parent) + " -> " + named(obj)
+		under := named(parent)
+		if other, ok := second[obj]; ok {
+			typ, sig, _ := strings.Cut(key, " ")
+			raw, err := hex.DecodeString(sig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key = typ + " " + hex.EncodeToString(graph.RekeyParent(raw, 2, other.String(), ""))
+			under += " and " + names[other]
+		}
+		return "index " + key + " under " + under + " -> " + named(obj)
 	})
 	return out
 }
