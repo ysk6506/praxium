@@ -26,7 +26,8 @@ import (
 // asked. An assumption (defaults.md): five minutes, the same as the health of the KGs.
 const dupEvery = 5 * time.Minute
 
-// dupRound is the longest one KG is scanned in one round (many passes, one after the other); what is left waits for the next round, which goes on from the watermark.
+// dupRound is how long one KG is scanned before its turn ends: no pass starts after it, and what is left is asked again, to go on from the watermark. A pass that has begun
+// is not cut at it (its work would be lost); each step of the scan has a limit of its own of the same length, for a database that does not answer.
 const dupRound = 10 * time.Minute
 
 // dupDesk is the scan the server runs: the store of the candidates and the worker over it.
@@ -60,6 +61,9 @@ type dupDesk struct {
 	pending map[string]graph.KGID
 	wake    chan struct{}
 	done    chan struct{}
+	// The decisions are applied in a turn of their own, so that they do not wait behind the scan of a large KG.
+	toApply   map[string]graph.KGID
+	applyWake chan struct{}
 }
 
 // serveDuplicates makes the scan over the pool and the store of the KGs; the worker starts with start. It gives nil for a store that cannot be scanned (not PostgreSQL). The
@@ -73,7 +77,8 @@ func serveDuplicates(ctx context.Context, d wiring, on servedStore, pool *pgconn
 		return nil, func() {}
 	}
 	o := &dupDesk{Store: pgduplicates.NewStore(pool), pool: pool, kgs: on.store, reader: reader, reg: func() *model.Registry { return servedRegistry(on) }, log: on.log, base: ctx,
-		clock: d.clock, every: dupEvery, pending: map[string]graph.KGID{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
+		clock: d.clock, every: dupEvery, pending: map[string]graph.KGID{}, wake: make(chan struct{}, 1), done: make(chan struct{}),
+		toApply: map[string]graph.KGID{}, applyWake: make(chan struct{}, 1)}
 	stop := make(chan struct{})
 	if dir != "" {
 		o.head = &dupHead{dir: dir, d: deps{clock: d.clock, ids: d.ids}, reg: o.reg}
@@ -123,46 +128,70 @@ func (o *dupDesk) changed(c ingestsvc.RunChange) {
 	o.scanSoon(c.KG)
 }
 
+// scanSoon asks for a KG to be scanned and its decisions to be applied.
 func (o *dupDesk) scanSoon(kg graph.KGID) {
 	o.mu.Lock()
 	o.pending[kg.String()] = kg
+	if o.toApply != nil {
+		o.toApply[kg.String()] = kg
+	}
 	o.mu.Unlock()
 	nudge(o.wake)
+	nudge(o.applyWake)
 }
 
-// work scans the KGs that were asked for and, every dupEvery, every KG. The KGs go one after the other, so the scan is one reader of the database at a time.
+// taken empties a queue of KGs and gives what was in it.
+func (o *dupDesk) taken(queue *map[string]graph.KGID) []graph.KGID {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	list := make([]graph.KGID, 0, len(*queue))
+	for _, kg := range *queue {
+		list = append(list, kg)
+	}
+	*queue = map[string]graph.KGID{}
+	return list
+}
+
+// work runs the two turns until the server stops: one scans the KGs, one applies the decisions. Each takes the KGs that were asked for and, every dupEvery, every KG; the KGs
+// of a turn go one after the other.
 func (o *dupDesk) work(stop <-chan struct{}) {
 	defer close(o.done)
+	var turns sync.WaitGroup
+	turns.Add(1)
+	go func() {
+		defer turns.Done()
+		o.turn(stop, o.applyWake, &o.toApply, o.applyKG)
+	}()
+	o.turn(stop, o.wake, &o.pending, o.scanKG)
+	turns.Wait()
+}
+
+// turn does one of the two jobs for the KGs.
+func (o *dupDesk) turn(stop <-chan struct{}, wake <-chan struct{}, queue *map[string]graph.KGID, job func(<-chan struct{}, graph.KGID)) {
 	tick := time.NewTicker(o.every)
 	defer tick.Stop()
-	o.scanAll(stop)
+	o.all(stop, job)
 	for {
 		select {
 		case <-stop:
 			return
 		case <-tick.C:
-			o.scanAll(stop)
-		case <-o.wake:
-			o.mu.Lock()
-			list := make([]graph.KGID, 0, len(o.pending))
-			for _, kg := range o.pending {
-				list = append(list, kg)
-			}
-			o.pending = map[string]graph.KGID{}
-			o.mu.Unlock()
-			for _, kg := range list {
-				o.scanKG(stop, kg)
+			o.all(stop, job)
+		case <-wake:
+			for _, kg := range o.taken(queue) {
+				job(stop, kg)
 			}
 		}
 	}
 }
 
-func (o *dupDesk) scanAll(stop <-chan struct{}) {
+// all does a job for every KG.
+func (o *dupDesk) all(stop <-chan struct{}, job func(<-chan struct{}, graph.KGID)) {
 	ctx, cancel := context.WithTimeout(o.base, time.Minute)
 	kgs, err := o.kgs.ListKGs(ctx)
 	cancel()
 	if err != nil {
-		o.log.Warn("the KGs could not be listed to scan them for duplicates", slog.String("error", err.Error()))
+		o.log.Warn("the KGs could not be listed for the duplicates", slog.String("error", err.Error()))
 		return
 	}
 	for _, kg := range kgs {
@@ -171,15 +200,13 @@ func (o *dupDesk) scanAll(stop <-chan struct{}) {
 			return
 		default:
 		}
-		o.scanKG(stop, kg.ID)
+		job(stop, kg.ID)
 	}
 }
 
-// scanKG runs passes over one KG while there are changes left, then the rescans that were asked, for at most dupRound. A failure is said in the log and the KG waits
-// for the next round: the watermark is where it was.
-func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
-	ctx, cancel := context.WithTimeout(o.base, dupRound)
-	defer cancel()
+// whileServing is a context that ends when the server stops, or after limit.
+func (o *dupDesk) whileServing(stop <-chan struct{}, limit time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(o.base, limit)
 	go func() {
 		select {
 		case <-stop:
@@ -187,32 +214,56 @@ func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
 		case <-ctx.Done():
 		}
 	}()
-	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
-	for ctx.Err() == nil {
-		res, err := s.Pass(ctx, kg)
-		if err != nil {
-			o.fail(kg, err)
-			return
-		}
-		if !res.More {
-			break
-		}
-	}
-	for ctx.Err() == nil {
-		_, did, err := s.Rescan(ctx, kg)
-		if err != nil {
-			o.fail(kg, err)
-			return
-		}
-		if !did {
-			break
-		}
-	}
+	return ctx, cancel
+}
+
+// applyKG applies the decisions of one KG.
+func (o *dupDesk) applyKG(stop <-chan struct{}, kg graph.KGID) {
+	ctx, cancel := o.whileServing(stop, dupRound)
+	defer cancel()
 	o.applyDecisions(ctx, kg)
 }
 
-// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It follows the scan, so the candidates
-// are as the scan left them when their decided state is put in line with the rows.
+// scanKG runs passes over one KG while there are changes left, then the rescans that were asked, and starts none after dupRound: the KG is asked again for what is left. A
+// failure is said in the log and the KG waits for the next round: the watermark is where it was.
+func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
+	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
+	end := o.clock.Now().Add(dupRound)
+	for _, step := range []func(context.Context) (bool, error){
+		func(ctx context.Context) (bool, error) { res, err := s.Pass(ctx, kg); return res.More, err },
+		func(ctx context.Context) (bool, error) { _, did, err := s.Rescan(ctx, kg); return did, err },
+	} {
+		for more := true; more; {
+			ctx, cancel := o.whileServing(stop, dupRound)
+			var err error
+			more, err = step(ctx)
+			stopped := ctx.Err() != nil
+			cancel()
+			if err != nil {
+				o.fail(kg, err)
+				return
+			}
+			if stopped {
+				return
+			}
+			if more && !o.clock.Now().Before(end) {
+				o.scanAgain(kg)
+				return
+			}
+		}
+	}
+}
+
+// scanAgain asks for the scan of a KG to go on in a later turn.
+func (o *dupDesk) scanAgain(kg graph.KGID) {
+	o.mu.Lock()
+	o.pending[kg.String()] = kg
+	o.mu.Unlock()
+	nudge(o.wake)
+}
+
+// applyDecisions is the job dupapply for one KG (ADR-0242 decision 4): the decisions of the definitions are put in line with the KG. It runs beside the scan: a candidate the
+// scan keeps after its pair was decided keeps the decided state.
 func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 	keysFor := o.keysOf()
 	if o.head == nil || keysFor == nil {

@@ -117,13 +117,14 @@ func TestCvgAChangedDecisionIsNotToldAsAppliedBeforeItIs(t *testing.T) {
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		a := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", "")
 		decision, state := irwAt(a.doc, "data", "decision"), irwAt(a.doc, "data", "apply_state")
-		if decision != "different" || state != "applied" {
-			continue
+		standing := s.cvgStanding(t, "main")
+		if decision == "different" && state == "applied" && standing != 0 {
+			// the merge count is read after the answer: a split in between makes it none, not one
+			t.Fatalf("the decision is told as applied while %d merge stands", standing)
 		}
-		if n := s.cvgStanding(t, "main"); n != 0 {
-			t.Fatalf("the decision is told as applied while %d merge stands", n)
+		if decision == "different" && standing == 0 && state != "applying" {
+			return
 		}
-		return
 	}
 	t.Fatal("the split was never applied")
 }

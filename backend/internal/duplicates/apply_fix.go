@@ -15,7 +15,7 @@ var refusalFixes = map[string]string{
 	"graph_binding_missing":  "The model allows no such link for the merged object. Change the link in the source or the mapping, or decide the pair is different.",
 	"graph_dangling_link":    "A link of one of the two ends at an object that is gone. Read the source of the link again, then ask for a scan of the type again.",
 	"graph_batch_invalid":    "The KG changed while the decision was applied, or the two objects are of different types. Read the candidate again; if it stays blocked, take the decision back.",
-	"key_origin_unclear":     "Give each line of key_lines to one of the two objects in key_assignments of the revert.",
+	"key_origin_unclear":     "Give each key line that has no owner to one of the two objects in key_assignments of the revert.",
 	RefusedParentMerged:      "The two are children with one key under a merged parent, which makes them one object. Revert the merge of the parents first (POST /v1/kgs/{kg}/identity-events/{event_id}:revert).",
 }
 
