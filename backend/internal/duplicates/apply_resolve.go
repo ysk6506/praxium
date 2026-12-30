@@ -122,3 +122,37 @@ func acrossBoth(row ExceptionRow, held []ExceptionKey) bool {
 	}
 	return found[row.Pair[0]] && found[row.Pair[1]]
 }
+
+// recoverMerge finishes a merge whose batch was applied and whose record was not written (the server died between): the identity history says the object went into the
+// survivor, so the record is written from it.
+func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, m pendingMerge, sum *Summary) error {
+	s, rr := m.survivor, m.absorbed
+	// an object that went into another has nothing merged into it: what the history says of it is over
+	if live, err := liveObject(ctx, snap, s.String()); err != nil || !live {
+		if err != nil {
+			return err
+		}
+		return r.setApply(ctx, kg, d, "", nil)
+	}
+	events, err := snap.IdentityEvents(ctx)
+	if err != nil {
+		return err
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		e := events[i]
+		if e.Kind != graph.EventMerge || e.Retired != rr || e.Into != s {
+			continue
+		}
+		rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: e.Seq, Cause: m.cause}
+		if err := r.Ledger.Merged(ctx, kg, rec); err != nil {
+			return err
+		}
+		sum.Merged++
+		if m.cause != "" {
+			sum.Collided++
+			return r.recontext(ctx, kg, rec, sum)
+		}
+		return r.setApply(ctx, kg, d, ApplyApplied, nil)
+	}
+	return r.setApply(ctx, kg, d, "", nil) // the KG has one of the two or neither: there is nothing to merge, as in a KG collected now
+}

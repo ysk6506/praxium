@@ -44,6 +44,11 @@ func (m *MemLedger) Merged(_ context.Context, _ graph.KGID, rec MergeRecord) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	rec.State = MergeMerged
+	// the survivor is a live object, so a merge that says it went into another is over (ADR-0265)
+	if old, ok := m.records[rec.Survivor]; ok && old.State == MergeMerged {
+		old.State, old.SplitSeq, old.Recomputed = MergeSplit, rec.MergeSeq, true
+		m.records[rec.Survivor] = old
+	}
 	m.records[rec.Absorbed] = rec
 	return nil
 }

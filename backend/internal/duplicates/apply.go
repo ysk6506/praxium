@@ -167,6 +167,8 @@ type Reconciler struct {
 	// Recompute runs a run that reads no source and computes again the records that are not solved, and applies it; done is false when it cannot be done now (the next pass
 	// tries again). Without it the merges and splits are not computed again.
 	Recompute func(ctx context.Context, kg graph.KGID) (done bool, err error)
+	// Repeats bounds how often one range is computed again; nil puts no bound.
+	Repeats *Repeats
 }
 
 // Summary says what a pass did.
@@ -223,7 +225,7 @@ func (r *Reconciler) Pass(ctx context.Context, kg graph.KGID) (Summary, error) {
 	if err := r.markUndecided(ctx, kg, w); err != nil {
 		return sum, err
 	}
-	return sum, r.recompute(ctx, kg, &sum)
+	return sum, r.recompute(ctx, kg, rows, &sum)
 }
 
 // work is what a pass reads once: the rows by pair, and the merges by the object they absorbed.

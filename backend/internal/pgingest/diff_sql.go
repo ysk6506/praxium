@@ -80,10 +80,10 @@ var diffLinksSQL = "INSERT INTO {drow} (kind, type_no, ref, entity_no, change_ki
 	"EXISTS (SELECT 1 FROM {link} k CROSS JOIN LATERAL jsonb_array_elements_text(k.source_refs) e(v) WHERE k.link_no = l.link_no AND k.source_refs <> l.source_refs AND " +
 	diffGoneRef("e.v", "k.link_no") + ") AS refs FROM {stlink} l WHERE l.link_no > $1 AND l.link_no <= $2) d WHERE d.old IS NULL OR d.old <> d.content_hash OR d.refs" + diffReturning
 
-// diffGoneRef is the condition that the reference ref (the id of the source, then the dataset and the key of a record) is of a record that the run saw change or end and
-// that does not make the link link_no now: what the link says it comes from is not so any more (ADR-0265).
+// diffGoneRef is the condition that the reference ref (the id of the source, then the dataset and the key of a record) is of a record that the run saw change or end, or read
+// again as not solved, and that does not make the link link_no now: what the link says it comes from is not so any more (ADR-0265).
 func diffGoneRef(ref, link string) string {
-	why := expNum(pgschema.CalcWhyChanged) + ", " + expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
+	why := expNum(pgschema.CalcWhyChanged) + ", " + expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased) + ", " + expNum(pgschema.CalcWhyUnresolved)
 	return "EXISTS (SELECT 1 FROM {srcst} s CROSS JOIN LATERAL (SELECT c.rid FROM {ds} d CROSS JOIN LATERAL (SELECT c.rid FROM {rec} c WHERE c.src_no = s.src_no " +
 		"AND c.dataset_no = d.dataset_no AND c.key = replace(substr(" + ref + ", length(split_part(" + ref + ", '/', 1)) + length(split_part(" + ref + ", '/', 2)) + 3), '|', chr(31)) " +
 		"AND c.why IN (" + why + ") OFFSET 0) c WHERE d.dataset_id = split_part(" + ref + ", '/', 2) OFFSET 0) c WHERE s.source_id = split_part(" + ref + ", '/', 1) " +

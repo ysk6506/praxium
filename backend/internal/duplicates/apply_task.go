@@ -250,33 +250,6 @@ func differingProblems(list []Differing) []ApplyProblem {
 	return out
 }
 
-// recoverMerge finishes a merge whose batch was applied and whose record was not written (the server died between): the identity history says the object went into the
-// survivor, so the record is written from it.
-func (r *Reconciler) recoverMerge(ctx context.Context, kg graph.KGID, d Decision, snap graph.Snapshot, m pendingMerge, sum *Summary) error {
-	s, rr := m.survivor, m.absorbed
-	events, err := snap.IdentityEvents(ctx)
-	if err != nil {
-		return err
-	}
-	for i := len(events) - 1; i >= 0; i-- {
-		e := events[i]
-		if e.Kind != graph.EventMerge || e.Retired != rr || e.Into != s {
-			continue
-		}
-		rec := MergeRecord{Type: d.TypeID, Survivor: s.String(), Absorbed: rr.String(), State: MergeMerged, MergeSeq: e.Seq, Cause: m.cause}
-		if err := r.Ledger.Merged(ctx, kg, rec); err != nil {
-			return err
-		}
-		sum.Merged++
-		if m.cause != "" {
-			sum.Collided++
-			return r.recontext(ctx, kg, rec, sum)
-		}
-		return r.setApply(ctx, kg, d, ApplyApplied, nil)
-	}
-	return r.setApply(ctx, kg, d, "", nil) // the KG has one of the two or neither: there is nothing to merge, as in a KG collected now
-}
-
 // attribute gives the key lines of the chain to the two sides of the split and puts the ones of the absorbed side in the record of the merge. assigned are the lines a person gave to
 // a side: they are the last word for any line of the chain. It gives an OriginUnclearError, and changes nothing, when a line is neither told nor given.
 func (r *Reconciler) attribute(ctx context.Context, kg graph.KGID, job SplitJob, rec MergeRecord, chain []string, assigned map[string]bool) error {

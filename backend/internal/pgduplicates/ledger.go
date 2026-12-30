@@ -90,6 +90,11 @@ func (s *Store) Merged(ctx context.Context, kg graph.KGID, rec duplicates.MergeR
 		if ids == nil {
 			ids = []graph.IdentifierRecord{}
 		}
+		// the survivor is a live object, so a merge that says it went into another is over (ADR-0265): two merges the two ways round would be made again by turns
+		if _, e := tx.ExecContext(ctx, `UPDATE dup_merge SET state = 'split', split_seq = $3, moves = '[]'::jsonb, collisions = NULL, recomputed = true WHERE kg_id = $1 AND absorbed = $2 AND state = 'merged'`,
+			kg.String(), rec.Survivor, rec.MergeSeq); e != nil {
+			return e
+		}
 		_, e = tx.ExecContext(ctx, `INSERT INTO dup_merge (kg_id, type_id, survivor, absorbed, state, merge_seq, keys, identifiers, cause, applied_at)
 			VALUES ($1, $2, $3, $4, 'merged', $5, $6::jsonb, $7::jsonb, NULLIF($8, ''), now())
 			ON CONFLICT (kg_id, absorbed) DO UPDATE SET survivor = EXCLUDED.survivor, state = 'merged', split_seq = NULL,

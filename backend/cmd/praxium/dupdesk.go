@@ -32,6 +32,8 @@ const dupRound = 10 * time.Minute
 
 // dupDesk is the scan the server runs: the store of the candidates and the worker over it.
 type dupDesk struct {
+	// repeats bounds how often the job computes one range again
+	repeats duplicates.Repeats
 	*pgduplicates.Store
 	pool   *pgconn.Pool
 	kgs    graph.Store
@@ -301,7 +303,7 @@ func (o *dupDesk) reconciler(ctx context.Context, kg graph.KGID) (*duplicates.Re
 	if err != nil {
 		return nil, err
 	}
-	return &duplicates.Reconciler{Recompute: o.recomputeOf(), Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
+	return &duplicates.Reconciler{Recompute: o.recomputeOf(), Repeats: &o.repeats, Reg: o.reg, Reader: o.reader, Writer: writer, Decisions: o.head, Ledger: o.Store, Cands: o.Store, Placer: o.head.Placer, Clock: o.clock, KeyHash: dupKeyHash, Values: o.valuesOf(),
 		Audit: func(event string, attrs ...any) {
 			o.log.Info("audit", append([]any{"audit", true, "event", event, "actor", "system", "actor_kind", "system"}, attrs...)...)
 		}}, nil

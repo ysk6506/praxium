@@ -102,7 +102,7 @@ func (r *Reconciler) splitCaused(ctx context.Context, lease graph.Lease, w *work
 }
 
 // recompute computes again the range of every merge and split that has not had it, with one run, which marks their records itself (Scope).
-func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary) error {
+func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, rows []Decision, sum *Summary) error {
 	if r.Recompute == nil {
 		return nil
 	}
@@ -110,8 +110,16 @@ func (r *Reconciler) recompute(ctx context.Context, kg graph.KGID, sum *Summary)
 	if err != nil || len(pending) == 0 {
 		return err
 	}
+	set := 0
+	for _, d := range rows {
+		set = max(set, d.Set)
+	}
+	if r.Repeats.count(kg, set, pending) {
+		return r.giveUp(ctx, kg, rows, pending, sum)
+	}
 	done, err := r.Recompute(ctx, kg)
 	if err != nil || !done {
+		r.Repeats.uncount(kg, set, pending) // a range that waits for its turn was not computed
 		sum.Waiting++
 		return err
 	}

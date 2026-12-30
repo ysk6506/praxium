@@ -75,12 +75,18 @@ func (c *cvgCase) openings(source string) []int {
 // build makes a new KG that the three sources are read into from nothing, and gives its name.
 func (c *cvgCase) build(t *testing.T) string {
 	t.Helper()
+	return c.buildIn(t, "src_a", "src_b", "src_c")
+}
+
+// buildIn is build with the sources read in the order given.
+func (c *cvgCase) buildIn(t *testing.T, order ...string) string {
+	t.Helper()
 	c.kgs++
 	name := fmt.Sprintf("ref%d", c.kgs)
 	if a := c.s.splCall(t, http.MethodPost, "/v1/kgs", splKeyOf("kg"), `{"name":"`+name+`","role":"test"}`); a.status != http.StatusCreated {
 		t.Fatalf("make the KG: %d %s", a.status, a.text)
 	}
-	for _, source := range []string{"src_a", "src_b", "src_c"} {
+	for _, source := range order {
 		for _, read := range c.openings(source) {
 			c.s.cvgPublish(c.openedBy(source, read))
 			c.s.cvgRun(t, name, source)
