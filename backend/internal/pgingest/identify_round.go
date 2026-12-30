@@ -54,7 +54,10 @@ func standingSQL(typ, ctx, sig string) string {
 // a separator between (ingest.AncestorSeparator): the joins of the chain of the second context read the arrays from the place d.s1 (the
 // separator before it) and the third from d.s2. A key with one context has the arrays of its chain and no separator, as before, so for it
 // the joins of the second and third chain have nothing to do (their count d.n2 and d.n3 is 0).
-func chainSQL() string {
+//
+// branches is how many contexts the keys the statement reads have at most. A chain after that is not looked up, its parent is NULL: each lookup is a part of the
+// statement that the database plans, and planning all of them for keys that cannot have them takes longer than the statement runs.
+func chainSQL(branches int) string {
 	sep := "(-1)::smallint"
 	var b strings.Builder
 	b.WriteString(" CROSS JOIN LATERAL (SELECT t.s1, t.s2, CASE WHEN t.s1 IS NULL THEN t.tot ELSE t.s1 - 1 END AS n1, " +
@@ -73,6 +76,10 @@ func chainSQL() string {
 			if i < 4 {
 				cond += " AND (" + n + " < " + strconv.Itoa(i+1) + " OR l" + strconv.Itoa(br) + strconv.Itoa(i+1) + ".o IS NOT NULL)"
 			}
+			if br > branches {
+				fmt.Fprintf(&b, " CROSS JOIN (SELECT NULL::bigint AS o) l%d%d", br, i)
+				continue
+			}
 			idx := off + " + " + strconv.Itoa(i)
 			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", standingSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
 		}
@@ -82,6 +89,17 @@ func chainSQL() string {
 
 // maxBranches is how many contexts a key has at most.
 const maxBranches = ingest.MaxKeyContexts
+
+// branches is how many contexts the keys of the run's feeds have at most, at least 1.
+func (r *identRun) branches() int {
+	n := 1
+	for _, f := range r.st.Feeds {
+		for _, k := range f.Keys {
+			n = max(n, len(k.Contexts))
+		}
+	}
+	return n
+}
 
 // parentSQL is the number of the parent that the chain of the context br (1 the first) of the key found: 0 when the key has no such context, and NULL when
 // the chain is not found (or is deeper than a mapping may write). It needs chainSQL.
@@ -166,7 +184,7 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 	// whether a pair is ready is told by a window over its keys and not by a join with them: a join of the two is the one the server may
 	// take as a loop of the one over the other when it expects few rows, which is the square of the unit
 	n, err := r.exec(ctx, tx, "make the slots", r.q("WITH {feeds}, ks AS (SELECT k.rid, rc.src_no, k.feed_no, k.key_ord, k.type_no, "+sigSQL()+" AS sig_hash, "+ctxSQL+" AS c FROM {key} k"+
-		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+chainSQL()+
+		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+chainSQL(r.branches())+
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no")+absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+id)+
 		" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL), "+
 		"rk AS (SELECT ks.*, "+ready+" OVER (PARTITION BY rid, feed_no) AS ready FROM ks), "+

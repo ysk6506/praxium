@@ -165,7 +165,7 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 		{askStep, "WITH {feeds}, " + pl + ", " + groupsSQL + " INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, parent_no, parent_ref, answer) " +
 			"SELECT {R}, w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, COALESCE(o.ref, n.ref) || COALESCE(',' || " + extraRefsSQL() + ", ''), false FROM w" +
 			maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") +
-			probe("x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = w.rid AND x.feed_no = w.feed_no AND x.key_ord = w.key_ord") + chainSQL() + " WHERE w.has_ctx", []*int{&r.st.AskLeft}, false},
+			probe("x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = w.rid AND x.feed_no = w.feed_no AND x.key_ord = w.key_ord") + chainSQL(r.branches()) + " WHERE w.has_ctx", []*int{&r.st.AskLeft}, false},
 		// the other records of a group that has one object are that object
 		{"bind the records of a group of one object", "WITH " + pl + ", gb AS (SELECT s.label, min(b.obj_no) AS obj, count(DISTINCT b.obj_no) AS c FROM ps s" +
 			bindOf("s", "b") + " GROUP BY s.label) " +
