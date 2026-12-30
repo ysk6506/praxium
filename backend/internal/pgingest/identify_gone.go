@@ -17,14 +17,15 @@ import (
 // an object nothing is bound to is retired (expRetirable), and a line that no record gives is taken from the index by the apply.
 
 // movedSQL writes under xkGone the objects that the records of a range have moved away from: a record that is closed, or changed with a key of its feed missing or not
-// among the lines of its object. Only an object that a feed that retires made, and that is of a type that may be a parent or has something standing on it, is written.
+// among the lines of its object; and a record of a range that is computed again after a merge or a split, which is not solved and keeps the object it was under: the
+// object that stayed may have no record of its own left when the other one is split off (ADR-0265). Only an object that a feed that retires made, and that is of a type that may be a parent or has something standing on it, is written.
 const movedSQL = "WITH {feeds} INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT {XG}::smallint, x.target_no, ''::bytea FROM {rec} c " +
-	"CROSS JOIN LATERAL (SELECT y.target_no, y.def_no, y.retirable FROM {rref} y WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key " +
-	"AND y.role = {IDENT} AND y.state = {FOUND} AND y.target_no IS NOT NULL OFFSET 0) x " +
-	"WHERE c.rid > $1 AND c.rid <= $2 AND (c.why IN ({CLOSED}) OR (c.why = {CHANGED} AND " +
+	"CROSS JOIN LATERAL (SELECT y.target_no, y.def_no, y.retirable, y.state FROM {rref} y WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key " +
+	"AND y.role = {IDENT} AND y.state IN ({FOUND}, {NOTFOUND}) AND y.target_no IS NOT NULL OFFSET 0) x " +
+	"WHERE c.rid > $1 AND c.rid <= $2 AND ((c.why = {UNSOLVED} AND x.state = {NOTFOUND}) OR (x.state = {FOUND} AND (c.why IN ({CLOSED}) OR (c.why = {CHANGED} AND " +
 	"(SELECT count(*) FROM kord o WHERE o.src_no = c.src_no AND o.feed_no = x.def_no) > " +
 	"(SELECT count(*) FROM {key} k WHERE k.rid = c.rid AND k.feed_no = x.def_no AND EXISTS (SELECT 1 FROM {okey} l WHERE l.obj_no = x.target_no " +
-	"AND l.type_no = k.type_no AND l.sig_hash = k.sig_hash)))) " +
+	"AND l.type_no = k.type_no AND l.sig_hash = k.sig_hash)))))) " +
 	"AND (x.retirable OR EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = x.target_no)) " +
 	"AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = x.target_no AND a.type_no = ANY({parents})) " +
 	"OR EXISTS (SELECT 1 FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = x.target_no) " +
@@ -57,7 +58,7 @@ const staleSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XS}::small
 
 func (r *identRun) goneQuery(query string) string {
 	closed := expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
-	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{XG}", expNum(xkGone), "{XS}", expNum(xkStale),
+	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{NOTFOUND}", expNum(pgschema.RefUnresolved), "{XG}", expNum(xkGone), "{XS}", expNum(xkStale),
 		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(),
 		"{ctxtypes}", r.contextTypeSQL(), "{parents}", r.parentTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord),
 		"{ds}", pgschema.TableSourceDataset, "{sources}", r.planSources()).Replace(query))

@@ -199,3 +199,23 @@ func TestCvgAChildOfTwoParentsKeepsTheLineAMergeAddedWhenAKeyOfOneParentChanges(
 	c.read(t, "src_b")
 	c.same(t, 1, 1, "a key of the server that stays changed")
 }
+
+// [REQ-2031]
+// The server that stayed in a merge has no record of its own any more when the other one is split off: it is closed, and what stood on it by its key is closed with it at
+// once, before any source is read again.
+func TestCvgASplitAfterTheSurvivorsRecordIsGoneClosesWhatStoodOnIt(t *testing.T) {
+	c := cvgWorld(t)
+	absorbed := c.cvgMerge(t, "a-1", "b-1")
+	c.takeOrPut(t, "src_a", "a-1")
+	if !c.same(t, 1, 1, "a-1 is gone while merged") {
+		return
+	}
+	c.s.splRevert(t, absorbed)
+	c.s.splApplied(t, "split", 1)
+	c.note("b-1 is split off")
+	if !c.same(t, 1, 2, "split") {
+		return
+	}
+	c.takeOrPut(t, "src_a", "a-1")
+	c.same(t, 1, 3, "a-1 is back")
+}
