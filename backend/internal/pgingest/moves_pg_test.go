@@ -142,20 +142,6 @@ func (k *mvKG) bind(t *testing.T, dataset, key, to string, from int64) {
 	}
 }
 
-// under says the parent of the record's key is the object named: the identification writes the number of the parent into the end of the context.
-func (k *mvKG) under(t *testing.T, dataset, key, parent string) {
-	t.Helper()
-	rid := fmt.Sprintf(`(SELECT c.rid FROM {k}.calc_record c JOIN source_dataset d ON d.dataset_no = c.dataset_no WHERE d.dataset_id = '%s' AND c.key = '%s')`, dataset, key)
-	n := 0
-	for _, no := range k.no {
-		n += k.s.e.count(t, k.q(`WITH x AS (UPDATE {k}.calc_end SET lookup_hash = overlay(lookup_hash placing int8send($1::bigint) from 9 for 8) WHERE substring(lookup_hash from 9 for 8) = int8send($2::bigint) AND rid = `+
-			rid+` RETURNING 1) SELECT count(*) FROM x`), k.no[parent], no)
-	}
-	if n != 1 {
-		t.Fatalf("the record %s/%s has %d parents in the run", dataset, key, n)
-	}
-}
-
 // give says the lines of the keys of the records named (of the object that has them now) are the object's named: under the parent ctx names (0 for the line's own).
 func (k *mvKG) give(t *testing.T, to, ctx string, dataset string, keys ...string) {
 	t.Helper()
@@ -263,9 +249,7 @@ func (k *mvKG) merge(t *testing.T) {
 	k.bind(t, "ds_s", "B", "A", k.no["B"])
 	k.give(t, "A", "", "ds_s", "B")
 	k.bind(t, "ds_c", "cB", "cA", k.no["cB"])
-	k.under(t, "ds_c", "cB", "A")
 	k.give(t, "cB2", "A", "ds_c", "cB2")
-	k.under(t, "ds_c", "cB2", "A")
 }
 
 // [REQ-2046] [REQ-2059]
@@ -279,7 +263,7 @@ func TestMvTwoObjectsThatRecordsJoinAreOneWithItsKeysValuesAndLinksAndTheAbsorbe
 	mvWant(t, "open", k.open(t), "A R cA cB2")
 	mvWant(t, "links", k.links(t), "A>R cA>A cB2>A")
 	mvWant(t, "lines", k.lines(t), "A(-) A(-) R(-) cA(A) cB(B) cB2(A) cB2(B)")
-	mvWant(t, "events", strings.Join(k.events(t), "; "), "merge B>A record 2; merge cB>cA parent_merge 1")
+	mvWant(t, "events", strings.Join(k.events(t), "; "), "merge B>A record 3; merge cB>cA parent_merge 1")
 	mvWant(t, "the values of the survivor", k.attrs(t, "A"), "A A tb")
 }
 
@@ -311,14 +295,13 @@ func TestMvAnObjectThatIsSplitOffComesBackWithItsKeysAndTheOneThatStaysLosesTheV
 		k.bind(t, "ds_s", "B", "B", 0)
 		k.give(t, "B", "", "ds_s", "B")
 		k.give(t, "cB2", "B", "ds_c", "cB2")
-		k.under(t, "ds_c", "cB2", "B")
 	})
 	mvWant(t, "open", k.open(t), "A B R cA cB2")
 	mvWant(t, "links", k.links(t), "B>R cA>A cB2>B")
 	mvWant(t, "the values of the one that stays", k.attrs(t, "A"), "A A")
 	mvWant(t, "the values of the one split off", k.attrs(t, "B"), "B B tb")
 	events := strings.Join(k.events(t), "; ")
-	if !strings.Contains(events, "split B>A  1") {
+	if !strings.Contains(events, "split B>A  2") {
 		t.Errorf("the events: %s", events)
 	}
 }
@@ -329,17 +312,20 @@ func TestMvAnObjectThatIsNotRetiredAndLosesAllItsLinesByASplitKeepsItsNameOnly(t
 	w := mvTwo()
 	w.note = "2"
 	k.run(t, w, func(int64) { k.merge(t) })
-	// the own record of A is not in the source any more: it is closed by the second run that does not see it, and B is split off then, so that nothing gives A anything
+	// the own record of A is not in the source any more: it is closed by the third run that does not see it, and B is split off then, so that nothing gives A anything
 	w.note = "3"
 	w.servers, w.cpus = []string{"B,sn2,tb,R"}, []string{"cB2,sn2,1"}
 	k.run(t, w, func(int64) { k.bind(t, "ds_s", "B", "A", k.no["B"]) })
 	w.note = "4"
+	k.run(t, w, func(int64) { k.bind(t, "ds_s", "B", "A", k.no["B"]) })
+	w.note = "5"
 	k.run(t, w, func(int64) {
 		k.bind(t, "ds_s", "B", "B", 0)
 		k.give(t, "B", "", "ds_s", "B")
 	})
 	mvWant(t, "open", k.open(t), "A B R cA cB2")
-	mvWant(t, "the values", k.attrs(t, "A"), "A ")
+	// the name it had (from the record opened last, which was B's) stays, and no value
+	mvWant(t, "the values", k.attrs(t, "A"), "B ")
 }
 
 // [REQ-2046]
@@ -356,7 +342,7 @@ func TestMvARecordThatMovesToAnObjectThatIsThereTakesItsValuesAndLinksAndTellsNo
 	mvWant(t, "links", k.links(t), "B>R")
 	mvWant(t, "events", strings.Join(k.events(t), "; "), "")
 	mvWant(t, "the values of the one it left", k.attrs(t, "A"), "A A")
-	mvWant(t, "the values of the one it went to", k.attrs(t, "B"), "B A2 ta")
+	mvWant(t, "the values of the one it went to", k.attrs(t, "B"), "A2 A2 ta")
 }
 
 // [REQ-2045] [REQ-2046]
@@ -376,7 +362,7 @@ func TestMvAMergeADecisionOfSameAsksForSaysSo(t *testing.T) {
 		k.s.e.exec(t, `UPDATE sync_run SET counts = jsonb_set(counts, '{identify,exceptions}', $2::jsonb) WHERE run_no = $1`, no,
 			fmt.Sprintf(`[{"type":%d,"a":"%s","b":"%s","same":true}]`, idnServerTypeNo(t), sig("B"), sig("A")))
 	})
-	if events := strings.Join(k.events(t), "; "); !strings.HasPrefix(events, "merge B>A decision 2") {
+	if events := strings.Join(k.events(t), "; "); !strings.HasPrefix(events, "merge B>A decision 3") {
 		t.Errorf("the events: %s", events)
 	}
 }

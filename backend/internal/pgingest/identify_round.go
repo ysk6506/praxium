@@ -35,15 +35,17 @@ func lookupSQL(typ, ctx, sig string) string {
 		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "))"
 }
 
-// standingSQL is the object a key of a parent stands for: lookupSQL, but a line is found only when it would be in a KG built from nothing (ADR-0265). A line of an object
+// standingSQL is the object a key of a parent stands for: lookupSQL (a key the run binds is where the run puts it, also when the index has it on another object that
+// the record moved from), but a line of the index is found only when it would be in a KG built from nothing (ADR-0265). A line of an object
 // of xkGone (identify_gone.go) is found once a record bound to the object in this run gives its key (xkHeld), and a line of an object the KG has closed once a record of
 // the run has been bound to it (xkRevived).
 func standingSQL(typ, ctx, sig string) string {
-	return "COALESCE((SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig +
+	return "COALESCE((SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "), " +
+		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig +
 		" AND (NOT EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = o.obj_no) OR EXISTS (SELECT 1 FROM {xkey} h WHERE h.kind = " +
 		expNum(xkHeld) + " AND h.key_no = o.obj_no AND h.key_hash = o.sig_hash))" +
 		" AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = o.obj_no AND a.retired_seq IS NULL) OR EXISTS (SELECT 1 FROM {xkey} v WHERE v.kind = " + expNum(xkRevived) +
-		" AND v.key_no = o.obj_no))), (SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "))"
+		" AND v.key_no = o.obj_no))))"
 }
 
 // chainSQL is the lateral joins that find the parents of a key (alias k, with anc_types and anc_sigs), from the farthest down to the
