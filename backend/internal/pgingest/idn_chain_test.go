@@ -2,7 +2,9 @@ package pgingest
 
 import (
 	"fmt"
+	"hash/fnv"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +30,25 @@ func idnPipelineWith(s *rdfSetup, t *testing.T, texts pgiTexts, at time.Time, pa
 		t.Fatal(err)
 	}
 	return l, counts
+}
+
+// The chains of the tests of the search for the groups are of weak keys: two values of a strong key are two things, whatever else two records share, so a chain of serial
+// numbers and uuids is not one object (ADR-0266 decision 2.4). idnChainMapping reads the columns serial and uuid as the address of the management controller and the id
+// of its system, and idnChainServers writes each serial number as an address.
+var idnChainMapping = strings.Replace(idnServerMapping, `"identity":[{"components":[{"property":"manufacturer","column":"manufacturer"},{"property":"serial_number","column":"serial"}],"priority":1},
+              {"components":[{"property":"system_uuid","column":"uuid"}],"priority":2}]`, `"identity":[{"scheme":"bmc_mac","column":"serial","priority":1},{"scheme":"redfish_system_id","column":"uuid","priority":2}]`, 1)
+
+func idnChainServers(rows ...string) pgiTexts {
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		cells := strings.Split(row, ",")
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(cells[1]))
+		n := h.Sum32()
+		cells[1] = fmt.Sprintf("02:00:%02x:%02x:%02x:%02x", byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
+		out[i] = strings.Join(cells, ",")
+	}
+	return idnServers(out...)
 }
 
 // idnChain is n records that share a key one after another: the record i has its serial in common with the record before it and its
@@ -73,8 +94,8 @@ func idnTurns(s *rdfSetup, t *testing.T) int {
 func TestIdnAChainOfRecordsLongerThanTheTurnsOfTheDefaultIsOneObjectAndTheTurnsItTakesGrowMoreSlowlyThanItsLength(t *testing.T) {
 	turns := map[int]int{}
 	for _, n := range []int{27, 110, 440} {
-		s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
-		_, counts := idnPipelineWith(s, t, idnServers(idnChain("r", n, n/2)...), rdfT0, 2, 0, 0, 0, 0)
+		s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
+		_, counts := idnPipelineWith(s, t, idnChainServers(idnChain("r", n, n/2)...), rdfT0, 2, 0, 0, 0, 0)
 		objs := idnObjectsOf(s, t)
 		if len(objs) != 1 || counts.NewObjects != 1 || counts.Unsettled != 0 || counts.Unresolved != 0 {
 			t.Fatalf("a chain of %d records is %d objects: %+v", n, len(objs), counts)
@@ -118,8 +139,8 @@ func TestIdnARoundWhoseSearchIsStoppedByItsLimitBindsNoGroupThatIsNotWholeAndLea
 func TestIdnTheSameChainWithTheLimitOfTheTurnsRaisedIsOneObjectAndMakesTheSameObjectInAnyOrderOfTheRows(t *testing.T) {
 	var want string
 	for n, order := range []func([]string) []string{func(r []string) []string { return r }, idnReversed, func(r []string) []string { return idnRotated(r, 17) }} {
-		s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
-		_, counts := idnPipelineWith(s, t, idnServers(order(idnChain("c", 60, 30))...), rdfT0, 2+n, 7, 0, 0, 0)
+		s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
+		_, counts := idnPipelineWith(s, t, idnChainServers(order(idnChain("c", 60, 30))...), rdfT0, 2+n, 7, 0, 0, 0)
 		if counts.NewObjects != 1 || counts.Unsettled != 0 {
 			t.Fatalf("%+v", counts)
 		}

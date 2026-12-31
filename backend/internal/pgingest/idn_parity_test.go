@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -32,6 +33,9 @@ type idnParityStep struct {
 	exact bool
 	// groups is how many objects the step adds to the ones there are (the same in both pipelines).
 	groups int
+	// apart is how many of the groups the identification keeps as two objects where the old pipeline makes one, because they have two serial numbers (ADR-0266 decision
+	// 2.4): the ids of the step and the ones after it are not compared for equality, only that the old ones are all there.
+	apart int
 }
 
 func idnParitySteps() []idnParityStep {
@@ -39,7 +43,7 @@ func idnParitySteps() []idnParityStep {
 		{rows: []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3"}, exact: true, groups: 3},
 		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4"}, exact: true, groups: 1},
 		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4", "E,sn1,Zorvane,u9"}, exact: true, groups: 0},
-		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4", "E,sn1,Zorvane,u9", "F,snN,Zorvane,uN", "G,snN2,Zorvane,uN"}, groups: 1},
+		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4", "E,sn1,Zorvane,u9", "F,snN,Zorvane,uN", "G,snN2,Zorvane,uN"}, groups: 1, apart: 1},
 		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4", "E,sn1,Zorvane,u9", "F,snN,Zorvane,uN", "G,snN2,Zorvane,uN", "H,sn5,Zorvane,u5"}, exact: true, groups: 1},
 		{rows: []string{"A,sn1,Zorvane,u1b", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3", "D,sn4,Zorvane,u4", "E,sn1,Zorvane,u9", "F,snN,Zorvane,uN", "G,snN2,Zorvane,uN", "H,sn5,Zorvane,u5", "J,sn2,Zorvane,u3"}, exact: true, groups: 0},
 		// every record takes the uuid of a placeholder: one group of several objects, each record the object it is
@@ -76,7 +80,7 @@ func TestIdnTheObjectsTheIdentificationMakesAreTheObjectsTheOldPipelineMakesForT
 	fetch := &idnFetcher{}
 	runner := ingest.Runner{Store: store, Reg: reg, Clock: clock, IDs: ids, Fetcher: fetch, States: ingest.NewMemStateStore()}
 	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
-	total, checks := 0, 0
+	total, apart, checks := 0, 0, 0
 	for n, st := range idnParitySteps() {
 		fetch.text = "asset_id,serial,manufacturer,uuid\n" + idnJoin(st.rows...)
 		clock.Set(rdfT0.Add(time.Duration(n) * time.Hour))
@@ -87,12 +91,14 @@ func TestIdnTheObjectsTheIdentificationMakesAreTheObjectsTheOldPipelineMakesForT
 		idnApply(s, t)
 		s.rdfSettle(t, l)
 		total += st.groups
+		apart += st.apart
 		oldRefs := idnOldObjects(t, runner, kg.ID)
 		newRefs := idnNewObjects(t, s)
-		if len(oldRefs) != total || len(newRefs) != total {
+		if len(oldRefs) != total || len(newRefs) != total+apart {
 			t.Errorf("step %d: %d objects in the old pipeline and %d in the identification, want %d", n, len(oldRefs), len(newRefs), total)
 		}
-		if st.exact && strings.Join(oldRefs, ",") != strings.Join(newRefs, ",") {
+		missing := slices.DeleteFunc(slices.Clone(oldRefs), func(ref string) bool { return slices.Contains(newRefs, ref) })
+		if st.exact && (len(missing) > 0 || (apart == 0 && strings.Join(oldRefs, ",") != strings.Join(newRefs, ","))) {
 			t.Errorf("step %d: the ids are %v, the old pipeline makes %v", n, newRefs, oldRefs)
 		}
 		checks++

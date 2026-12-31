@@ -216,7 +216,7 @@ func (r *identRun) endSlots(ctx context.Context, tx *sql.Tx) error {
 	case st.RoundSlots == 0:
 		return r.toLookup()
 	default:
-		st.Phase, st.Cur, st.Turn, st.Changed = phaseConnect, 0, 0, 0
+		st.Phase, st.Cur, st.Turn, st.Changed = phaseLabels, 0, 0, 0
 		st.Counts.Rounds = st.Round
 		return r.analyze(ctx, tx, pgschema.TableCalcSlot, pgschema.TableCalcBind)
 	}

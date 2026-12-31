@@ -52,7 +52,7 @@ func (r *identRun) labels(ctx context.Context, tx *sql.Tx) error {
 		return r.analyze(ctx, tx, pgschema.TableCalcLabel)
 	default:
 		st.Unsettled = false
-		st.Phase, st.Cur = phaseDecide, 0
+		st.Phase, st.Cur = phaseConnect, 0
 		return r.analyze(ctx, tx, pgschema.TableCalcLabel, pgschema.TableCalcBind)
 	}
 }

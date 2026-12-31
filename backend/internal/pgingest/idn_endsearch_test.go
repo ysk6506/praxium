@@ -155,27 +155,28 @@ func idnfAmbiguous(t *testing.T, second ...string) (ingest.IdentifyCounts, map[s
 	return counts, bound, conflicts
 }
 
-// [REQ-882] [REQ-642]
+// [REQ-882] [REQ-642] [REQ-2057]
 func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeyThePairsOfTwoObjectsHaveIsNotBoundToEitherAndIsAConflict(t *testing.T) {
-	// Q is A (its serial), R is B (its serial), and P has a new serial and the uuid PH that Q and R have: the key PH is of two objects
-	counts, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,sn2,Zorvane,PH", "P,snP,Zorvane,PH")
+	// Q is A (its serial), R is B (its serial), and P has a new serial and the uuid PH that Q and R have: three serial numbers are three things, so the uuid joins none of
+	// them, and P is the object of its own serial (ADR-0266 decision 2.4)
+	_, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,sn2,Zorvane,PH", "P,snP,Zorvane,PH")
 	if bound["Q"] == "" || bound["R"] == "" || bound["Q"] == bound["R"] {
 		t.Fatalf("Q and R are %q and %q", bound["Q"], bound["R"])
 	}
-	if bound["P"] != "" || counts.Unresolved != 1 || !conflicts["P"] {
-		t.Errorf("P is %q (%+v, conflicts %v): a key of two objects tells none", bound["P"], counts, conflicts)
+	if bound["P"] == "" || bound["P"] == bound["Q"] || bound["P"] == bound["R"] || len(conflicts) == 0 {
+		t.Errorf("P is %q (Q %q, R %q, conflicts %v): want the object of its own serial, and the refused key told", bound["P"], bound["Q"], bound["R"], conflicts)
 	}
 }
 
-// [REQ-882]
+// [REQ-882] [REQ-2057]
 func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeysAreEachOfOneObjectButOfTwoIsNotBoundToEither(t *testing.T) {
-	// Q is A (its serial) and R is B (its uuid); P shares its serial with R and its uuid PH with Q: each key is of one object, and the two
-	// are two
-	counts, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,snP,Zorvane,u2", "P,snP,Zorvane,PH")
+	// Q is A (its serial), R has the serial snP, and P shares its serial with R and its uuid PH with Q: the two serial numbers are two things, so P is the object of its
+	// serial, R's, and the join by the uuid is refused and told (ADR-0266 decision 2.4)
+	_, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,snP,Zorvane,u2", "P,snP,Zorvane,PH")
 	if bound["Q"] == "" || bound["R"] == "" || bound["Q"] == bound["R"] {
 		t.Fatalf("Q and R are %q and %q", bound["Q"], bound["R"])
 	}
-	if bound["P"] != "" || counts.Unresolved != 1 || !conflicts["P"] {
-		t.Errorf("P is %q (%+v, conflicts %v): keys of two objects tell none", bound["P"], counts, conflicts)
+	if bound["P"] != bound["R"] || len(conflicts) == 0 {
+		t.Errorf("P is %q (Q %q, R %q, conflicts %v): want the object of its serial, and the refused key told", bound["P"], bound["Q"], bound["R"], conflicts)
 	}
 }

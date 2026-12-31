@@ -3,9 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
-	"encoding/binary"
-	"encoding/hex"
-	"slices"
+	"math"
 	"strconv"
 	"strings"
 
@@ -14,124 +12,120 @@ import (
 )
 
 // The joins that are refused (ADR-0266 decision 2.4): two groups that have strong keys of one method with other values are two things, so a record that gives a key of each
-// loses the later one before the groups of the round are searched. The groups are still searched in SQL; Go reads only the sets of keys of the records that give two keys or
-// more and share one of them with a record that gives another set, so a load whose records share nothing reads no row.
+// loses the later one. The groups are searched in SQL as they are; then, a range of the groups at a time, Go reads only the groups that have two values of a strong key,
+// takes away the refused keys and gives the parts of each group their labels.
 
-// connectSQL are the CTEs of the sets of keys of the pairs of a round: ks a row for each key of a pair (a key a decision added is not one the record gives), pc the set of
-// each pair that has two keys or more, as one text, and cb each set once.
-const connectSQL = "ks AS (SELECT s.pid, s.rid, s.feed_no, s.type_no, s.ctx_no, s.sig_hash, o.model_ord, o.strong FROM {slot} s " +
-	"JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = s.key_ord WHERE s.round_no = {R} AND (s.ctx_no <> 0 OR EXISTS " +
-	"(SELECT 1 FROM {key} k WHERE k.rid = s.rid AND k.feed_no = s.feed_no AND k.key_ord = s.key_ord AND (k.sig_hash = s.sig_hash OR k.anc_types IS NOT NULL)))), " +
-	"pc AS (SELECT pid, rid, feed_no, string_agg(type_no || ':' || ctx_no || ':' || encode(sig_hash, 'hex') || ':' || model_ord || ':' || strong::int, ',' " +
-	"ORDER BY model_ord, sig_hash, ctx_no) AS combo FROM ks GROUP BY pid, rid, feed_no HAVING count(*) > 1), " +
-	"cb AS (SELECT DISTINCT combo FROM pc)"
+// badKeysSQL are the keys of the pairs of the groups of a range of labels that have two values of a strong key: added says that a decision gave the key to the pair, not
+// its record.
+const badKeysSQL = "WITH {feeds}, pl AS (SELECT l.pid, l.label FROM {label} l WHERE l.round_no = {R} AND l.iter = {F} AND l.label > $1 AND l.label <= $2), " +
+	"ks AS (SELECT pl.label, s.pid, s.rid, s.feed_no, s.type_no, s.ctx_no, s.sig_hash, o.model_ord, o.strong, " +
+	"(s.ctx_no = 0 AND EXISTS (SELECT 1 FROM {key} k WHERE k.rid = s.rid AND k.feed_no = s.feed_no AND k.key_ord = s.key_ord AND k.anc_types IS NULL AND k.sig_hash <> s.sig_hash)) AS added " +
+	"FROM pl CROSS JOIN LATERAL (SELECT x.* FROM {slot} x WHERE x.round_no = {R} AND x.pid = pl.pid OFFSET 0) s " +
+	"JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = s.key_ord), " +
+	"bad AS (SELECT DISTINCT label FROM ks WHERE strong AND NOT added GROUP BY label, type_no, model_ord HAVING count(DISTINCT (ctx_no, sig_hash)) > 1) " +
+	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added FROM ks JOIN bad ON bad.label = ks.label " +
+	"ORDER BY ks.label, ks.pid, ks.model_ord, ks.sig_hash"
 
-const sharedCombosSQL = "WITH {feeds}, " + connectSQL + ", ck AS (SELECT cb.combo, split_part(e.v, ':', 1) || ':' || split_part(e.v, ':', 2) || ':' || split_part(e.v, ':', 3) AS k " +
-	"FROM cb CROSS JOIN LATERAL unnest(string_to_array(cb.combo, ',')) e(v)), " +
-	"sh AS (SELECT k FROM ck GROUP BY k HAVING count(*) > 1) " +
-	"SELECT DISTINCT ck.combo FROM ck JOIN sh ON sh.k = ck.k ORDER BY ck.combo"
-
-// refuseSQL takes the key $2 away from every pair whose set is $1, and tells the record.
-const refuseSQL = "WITH {feeds}, " + connectSQL + ", u AS (SELECT combo, split_part(k, ':', 1)::smallint AS type_no, split_part(k, ':', 2)::bigint AS ctx_no, " +
-	"decode(split_part(k, ':', 3), 'hex') AS sig_hash FROM unnest($1::text::text[], $2::text::text[]) AS t(combo, k)), " +
-	"hit AS (SELECT pc.pid, pc.rid, pc.feed_no, u.type_no, u.ctx_no, u.sig_hash FROM pc JOIN u ON u.combo = pc.combo), " +
-	"del AS (DELETE FROM {slot} x USING hit WHERE x.round_no = {R} AND x.pid = hit.pid AND x.type_no = hit.type_no AND x.ctx_no = hit.ctx_no AND x.sig_hash = hit.sig_hash RETURNING 1) " +
+// refuseSQL takes the key $2 (type, context and signature) away from the pair $1. The pairs are read one by one by their number: a key that many pairs have would read them
+// all once for each of them (the + 0 and the || keep the index of the keys out).
+const refuseSQL = "WITH u AS (SELECT pid, split_part(k, ':', 1)::smallint AS type_no, split_part(k, ':', 2)::bigint AS ctx_no, decode(split_part(k, ':', 3), 'hex') AS sig_hash " +
+	"FROM unnest($1::text::bigint[], $2::text::text[]) AS t(pid, k)), " +
+	"at AS (SELECT y.ctid AS at FROM u CROSS JOIN LATERAL (SELECT x.ctid FROM {slot} x WHERE x.round_no = {R} AND x.pid = u.pid AND x.type_no + 0 = u.type_no " +
+	"AND x.ctx_no + 0 = u.ctx_no AND x.sig_hash || ''::bytea = u.sig_hash OFFSET 0) y), " +
+	"del AS (DELETE FROM {slot} x WHERE x.ctid = ANY(ARRAY(SELECT at FROM at)) RETURNING x.rid, x.feed_no) " +
 	"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT DISTINCT rid, "
 
-// connectKey is one key of a set as the text of connectSQL gives it.
-type connectKey struct {
-	name  string
-	order []byte
-	key   ingest.GroupKey
-}
+// claimedSQL takes, from the pairs $1 of the parts $2 of the split groups, the object a line of the index gives for a key when the key that made the id of that object
+// went to another part: the object is that part's (ADR-0266 decision 3), and the line is written anew for the object the part gets. Parts of other groups share no key.
+const claimedSQL = "WITH u AS (SELECT pid, label FROM unnest($1::text::bigint[], $2::text::bigint[]) AS t(pid, label)), " +
+	"m AS MATERIALIZED (SELECT u.label, s.at, s.found_no, k.cand_ref FROM u CROSS JOIN LATERAL (SELECT x.ctid AS at, x.rid, x.feed_no, x.key_ord, x.found_no FROM {slot} x " +
+	"WHERE x.round_no = {R} AND x.pid = u.pid OFFSET 0) s CROSS JOIN LATERAL (SELECT y.cand_ref FROM {key} y WHERE y.rid = s.rid AND y.feed_no = s.feed_no " +
+	"AND y.key_ord = s.key_ord LIMIT 1) k), " +
+	"c AS (SELECT DISTINCT m.at FROM m JOIN {obj} o ON o.obj_no = m.found_no JOIN m other ON other.cand_ref = o.ref AND other.label <> m.label) " +
+	"UPDATE {slot} s SET found_no = NULL WHERE s.ctid = ANY(ARRAY(SELECT at FROM c))"
 
-// connectRecords reads the sets as the records of the join: the order of the keys is the model's place, then the signature, then the parent.
-func connectRecords(combos []string) (records []ingest.GroupRecord, names map[ingest.KeyHash]string) {
-	all := map[string]*connectKey{}
-	sets := make([][]*connectKey, len(combos))
-	for i, combo := range combos {
-		for _, part := range strings.Split(combo, ",") {
-			f := strings.Split(part, ":")
-			name := f[0] + ":" + f[1] + ":" + f[2]
-			k := all[name]
-			if k == nil {
-				sig, _ := hex.DecodeString(f[2])
-				ord, _ := strconv.Atoi(f[3])
-				order := binary.BigEndian.AppendUint32(nil, uint32(ord))
-				k = &connectKey{name: name, order: append(append(order, sig...), name...), key: ingest.GroupKey{Method: f[0] + "/" + f[3], Strong: f[4] == "1"}}
-				all[name] = k
-			}
-			sets[i] = append(sets[i], k)
-		}
-	}
-	sorted := make([]*connectKey, 0, len(all))
-	for _, k := range all {
-		sorted = append(sorted, k)
-	}
-	slices.SortFunc(sorted, func(a, b *connectKey) int { return slices.Compare(a.order, b.order) })
-	names = map[ingest.KeyHash]string{}
-	for i, k := range sorted {
-		k.key.Ord = i
-		binary.BigEndian.PutUint64(k.key.Sig[:8], uint64(i))
-		names[k.key.Sig] = k.name
-	}
-	for i, set := range sets {
-		r := ingest.GroupRecord{ID: combos[i]}
-		for _, k := range set {
-			r.Keys = append(r.Keys, k.key)
-		}
-		records = append(records, r)
-	}
-	return records, names
-}
+const relabelSQL = "UPDATE {label} l SET label = u.label FROM unnest($1::text::bigint[], $2::text::bigint[]) AS u(pid, label) WHERE l.round_no = {R} AND l.iter = {F} AND l.pid = u.pid"
 
-// connect is the unit of a round that refuses the joins, before the groups are searched.
+// connect is a unit of a round: the refused joins of the groups of a range of labels.
 func (r *identRun) connect(ctx context.Context, tx *sql.Tx) error {
 	st := r.st
-	combos, err := r.readTexts(ctx, tx, "read the sets of keys that share one", r.q(sharedCombosSQL))
+	var end sql.NullInt64
+	endQuery := r.q("SELECT label FROM {label} WHERE round_no = {R} AND iter = {F} AND label > $1 ORDER BY label OFFSET $2 LIMIT 1")
+	r.saw(tx, "connect end", endQuery, st.Cur, st.Size)
+	err := tx.QueryRowContext(ctx, endQuery, st.Cur, st.Size).Scan(&end)
+	last := isNoRows(err)
+	if err != nil && !last {
+		return dbErr(err, "find the end of the unit")
+	}
+	hi := int64(math.MaxInt64)
+	if !last {
+		hi = end.Int64
+	}
+	groups, err := r.readBad(ctx, tx, st.Cur, hi)
 	if err != nil {
 		return err
 	}
-	records, names := connectRecords(combos)
-	var sets, keys []string
-	for _, x := range ingest.RefuseJoins(records) {
-		sets, keys = append(sets, x.Record), append(keys, names[x.Key])
-	}
-	if len(sets) > 0 {
-		query := r.q(refuseSQL + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemIdentityConflict +
-			"', 'a key of the record names a thing with another value of a strong key: the key was left out' FROM hit")
-		if _, err := r.exec(ctx, tx, "take away the keys that would join two things", query, textArray(sets), textArray(keys)); err != nil {
+	if len(groups) > 0 {
+		if err := r.split(ctx, tx, groups); err != nil {
 			return err
 		}
-		st.Refused = true
 	}
-	st.Phase = phaseLabels
-	return r.analyze(ctx, tx, pgschema.TableCalcSlot)
+	st.Cur = hi
+	if last {
+		st.Phase, st.Cur = phaseDecide, 0
+	}
+	return nil
 }
 
-func (r *identRun) readTexts(ctx context.Context, tx *sql.Tx, what, query string) ([]string, error) {
-	r.saw(tx, what, query)
-	rows, err := tx.QueryContext(ctx, query)
+func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGroup) error {
+	var pids, keys, relabeled, labels []string
+	for _, g := range groups {
+		refused, parts := ingest.SplitGroup(g)
+		for _, x := range refused {
+			pids, keys = append(pids, strconv.FormatInt(x.Pair, 10)), append(keys, x.Key)
+		}
+		for pid, label := range parts {
+			relabeled, labels = append(relabeled, strconv.FormatInt(pid, 10)), append(labels, strconv.FormatInt(label, 10))
+		}
+	}
+	if len(pids) == 0 {
+		return nil
+	}
+	query := r.q(refuseSQL + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemIdentityConflict +
+		"', 'a key of the record names a thing with another value of a strong key: the key was left out' FROM del")
+	if _, err := r.exec(ctx, tx, "take away the keys that would join two things", query, textArray(pids), textArray(keys)); err != nil {
+		return err
+	}
+	if _, err := r.exec(ctx, tx, "label the parts of the groups", r.q(relabelSQL), textArray(relabeled), textArray(labels)); err != nil {
+		return err
+	}
+	_, err := r.exec(ctx, tx, "take back the objects of the keys of other groups", r.q(claimedSQL), textArray(relabeled), textArray(labels))
+	return err
+}
+
+func (r *identRun) readBad(ctx context.Context, tx *sql.Tx, lo, hi int64) ([]ingest.JoinGroup, error) {
+	query := r.q(badKeysSQL)
+	r.saw(tx, "read the groups with two strong values", query, lo, hi)
+	rows, err := tx.QueryContext(ctx, query, lo, hi)
 	if err != nil {
-		return nil, dbErr(err, what)
+		return nil, dbErr(err, "read the groups with two strong values")
 	}
 	defer func() { _ = rows.Close() }()
-	var out []string
+	var out []ingest.JoinGroup
+	var at int64 = -1
 	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			return nil, dbErr(err, what)
+		var label int64
+		var k ingest.JoinKey
+		if err := rows.Scan(&label, &k.Pair, &k.Key, &k.Order, &k.Strong, &k.Added); err != nil {
+			return nil, dbErr(err, "read a key of a group")
 		}
-		out = append(out, s)
+		if label != at {
+			out, at = append(out, ingest.JoinGroup{}), label
+		}
+		out[len(out)-1].Keys = append(out[len(out)-1].Keys, k)
 	}
-	return out, dbErr(rows.Err(), what)
+	return out, dbErr(rows.Err(), "read the groups with two strong values")
 }
-
-// claimedSQL takes, from the pairs of a group, the object a line of the index gives for a key when the key that made the id of that object is of another group: the object is
-// that group's (ADR-0266 decision 3), and the line is written anew for the object the group gets.
-const claimedSQL = "UPDATE {slot} s SET found_no = NULL FROM {label} l, {obj} o WHERE s.round_no = {R} AND s.found_no IS NOT NULL AND l.round_no = {R} AND l.iter = {F} " +
-	"AND l.pid = s.pid AND o.obj_no = s.found_no AND EXISTS (SELECT 1 FROM {slot} t JOIN {key} k ON k.rid = t.rid AND k.feed_no = t.feed_no AND k.key_ord = t.key_ord " +
-	"JOIN {label} m ON m.round_no = {R} AND m.iter = {F} AND m.pid = t.pid WHERE t.round_no = {R} AND k.cand_ref = o.ref AND m.label <> l.label)"
 
 // widenSQL makes the records that share a key with a record of the run whose set of keys is not the one kept records of the run, and on until none is added: a refusal is
 // told only of records the run reads (ADR-0266 decision 9). Only a set of two keys or more can join, and only keys that have no parent are followed here.

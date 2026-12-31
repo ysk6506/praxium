@@ -90,8 +90,6 @@ type identState struct {
 	LeftRound int `json:"left_round"`
 	// Skipped says that Go did not end the search for the groups of the round because they were more than it holds.
 	Skipped bool `json:"skipped"`
-	// Refused says that a join was refused in this run, so that the lines of the index may name an object that is another group's.
-	Refused bool `json:"refused,omitempty"`
 	AskLeft int  `json:"ask_left"`
 	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
 	Marked bool                  `json:"marked,omitempty"`

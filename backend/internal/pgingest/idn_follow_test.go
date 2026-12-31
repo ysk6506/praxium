@@ -30,10 +30,15 @@ func idnfRackRun(later ...string) []string {
 	return append(rows, later...)
 }
 
+// idnfChainPlaces is idnMapping with the two keys of a rack weak (its name and its tag both read as an asset tag), so that racks that share keys one after another are one
+// rack: the name in the room is a strong key, and two names are two racks (ADR-0266 decision 2.4).
+var idnfChainPlaces = idnMapping[:strings.LastIndex(idnMapping, `"identity": [`)] +
+	`"identity": [{"components": [{"property": "asset_tag", "column": "rack"}], "priority": 1}, {"components": [{"property": "asset_tag", "column": "tag"}], "priority": 2}]}]}`
+
 // idnfFirstRun makes the room R1 with the rack a0 and the room R9 with the rack k0, and gives the setup the next runs go on from.
 func idnfFirstRun(t *testing.T) *rdfSetup {
 	t.Helper()
-	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
+	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnfChainPlaces))
 	l1, _ := idnPipelineWith(s, t, idnPlacesTexts("a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkK,tK"), rdfT0, 2, 0, 0, 0, 0)
 	idnApply(s, t)
 	s.rdfSettle(t, l1)
@@ -296,11 +301,11 @@ var idnfSettleWhats = map[string]bool{"settle end": true, "read the pairs of the
 // search, in pages of the size, and gives what each call of Go's read and of the copy after it read.
 func idnfSettled(t *testing.T, n, size int) ([]idnfStatementRead, ingest.IdentifyCounts) {
 	t.Helper()
-	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 	var reads []idnfStatementRead
 	s.e.st.identSeen = idnfWatch(idnfSettleWhats, &reads)
 	defer func() { s.e.st.identSeen = nil }()
-	_, counts := idnPipelineWith(s, t, idnServers(idnShuffled(n, int64(n))...), rdfT0, 5000, size, 1, 0, 0)
+	_, counts := idnPipelineWith(s, t, idnChainServers(idnShuffled(n, int64(n))...), rdfT0, 5000, size, 1, 0, 0)
 	if objs := idnObjectsOf(s, t); len(objs) != 1 || counts.Unsettled != 0 {
 		t.Fatalf("a chain of %d records is %d objects: %+v", n, len(objs), counts)
 	}
