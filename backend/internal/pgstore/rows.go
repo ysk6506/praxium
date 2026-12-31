@@ -32,7 +32,7 @@ func scanEvent(sc scanner) (graph.IdentityEvent, error) {
 		kind, retired, into string
 		links               []byte
 	)
-	if err := sc.Scan(&e.Seq, &kind, &retired, &into, &links); err != nil {
+	if err := sc.Scan(&e.Seq, &kind, &retired, &into, &links, &e.Cause); err != nil {
 		return e, err
 	}
 	var err error

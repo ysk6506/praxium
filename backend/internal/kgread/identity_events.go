@@ -206,7 +206,7 @@ func (s *Service) eventCauses(ctx context.Context, req Request, items []Identity
 		return s.Refuse(req, err)
 	}
 	for i := range items {
-		items[i].ForParentMerge = items[i].Event.Kind == graph.EventMerge && causes[items[i].Event.Seq] != ""
+		items[i].ForParentMerge = items[i].Event.Kind == graph.EventMerge && (items[i].Event.Cause == graph.MergeCauseParent || causes[items[i].Event.Seq] != "")
 	}
 	return nil
 }

@@ -156,6 +156,9 @@ func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 	if err := r.census(ctx, tx); err != nil {
 		return err
 	}
+	if _, err := r.exec(ctx, tx, "find the parents of the keys under the objects the run moved", stlKeyParentsSQL); err != nil {
+		return err
+	}
 	if r.marks.Decision {
 		return nil
 	}

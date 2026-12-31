@@ -157,6 +157,8 @@ type RecomputeObject struct {
 	OriginFeed int
 	ParentRef  string
 	Lines      []RecomputeLine
+	// Emptied says that the records of the object were split off to another (ADR-0266 decision 8): an object that stays with no line keeps its name only.
+	Emptied bool
 }
 
 // RecomputePage is the objects of a page. Through is the number of the last object the page ends at (the objects that the page does not

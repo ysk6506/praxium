@@ -55,6 +55,7 @@ type wEvent struct {
 	Kind          graph.IdentityEventKind
 	Retired, Into string
 	LinkMap       []wLinkMap
+	Cause         string
 }
 
 type wVersion struct {
@@ -92,7 +93,7 @@ func wireIdent(r graph.IdentifierRecord) wIdentRec {
 }
 
 func wireEvent(e graph.IdentityEvent) wEvent {
-	out := wEvent{Seq: e.Seq, Kind: e.Kind, Retired: e.Retired.String(), Into: e.Into.String()}
+	out := wEvent{Seq: e.Seq, Kind: e.Kind, Retired: e.Retired.String(), Into: e.Into.String(), Cause: e.Cause}
 	for _, m := range e.LinkMap {
 		out.LinkMap = append(out.LinkMap, wLinkMap{m.Old.String(), m.New.String()})
 	}
@@ -144,7 +145,7 @@ func (d *ids) ident(w wIdentRec) graph.IdentifierRecord {
 }
 
 func (d *ids) event(w wEvent) graph.IdentityEvent {
-	e := graph.IdentityEvent{Seq: w.Seq, Kind: w.Kind, Retired: d.object(w.Retired), Into: d.object(w.Into)}
+	e := graph.IdentityEvent{Seq: w.Seq, Kind: w.Kind, Retired: d.object(w.Retired), Into: d.object(w.Into), Cause: w.Cause}
 	for _, m := range w.LinkMap {
 		e.LinkMap = append(e.LinkMap, graph.LinkMapping{Old: d.link(m.Old), New: d.link(m.New)})
 	}

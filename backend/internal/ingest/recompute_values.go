@@ -250,6 +250,10 @@ func (c *ObjectComputer) object(o *RecomputeObject) (RecomputedObject, []Recompu
 	switch {
 	case o.Ref == "":
 		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftUnreadable, "the object is not in the registry and no object the run makes has its number"), nil
+	case len(o.Lines) == 0 && o.Emptied:
+		// what the records that are gone gave (the values, the identifiers, the references) is taken away, and the name stays
+		made, err := c.rows(o, o.Name, map[int]graph.Attr{}, map[string]bool{}, nil)
+		return made, nil, sharedAttrs{}, nil, err
 	case len(o.Lines) == 0:
 		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftEmpty, "no record stands under the object and it is not a candidate for retirement"), nil
 	}

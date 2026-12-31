@@ -49,7 +49,7 @@ var stagedTables = []string{
 	pgschema.TableObject, pgschema.TableLink, pgschema.TableObjectHist, pgschema.TableLinkHist, pgschema.TableObjectKey,
 	pgschema.TableChangeEntry, pgschema.TableChangeBatch, pgschema.TableLightChange, pgschema.TableObjectIdentifier,
 	pgschema.TableIngestOrder, pgschema.TableHead, pgschema.TableIngestDiff, pgschema.TableStageObject, pgschema.TableStageLink,
-	pgschema.TableStageIdent, pgschema.TableStageVolat,
+	pgschema.TableStageIdent, pgschema.TableStageVolat, pgschema.TableIdentityEvent, pgschema.TableCalcEvent,
 }
 
 // stagedSQL gives the names of a template their value: the tables of the schema of the KG, quoted and qualified, the

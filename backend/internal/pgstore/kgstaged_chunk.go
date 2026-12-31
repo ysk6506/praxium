@@ -88,6 +88,7 @@ func (c *stagedChunk) run() {
 	c.objectEntries()
 	c.keys()
 	c.joins()
+	c.events()
 	c.links()
 	c.identifiers()
 	c.digestAndBatch()
@@ -317,7 +318,20 @@ func (c *stagedChunk) keys() {
 		SELECT d.{type_no}, d.{ctx_no}, d.{sig_hash}, d.{entity_no}, $2, NULL FROM {ingest_diff} d
 		WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CA}
 		ORDER BY d.{type_no}, d.{ctx_no}, d.{sig_hash}
-		ON CONFLICT (type_no, ctx_no, sig_hash) DO NOTHING`), c.from.NextChunk, c.seq)
+		ON CONFLICT (type_no, ctx_no, sig_hash) DO UPDATE SET obj_no = excluded.obj_no, bound_seq = excluded.bound_seq, sig = excluded.sig
+		WHERE {object_key}.obj_no <> excluded.obj_no`), c.from.NextChunk, c.seq)
+}
+
+// events writes the identity events the run made of the objects of the chunk (calc_event): the merges, splits and revivals that come of records that move between
+// objects (ADR-0266). Each goes with the row of its object, so it is written with the change that closes or opens it.
+func (c *stagedChunk) events() {
+	if c.total(pgschema.DiffKindObject) == 0 {
+		return
+	}
+	c.exec("write the identity events", c.q(`INSERT INTO {identity_event} (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map, cause)
+		SELECT $2, (SELECT COALESCE(MAX(ord) + 1, 0) FROM {identity_event} WHERE change_seq = $2) + row_number() OVER (ORDER BY e.retired_obj_no) - 1,
+			e.event_kind, e.retired_obj_no, e.into_obj_no, e.link_map, e.cause
+		FROM {calc_event} e JOIN {ingest_diff} d ON d.{entity_no} = e.retired_obj_no WHERE d.{chunk_no} = $1 AND d.{kind} = {KO}`), c.from.NextChunk, c.seq)
 }
 
 // identifiers closes the identifiers the difference withdraws and opens the new ones. A row of the difference names

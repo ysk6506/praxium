@@ -30,6 +30,7 @@ const (
 	typeDefNo = "integer"
 	// typeExpired says that the time of a wait is up: the record is closed (unseen) or let go of (filtered).
 	typeExpired = "boolean NOT NULL DEFAULT false"
+	typeCause   = "text NOT NULL DEFAULT ''"
 	typeSmall   = "smallint NOT NULL"
 	typeBig     = "bigint NOT NULL"
 	typeInt     = "integer NOT NULL"
@@ -152,6 +153,7 @@ func computeTableDefs() []tableDef {
 	defs = append(defs, diffTableDefs()...)
 	defs = append(defs, seatOrderTableDefs()...)
 	defs = append(defs, calcMemoryDef())
+	defs = append(defs, moveTableDefs()...)
 	return append(defs, ingestDiffDef())
 }
 

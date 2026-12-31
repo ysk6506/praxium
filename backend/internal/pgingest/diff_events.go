@@ -1,0 +1,91 @@
+package pgingest
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"strconv"
+	"strings"
+)
+
+// The identity events of a run (ADR-0266 decision 10) are made from the difference and written to calc_event, one for an object; the apply writes each with the chunk
+// that has the row of its object. They are made from what the run moves between objects (calc_move):
+//   - merge: an object that closes and whose line of the index another has now went into that one;
+//   - split: an object that opens or comes back and has lines or records of another was split off it;
+//   - revive: a closed object that comes back and has no such other, when records moved to it or the history says it went into another: the old id is not followed
+//     any more.
+// The cause of a merge is parent_merge for two children that are one because their parents are, decision when a decision of same joins a key of one and a key of the
+// other, and record otherwise.
+
+// eventMergeSQL: the one of several objects an object went into is one that took its own records, the first by id.
+const eventMergeSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.obj_no) m.obj_no, m.to_no, 'merge', " +
+	"CASE WHEN m.via = 2 THEN 'parent_merge' WHEN (SELECT true FROM unnest($1::text::smallint[], $2::text::bytea[], $3::text::bytea[]) AS d(type_no, a, b) " +
+	"WHERE ({XA} AND {YB}) OR ({XB} AND {YA}) LIMIT 1) THEN 'decision' ELSE 'record' END " +
+	"FROM {move} m JOIN {objrun} c ON c.obj_no = m.obj_no AND c.why = {RETIRE} JOIN {obj} o ON o.obj_no = m.obj_no AND o.retired_seq IS NULL " +
+	"LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
+	"WHERE m.keyed AND (SELECT true FROM {stobj} so WHERE so.obj_no = m.obj_no LIMIT 1) IS NULL " +
+	"ORDER BY m.obj_no, m.native DESC, COALESCE(t.ref, n.ref) COLLATE \"C\""
+
+// eventSplitSQL: an object that was not open and has a line of another, or records that a merge had brought to another, was split off it.
+const eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind) SELECT DISTINCT ON (m.to_no) m.to_no, m.obj_no, 'split' " +
+	"FROM {move} m JOIN {stobj} so ON so.obj_no = m.to_no LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {obj} f ON f.obj_no = m.obj_no " +
+	"WHERE (m.keyed OR NOT m.native) AND (t.obj_no IS NULL OR t.retired_seq IS NOT NULL) " +
+	"AND (SELECT true FROM {cevent} g WHERE g.retired_obj_no = m.obj_no AND g.into_obj_no = m.to_no LIMIT 1) IS NULL " +
+	"ORDER BY m.to_no, m.native, f.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
+
+const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind) SELECT o.obj_no, o.obj_no, 'revive' " +
+	"FROM {stobj} so JOIN {obj} o ON o.obj_no = so.obj_no AND o.retired_seq IS NOT NULL " +
+	"WHERE o.obj_no IN (SELECT to_no FROM {move} UNION ALL SELECT retired_obj_no FROM {idev} WHERE event_kind = 'merge') ON CONFLICT DO NOTHING"
+
+// eventLinksSQL writes the map of the link ids of a merge or a split: a link of the object the records left (f) that the difference closes, and the link the run
+// stages, or the KG has, with the same type and discriminator where f is the object they went to (t) and an end that merged is what it went into.
+const eventLinksSQL = "WITH ev AS (SELECT retired_obj_no AS id, CASE WHEN event_kind = 'merge' THEN retired_obj_no ELSE into_obj_no END AS f, " +
+	"CASE WHEN event_kind = 'merge' THEN into_obj_no ELSE retired_obj_no END AS t FROM {cevent} WHERE event_kind <> 'revive'), " +
+	"old AS (SELECT ev.id, ev.f, ev.t, l.ref, l.type_no, l.discriminator, l.src, l.dst FROM ev CROSS JOIN LATERAL (" +
+	"SELECT k.ref, k.type_no, k.discriminator, k.src, k.dst FROM {link} k WHERE k.src = ev.f UNION SELECT k.ref, k.type_no, k.discriminator, k.src, k.dst FROM {link} k WHERE k.dst = ev.f) l " +
+	"WHERE (SELECT true FROM {drow} r WHERE r.kind = {KL} AND r.type_no = l.type_no AND r.ref = l.ref AND r.change_kind = {CR} LIMIT 1)), " +
+	"moved AS (SELECT o.id, o.ref, o.type_no, o.discriminator, CASE WHEN o.src = o.f THEN o.t ELSE COALESCE(a.into_obj_no, o.src) END AS src, " +
+	"CASE WHEN o.dst = o.f THEN o.t ELSE COALESCE(b.into_obj_no, o.dst) END AS dst FROM old o " +
+	"LEFT JOIN {cevent} a ON a.retired_obj_no = o.src AND a.event_kind = 'merge' LEFT JOIN {cevent} b ON b.retired_obj_no = o.dst AND b.event_kind = 'merge'), " +
+	"made AS (SELECT m.id, m.ref AS old, s.ref AS new FROM moved m JOIN {stlink} s ON s.src = m.src AND s.dst = m.dst AND s.type_no = m.type_no AND s.discriminator = m.discriminator " +
+	"UNION SELECT m.id, m.ref, k.ref FROM moved m JOIN {link} k ON k.src = m.src AND k.dst = m.dst AND k.type_no = m.type_no AND k.discriminator = m.discriminator) " +
+	"UPDATE {cevent} e SET link_map = z.map FROM (SELECT id, jsonb_agg(jsonb_build_array(old, new) ORDER BY old COLLATE \"C\", new COLLATE \"C\") AS map FROM made " +
+	"WHERE old <> new GROUP BY id) z WHERE e.retired_obj_no = z.id"
+
+// eventHasKey says that the object the expression names has, or is given, the key of a side of a decision (the row d).
+func eventHasKey(obj, side string) string {
+	cond := "x.type_no = d.type_no AND x.ctx_no = 0 AND x.sig_hash = d." + side + " AND x.obj_no = " + obj
+	return "(" + isoHas("{okey}", cond) + " OR " + isoHas("{newkey}", cond) + ")"
+}
+
+// samePairs are the pairs of keys that a decision of the run says are one thing, as the arrays eventMergeSQL reads.
+func samePairs(exceptions []identException) []any {
+	var types, as, bs []string
+	for _, x := range exceptions {
+		if _, err := hex.DecodeString(x.A + x.B); err != nil || !x.Same {
+			continue
+		}
+		types, as, bs = append(types, strconv.Itoa(x.Type)), append(as, `"\\x`+x.A+`"`), append(bs, `"\\x`+x.B+`"`)
+	}
+	array := func(items []string) string { return "{" + strings.Join(items, ",") + "}" }
+	return []any{array(types), array(as), array(bs)}
+}
+
+// events writes the identity events of the run, after the rows of the difference: the closed links and the objects that open are known.
+func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
+	merge := strings.NewReplacer("{XA}", eventHasKey("m.obj_no", "a"), "{XB}", eventHasKey("m.obj_no", "b"),
+		"{YA}", eventHasKey("m.to_no", "a"), "{YB}", eventHasKey("m.to_no", "b")).Replace(eventMergeSQL)
+	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, samePairs(r.exceptions)...); err != nil {
+		return err
+	}
+	for _, s := range []struct{ what, query string }{
+		{"tell the objects that are split off", eventSplitSQL},
+		{"tell the objects that come back", eventReviveSQL},
+		{"map the links of the objects that merge or split", eventLinksSQL},
+	} {
+		if _, err := r.exec(ctx, tx, s.what, s.query); err != nil {
+			return err
+		}
+	}
+	return nil
+}

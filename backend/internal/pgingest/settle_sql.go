@@ -21,7 +21,7 @@ func (r *stlRun) q(query string) string {
 		"{rec}", r.t(pgschema.TableCalcRecord), "{cref}", r.t(pgschema.TableCalcRef), "{cprob}", r.t(pgschema.TableCalcProblem), "{cend}", r.t(pgschema.TableCalcEnd),
 		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{okey}", r.t(pgschema.TableObjectKey), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
 		"{rawp}", r.t(pgschema.SourcePartition(pgschema.TableRawRecord, r.srcNo)), "{wait}", r.t(pgschema.TableRecordWait), "{cwait}", r.t(pgschema.TableCalcWait),
-		"{stobj}", r.t(pgschema.TableStageObject), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
+		"{stobj}", r.t(pgschema.TableStageObject), "{move}", r.t(pgschema.TableCalcMove), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
 		"{EXP}", stlNum(pgschema.CalcWhyExpanded), "{CHG}", stlNum(pgschema.CalcWhyChanged), "{NEW}", stlNum(pgschema.CalcWhyNew), "{CLOSED}", stlNum(pgschema.CalcWhyClosed),
 		"{REL}", stlNum(pgschema.CalcWhyReleased), "{RET}", stlNum(pgschema.CalcWhyReturned), "{DUP}", stlNum(pgschema.CalcWhyDuplicates),
 		"{IDENT}", stlNum(pgschema.RefRoleIdentity), "{FROM}", stlNum(pgschema.RefRoleLinkFrom), "{RES}", stlNum(pgschema.RefResolved),
@@ -123,6 +123,16 @@ var (
 		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +
 		"LEFT JOIN LATERAL (SELECT x.before_no FROM {cmem} x WHERE x.rid = r.rid AND x.feed_no = k.feed_no LIMIT 1) m ON true{CHAIN} " +
 		"WHERE r.why <> {CLOSED} AND NOT k.held"
+
+	// stlKeyParentsSQL finds again the parents of the copies of the keys that stand under an object the run moved records from (ADR-0266): the parents merged or one
+	// was split, and a record under it that the run did not read keeps the number of the object its parent was. The types the copy has keys of are found one after
+	// another by the index, and the keys under an object by it.
+	stlKeyParentsSQL = "WITH RECURSIVE t(type_no) AS (SELECT min(type_no) FROM {rkey} UNION ALL SELECT (SELECT min(x.type_no) FROM {rkey} x WHERE x.type_no > t.type_no) " +
+		"FROM t WHERE t.type_no IS NOT NULL), under AS (SELECT y.* FROM (SELECT DISTINCT obj_no FROM {move}) o CROSS JOIN t CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
+		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = t.type_no AND z.ctx_no = o.obj_no OFFSET 0) y), " +
+		"p AS (SELECT k.src_no, k.dataset_no, k.key, k.feed_no, k.key_ord, {PARENT} AS ctx_no FROM under k{CHAIN}) " +
+		"UPDATE {rkey} u SET ctx_no = p.ctx_no FROM p WHERE u.src_no = p.src_no AND u.dataset_no = p.dataset_no AND u.key = p.key AND u.feed_no = p.feed_no " +
+		"AND u.key_ord = p.key_ord AND u.ctx_no IS DISTINCT FROM p.ctx_no"
 
 	// stlProblemsSQL writes the problems the run computed of the records that are open, a range of the blocks of calc_problem at a time.
 	stlProblemsSQL = "INSERT INTO {rprob} (src_no, dataset_no, key, def_no, field, kind, reason) SELECT c.src_no, c.dataset_no, c.key, p.def_no, p.field, p.kind, p.reason " +

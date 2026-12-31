@@ -50,7 +50,7 @@ func (c *kgChunk) events(events []graph.IdentityEvent) {
 			hi++
 		}
 		var ns, retired, into []int64
-		var kinds, maps []string
+		var kinds, maps, causes []string
 		for i, e := range events[lo:hi] {
 			raw, err := linkMapJSON(e.LinkMap)
 			if err != nil {
@@ -58,12 +58,13 @@ func (c *kgChunk) events(events []graph.IdentityEvent) {
 				return
 			}
 			ns, kinds, maps = append(ns, int64(i)), append(kinds, string(e.Kind)), append(maps, string(raw))
+			causes = append(causes, e.Cause)
 			retired, into = append(retired, c.objNo(e.Retired)), append(into, c.objNo(e.Into))
 		}
-		c.exec("write identity events", `INSERT INTO `+table+` (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map)
-			SELECT $1, (SELECT COALESCE(MAX(ord) + 1, 0) FROM `+table+` WHERE change_seq = $1) + u.n, u.kind, u.retired, u.into_no, u.map_json::jsonb
-			FROM unnest($2::bigint[], $3::text[], $4::bigint[], $5::bigint[], $6::text[]) AS u(n, kind, retired, into_no, map_json)`,
-			events[lo].Seq, pq.Array(ns), pq.Array(kinds), pq.Array(retired), pq.Array(into), pq.Array(maps))
+		c.exec("write identity events", `INSERT INTO `+table+` (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map, cause)
+			SELECT $1, (SELECT COALESCE(MAX(ord) + 1, 0) FROM `+table+` WHERE change_seq = $1) + u.n, u.kind, u.retired, u.into_no, u.map_json::jsonb, u.cause
+			FROM unnest($2::bigint[], $3::text[], $4::bigint[], $5::bigint[], $6::text[], $7::text[]) AS u(n, kind, retired, into_no, map_json, cause)`,
+			events[lo].Seq, pq.Array(ns), pq.Array(kinds), pq.Array(retired), pq.Array(into), pq.Array(maps), pq.Array(causes))
 		lo = hi
 	}
 }

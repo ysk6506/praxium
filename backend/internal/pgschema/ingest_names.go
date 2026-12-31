@@ -419,12 +419,18 @@ func ComputeTables() []string {
 		TableCalcRecord, TableCalcWait, TableCalcOwner, TableCalcKey, TableCalcEnd, TableCalcClaim, TableCalcBind, TableCalcNewKey,
 		TableCalcDropped, TableCalcObject, TableCalcSlot, TableCalcLabel, TableCalcKLabel, TableCalcAsk, TableCalcNewObj, TableCalcXKey, TableStageObject, TableStageLink, TableStageVolat, TableStageIdent,
 		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan,
-		TableCalcSeatLink, TableCalcMemory, TableIngestDiff,
+		TableCalcSeatLink, TableCalcMemory, TableCalcMove, TableCalcEvent, TableIngestDiff,
 	}
 }
 
 // TableCalcMemory is what the identification of a run says each record and feed was under before a merge.
 const TableCalcMemory = "calc_memory"
+
+// The tables of the records that move from one object to another in a run, and of the identity events that come of it.
+const (
+	TableCalcMove  = "calc_move"
+	TableCalcEvent = "calc_event"
+)
 
 // The columns of the copy of the keys.
 const (

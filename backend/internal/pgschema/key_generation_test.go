@@ -8,10 +8,11 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// The generator version 17 (ADR-0266): the copy of the keys of the records and the memory a run computes of the ids. Every helper of the tests starts with key.
+// The generator version 17 (ADR-0266): the copy of the keys of the records, the memory a run computes of the ids, what it moves between objects and the cause of an
+// identity event. Every helper of the tests starts with key.
 
 // [REQ-880] [REQ-2040]
-func TestKeyDiffFromGeneratorSixteenToSeventeenAddsTheCopyOfTheKeysItsIndexesAndTheMemoryOfARunAndAltersNoTable(t *testing.T) {
+func TestKeyDiffFromGeneratorSixteenToSeventeenAddsTheCopyOfTheKeysTheTablesOfARunAndOnlyTheCauseColumnToATableThatIsThere(t *testing.T) {
 	next := igtPlan(t).Manifest
 	next.GeneratorVersion = 17
 	old := next
@@ -20,11 +21,13 @@ func TestKeyDiffFromGeneratorSixteenToSeventeenAddsTheCopyOfTheKeysItsIndexesAnd
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"record_key", "record_key_sig", "record_key_rec", "calc_memory"}
+	want := []string{"record_key", "record_key_sig", "record_key_rec", "calc_memory", "calc_move", "calc_event", "identity_event.cause"}
 	var got []string
 	for _, s := range delta.Steps {
 		got = append(got, s.Name)
-		if s.Phase != pgschema.InTx || !strings.Contains(s.SQL, "IF NOT EXISTS") || strings.Contains(s.SQL, "ALTER TABLE") {
+		// the cause of an event is the one change of a table that is there, a column that is only added
+		alters := strings.Contains(s.SQL, "ALTER TABLE") && (s.Name != "identity_event.cause" || !strings.Contains(s.SQL, "ADD COLUMN"))
+		if s.Phase != pgschema.InTx || !strings.Contains(s.SQL, "IF NOT EXISTS") || alters {
 			t.Errorf("%s is not a step made beside the others that can be run twice: %s", s.Name, s.SQL)
 		}
 	}

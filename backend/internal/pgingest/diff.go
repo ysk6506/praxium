@@ -81,6 +81,8 @@ type diffRun struct {
 	seen identObserver
 	// fullSrc is the source of the run when it computes everything of it, as for the isolation (isoRun.fullSrc)
 	fullSrc int64
+	// exceptions are the decisions the run was computed with, which say the cause of a merge (diff_events.go)
+	exceptions []identException
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -96,7 +98,7 @@ func (r *diffRun) q(query string) string {
 	code := func(v int16) string { return strconv.Itoa(int(v)) }
 	own := strings.NewReplacer(
 		"{drow}", t(pgschema.TableCalcDiffRow), "{dplan}", t(pgschema.TableCalcDiffPlan), "{diff}", t(pgschema.TableIngestDiff),
-		"{okey}", t(pgschema.TableObjectKey), "{newkey}", t(pgschema.TableCalcNewKey), "{dropped}", t(pgschema.TableCalcDropped), "{xkey}", t(pgschema.TableCalcXKey), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{cref}", t(pgschema.TableCalcRef), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState,
+		"{okey}", t(pgschema.TableObjectKey), "{move}", t(pgschema.TableCalcMove), "{cevent}", t(pgschema.TableCalcEvent), "{idev}", t(pgschema.TableIdentityEvent), "{newobj}", t(pgschema.TableCalcNewObj), "{newkey}", t(pgschema.TableCalcNewKey), "{dropped}", t(pgschema.TableCalcDropped), "{xkey}", t(pgschema.TableCalcXKey), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{cref}", t(pgschema.TableCalcRef), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState,
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
@@ -260,7 +262,11 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if err != nil {
 		return nil, false, err
 	}
-	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full}, true, nil
+	id, err := identOf(run.counts)
+	if err != nil {
+		return nil, false, err
+	}
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.
