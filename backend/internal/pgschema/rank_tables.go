@@ -17,6 +17,15 @@ const (
 
 const typeRefText = `text COLLATE "C"`
 
+// The representative record of the absorbed side of a merge (ADR-0266 decision 10): the hash that names the record in every KG and the feed that made the object.
+// NULL when the absorbed object had no record that says what it was.
+const (
+	ColRepHash  = "rep_hash"
+	ColRepFeed  = "rep_feed"
+	typeRepHash = "bytea"
+	typeRepFeed = "integer"
+)
+
 func rankTableDefs() []tableDef {
 	return []tableDef{
 		{Name: TableCalcGroup, Cols: []string{
@@ -49,7 +58,10 @@ func rankTableDefs() []tableDef {
 			col("kind", typeSmall), col(ColRef, typeRefText+" NOT NULL"), col("other", typeRefText+" NOT NULL"), col("side", typeSmall),
 			col(ColTypeNo, typeSmall), col("raw", typeHash16), col(ColAncSigs, "bytea[]"),
 		}},
-		{Name: TableCalcBorn, Cols: []string{col(ColRef, typeRefText+" NOT NULL PRIMARY KEY"), col("into_ref", typeRefText+" NOT NULL"), col(ColTypeNo, typeSmall)}},
+		{Name: TableCalcBorn, Cols: []string{
+			col(ColRef, typeRefText+" NOT NULL PRIMARY KEY"), col("into_ref", typeRefText+" NOT NULL"), col(ColTypeNo, typeSmall),
+			col("cause", typeCause), col(ColRepHash, typeRepHash), col(ColRepFeed, typeRepFeed),
+		}},
 	}
 }
 

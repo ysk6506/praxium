@@ -750,9 +750,9 @@
           },
           "cause": {
             "type": "string",
-            "enum": ["parent_merge"],
+            "enum": ["parent_merge", "redirect"],
             "x-open-enum": true,
-            "description": "Present only on a merge no decision asked for: parent_merge for two children with one key that were merged because their parents were (a split of the parents gives them back). The list may grow: a client keeps a value it does not know."
+            "description": "Present on these merges: parent_merge for two children with one key that were merged because their parents were (a split of the parents gives them back), and redirect for an old id that is told as the object its records stand under now, after a split gave them another id than the one they had been absorbed under (it cannot be reverted). The list may grow: a client keeps a value it does not know."
           },
           "link_map": {
             "type": "array",

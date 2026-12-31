@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // The identity events of a run (ADR-0266 decision 10) are made from the difference and written to calc_event, one for an object; the apply writes each with the chunk
@@ -40,15 +42,20 @@ const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event
 
 // eventBornSQL notes the objects of decisions of same that are one with another object and that the history does not say so of: an object a KG made again never had, as
 // much as one that closed without a merge. The apply tells each as a merge (ADR-0266 decision 10: every decision of same that holds is in the history, so that it can
-// be taken back). The survivor of a tree is never absorbed: while the side that stays has another id (the KG has not made its own yet) no merge of it is told, or the
-// history would hold its id as one that closed and it would be taken from the groups as a survivor that is in the KG (decision 4).
-var eventBornSQL = "INSERT INTO {born} (ref, into_ref, type_no) SELECT DISTINCT ON (p.ref) p.ref, g.ref, p.type_no FROM {place} p " +
+// be taken back). The survivor of a tree that this KG never had, while the group it is in has another id (the KG has not read its records first), is told as an old id
+// of that object (cause redirect): decisions made elsewhere name it. The candidates of the first rank do not take an object that never lived for a survivor that is in
+// the KG (decisionMarkSteps).
+var eventBornSQL = "INSERT INTO {born} (ref, into_ref, type_no, cause, rep_hash, rep_feed) SELECT DISTINCT ON (p.ref) p.ref, g.ref, p.type_no, " +
+	"CASE WHEN p.ref = p.other THEN 'redirect' ELSE 'decision' END, substring(sha256(convert_to(s.source_id || chr(31) || d.dataset_id || chr(31) || x.key, 'UTF8')) from 1 for 16), " +
+	"k.feed_no FROM {place} p " +
 	"JOIN {key} k ON k.type_no = p.type_no AND k.sig_hash = p.raw AND k.anc_sigs IS NOT DISTINCT FROM p.anc_sigs JOIN {gmem} g ON g.rid = k.rid AND g.feed_no = k.feed_no " +
-	"WHERE p.kind = " + strconv.Itoa(placeSame) + " AND p.ref <> p.other AND g.ref <> p.ref " +
+	"JOIN {rec} x ON x.rid = k.rid JOIN {ds} d ON d.dataset_no = x.dataset_no JOIN {srcst} s ON s.src_no = x.src_no " +
+	"WHERE p.kind = " + strconv.Itoa(placeSame) + " AND g.ref <> p.ref " +
+	"AND (p.ref <> p.other OR (SELECT true FROM {obj} o WHERE o.ref = p.ref LIMIT 1) IS NULL) " +
 	"AND (SELECT true FROM {obj} o WHERE o.ref = p.ref AND o.retired_seq IS NULL LIMIT 1) IS NULL AND (SELECT true FROM {newobj} n WHERE n.ref = p.ref LIMIT 1) IS NULL " +
 	"AND (SELECT e.event_kind FROM {obj} o JOIN {idev} e ON e.retired_obj_no = o.obj_no WHERE o.ref = p.ref ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS DISTINCT FROM 'merge' " +
 	"AND (SELECT true FROM {obj} o JOIN {cevent} c ON c.retired_obj_no = o.obj_no WHERE o.ref = p.ref LIMIT 1) IS NULL " +
-	"ORDER BY p.ref, g.ref COLLATE \"C\""
+	"ORDER BY p.ref, g.ref COLLATE \"C\", s.source_id, d.dataset_id, x.key"
 
 // eventLinksSQL writes the map of the link ids of a merge or a split: a link of the object the records left (f) that the difference closes, and the link the run
 // stages, or the KG has, with the same type and discriminator where f is the object they went to (t) and an end that merged is what it went into.
@@ -100,10 +107,12 @@ func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
 		{"tell the objects that are split off", eventSplitSQL},
 		{"tell the objects that come back", eventReviveSQL},
 		{"map the links of the objects that merge or split", eventLinksSQL},
+		{"keep the representative records of the merges", strings.NewReplacer("{rkey}", r.sp.Ref(pgschema.TableRecordKey),
+			"{CLOSED}", strconv.Itoa(int(pgschema.CalcWhyClosed))).Replace(eventRepSQL())},
 	} {
 		if _, err := r.exec(ctx, tx, s.what, s.query); err != nil {
 			return err
 		}
 	}
-	return nil
+	return r.redirects(ctx, tx)
 }

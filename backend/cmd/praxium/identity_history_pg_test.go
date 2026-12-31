@@ -14,7 +14,7 @@ type standingMerge struct {
 	survivor, absorbed, cause string
 }
 
-// standingMerges are the merges of a KG that stand, by the absorbed object.
+// standingMerges are the merges of a KG that stand, by the absorbed object. An old id that is told as another object (cause redirect) is not one.
 func (s *splServer) standingMerges(t *testing.T, kg string) []standingMerge {
 	t.Helper()
 	var no int64
@@ -24,7 +24,7 @@ func (s *splServer) standingMerges(t *testing.T, kg string) []standingMerge {
 	object := pgschema.Qualified(pgschema.SchemaName(no), pgschema.TableObject)
 	rows, err := s.db.Query(fmt.Sprintf(`SELECT i.ref, o.ref, COALESCE(l.cause, '') FROM %[1]s o CROSS JOIN LATERAL (SELECT e.event_kind, e.into_obj_no, e.cause FROM %[2]s e
 		WHERE e.retired_obj_no = o.obj_no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) l JOIN %[1]s i ON i.obj_no = l.into_obj_no
-		WHERE l.event_kind = 'merge' AND o.retired_seq IS NOT NULL ORDER BY o.ref`, object, pgschema.Qualified(pgschema.SchemaName(no), pgschema.TableIdentityEvent)))
+		WHERE l.event_kind = 'merge' AND l.cause IS DISTINCT FROM 'redirect' AND o.retired_seq IS NOT NULL ORDER BY o.ref`, object, pgschema.Qualified(pgschema.SchemaName(no), pgschema.TableIdentityEvent)))
 	if err != nil {
 		t.Fatal(err)
 	}

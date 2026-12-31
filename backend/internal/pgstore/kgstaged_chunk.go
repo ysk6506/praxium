@@ -328,9 +328,9 @@ func (c *stagedChunk) events() {
 	if c.total(pgschema.DiffKindObject) == 0 {
 		return
 	}
-	c.exec("write the identity events", c.q(`INSERT INTO {identity_event} (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map, cause)
+	c.exec("write the identity events", c.q(`INSERT INTO {identity_event} (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map, cause, rep_hash, rep_feed)
 		SELECT $2, (SELECT COALESCE(MAX(ord) + 1, 0) FROM {identity_event} WHERE change_seq = $2) + row_number() OVER (ORDER BY e.retired_obj_no) - 1,
-			e.event_kind, e.retired_obj_no, e.into_obj_no, e.link_map, e.cause
+			e.event_kind, e.retired_obj_no, e.into_obj_no, e.link_map, e.cause, e.rep_hash, e.rep_feed
 		FROM {calc_event} e JOIN {ingest_diff} d ON d.{entity_no} = e.retired_obj_no WHERE d.{chunk_no} = $1 AND d.{kind} = {KO}`), c.from.NextChunk, c.seq)
 }
 

@@ -131,6 +131,8 @@ func (r *identRun) runAll(ctx context.Context, tx *sql.Tx, steps []unitStep, arg
 var answersSQL = "WITH v AS (SELECT g.ctid AS at, a.ref, a.missing FROM {gkey} g CROSS JOIN LATERAL (SELECT x.ref, x.missing FROM {ask} x WHERE x.round_no = {R} " +
 	"AND x.label = g.qno AND x.answer LIMIT 1) a WHERE " + pageOf("g") + " AND g.ctx) UPDATE {gkey} y SET ref = v.ref, unnamed = COALESCE(v.missing, false) FROM v WHERE y.ctid = v.at"
 
+// An object that never lived (the history holds it only as an old id) is not a survivor that is in the KG.
+//
 // The marks of the decisions of the groups of a range (ingest.DecisionMarks): the survivors of the trees of same that have a key in a group are its candidates of the
 // first rank, the objects of the other side of a different are banned to it, and the keys of the first survivor that stands in it are the ones a new id is made of first.
 const (
@@ -145,7 +147,7 @@ func decisionMarkSteps() []unitStep {
 			"CROSS JOIN LATERAL (SELECT x.ref FROM {place} x WHERE x.kind = " + ban + " AND " + placeOfKey + " OFFSET 0) p WHERE " + pageOf("g") + " ON CONFLICT DO NOTHING"},
 		{what: "find the survivors the groups stand at", query: "INSERT INTO {cand} (round_no, rank, label, ref, from_seq) SELECT DISTINCT {R}, " + strconv.Itoa(rankRoot) +
 			", g.label, p.other, o.seq_from FROM {gkey} g CROSS JOIN LATERAL (SELECT x.other FROM {place} x WHERE x.kind = " + same + " AND " + placeOfKey + " OFFSET 0) p " +
-			"CROSS JOIN LATERAL (SELECT y.seq_from FROM {obj} y WHERE y.ref = p.other LIMIT 1) o WHERE " + pageOf("g") + " AND " + unbanned("g.label", "p.other") + " ON CONFLICT DO NOTHING"},
+			"CROSS JOIN LATERAL (SELECT y.seq_from FROM {obj} y WHERE y.ref = p.other AND y.seq_from IS DISTINCT FROM y.retired_seq LIMIT 1) o WHERE " + pageOf("g") + " AND " + unbanned("g.label", "p.other") + " ON CONFLICT DO NOTHING"},
 		{what: "put first the keys of the survivors", query: "WITH s AS (SELECT g.label, min(p.ref COLLATE \"C\") AS ref FROM {gkey} g CROSS JOIN LATERAL (SELECT x.ref FROM {place} x " +
 			"WHERE x.kind = " + same + " AND x.ref = x.other AND " + placeOfKey + " OFFSET 0) p WHERE " + pageOf("g") + " GROUP BY g.label) " +
 			"UPDATE {gkey} g SET first = true FROM s WHERE " + pageOf("g") + " AND g.label = s.label AND (SELECT true FROM {place} x WHERE x.kind = " + same +

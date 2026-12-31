@@ -11,7 +11,7 @@ func moveTableDefs() []tableDef {
 		}},
 		{Name: TableCalcEvent, Cols: []string{
 			col("retired_obj_no", "bigint NOT NULL PRIMARY KEY"), col("into_obj_no", typeBig), col("event_kind", "text NOT NULL"),
-			col("cause", "text NOT NULL DEFAULT ''"), col("link_map", "jsonb NOT NULL DEFAULT '[]'"),
+			col("cause", "text NOT NULL DEFAULT ''"), col("link_map", "jsonb NOT NULL DEFAULT '[]'"), col(ColRepHash, typeRepHash), col(ColRepFeed, typeRepFeed),
 		}},
 	}
 }

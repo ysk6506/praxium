@@ -195,7 +195,12 @@ func (s *Service) readEnds(ctx context.Context, req Request, n numbered, all []n
 		}
 		return a, b
 	}
-	if a == nil {
+	switch {
+	case a != nil:
+	case n.ev.Cause == graph.MergeCauseRedirect:
+		// the old id was closed before the event, and a read of it at the change before would follow the merge that took it
+		a = s.readBeforeAbsorbed(ctx, req, n.ev.Retired, n.ev.Seq, all)
+	default:
 		a = s.readBefore(ctx, req, n.ev)
 	}
 	if b == nil {
@@ -209,10 +214,15 @@ func (s *Service) readEnds(ctx context.Context, req Request, n numbered, all []n
 // readBeforeMerged reads the object a split gave the absorbed object back from when it is not live, because it went into another object before the split: as it stood before
 // that merge.
 func (s *Service) readBeforeMerged(ctx context.Context, req Request, n numbered, all []numbered) *query.GetData {
+	return s.readBeforeAbsorbed(ctx, req, n.ev.Into, n.ev.Seq, all)
+}
+
+// readBeforeAbsorbed reads an object as it stood before the last merge that took it before the change, nil when there is none.
+func (s *Service) readBeforeAbsorbed(ctx context.Context, req Request, id graph.ObjectID, seq int64, all []numbered) *query.GetData {
 	var found numbered
 	ok := false
 	for _, o := range all {
-		if o.ev.Kind == graph.EventMerge && o.ev.Retired == n.ev.Into && o.ev.Seq < n.ev.Seq && (!ok || o.ev.Seq > found.ev.Seq) {
+		if o.ev.Kind == graph.EventMerge && o.ev.Cause != graph.MergeCauseRedirect && o.ev.Retired == id && o.ev.Seq < seq && (!ok || o.ev.Seq > found.ev.Seq) {
 			found, ok = o, true
 		}
 	}
@@ -222,12 +232,12 @@ func (s *Service) readBeforeMerged(ctx context.Context, req Request, n numbered,
 	return s.readBefore(ctx, req, found.ev)
 }
 
-// outerMerge is the merge that took the survivor of a merge into another object after it, when nobody has split that one.
+// outerMerge is the merge that took the survivor of a merge into another object after it, when nobody has split that one. A redirect is not one: it cannot be reverted.
 func outerMerge(n numbered, all []numbered) (numbered, bool) {
 	var found numbered
 	ok := false
 	for _, o := range all {
-		if o.ev.Kind == graph.EventMerge && o.ev.Retired == n.ev.Into && o.ev.Seq > n.ev.Seq && !revertedBy(o, all) && (!ok || o.ev.Seq < found.ev.Seq) {
+		if o.ev.Kind == graph.EventMerge && o.ev.Cause != graph.MergeCauseRedirect && o.ev.Retired == n.ev.Into && o.ev.Seq > n.ev.Seq && !revertedBy(o, all) && (!ok || o.ev.Seq < found.ev.Seq) {
 			found, ok = o, true
 		}
 	}
@@ -247,13 +257,13 @@ func (s *Service) readBefore(ctx context.Context, req Request, ev graph.Identity
 	return &res.Data.Items[0]
 }
 
-// revertedBy says a split of the absorbed object came after the merge.
+// revertedBy says a split of the absorbed object came after the merge, or an old id that is told as another object: its records went elsewhere.
 func revertedBy(n numbered, all []numbered) bool {
 	if n.ev.Kind != graph.EventMerge {
 		return false
 	}
 	for _, o := range all {
-		if o.ev.Kind == graph.EventSplit && o.ev.Retired == n.ev.Retired && o.ev.Seq > n.ev.Seq {
+		if (o.ev.Kind == graph.EventSplit || o.ev.Cause == graph.MergeCauseRedirect) && o.ev.Retired == n.ev.Retired && o.ev.Seq > n.ev.Seq {
 			return true
 		}
 	}
@@ -300,6 +310,10 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 	if it.ForParentMerge {
 		out["cause"] = "parent_merge"
 	}
+	// an old id that is told as another object (ADR-0266 decision 10): no decision is about it
+	if it.Event.Cause == graph.MergeCauseRedirect {
+		out["cause"], out["revertible"] = graph.MergeCauseRedirect, false
+	}
 	if full {
 		out["link_map"] = moved
 	}
@@ -315,7 +329,7 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		return zero, p
 	}
 	it := got.Data
-	if it.Event.Kind != graph.EventMerge || it.Reverted {
+	if it.Event.Kind != graph.EventMerge || it.Reverted || it.Event.Cause == graph.MergeCauseRedirect {
 		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "identity_event", "id": id, "reason": "not_a_merge_to_revert"}}
 	}
 	t, ok := s.Registry.ObjectTypeByName(it.TypeName)

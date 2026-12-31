@@ -196,7 +196,7 @@ func (s *Store) ParentMerge(ctx context.Context, kg graph.KGID, a, b string) (un
 		}
 		object, events := pgschema.Qualified(schema, pgschema.TableObject), pgschema.Qualified(schema, pgschema.TableIdentityEvent)
 		e = tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT p.ref FROM `+pgschema.Qualified(schema, pgschema.TableObjectKey)+` k JOIN `+events+` m ON m.into_obj_no = k.ctx_no
-				JOIN `+object+` p ON p.obj_no = m.retired_obj_no WHERE k.obj_no = l.into_obj_no AND k.ctx_no <> 0 AND m.event_kind = 'merge' AND m.cause IS DISTINCT FROM 'parent_merge'
+				JOIN `+object+` p ON p.obj_no = m.retired_obj_no WHERE k.obj_no = l.into_obj_no AND k.ctx_no <> 0 AND m.event_kind = 'merge' AND COALESCE(m.cause, '') NOT IN ('parent_merge', 'redirect')
 				ORDER BY m.change_seq DESC, m.ord DESC LIMIT 1), '')
 			FROM `+object+` x JOIN `+object+` y ON y.ref = $2 CROSS JOIN LATERAL (VALUES (x.obj_no, y.obj_no), (y.obj_no, x.obj_no)) v(gone, into_no) `+
 			lastEvent(schema, "v.gone", "")+` WHERE x.ref = $1 AND l.event_kind = 'merge' AND l.cause = 'parent_merge' AND l.into_obj_no = v.into_no LIMIT 1`, a, b).Scan(&parent)
