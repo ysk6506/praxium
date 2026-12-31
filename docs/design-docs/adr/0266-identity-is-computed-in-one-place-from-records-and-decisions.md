@@ -34,7 +34,12 @@ amends_tests:
   - go:backend/internal/pgingest::TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWhateverTheOrder
   - go:backend/internal/pgingest::TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen
   - go:backend/internal/pgschema::TestKeyDiffFromGeneratorSixteenToSeventeenAddsTheCopyOfTheKeysTheTablesOfARunAndOnlyTheCauseColumnToATableThatIsThere
-test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다. 결정 2-4(나)(강한 키의 값이 다른 두 묶음은 잇지 않는다)에 따라, 시리얼이나 방 안의 이름이 서로 다른 레코드를 한 객체로 기대하던 pgingest 식별 시험은 연쇄를 약한 키로 만들고, 두 객체에 걸친 레코드는 자기 강한 키의 객체에 붙고 identity_conflict가 남는 것으로 기대값을 고친다. 옛 방식과 견주는 시험은 시리얼이 둘인 묶음이 객체 둘이 되는 만큼만 다르게 둔다. 결정 2~4의 순위별 ID 배정은 실행의 배정 표(calc_group 등)와 결정의 자리 표를 저장에 더하고, 결정 4의 대표 레코드를 찾는 색인을 키 사본에 더하므로, 생성기 17이 더하는 단계의 목록을 고정한 시험에 그 표와 색인을 더한다(이미 있는 표의 변경은 identity_event.cause 열 추가 하나뿐이다).
+  - go:backend/internal/pgingest::TestMvAClosedIdThatComesBackWithNoKeyOfTheOtherIsToldToHaveComeBack
+  - go:backend/internal/pgingest::TestIdnTheIDsOfTheGroupsGivenByTheDatabaseAreThoseOfTheRules
+  - go:backend/cmd/praxium::TestCvgTheUpgradeBringsBackTheValuesThatWereLost
+  - go:backend/cmd/praxium::TestCvgASplitAfterAKeyChanged
+  - go:backend/cmd/praxium::TestIdentityChainUnderDecisionsSettlesInOneTurn
+test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다. 결정 2-4(나)(강한 키의 값이 다른 두 묶음은 잇지 않는다)에 따라, 시리얼이나 방 안의 이름이 서로 다른 레코드를 한 객체로 기대하던 pgingest 식별 시험은 연쇄를 약한 키로 만들고, 두 객체에 걸친 레코드는 자기 강한 키의 객체에 붙고 identity_conflict가 남는 것으로 기대값을 고친다. 옛 방식과 견주는 시험은 시리얼이 둘인 묶음이 객체 둘이 되는 만큼만 다르게 둔다. 결정 2~4의 순위별 ID 배정은 실행의 배정 표(calc_group 등)와 결정의 자리 표를 저장에 더하고, 결정 4의 대표 레코드를 찾는 색인을 키 사본에 더하므로, 생성기 17이 더하는 단계의 목록을 고정한 시험에 그 표와 색인을 더한다(이미 있는 표의 변경은 identity_event.cause 열 추가 하나뿐이다). 결정 3의 배정이 연결되면서 시험 보조를 맞춘 것이 있다. 키 줄이 따라가지 않는 경우를 만드는 이동 시험은 실행의 새 키 줄을 비우고, 배정 비교 시험의 임시 표에 unnamed 열을 더한다(단언은 그대로다). 결정 1(객체와 색인은 출력이고 매번 레코드와 결정에서 계산한다)에 따라, 옛 릴리스가 값을 잃은 상태를 만든 시험은 다음 실행에서 값이 그대로 있다고 확인하고(옛 확인은 값이 사라졌다는 것), 병합 중 키가 바뀐 뒤 옛 uuid를 적은 자식은 부모가 없다(context_parent_missing)는 보고를 허용한다. 연쇄 시험은 결정 4(이 KG가 읽지 않은 남는 쪽의 ID는 만들지 않는다)에 따라 남는 쪽 원천을 먼저 읽고, 나중에 읽는 순서는 새 시험이 확인한다.
 updates_docs:
   - docs/design-docs/ingestion-at-scale-identity.md
   - docs/design-docs/definitions.md

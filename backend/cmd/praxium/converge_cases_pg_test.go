@@ -104,8 +104,9 @@ func TestCvgTheUpgradeBringsBackTheValuesThatWereLost(t *testing.T) {
 	s.mrbAgeRecords(t, idA, idB)
 	s.b.set("/servers", splServerB("srvB1", "uuid-b1", "192.0.2.10", "gpu-b1x.example.test"))
 	s.splRunClean(t, "src_b", "source_conflict")
-	if o := s.splGet(t, idB); o.attrs["serial_number"] != "" {
-		t.Fatalf("the run in the state of the earlier release did not lose the value: %s", s.mrbValues(t, idB))
+	// the values are computed from the records and the decisions at every run (ADR-0266 decision 1), so the state of the earlier release does not lose them again
+	if o := s.splGet(t, idB); o.attrs["serial_number"] != "SNA-1" {
+		t.Errorf("the run in the state of the earlier release lost the value: %s", s.mrbValues(t, idB))
 	}
 	s.mrbUnmark(t, idA)
 	ask := func() {

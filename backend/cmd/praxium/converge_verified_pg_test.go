@@ -55,7 +55,8 @@ func TestCvgASplitAfterAKeyChanged(t *testing.T) {
 	s.splApplied(t, "merge", 1)
 	data.b[0].key = "uuid-1x"
 	s.cvgPublish(*data)
-	s.splRunClean(t, "src_b", "source_conflict")
+	// no record gives the old uuid any more, so the processor that names its parent by it has none (ADR-0266 decision 1)
+	s.splRunClean(t, "src_b", "source_conflict", "context_parent_missing")
 	s.splRevert(t, idB)
 	splWait(t, "the split is applied", nil, func() bool { return s.cvgStanding(t, "main") == 0 && s.mrbRebound(t, idB) })
 	ids = s.splServers(t)
