@@ -39,6 +39,37 @@ func TestIdentityChainUnderDecisionsSettlesInOneTurn(t *testing.T) {
 	w.are("in the KG main too", "M1: a/1 b/2", "U1: b/1")
 }
 
+// Case 11 with the source of the survivor read last: the survivor is not in the KG while its records are not read, so the group takes the id of its own first key
+// (candidate 6), and keeps it as the id of an open key when the survivor's records come (ADR-0266 decisions 3 and 4). The id of the survivor, which decisions made
+// elsewhere name, has to answer the object there is; that is the last assertion, after everything else of the case.
+//
+// [REQ-2040] [REQ-2043]
+func TestIdentityChainWithTheSurvivorReadLastKeepsTheIDItMade(t *testing.T) {
+	w := idwChain(t)
+	s, u := w.nat("S1"), w.nat("U1")
+	w.newKG("fresh")
+	w.readInto("fresh", "src_a", nil)
+	w.kgAre("fresh", "only the source without the survivor is read", "S1: a/1")
+	w.readInto("fresh", "src_b", nil)
+	w.kgAre("fresh", "the survivor is read", "S1: a/1 b/1 b/2")
+	w.hasMerge("fresh", "the survivor is read", "U1", "S1")
+	events := len(w.kgEvents("fresh"))
+	for _, source := range []string{"src_a", "src_b"} {
+		w.readInto("fresh", source, nil)
+	}
+	w.kgAre("fresh", "read again", "S1: a/1 b/1 b/2")
+	if got := len(w.kgEvents("fresh")); got != events {
+		t.Errorf("reading again added %d events", got-events)
+	}
+	w.turn(s, u, "different")
+	w.kgAre("fresh", "the inner decision taken back", "S1: a/1 b/2", "U1: b/1")
+	w.turn(s, u, "same")
+	a := w.s.splCall(t, http.MethodGet, "/v1/kgs/fresh/objects/"+w.nat("M1"), "", "")
+	if id, _ := irwAt(a.doc, "data", "object", "object_id").(string); a.status != http.StatusOK || id != w.nat("S1") {
+		t.Errorf("the id of the survivor the KG never made answers %d as %q, wanted the object there is", a.status, id)
+	}
+}
+
 // idwHold makes the next run that computes in main stop before it applies, at the table of its differences, and gives what lets it go on.
 func (w *idwWorld) idwHold() (waiting, release func()) {
 	t := w.t
