@@ -38,10 +38,11 @@ const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event
 
 // eventBornSQL notes the objects of decisions of same that are one with another object and that the history does not say so of: an object a KG made again never had, as
 // much as one that closed without a merge. The apply tells each as a merge (ADR-0266 decision 10: every decision of same that holds is in the history, so that it can
-// be taken back).
+// be taken back). The survivor of a tree is never absorbed: while the side that stays has another id (the KG has not made its own yet) no merge of it is told, or the
+// history would hold its id as one that closed and it would be taken from the groups as a survivor that is in the KG (decision 4).
 var eventBornSQL = "INSERT INTO {born} (ref, into_ref, type_no) SELECT DISTINCT ON (p.ref) p.ref, g.ref, p.type_no FROM {place} p " +
 	"JOIN {key} k ON k.type_no = p.type_no AND k.sig_hash = p.raw AND k.anc_sigs IS NOT DISTINCT FROM p.anc_sigs JOIN {gmem} g ON g.rid = k.rid AND g.feed_no = k.feed_no " +
-	"WHERE p.kind = " + strconv.Itoa(placeSame) + " AND g.ref <> p.ref " +
+	"WHERE p.kind = " + strconv.Itoa(placeSame) + " AND p.ref <> p.other AND g.ref <> p.ref " +
 	"AND (SELECT true FROM {obj} o WHERE o.ref = p.ref AND o.retired_seq IS NULL LIMIT 1) IS NULL AND (SELECT true FROM {newobj} n WHERE n.ref = p.ref LIMIT 1) IS NULL " +
 	"AND (SELECT e.event_kind FROM {obj} o JOIN {idev} e ON e.retired_obj_no = o.obj_no WHERE o.ref = p.ref ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS DISTINCT FROM 'merge' " +
 	"AND (SELECT true FROM {obj} o JOIN {cevent} c ON c.retired_obj_no = o.obj_no WHERE o.ref = p.ref LIMIT 1) IS NULL " +
