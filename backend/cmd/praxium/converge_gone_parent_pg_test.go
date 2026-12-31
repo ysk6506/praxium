@@ -74,7 +74,8 @@ func TestCvgAnAbsorbedRecordThatComesBackAfterTheSplitHasItsLinksAgain(t *testin
 		return
 	}
 	c.s.splRevert(t, absorbed)
-	c.s.splApplied(t, "split", 1)
+	// no record of the absorbed object is there, so nothing is split off until it is read again (ADR-0266 decision 1)
+	splWait(t, "the split is computed", nil, func() bool { return c.s.splComputed(t) })
 	c.note("b-1 is split off")
 	if !c.same(t, 1, 3, "split") {
 		return

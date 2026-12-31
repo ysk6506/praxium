@@ -37,9 +37,9 @@ func (c *cvgCase) cvgHold(t *testing.T) (waiting, release func()) {
 	return waiting, release
 }
 
-// A run of a collection that looked at the KG before a merge applies what it computed after the merge. Here it reads a processor of the server that is absorbed for the
-// first time, so no mark made while it computed could name its record: it puts the processor on the server that is gone. The range of the merge is marked and computed
-// by a run that computes after that one, so the processor is on the server that stays.
+// A run of a collection that looked at the KG before a decision of same has the KG when the decision is made: the merge is computed after what the run writes. Here
+// it reads a processor of the server that is absorbed for the first time, so no mark made while it computed could name its record: it puts the processor on that
+// server, and the computation of the decision, which runs after it, puts it on the server that stays.
 //
 // [REQ-2035]
 func TestCvgWhatARunComputedBeforeAMergeAndAppliedAfterItIsComputedAgain(t *testing.T) {
@@ -52,13 +52,10 @@ func TestCvgWhatARunComputedBeforeAMergeAndAppliedAfterItIsComputedAgain(t *test
 	run := irwRunID(t, c.s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"main","source_id":"src_c"}`))
 	waiting()
 	c.s.splDecide(t, candidate, "same", ids["a-1"])
-	splWait(t, "the merge is applied while the run computes", nil, func() bool {
-		var n int
-		if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge WHERE state = 'merged' AND moves IS NOT NULL`).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n == 1
-	})
+	// the computation of the decision is a turn of its own in the line of the KG: it waits for the run that writes it (ADR-0266 decision 7)
+	if c.s.splComputed(t) {
+		t.Fatal("the decision is computed while the run of the collection has the KG")
+	}
 	release()
 	if done := c.s.splAwait(t, run); irwAt(done.doc, "data", "stage") != "succeeded" {
 		t.Fatalf("the run of the collection: %s", done.text)
