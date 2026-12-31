@@ -103,29 +103,29 @@ func TestTheReferenceOfAKeyLineIsStable(t *testing.T) {
 }
 
 // [REQ-1934]
-// A row gives key lines to a side only as a decision of different, each line once, to one of its two objects, and by a reference of the form kl-; and the row keeps them in order.
+// A row that has key lines is refused whatever it says: the records of a decision follow it whatever their keys are (ADR-0266). The row of an earlier release can still be read,
+// and its lines stay in order.
 func TestTheKeyAssignmentsOfARowAreJudgedAndKeptInOrder(t *testing.T) {
 	a, b := "obj_0123456789abcdef0123456789abcdef", "obj_ffffffffffffffffffffffffffffffff"
-	good := duplicates.ExceptionRow{Pair: []string{a, b}, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-bbbbbbbbbbbbbbbb", Keeps: b}, {Line: "kl-aaaaaaaaaaaaaaaa", Keeps: a}}}
-	doc := duplicates.ExceptionsDoc{Type: "T", Rows: []duplicates.ExceptionRow{good}}
-	if p := doc.Check(); len(p) != 0 {
-		t.Fatalf("problems: %+v", p)
+	given := []duplicates.KeyAssignment{{Line: "kl-bbbbbbbbbbbbbbbb", Keeps: b}, {Line: "kl-aaaaaaaaaaaaaaaa", Keeps: a}}
+	stored := duplicates.ExceptionRow{Pair: []string{a, b}, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: given}
+	doc := duplicates.ExceptionsDoc{Type: "T", Rows: []duplicates.ExceptionRow{stored}}
+	if p := duplicates.Usable(doc.Check()); len(p) != 0 {
+		t.Fatalf("a stored row cannot be used: %+v", p)
 	}
 	n := doc.Normalize().Rows[0].KeyAssignments
 	if n[0].Line != "kl-aaaaaaaaaaaaaaaa" || n[1].Line != "kl-bbbbbbbbbbbbbbbb" {
 		t.Errorf("the order: %+v", n)
 	}
-	bad := map[string]duplicates.ExceptionRow{
-		"same":       {Pair: good.Pair, Verdict: duplicates.VerdictSame, Reason: "r", KeyAssignments: good.KeyAssignments[:1]},
-		"twice":      {Pair: good.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{good.KeyAssignments[0], good.KeyAssignments[0]}},
-		"third":      {Pair: good.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-aaaaaaaaaaaaaaaa", Keeps: "obj_3"}}},
-		"not a ref":  {Pair: good.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "SN-1", Keeps: a}}},
-		"upper case": {Pair: good.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-AAAAAAAAAAAAAAAA", Keeps: a}}},
-		"short ref":  {Pair: good.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-aaaa", Keeps: a}}},
+	rows := map[string]duplicates.ExceptionRow{
+		"different":  stored,
+		"same":       {Pair: stored.Pair, Verdict: duplicates.VerdictSame, Reason: "r", KeyAssignments: given[:1]},
+		"not a ref":  {Pair: stored.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "SN-1", Keeps: a}}},
+		"third side": {Pair: stored.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-aaaaaaaaaaaaaaaa", Keeps: "obj_3"}}},
 	}
-	for what, r := range bad {
+	for what, r := range rows {
 		p := duplicates.ExceptionsDoc{Type: "T", Rows: []duplicates.ExceptionRow{r}}.Check()
-		if len(p) == 0 || p[0].Code != duplicates.CodeAssignment {
+		if len(p) != 1 || p[0].Code != duplicates.CodeAssignment {
 			t.Errorf("%s: %+v", what, p)
 		}
 	}

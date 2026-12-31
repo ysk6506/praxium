@@ -326,8 +326,8 @@ func TestMvAnObjectThatIsNotRetiredAndLosesAllItsLinesByASplitKeepsItsNameOnly(t
 		k.give(t, "B", "", "ds_s", "B")
 	})
 	mvWant(t, "open", k.open(t), "A B R cA cB2")
-	// the name it had (from the record opened last, which was B's) stays, and no value
-	mvWant(t, "the values", k.attrs(t, "A"), "B ")
+	// the name it had (from the record opened last, which was B's) stays, as the name and as the attribute name, and no other value
+	mvWant(t, "the values", k.attrs(t, "A"), "B B")
 }
 
 // [REQ-2046]
