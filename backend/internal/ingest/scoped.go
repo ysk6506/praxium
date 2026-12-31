@@ -43,6 +43,19 @@ type RecordsUnder interface {
 	RecordsUnder(ctx context.Context, kg graph.KGID, objects []string) (ObjectRecords, error)
 }
 
+// Representative names a record that stands for an object of a decision of people (ADR-0266 decision 4): the numbers of its source and feed in the KG, and the hash of its
+// source, dataset and original key.
+type Representative struct {
+	SrcNo int64
+	Feed  int
+	Hash  [16]byte
+}
+
+// Representing is a record of runs that can read the representative records of objects, at most most for each. It reads nothing but the KG and changes nothing.
+type Representing interface {
+	Representatives(ctx context.Context, kg graph.KGID, objects []string, most int) (map[string][]Representative, error)
+}
+
 // ValueGroup is an object whose values are computed and the records it is given: the ones Take says yes to, by the reference a value of the record carries as its source
 // (the source, the dataset and the key of the record), among the records that stand under the objects asked for. A record is given to the first group that takes it.
 type ValueGroup struct {

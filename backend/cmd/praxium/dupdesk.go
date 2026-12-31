@@ -49,6 +49,8 @@ type dupDesk struct {
 	keysFor   func(context.Context, graph.KGID) (graph.KeyProvider, error)
 	// values makes the values of the objects of a split from their records by the rule of the runs (setValues); nil without the service of the runs.
 	values duplicates.ValueComputer
+	// representatives reads the representative records of objects (setRepresentatives); nil without the service of the runs.
+	representatives func(context.Context, graph.KGID, []string, int) (map[string][]ingest.ExceptionRecord, error)
 	// recompute runs the run that computes again what a merge or a split touched (setRecompute); nil without the service of the runs.
 	recompute func(context.Context, graph.KGID) (bool, error)
 	log       *slog.Logger

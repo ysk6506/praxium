@@ -3707,6 +3707,30 @@
         ],
         "type": "object"
       },
+      "DefDuplicatesExceptionRecord": {
+        "additionalProperties": false,
+        "description": "ExceptionRecord is a representative record of one of the two objects of a row (ADR-0266 decision 4): a record that gave the key the id of the object was made of when the decision was proposed. The server writes it; it finds the object by the record after the values of its keys changed. It holds no value of the source.",
+        "properties": {
+          "feed": {
+            "description": "Feed is the id of the feed that reads the record.",
+            "type": "string"
+          },
+          "hash": {
+            "description": "Hash is the hex of the first 16 bytes of the SHA-256 of the source id, the dataset and the original key of the record.",
+            "type": "string"
+          },
+          "object": {
+            "description": "Object is the id of the object of the pair the record was under.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object",
+          "feed",
+          "hash"
+        ],
+        "type": "object"
+      },
       "DefDuplicatesExceptionRow": {
         "additionalProperties": false,
         "description": "ExceptionRow is the decision of one pair of objects.",
@@ -3739,6 +3763,13 @@
           "reason": {
             "description": "Reason is why the person decided so; it is needed and is never put in an audit line.",
             "type": "string"
+          },
+          "records": {
+            "description": "Records are the representative records of the two objects.",
+            "items": {
+              "$ref": "#/components/schemas/DefDuplicatesExceptionRecord"
+            },
+            "type": "array"
           },
           "survivor": {
             "description": "Survivor is the object that stays when the verdict is same; empty means the one that was made first (the smaller id when both were made at once).",

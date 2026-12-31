@@ -60,31 +60,38 @@ func candidateSQL() []string {
 		into + "CASE WHEN o.retired_seq IS NULL THEN " + strconv.Itoa(rankOpen) + " ELSE " + strconv.Itoa(rankClosed) + " END, k.label, k.ref, o.seq_from " +
 			"FROM {gkey} k JOIN {obj} o ON o.ref = k.ref WHERE " + pageOf("k") + " AND " + unbanned("k.label", "k.ref"),
 		// the open object a record that kept a key is under, when a record of the group that was there before any merge is under it too
-		into + strconv.Itoa(rankCurrent) + ", r.label, r.cur, o.seq_from FROM {grec} r JOIN {obj} o ON o.ref = r.cur AND o.retired_seq IS NULL WHERE " + pageOf("r") +
-			" AND r.kept AND (SELECT true FROM {grec} x WHERE x.round_no = {R} AND x.label = r.label AND x.cur = r.cur AND (NOT x.kept OR x.before IS NULL) LIMIT 1) IS NOT NULL" +
-			" AND " + unbanned("r.label", "r.cur"),
+		into + strconv.Itoa(rankCurrent) + ", u.label, u.cur, o.seq_from FROM (SELECT r.label, r.cur FROM {grec} r WHERE " + pageOf("r") + " AND r.cur IS NOT NULL " +
+			"GROUP BY r.label, r.cur HAVING bool_or(r.kept) AND bool_or(NOT r.kept OR r.before IS NULL)) u JOIN {obj} o ON o.ref = u.cur AND o.retired_seq IS NULL WHERE " +
+			unbanned("u.label", "u.cur"),
 		// the object a record was under before a merge, but not one made of a key another group has
-		into + strconv.Itoa(rankBefore) + ", r.label, r.before, o.seq_from FROM {grec} r JOIN {obj} o ON o.ref = r.before WHERE " + pageOf("r") + " AND r.kept" +
-			" AND (SELECT true FROM {gkey} g WHERE g.round_no = {R} AND g.ref = r.before AND g.label <> r.label LIMIT 1) IS NULL AND " + unbanned("r.label", "r.before"),
+		into + strconv.Itoa(rankBefore) + ", u.label, u.before, o.seq_from FROM (SELECT DISTINCT r.label, r.before FROM {grec} r WHERE " + pageOf("r") +
+			" AND r.kept AND r.before IS NOT NULL) u JOIN {obj} o ON o.ref = u.before WHERE (SELECT true FROM {gkey} g WHERE g.round_no = {R} AND g.ref = u.before " +
+			"AND g.label <> u.label LIMIT 1) IS NULL AND " + unbanned("u.label", "u.before"),
 	}
 }
 
-// takeSQL is one pass of the rank $3 over the groups of a page.
-var takeSQL = "WITH best AS (SELECT DISTINCT ON (c.label) c.label, c.ref, g.ord, g.sig FROM {cand} c JOIN {group} g ON g.round_no = c.round_no AND g.label = c.label " +
-	"WHERE c.rank = $3 AND " + pageOf("c") + " AND g.ref IS NULL AND NOT " + taken("c.ref") + " ORDER BY c.label, c.from_seq, c.ref), " +
-	"win AS (SELECT b.label, b.ref FROM best b WHERE (SELECT true FROM {cand} c JOIN {group} g ON g.round_no = c.round_no AND g.label = c.label " +
-	"WHERE c.round_no = {R} AND c.rank = $3 AND c.ref = b.ref AND g.ref IS NULL AND (g.ord, g.sig) < (b.ord, b.sig) LIMIT 1) IS NULL) " +
-	"UPDATE {group} g SET ref = w.ref FROM win w WHERE g.round_no = {R} AND g.label = w.label"
+// groupOfCand joins a candidate (alias c) with its group (alias g), by the index of the groups.
+const groupOfCand = " CROSS JOIN LATERAL (SELECT x.ord, x.sig, x.ref FROM {group} x WHERE x.round_no = c.round_no AND x.label = c.label LIMIT 1) g "
 
-// freshSQL gives a group of a page that no rank gave an id the id of a key no group has. The ids keys make are each of one group, so the groups do not contend.
-var freshSQL = "WITH f AS (SELECT DISTINCT ON (k.label) k.label, k.ref FROM {gkey} k WHERE " + pageOf("k") + " AND k.ref IS NOT NULL AND NOT " + taken("k.ref") +
-	" ORDER BY k.label, k.first DESC, k.ord, k.sig) UPDATE {group} g SET ref = f.ref FROM f WHERE g.round_no = {R} AND g.label = f.label AND g.ref IS NULL"
+// takeSQL is one pass of the rank $3 over the groups of a page. The first group that holds a candidate is found once for each candidate, not once for each group that
+// holds it: many groups may hold one (the object records were under before a merge).
+var takeSQL = "WITH best AS (SELECT DISTINCT ON (c.label) c.label, c.ref, g.ord, g.sig FROM {cand} c" + groupOfCand +
+	"WHERE c.rank = $3 AND " + pageOf("c") + " AND g.ref IS NULL AND NOT " + taken("c.ref") + " ORDER BY c.label, c.from_seq, c.ref), " +
+	"head AS (SELECT r.ref, h.ord, h.sig FROM (SELECT DISTINCT ref FROM best) r CROSS JOIN LATERAL (SELECT g.ord, g.sig FROM {cand} c" + groupOfCand +
+	"WHERE c.round_no = {R} AND c.rank = $3 AND c.ref = r.ref AND g.ref IS NULL ORDER BY g.ord, g.sig LIMIT 1) h), " +
+	"win AS (SELECT b.label, b.ref FROM best b JOIN head h ON h.ref = b.ref AND (b.ord, b.sig) <= (h.ord, h.sig)) " +
+	"UPDATE {group} g SET ref = w.ref FROM win w WHERE " + pageOf("g") + " AND g.label = w.label"
+
+// freshSQL gives a group of a page that no rank gave an id the id of a key no group has, of a key whose records give the object a name. The ids keys make are each of
+// one group, so the groups do not contend.
+var freshSQL = "WITH f AS (SELECT DISTINCT ON (k.label) k.label, k.ref FROM {gkey} k WHERE " + pageOf("k") + " AND k.ref IS NOT NULL AND NOT k.unnamed AND NOT " +
+	taken("k.ref") + " ORDER BY k.label, k.first DESC, k.ord, k.sig) UPDATE {group} g SET ref = f.ref FROM f WHERE " + pageOf("g") + " AND g.label = f.label AND g.ref IS NULL"
 
 // keptSQL is what the records of a page keep: the object of the group, and the one they were under before a merge moved them (the first of several), which a record
-// that kept none of its keys, or that is back under it, does not have.
+// that kept none of its keys, or that is back under it, does not have. An object that records outside the computing hold ({HELD}) is not one a record was moved from.
 var keptSQL = "INSERT INTO {gmem} (rid, feed_no, ref, before) SELECT r.rid, r.feed_no, g.ref, NULLIF(CASE WHEN r.kept THEN COALESCE(r.before, " +
-	"CASE WHEN r.cur <> g.ref AND NOT " + taken("r.cur") + " THEN r.cur END) END, g.ref) FROM {grec} r JOIN {group} g ON g.round_no = r.round_no AND g.label = r.label " +
-	"WHERE " + pageOf("r")
+	"CASE WHEN r.cur <> g.ref AND NOT " + taken("r.cur") + " AND NOT {HELD} THEN r.cur END) END, g.ref) FROM {grec} r " +
+	"CROSS JOIN LATERAL (SELECT x.ref FROM {group} x WHERE x.round_no = r.round_no AND x.label = r.label LIMIT 1) g WHERE " + pageOf("r")
 
 // assigner runs the statements of the assignment of a round, a page of size groups at a time.
 type assigner struct {
@@ -96,7 +103,7 @@ type assigner struct {
 
 func (a assigner) q(query string) string {
 	return strings.NewReplacer("{group}", a.names.group, "{gkey}", a.names.gkey, "{grec}", a.names.grec, "{ban}", a.names.ban, "{cand}", a.names.cand,
-		"{gmem}", a.names.gmem, "{obj}", a.names.obj, "{R}", strconv.Itoa(a.round)).Replace(query)
+		"{gmem}", a.names.gmem, "{obj}", a.names.obj, "{HELD}", "false", "{R}", strconv.Itoa(a.round)).Replace(query)
 }
 
 // pages runs the statement for every page of the labels, with the arguments after the two of the page, and gives the rows it changed.

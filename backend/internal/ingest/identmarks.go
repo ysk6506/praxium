@@ -43,10 +43,16 @@ type DecisionApart struct {
 	Row, Side int
 }
 
+// DecisionTree is the place of one object of a decision of same in force: the tree it is of (named by one of its objects) and the survivor it is under (the object
+// itself when the decisions name none for it).
+type DecisionTree struct {
+	Tree, Root string
+}
+
 // DecisionTreesOf is what the decisions make of the keys their objects stand at (ADR-0266 decisions 2 and 4), for a caller that finds the places itself (the database,
-// pgingest/identify_places.go): the survivor of the tree of every object of a decision of same in force, and the sides of the decisions of different. A decision of same
+// pgingest/identify_places.go): the tree of every object of a decision of same in force, and the sides of the decisions of different. A decision of same
 // that would bring two sides of a different together is not in force, as in ComputeGroups.
-func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (roots map[string]string, apart []DecisionApart) {
+func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (trees map[string]DecisionTree, apart []DecisionApart) {
 	w := &groupWork{keys: map[KeyHash]GroupKey{}, places: places, rows: slices.Clone(rows)}
 	for _, keys := range places {
 		for _, k := range keys {
@@ -57,15 +63,37 @@ func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (roots m
 	w.all = newGroupSets(w.keys)
 	w.parts()
 	w.joinSame()
-	up, root := w.survivors()
-	roots = map[string]string{}
-	for child, parent := range up {
-		roots[child], roots[parent] = root(child), root(parent)
-	}
+	trees = w.trees()
 	for n, s := range w.sides {
 		for side, keys := range s.keys {
 			apart = append(apart, DecisionApart{Banned: s.objects[1-side], Keys: keys, Row: n, Side: side})
 		}
 	}
-	return roots, apart
+	return trees, apart
+}
+
+// trees are the objects the decisions of same in force join, each with the tree it is of and the survivor over it.
+func (w *groupWork) trees() map[string]DecisionTree {
+	_, root := w.survivors()
+	joined := map[string]string{}
+	var tree func(string) string
+	tree = func(o string) string {
+		if up, ok := joined[o]; ok && up != o {
+			joined[o] = tree(up)
+			return joined[o]
+		}
+		joined[o] = o
+		return o
+	}
+	for _, d := range w.rows {
+		if d.Same && !slices.Contains(w.contradicted, *pairOf(d)) {
+			a, b := tree(d.Sides[0].ID), tree(d.Sides[1].ID)
+			joined[max(a, b)] = min(a, b)
+		}
+	}
+	out := map[string]DecisionTree{}
+	for o := range joined {
+		out[o] = DecisionTree{Tree: tree(o), Root: root(o)}
+	}
+	return out
 }

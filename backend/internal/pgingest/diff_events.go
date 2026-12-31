@@ -34,8 +34,7 @@ const eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_
 	"ORDER BY m.to_no, m.native, f.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
 
 const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind) SELECT o.obj_no, o.obj_no, 'revive' " +
-	"FROM {stobj} so JOIN {obj} o ON o.obj_no = so.obj_no AND o.retired_seq IS NOT NULL " +
-	"WHERE o.obj_no IN (SELECT to_no FROM {move} UNION ALL SELECT retired_obj_no FROM {idev} WHERE event_kind = 'merge') ON CONFLICT DO NOTHING"
+	"FROM {stobj} so JOIN {obj} o ON o.obj_no = so.obj_no AND o.retired_seq IS NOT NULL ON CONFLICT DO NOTHING"
 
 // eventLinksSQL writes the map of the link ids of a merge or a split: a link of the object the records left (f) that the difference closes, and the link the run
 // stages, or the KG has, with the same type and discriminator where f is the object they went to (t) and an end that merged is what it went into.

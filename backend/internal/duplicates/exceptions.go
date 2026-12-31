@@ -37,6 +37,9 @@ const MaxRows = 20000
 // MaxKeysPerRow is the most keys a row keeps of its two objects.
 const MaxKeysPerRow = 16
 
+// MaxRecordsPerObject is the most representative records a row keeps of one object.
+const MaxRecordsPerObject = 4
+
 // ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is
 // kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.
 type ExceptionKey struct {
@@ -46,6 +49,17 @@ type ExceptionKey struct {
 	Scheme string `json:"scheme"`
 	// Value is the value of the key, tidied by the scheme.
 	Value string `json:"value"`
+}
+
+// ExceptionRecord is a representative record of one of the two objects of a row (ADR-0266 decision 4): a record that gave the key the id of the object was made of when the
+// decision was proposed. The server writes it; it finds the object by the record after the values of its keys changed. It holds no value of the source.
+type ExceptionRecord struct {
+	// Object is the id of the object of the pair the record was under.
+	Object string `json:"object"`
+	// Feed is the id of the feed that reads the record.
+	Feed string `json:"feed"`
+	// Hash is the hex of the first 16 bytes of the SHA-256 of the source id, the dataset and the original key of the record.
+	Hash string `json:"hash"`
 }
 
 // ExceptionRow is the decision of one pair of objects.
@@ -62,6 +76,8 @@ type ExceptionRow struct {
 	EvidenceRef string `json:"evidence_ref,omitempty"`
 	// Keys are the strong keys of the two objects when the decision was made.
 	Keys []ExceptionKey `json:"keys,omitempty"`
+	// Records are the representative records of the two objects.
+	Records []ExceptionRecord `json:"records,omitempty"`
 	// KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.
 	KeyAssignments []KeyAssignment `json:"key_assignments,omitempty"`
 }
@@ -98,6 +114,7 @@ const (
 	CodeReason      = "identity_exceptions.row.reason"
 	CodeEvidenceRef = "identity_exceptions.row.evidence_ref"
 	CodeRowKey      = "identity_exceptions.row.key"
+	CodeRowRecord   = "identity_exceptions.row.record"
 	CodeAssignment  = "identity_exceptions.row.key_assignment"
 	CodeDuplicate   = "identity_exceptions.row.duplicate"
 	CodeTooMany     = "identity_exceptions.rows.too_many"
@@ -196,7 +213,34 @@ func (r ExceptionRow) check(i int) []Problem {
 		out = append(out, problem(at("evidence_ref"), CodeEvidenceRef, nil, "the evidence is the id of a candidate (dc-...)"))
 	}
 	out = append(out, r.checkAssignments(i)...)
-	return append(out, r.checkKeys(i)...)
+	out = append(out, r.checkKeys(i)...)
+	return append(out, r.checkRecords(i)...)
+}
+
+func (r ExceptionRow) checkRecords(i int) []Problem {
+	var out []Problem
+	of := map[string]int{}
+	for j, rec := range r.Records {
+		of[rec.Object]++
+		if !slices.Contains(r.Pair, rec.Object) || rec.Feed == "" || !validRecordHash(rec.Hash) || of[rec.Object] == MaxRecordsPerObject+1 {
+			out = append(out, problem(fmt.Sprintf("/rows/%d/records/%d", i, j), CodeRowRecord, map[string]any{"max": MaxRecordsPerObject},
+				fmt.Sprintf("a representative record is of one of the two objects, has a feed and a hash of 32 hexadecimal characters, and an object keeps at most %d", MaxRecordsPerObject)))
+		}
+	}
+	return out
+}
+
+// validRecordHash says the text is sixteen bytes in lowercase hexadecimal.
+func validRecordHash(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (r ExceptionRow) checkAssignments(i int) []Problem {
@@ -265,6 +309,11 @@ func (d ExceptionsDoc) Normalize() ExceptionsDoc {
 	for i, r := range d.Rows {
 		r.Pair = slices.Clone(r.Pair)
 		r.Keys = slices.Clone(r.Keys)
+		r.Records = slices.Clone(r.Records)
+		sort.Slice(r.Records, func(x, y int) bool {
+			a, b := r.Records[x], r.Records[y]
+			return a.Object+"\x00"+a.Feed+"\x00"+a.Hash < b.Object+"\x00"+b.Feed+"\x00"+b.Hash
+		})
 		r.KeyAssignments = slices.Clone(r.KeyAssignments)
 		sort.Slice(r.KeyAssignments, func(x, y int) bool { return r.KeyAssignments[x].Line < r.KeyAssignments[y].Line })
 		sort.Slice(r.Keys, func(x, y int) bool {

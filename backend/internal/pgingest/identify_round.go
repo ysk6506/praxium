@@ -23,8 +23,10 @@ func (r *identRun) q(query string) string {
 		"{newobj}", r.t(pgschema.TableCalcNewObj), "{ask}", r.t(pgschema.TableCalcAsk), "{ref}", r.t(pgschema.TableCalcRef),
 		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey),
 		"{rec}", r.t(pgschema.TableCalcRecord), "{claim}", r.t(pgschema.TableCalcClaim), "{ident}", r.t(pgschema.TableObjectIdentifier),
-		"{xkey}", r.t(pgschema.TableCalcXKey),
-		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(), "{pref}", r.preferSQL(),
+		"{xkey}", r.t(pgschema.TableCalcXKey), "{rkey}", r.t(pgschema.TableRecordKey), "{rref}", r.t(pgschema.TableRecordRef),
+		"{group}", r.t(pgschema.TableCalcGroup), "{gkey}", r.t(pgschema.TableCalcGKey), "{grec}", r.t(pgschema.TableCalcGRec), "{ban}", r.t(pgschema.TableCalcBan),
+		"{cand}", r.t(pgschema.TableCalcCand), "{gmem}", r.t(pgschema.TableCalcGMem), "{mem}", r.t(pgschema.TableCalcMemory), "{place}", r.t(pgschema.TableCalcPlace),
+		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(),
 	}
 	return strings.NewReplacer(pairs...).Replace(query)
 }
@@ -215,9 +217,6 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.RoundSlots += n
-	if err := r.exceptionSlots(ctx, tx, st.Cur, hi); err != nil {
-		return err
-	}
 	st.Cur = hi
 	return nil
 }
@@ -236,6 +235,9 @@ func (r *identRun) endSlots(ctx context.Context, tx *sql.Tx) error {
 	default:
 		st.Phase, st.Cur, st.Turn, st.Changed = phaseLabels, 0, 0, 0
 		st.Counts.Rounds = st.Round
+		if err := r.anchors(ctx, tx); err != nil {
+			return err
+		}
 		return r.analyze(ctx, tx, pgschema.TableCalcSlot, pgschema.TableCalcBind)
 	}
 	return nil
@@ -271,7 +273,7 @@ func (r *identRun) toLookup() error {
 // nextRound closes a round and begins the next one.
 func (r *identRun) nextRound(ctx context.Context, tx *sql.Tx) error {
 	st := r.st
-	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft = st.Round+1, 0, 0, 0, false, false, 0
+	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft, st.Rank = st.Round+1, 0, 0, 0, false, false, 0, 0
 	st.Phase = phaseSlot
 	if st.Round > st.Rounds {
 		return r.toLookup()

@@ -24,6 +24,15 @@ func IdentifyFeedsOf(plans map[int64]*Plan) []IdentifyFeed {
 	return out
 }
 
+// FeedIDs are the ids of the feeds of the sources of the bundle, by the number of the source and the number of the feed.
+func (b *PlanBundle) FeedIDs() map[[2]int64]string {
+	out := map[[2]int64]string{}
+	for _, f := range IdentifyFeedsOf(b.plans) {
+		out[[2]int64{f.SrcNo, int64(f.Feed)}] = f.ID
+	}
+	return out
+}
+
 // IdentifyFeeds says what the identification needs of every feed of the plan of the source numbered srcNo, by the number the rows
 // received give the feed (the place of the feed in the mapping).
 func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {

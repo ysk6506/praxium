@@ -62,7 +62,9 @@ const rcpObjectsSQL = "SELECT o.obj_no, COALESCE(x.ref, n.ref), COALESCE(x.type_
 	"COALESCE(n.rid, 0), COALESCE(n.feed_no, 0), COALESCE(a.parent_ref, ''), " +
 	// records left the object for another by a split: they took a line of it along, or one of them had been brought to it by a merge
 	"(SELECT true FROM {move} v WHERE v.obj_no = o.obj_no AND (v.keyed OR NOT v.native) LIMIT 1) IS TRUE FROM {objrun} o LEFT JOIN {obj} x ON x.obj_no = o.obj_no LEFT JOIN {newobj} n ON n.obj_no = o.obj_no " +
-	"LEFT JOIN LATERAL (SELECT q.parent_ref FROM {ask} q WHERE q.rid = n.rid AND q.feed_no = n.feed_no AND q.parent_ref IS NOT NULL LIMIT 1) a ON true " +
+	"LEFT JOIN LATERAL (SELECT q.parent_ref FROM {ask} q WHERE q.rid = n.rid AND q.feed_no = n.feed_no AND q.parent_ref IS NOT NULL " +
+	// the question of the key that made the id of the object: a record may be asked about several of its keys
+	"AND (SELECT true FROM {ask} y WHERE y.round_no = q.round_no AND y.label = q.label AND y.answer AND y.ref = n.ref LIMIT 1) LIMIT 1) a ON true " +
 	"WHERE o.obj_no > $1 AND o.obj_no <= $2 AND o.why <> {RETIRE} AND NOT o.obj_no = ANY($3::text::bigint[]) ORDER BY o.obj_no"
 
 // rcpLinesSQL are the lines of the objects of a range: the cells of the record as the run reads them (the ones of the run's record, or

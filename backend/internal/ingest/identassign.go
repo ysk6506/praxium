@@ -286,7 +286,7 @@ func (a *groupAssign) memory() map[string]GroupMemory {
 func (w *groupWork) survivors() (map[string]string, func(string) string) {
 	up := map[string]string{}
 	for _, d := range w.rows {
-		if !d.Same || slices.Contains(w.contradicted, *pairOf(d)) {
+		if !d.Same || d.Survivor == "" || slices.Contains(w.contradicted, *pairOf(d)) {
 			continue
 		}
 		for _, side := range d.Sides {

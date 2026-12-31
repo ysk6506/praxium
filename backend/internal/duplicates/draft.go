@@ -113,6 +113,22 @@ func KeepKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
 	return out
 }
 
+// KeepRecords are the representative records of a row that replaces another (ADR-0266 decision 4): for each object of the pair those of first, else those of second. A
+// row that takes a decision of same back puts the held ones first, which were taken while the two objects were apart.
+func KeepRecords(first, second []ExceptionRecord, pair []string) []ExceptionRecord {
+	have := map[string]bool{}
+	for _, r := range first {
+		have[r.Object] = true
+	}
+	out := slices.Clone(first)
+	for _, r := range second {
+		if !have[r.Object] && slices.Contains(pair, r.Object) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // RevertKeys are the keys of the row that undoes a merge (the row of the verdict same becomes one of different): each object has the keys it had when the merge was decided,
 // and the objects now (fresh) add what they gained since. A key the survivor holds now that only the absorbed object held when the merge was decided came from the absorbed
 // object by the merge (the survivor took its values), so it is the absorbed object's alone: two keys that are the same keep nothing apart (ADR-0255 decision 2).

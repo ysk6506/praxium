@@ -378,7 +378,11 @@ func TestMvAClosedIdThatComesBackWithNoKeyOfTheOtherIsToldToHaveComeBack(t *test
 	// the record of B is B again, with no line of A and nothing that says a merge had brought it to A
 	k.exec(t, `UPDATE {k}.record_key SET before_no = NULL`)
 	w.note = "3"
-	k.run(t, w, func(int64) { k.bind(t, "ds_s", "B", "B", 0) })
+	k.run(t, w, func(int64) {
+		k.bind(t, "ds_s", "B", "B", 0)
+		// no line of A goes to B with it
+		k.exec(t, `DELETE FROM {k}.calc_newkey`)
+	})
 	if events := strings.Join(k.events(t), "; "); !strings.Contains(events, "revive B>B  0") {
 		t.Errorf("the events: %s", events)
 	}

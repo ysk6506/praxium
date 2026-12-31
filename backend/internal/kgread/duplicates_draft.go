@@ -53,6 +53,12 @@ type DuplicateSplitScout interface {
 	MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
 }
 
+// DuplicateRecordScout is what a place that keeps decisions also gives: the representative records of the two objects of a pair, by which the identification finds the
+// objects again after their keys changed (ADR-0266 decision 4). A book without it gives none.
+type DuplicateRecordScout interface {
+	Representatives(ctx context.Context, kg graph.KGID, a, b string) ([]duplicates.ExceptionRecord, error)
+}
+
 // DuplicateDraft is the row a decision makes, with the candidate it is of and what the merge would do.
 type DuplicateDraft struct {
 	Item     DuplicateItem
@@ -97,8 +103,29 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 		return zero, &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "verdict"}}
 	}
 	row.KeyAssignments = assignmentRows(d.KeyAssignments)
+	if p := s.representativesOf(ctx, req, it.Candidate, &row); p != nil {
+		return zero, p
+	}
 	out := DuplicateDraft{Item: it, Row: row, TypeName: it.TypeName, Preview: s.MergePreview(it)}
 	return Result[DuplicateDraft]{Data: out, Meta: got.Meta, Reads: got.Reads, Count: got.Count}, nil
+}
+
+// representativesOf puts the representative records of the two objects in the row.
+func (s *Service) representativesOf(ctx context.Context, req Request, c duplicates.Candidate, row *duplicates.ExceptionRow) *Problem {
+	sc, ok := s.Duplicates.(DuplicateRecordScout)
+	if !ok {
+		return nil
+	}
+	kg, p := s.duplicateKG(ctx, req)
+	if p != nil {
+		return p
+	}
+	records, err := sc.Representatives(ctx, kg, c.A.String(), c.B.String())
+	if err != nil {
+		return s.Refuse(req, err)
+	}
+	row.Records = records
+	return nil
 }
 
 // fixObjectGone is what to do about a decision or a revert whose object is not there.

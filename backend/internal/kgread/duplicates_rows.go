@@ -17,7 +17,7 @@ type DecisionEdit struct {
 }
 
 // EditExceptions puts the row of a decision into the item of its type: cur is the body of the item at the head (exists says there is one). A row that replaces another keeps the
-// keys the other had of an object the decision could read none of.
+// keys and the records the other had of an object the decision could read none of.
 func EditExceptions(cur []byte, exists bool, draft DuplicateDraft) (DecisionEdit, error) {
 	doc := duplicates.ExceptionsDoc{Type: draft.TypeName}
 	if exists {
@@ -30,8 +30,10 @@ func EditExceptions(cur []byte, exists bool, draft DuplicateDraft) (DecisionEdit
 	switch {
 	case had && held.Verdict == duplicates.VerdictSame && row.Verdict == duplicates.VerdictDifferent:
 		row.Keys = duplicates.RevertKeys(row.Keys, held.Keys, row.Pair)
+		row.Records = duplicates.KeepRecords(held.Records, row.Records, row.Pair)
 	case had:
 		row.Keys = duplicates.KeepKeys(row.Keys, held.Keys, row.Pair)
+		row.Records = duplicates.KeepRecords(row.Records, held.Records, row.Pair)
 	}
 	raw, err := doc.With(row).Marshal()
 	if err != nil {

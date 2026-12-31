@@ -141,6 +141,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	on.dups.setValues(service.ObjectValues)
+	on.dups.setRepresentatives(service.Representatives)
 	on.dups.setRecompute(service.Recompute)
 	service.SetDecisionScope(on.dups.scope)
 	if on.follow != nil {

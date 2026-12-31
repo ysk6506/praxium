@@ -50,7 +50,7 @@ func (s *Store) AskPage(ctx context.Context, lease ingest.RunLease) ([]ingest.As
 	return out, err
 }
 
-// PutAnswers takes the ids Go made; when the last is in, the round gives its groups their objects: see ingest.Identifier.
+// PutAnswers takes the ids Go made; when the last is in, the round gives its groups their ids: see ingest.Identifier.
 func (s *Store) PutAnswers(ctx context.Context, lease ingest.RunLease, answers []ingest.Answer) error {
 	return s.tx(ctx, roleBulk, func(tx *sql.Tx) error {
 		r, err := s.loadIdent(ctx, tx, lease)
@@ -77,7 +77,7 @@ func (s *Store) PutAnswers(ctx context.Context, lease ingest.RunLease, answers [
 			st.Cur = top
 		}
 		if st.AskLeft == 0 {
-			st.Phase, st.Cur = phaseDecide, 0
+			st.Phase, st.Cur = r.refsPhase(), 0
 		}
 		return writeIdent(ctx, tx, lease, st, false)
 	})
@@ -101,7 +101,7 @@ func (r *identRun) settleAnswers(ctx context.Context, tx *sql.Tx, a answerSet) e
 	}
 	// every answer is for a question that is asked and not answered
 	n, err := r.exec(ctx, tx, "write the answers", r.q("WITH "+answered+" INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, ref, missing, answer) "+
-		"SELECT {R}, label, rid, feed_no, key_ord, type_no, CASE WHEN missing THEN NULL ELSE ref END, missing, true FROM answers"), a.labels, a.refs, a.missing)
+		"SELECT {R}, label, rid, feed_no, key_ord, type_no, NULLIF(ref, ''), missing, true FROM answers"), a.labels, a.refs, a.missing)
 	if err != nil {
 		return err
 	}

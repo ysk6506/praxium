@@ -19,7 +19,7 @@ func (r *stlRun) q(query string) string {
 	query = strings.NewReplacer("{PARENT}", keyParentSQL(), "{CHAIN}", chainBy(indexedSQL, 1)).Replace(query)
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{cref}", r.t(pgschema.TableCalcRef), "{cprob}", r.t(pgschema.TableCalcProblem), "{cend}", r.t(pgschema.TableCalcEnd),
-		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{okey}", r.t(pgschema.TableObjectKey), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
+		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{cgkey}", r.t(pgschema.TableCalcGKey), "{okey}", r.t(pgschema.TableObjectKey), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
 		"{rawp}", r.t(pgschema.SourcePartition(pgschema.TableRawRecord, r.srcNo)), "{wait}", r.t(pgschema.TableRecordWait), "{cwait}", r.t(pgschema.TableCalcWait),
 		"{stobj}", r.t(pgschema.TableStageObject), "{move}", r.t(pgschema.TableCalcMove), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
 		"{EXP}", stlNum(pgschema.CalcWhyExpanded), "{CHG}", stlNum(pgschema.CalcWhyChanged), "{NEW}", stlNum(pgschema.CalcWhyNew), "{CLOSED}", stlNum(pgschema.CalcWhyClosed),
@@ -117,7 +117,10 @@ var (
 	// stlKeysSQL keeps the keys the run made of the records that are open, the hash that names the record in every KG (the source, the dataset, the original key) and the
 	// object it was under before a merge (ADR-0266).
 	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, ctx_no, rec_hash, before_no) " +
-		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.cand_ref, k.anc_types, k.anc_sigs, {PARENT}, " +
+		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, " +
+		// the id a key with a parent makes is made in the identification, which keeps it with the keys of the groups
+		"CASE WHEN k.anc_types IS NULL THEN k.cand_ref ELSE (SELECT g.ref FROM {cgkey} g WHERE g.type_no = k.type_no AND g.raw = k.sig_hash AND g.anc_sigs IS NOT DISTINCT FROM k.anc_sigs " +
+		"AND g.ref IS NOT NULL LIMIT 1) END, k.anc_types, k.anc_sigs, {PARENT}, " +
 		"substring(sha256(convert_to(s.source_id || chr(31) || ds.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
 		"JOIN {ds} ds ON ds.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
 		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +

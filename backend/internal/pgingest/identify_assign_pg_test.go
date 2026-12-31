@@ -16,7 +16,7 @@ import (
 const assignTablesSQL = `
 CREATE TABLE a_group (round_no int, label bigint, ord int, sig bytea, ref text COLLATE "C", PRIMARY KEY (round_no, label));
 CREATE INDEX ON a_group (ref);
-CREATE TABLE a_gkey (round_no int, label bigint, ord int, sig bytea, ref text COLLATE "C", first boolean);
+CREATE TABLE a_gkey (round_no int, label bigint, ord int, sig bytea, ref text COLLATE "C", first boolean, unnamed boolean NOT NULL DEFAULT false);
 CREATE INDEX ON a_gkey (round_no, ref);
 CREATE TABLE a_grec (round_no int, label bigint, rid bigint, feed_no int, cur text COLLATE "C", before text COLLATE "C", kept boolean);
 CREATE INDEX ON a_grec (round_no, label, cur);
