@@ -110,14 +110,17 @@ func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 		st.Lost += n
+		if err := r.widenRange(ctx, tx, widenFromSQL, st.Cur, min(hi, st.Cur2)); err != nil {
+			return err
+		}
 		st.Cur = hi
 		return nil
 	}
-	st.Marked = true
-	added, err := r.widen(ctx, tx)
-	if err != nil {
+	if more, err := r.widen(ctx, tx); more || err != nil {
 		return err
 	}
+	st.Marked = true
+	added := st.Widened
 	if st.Lost > 0 {
 		standing, err := r.seedStanding(ctx, tx)
 		if err != nil {

@@ -160,8 +160,8 @@ func TestIdnAGroupOfALaterRoundThatSharesAKeyWithAChainThatIsLeftIsLeftWholeEven
 	want := idnState(s, t)
 	// the chain of the later round is longer than its one turn and Go holds one pair: its search does not end, and it is left whole, as
 	// the group that shares the tag t5 with the chain the first round left
-	if counts.Unsettled != 20 || counts.Unresolved != 20 || idnfConflicts(s, t) != 0 {
-		t.Errorf("%+v, %d conflicts: the twelve racks of the chain and the eight of the later one are left", counts, idnfConflicts(s, t))
+	if counts.Unsettled != 21 || counts.Unresolved != 21 || idnfConflicts(s, t) != 0 {
+		t.Errorf("%+v, %d conflicts: the twelve racks of the chain, the eight of the later one and the rack that shares a tag with the chain are left", counts, idnfConflicts(s, t))
 	}
 	for _, b := range idnBounds(s, t) {
 		if b.Feed == 4 && (b.Key[0] == 'c' || b.Key[0] == 'q') {
@@ -196,7 +196,8 @@ func TestIdnTheKeyOfAGroupIsLookedAtOnceInTheEarlierRoundsForAPairTheyLeftAndWha
 	read := func(m int) map[string]*idnRead {
 		s := idnfFirstRun(t)
 		// a chain the first round leaves, m racks of a room there is that share a tag, and m racks of a room that is new (a later
-		// round) with the same tag: the later group's tag is the key of m slots of the first round, none of them left
+		// round) with the same tag: the later group's tag is the key of m slots of the first round, none of them left. The rack k0 has a tag of the chain, so it is read
+		// with the run and left with it (ADR-0266 decision 9)
 		rows := idnfRackRun()
 		for i := 0; i < m; i++ {
 			rows = append(rows, fmt.Sprintf("h%03d,S,B,F,R1,hn%d,TH", i, i), fmt.Sprintf("g%03d,S,B,F,RN,gn%d,TH", i, i))
@@ -211,7 +212,7 @@ func TestIdnTheKeyOfAGroupIsLookedAtOnceInTheEarlierRoundsForAPairTheyLeftAndWha
 				objs[b.Ref] = true
 			}
 		}
-		if counts.Unsettled != 12 || len(objs) != 1 || len(reads) == 0 {
+		if counts.Unsettled != 13 || len(objs) != 1 || len(reads) == 0 {
 			t.Fatalf("%d racks: %+v, the racks of the tag are %d objects, %d leaves", m, counts, len(objs), len(reads))
 		}
 		return idnfMost(reads)

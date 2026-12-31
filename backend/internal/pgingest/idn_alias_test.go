@@ -2,6 +2,7 @@ package pgingest
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -32,27 +33,33 @@ func TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWha
 	s.rdfSettle(t, l1)
 	second := append(append([]string{}, first...),
 		"C,sn1,Zorvane,u3",  // the serial finds A; the uuid is new and is bound to A
-		"D,snD,Zorvane,u2",  // the uuid finds B; the serial is new and is bound to B
+		"D,snD,Zorvane,u2",  // the uuid finds B, but the serial is another one: D is another thing, and the uuid is not joined to it
 		"E,sn1,Zorvane,u2",  // the serial finds A and the uuid finds B: the first key wins, and it is told
-		"F,snN,Zorvane,uN",  // three records that share keys one after another are one new object
+		"F,snN,Zorvane,uN",  // F and G have one serial and are one new object
 		"G,snN,Zorvane,uM",  //
-		"H,snM,Zorvane,uM",  //
-		"L1,snL,Zorvane,u1", // a new serial that leads to A and to B is bound to neither
+		"H,snM,Zorvane,uM",  // H has another serial: the uuid it shares with G joins them not
+		"L1,snL,Zorvane,u1", // L1 and L2 have one serial that is neither A's nor B's: they are a new object
 		"L2,snL,Zorvane,u2")
 	for run, order := range [][]string{second, idnReversed(second), idnRotated(second, 3)} {
 		l, counts := idnPipelineAfter(s, t, idnServers(order...), run)
 		bs := idnBounds(s, t)
-		want := map[string]string{"C": refA, "D": refB, "E": refA, "L1": refA, "L2": refB}
+		want := map[string]string{"C": refA, "E": refA}
 		for key, ref := range want {
 			if got := idnRefOf(bs, "ds_s", key); got != ref {
 				t.Errorf("run %d: %s is %s, want %s", run, key, got, ref)
 			}
 		}
-		fgh := idnRefOf(bs, "ds_s", "F")
-		if fgh == "" || fgh == refA || fgh == refB || idnRefOf(bs, "ds_s", "G") != fgh || idnRefOf(bs, "ds_s", "H") != fgh {
-			t.Errorf("run %d: F, G and H are %s %s %s", run, fgh, idnRefOf(bs, "ds_s", "G"), idnRefOf(bs, "ds_s", "H"))
+		// two serial numbers are two things (ADR-0266 decision 2.4)
+		fg, d, h, ll := idnRefOf(bs, "ds_s", "F"), idnRefOf(bs, "ds_s", "D"), idnRefOf(bs, "ds_s", "H"), idnRefOf(bs, "ds_s", "L1")
+		if fg == "" || idnRefOf(bs, "ds_s", "G") != fg || idnRefOf(bs, "ds_s", "L2") != ll {
+			t.Errorf("run %d: F and G are %s %s, L1 and L2 %s %s", run, fg, idnRefOf(bs, "ds_s", "G"), ll, idnRefOf(bs, "ds_s", "L2"))
 		}
-		if counts.Dropped != 1 || counts.NewObjects != 1 {
+		apart := []string{refA, refB, fg, d, h, ll}
+		slices.Sort(apart)
+		if len(slices.Compact(apart)) != 6 || apart[0] == "" {
+			t.Errorf("run %d: A, B, F, D, H and L1 are %v: want six objects", run, apart)
+		}
+		if counts.NewObjects != 4 {
 			t.Errorf("run %d: %+v", run, counts)
 		}
 		if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem p JOIN "s_%d".calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict' AND c.key = 'E'`, s.ref.KGNo, s.ref.KGNo)); n != 1 {

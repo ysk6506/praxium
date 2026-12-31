@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // idnPipelineWith is idnPipeline with the size of the pages the receiving cuts and the limits of the identification given (0 is the
@@ -111,10 +112,10 @@ func TestIdnAChainOfRecordsLongerThanTheTurnsOfTheDefaultIsOneObjectAndTheTurnsI
 
 // [REQ-882]
 func TestIdnARoundWhoseSearchIsStoppedByItsLimitBindsNoGroupThatIsNotWholeAndLeavesTheRecordsOfItUnresolvedAndCounted(t *testing.T) {
-	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 	// a chain of 60 records, which two turns do not follow to its end (and Go is let hold one pair, so it does not end it either), and three records that share their keys, which they do
 	rows := append(idnChain("c", 60, 30), "s1,snS1,Zorvane,uS1", "s2,snS1,Zorvane,uS2", "s3,snS3,Zorvane,uS2")
-	_, counts := idnPipelineWith(s, t, idnServers(rows...), rdfT0, 2, 0, 2, 0, 1)
+	_, counts := idnPipelineWith(s, t, idnChainServers(rows...), rdfT0, 2, 0, 2, 0, 1)
 	objs := idnObjectsOf(s, t)
 	if counts.Unsettled != 60 || counts.Unresolved != 60 || counts.NewObjects != 1 || len(objs) != 1 {
 		t.Fatalf("%+v, %d objects: %v", counts, len(objs), objs)
@@ -152,6 +153,41 @@ func TestIdnTheSameChainWithTheLimitOfTheTurnsRaisedIsOneObjectAndMakesTheSameOb
 			want = got
 		} else if got != want {
 			t.Errorf("order %d makes\n%s\nand the first order\n%s", n, got, want)
+		}
+	}
+}
+
+// [REQ-882] [REQ-2057]
+func TestIdnAChainOfSerialNumbersThatUUIDsJoinIsAnObjectForEachSerialAndEachRefusedJoinIsToldAboutAsFastAsAChainThatJoins(t *testing.T) {
+	// the chains of the test above with their serial numbers strong: every second join is of two serial numbers and is refused (ADR-0266 decision 2.4), which Go
+	// decides, so this is how long a long refused chain takes beside a chain of the same length that joins whole
+	for _, n := range []int{27, 110, 440} {
+		took := map[string]time.Duration{}
+		for name, c := range map[string]struct {
+			mapping string
+			texts   func(rows ...string) pgiTexts
+			objects int
+		}{"joined": {idnChainMapping, idnChainServers, 1}, "refused": {idnServerMapping, idnServers, (n + 1) / 2}} {
+			s := rdfNew(t, pgiPlan(t, idnServerSource, c.mapping))
+			began := time.Now()
+			_, counts := idnPipelineWith(s, t, c.texts(idnChain("r", n, n/2)...), rdfT0, 2, 0, 0, 0, 0)
+			took[name] = time.Since(began)
+			objs, conflicts := len(idnObjectsOf(s, t)), idnfConflicts(s, t)
+			// a record lost a key when one of its keys stands for another object than its own, or for none: each such record is told, and no other. The system uuid is strong too,
+			// so a serial number with two of them loses one as well: there are at least as many as joins of two serial numbers
+			lost := s.e.count(t, fmt.Sprintf(`SELECT count(DISTINCT k.rid) FROM "s_%d".calc_key k LEFT JOIN "s_%d".calc_newkey x USING (type_no, sig_hash) `+
+				`JOIN "s_%d".calc_ref r ON r.rid = k.rid AND r.role = %d WHERE x.obj_no IS DISTINCT FROM r.target_no`, s.ref.KGNo, s.ref.KGNo, s.ref.KGNo, pgschema.RefRoleIdentity))
+			told := s.e.count(t, fmt.Sprintf(`SELECT count(DISTINCT rid) FROM "s_%d".calc_problem WHERE kind = 'identity_conflict'`, s.ref.KGNo))
+			if conflicts != lost || told != lost || (name == "refused") != (lost >= (n-1)/2) || (name == "joined" && lost != 0) {
+				t.Errorf("%s chain of %d records: %d records lost a key, %d are told in %d problems", name, n, lost, told, conflicts)
+			}
+			if objs != c.objects || counts.Unsettled != 0 || counts.Unresolved != 0 {
+				t.Errorf("%s chain of %d records: %d objects (want %d), %+v", name, n, objs, c.objects, counts)
+			}
+		}
+		t.Logf("a chain of %d records: joined in %v, refused in %v", n, took["joined"], took["refused"])
+		if took["refused"] > 2*took["joined"]+2*time.Second {
+			t.Errorf("a refused chain of %d records takes %v, a joined one %v", n, took["refused"], took["joined"])
 		}
 	}
 }

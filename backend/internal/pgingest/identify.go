@@ -92,9 +92,12 @@ type identState struct {
 	Skipped bool `json:"skipped"`
 	AskLeft int  `json:"ask_left"`
 	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
-	Marked bool                  `json:"marked,omitempty"`
-	Lost   int                   `json:"lost,omitempty"`
-	Counts ingest.IdentifyCounts `json:"counts"`
+	Marked bool `json:"marked,omitempty"`
+	Lost   int  `json:"lost,omitempty"`
+	// Wide is the last record the records that share a key have been looked for from (identify_widen.go), and Widened how many were added.
+	Wide    int64                 `json:"wide,omitempty"`
+	Widened int                   `json:"widened,omitempty"`
+	Counts  ingest.IdentifyCounts `json:"counts"`
 }
 
 type identDataset struct {

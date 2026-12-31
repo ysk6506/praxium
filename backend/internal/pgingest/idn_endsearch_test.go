@@ -28,9 +28,9 @@ func idnfLabelRows(s *rdfSetup, t *testing.T) int {
 
 // [REQ-959]
 func TestIdnGoReadsAndWritesTheEndOfASearchOnlyWhereTheRunIsAtItAndEachReadExtendsTheLeaseOfTheAttemptThatHoldsIt(t *testing.T) {
-	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 	l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
-	if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: idnServers(idnShuffled(300, 11)...), Plan: s.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
+	if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: idnChainServers(idnShuffled(300, 11)...), Plan: s.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ingest.RunRawDiff(s.e.ctx, s.e.st, l, s.rdfStart(rdfT0, 100)); err != nil {

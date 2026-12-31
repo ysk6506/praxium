@@ -17,13 +17,13 @@ import (
 
 // badKeysSQL are the keys of the pairs of the groups of a range of labels that have two values of a strong key: added says that a decision gave the key to the pair, not
 // its record.
-const badKeysSQL = "WITH {feeds}, pl AS (SELECT l.pid, l.label FROM {label} l WHERE l.round_no = {R} AND l.iter = {F} AND l.label > $1 AND l.label <= $2), " +
+const badKeysSQL = "pl AS (SELECT l.pid, l.label FROM {label} l WHERE l.round_no = {R} AND l.iter = {F} AND l.label > $1 AND l.label <= $2{whole}), " +
 	"ks AS (SELECT pl.label, s.pid, s.rid, s.feed_no, s.type_no, s.ctx_no, s.sig_hash, o.model_ord, o.strong, " +
 	"(s.ctx_no = 0 AND EXISTS (SELECT 1 FROM {key} k WHERE k.rid = s.rid AND k.feed_no = s.feed_no AND k.key_ord = s.key_ord AND k.anc_types IS NULL AND k.sig_hash <> s.sig_hash)) AS added " +
 	"FROM pl CROSS JOIN LATERAL (SELECT x.* FROM {slot} x WHERE x.round_no = {R} AND x.pid = pl.pid OFFSET 0) s " +
 	"JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = s.key_ord), " +
-	"bad AS (SELECT DISTINCT label FROM ks WHERE strong AND NOT added GROUP BY label, type_no, model_ord HAVING count(DISTINCT (ctx_no, sig_hash)) > 1) " +
-	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added FROM ks JOIN bad ON bad.label = ks.label " +
+	"two AS (SELECT DISTINCT label FROM ks WHERE strong AND NOT added GROUP BY label, type_no, model_ord HAVING count(DISTINCT (ctx_no, sig_hash)) > 1) " +
+	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added FROM ks JOIN two ON two.label = ks.label " +
 	"ORDER BY ks.label, ks.pid, ks.model_ord, ks.sig_hash"
 
 // refuseSQL takes the key $2 (type, context and signature) away from the pair $1. The pairs are read one by one by their number: a key that many pairs have would read them
@@ -103,8 +103,19 @@ func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGr
 	return err
 }
 
+// badQuery is badKeysSQL over the groups the round decides: a group that it leaves (decideRange) is a piece of a group, and the parts of a piece would be decided under
+// labels nothing says are left.
+func (r *identRun) badQuery() string {
+	neighbors := r.st.LeftRound > 0 && r.st.LeftRound < r.st.Round
+	ctes, whole := "", ""
+	if r.st.Unsettled || neighbors {
+		ctes, whole = leftSQL(r.st.Unsettled, neighbors), " AND l.label NOT IN (SELECT label FROM gone)"
+	}
+	return r.q("WITH {feeds}, " + ctes + strings.ReplaceAll(badKeysSQL, "{whole}", whole))
+}
+
 func (r *identRun) readBad(ctx context.Context, tx *sql.Tx, lo, hi int64) ([]ingest.JoinGroup, error) {
-	query := r.q(badKeysSQL)
+	query := r.badQuery()
 	r.saw(tx, "read the groups with two strong values", query, lo, hi)
 	rows, err := tx.QueryContext(ctx, query, lo, hi)
 	if err != nil {
@@ -125,27 +136,4 @@ func (r *identRun) readBad(ctx context.Context, tx *sql.Tx, lo, hi int64) ([]ing
 		out[len(out)-1].Keys = append(out[len(out)-1].Keys, k)
 	}
 	return out, dbErr(rows.Err(), "read the groups with two strong values")
-}
-
-// widenSQL makes the records that share a key with a record of the run whose set of keys is not the one kept records of the run, and on until none is added: a refusal is
-// told only of records the run reads (ADR-0266 decision 9). Only a set of two keys or more can join, and only keys that have no parent are followed here.
-const widenSQL = "WITH RECURSIVE seed AS (SELECT k.type_no, k.sig_hash FROM {key} k JOIN {rec} c ON c.rid = k.rid WHERE k.anc_types IS NULL AND NOT k.held " +
-	"AND EXISTS (SELECT 1 FROM {key} o WHERE o.rid = k.rid AND o.feed_no = k.feed_no AND o.key_ord <> k.key_ord) " +
-	"AND NOT EXISTS (SELECT 1 FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash)), " +
-	"near(type_no, sig_hash) AS (SELECT DISTINCT type_no, sig_hash FROM seed UNION SELECT y.type_no, y.sig_hash FROM near n " +
-	"JOIN {rkey} x ON x.type_no = n.type_no AND x.sig_hash = n.sig_hash AND x.anc_types IS NULL " +
-	"JOIN {rkey} y ON y.src_no = x.src_no AND y.dataset_no = x.dataset_no AND y.key = x.key AND y.feed_no = x.feed_no AND y.anc_types IS NULL), " +
-	"u AS (SELECT DISTINCT x.src_no, x.dataset_no, x.key FROM near n JOIN {rkey} x ON x.type_no = n.type_no AND x.sig_hash = n.sig_hash AND x.anc_types IS NULL " +
-	"WHERE x.src_no = ANY({sources})) " +
-	"INSERT INTO {rec} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) " +
-	"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} FROM u JOIN {raw} w ON w.src_no = u.src_no AND w.dataset_no = u.dataset_no AND w.key = u.key " +
-	"JOIN {ds} d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev ON CONFLICT (src_no, dataset_no, key) DO NOTHING"
-
-// widen adds the records of widenSQL and says how many it added.
-func (r *identRun) widen(ctx context.Context, tx *sql.Tx) (int, error) {
-	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
-		"{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(widenSQL))
-	added, err := r.exec(ctx, tx, "add the records that share a key with a changed one", query)
-	r.st.Counts.Seeded += added
-	return added, err
 }

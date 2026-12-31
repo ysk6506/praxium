@@ -28,6 +28,11 @@ amends_tests:
   - go:backend/internal/pgingest::TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeyThePairsOfTwoObjectsHaveIsNotBoundToEitherAndIsAConflict
   - go:backend/internal/pgingest::TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeysAreEachOfOneObjectButOfTwoIsNotBoundToEither
   - go:backend/internal/pgingest::TestIdnTheObjectsTheIdentificationMakesAreTheObjectsTheOldPipelineMakesForTheSameCaptures
+  - go:backend/internal/pgingest::TestIdnARoundWhoseSearchIsStoppedByItsLimitBindsNoGroupThatIsNotWholeAndLeavesTheRecordsOfItUnresolvedAndCounted
+  - go:backend/internal/pgingest::TestIdnTwoKeysOfAPairThatIsOneThingJoinAndOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain
+  - go:backend/internal/pgingest::TestIdnGoReadsAndWritesTheEndOfASearchOnlyWhereTheRunIsAtItAndEachReadExtendsTheLeaseOfTheAttemptThatHoldsIt
+  - go:backend/internal/pgingest::TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWhateverTheOrder
+  - go:backend/internal/pgingest::TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen
 test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다. 결정 2-4(나)(강한 키의 값이 다른 두 묶음은 잇지 않는다)에 따라, 시리얼이나 방 안의 이름이 서로 다른 레코드를 한 객체로 기대하던 pgingest 식별 시험은 연쇄를 약한 키로 만들고, 두 객체에 걸친 레코드는 자기 강한 키의 객체에 붙고 identity_conflict가 남는 것으로 기대값을 고친다. 옛 방식과 견주는 시험은 시리얼이 둘인 묶음이 객체 둘이 되는 만큼만 다르게 둔다.
 updates_docs:
   - docs/design-docs/ingestion-at-scale-identity.md

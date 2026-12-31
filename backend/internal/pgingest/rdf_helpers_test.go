@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"testing"
@@ -288,6 +289,7 @@ func (s *rdfSetup) rdfSettle(t *testing.T, l ingest.RunLease) {
 	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".record_wait WHERE src_no = $1`, k), s.ref.SrcNo)
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".record_wait (src_no, dataset_no, key, kind, runs, first_at, expired)
 		SELECT src_no, dataset_no, key, kind, runs, first_at, expired FROM "s_%d".calc_wait WHERE NOT (kind = %d AND expired)`, k, k, pgschema.WaitUnseen))
+	s.rdfKeepKeys(t, l)
 	if err := s.e.st.EndRun(s.e.ctx, l, ingest.RunEnd{Stage: ingest.RunSucceeded}); err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +298,29 @@ func (s *rdfSetup) rdfSettle(t *testing.T, l ingest.RunLease) {
 		t.Fatal(err)
 	}
 	s.e.exec(t, trunc)
+}
+
+// rdfKeepKeys writes the copy of the keys of the records as the cleaning does (ADR-0266), by its own statements.
+func (s *rdfSetup) rdfKeepKeys(t *testing.T, l ingest.RunLease) {
+	t.Helper()
+	tx, err := s.e.admin.BeginTx(s.e.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	sp, err := s.e.st.spaceOfRun(s.e.ctx, tx, s.kg.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &stlRun{sp: sp, srcNo: s.ref.SrcNo, runNo: l.No}
+	for _, q := range []string{stlKeysGoneSQL, stlKeysSQL} {
+		if _, err := r.exec(s.e.ctx, tx, "keep the keys", q, 0, int64(math.MaxInt64)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func rdfTimes(h int) time.Time { return rdfT0.Add(time.Duration(h) * time.Hour) }

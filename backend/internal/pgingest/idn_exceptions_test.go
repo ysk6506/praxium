@@ -58,7 +58,7 @@ func joinValues(values []string) string {
 
 // [REQ-1706]
 func TestIdnTwoKeysOfAPairThatIsOneThingJoinAndOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain(t *testing.T) {
-	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "Q,sn5,Zorvane,u5", "P,snP,Zorvane,u5"}
+	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "Q,sn5,Zorvane,u5", "P,,Zorvane,u5"}
 	exc := []ingest.IdentityException{
 		// A and B were decided to be one thing: a key of each is an edge
 		{TypeNo: idnServerTypeNo(t), A: idnKey(t, idnUUIDKey, "u1"), B: idnKey(t, idnUUIDKey, "u2"), Same: true},
