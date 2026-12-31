@@ -24,8 +24,8 @@ const eventMergeSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_
 	"FROM {move} m JOIN {objrun} c ON c.obj_no = m.obj_no AND c.why = {RETIRE} JOIN {obj} o ON o.obj_no = m.obj_no AND o.retired_seq IS NULL " +
 	"LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
 	"WHERE m.keyed AND (SELECT true FROM {stobj} so WHERE so.obj_no = m.obj_no LIMIT 1) IS NULL " +
-	// an object that closes does not go into one that it had absorbed and that comes back with its own keys: that one is split off it
-	"AND (SELECT e.event_kind = 'merge' AND e.into_obj_no = m.obj_no FROM {idev} e WHERE e.retired_obj_no = m.to_no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS NOT TRUE " +
+	// an object that closes with no record of its own moving does not go into one that it had absorbed and that comes back: that one is split off it
+	"AND (m.native OR (SELECT e.event_kind = 'merge' AND e.into_obj_no = m.obj_no FROM {idev} e WHERE e.retired_obj_no = m.to_no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS NOT TRUE) " +
 	"ORDER BY m.obj_no, m.native DESC, COALESCE(t.ref, n.ref) COLLATE \"C\""
 
 // eventSplitSQL: an object that was not open and has a line of another, or records that a merge had brought to another, was split off it.
