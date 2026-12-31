@@ -2,7 +2,7 @@ package ingestsvc
 
 import (
 	"context"
-	"log/slog"
+	"slices"
 	"sort"
 	"time"
 
@@ -11,9 +11,10 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The run that computes again what a changed decision is about (ADR-0266 decision 6): it reads no source. The identification of every run finds the decisions that
-// changed and computes their range, so it is the run of any source but for its reader, which has no event: no dataset is read whole and nothing is closed as unseen. It is not a collection of the source it is
-// opened for: it has no safeguard, no review, no breaker, and the marks and the definition set of the source are left as they are.
+// The turn that computes again what a changed decision is about (ADR-0266 decision 6): it reads no source. The identification of every run finds the decisions that
+// changed and computes their range, so it is the run of any source but for its reader, which has no event: no dataset is read whole and nothing is closed as unseen.
+// It is a turn of its own kind (ingest.DecisionSourceID, ADR-0266 decision 7): it takes the run of no source, has no safeguard, review or breaker, and waits only
+// for the gate of the KG, where the runs that write the KG take turns.
 
 // recomputePoll is how often the service looks whether the run that computes again is over.
 const recomputePoll = 100 * time.Millisecond
@@ -24,41 +25,23 @@ func (s *Service) Collected(ctx context.Context, kg graph.KGID) (bool, error) {
 	return len(sources) > 0, err
 }
 
-// Recompute runs a run that computes again what the changed decisions of the KG are about, and waits for it to end. done is true when it was applied, or when no source of the KG
-// has been applied (there is nothing to compute from); false when it cannot run now (every source has a run that is not over, or it did not succeed): the caller tries again.
+// Recompute runs the turn that computes again what the changed decisions of the KG are about, and waits for it to end. done is true when it was applied, or when no
+// source of the KG has been applied (there is nothing to compute from); false when such a turn is at work already or this one did not succeed: the caller tries again.
 func (s *Service) Recompute(ctx context.Context, kg graph.KGID) (bool, error) {
 	sources, err := s.recomputeSources(ctx, kg)
 	if err != nil || len(sources) == 0 {
 		return err == nil, err
 	}
-	for _, source := range sources {
-		reader := ingest.NewEventReader(nil)
-		no, err := s.startRun(ctx, runStart{kg: kg.String(), source: source, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerDecision, events: reader, via: &readVia{reader: reader}})
-		if _, open := ExistingRun(err); open || kernel.CodeOf(err) == ingest.CodeRunOpen {
-			continue
-		}
-		if err != nil {
-			return false, err
-		}
-		return s.awaitRun(ctx, no)
+	reader := ingest.NewEventReader(nil)
+	no, err := s.startRun(ctx, runStart{kg: kg.String(), source: ingest.DecisionSourceID, mode: ingest.ApplyAutomatic, trigger: ingest.TriggerDecision, events: reader,
+		via: &readVia{reader: reader}})
+	if _, open := ExistingRun(err); open || kernel.CodeOf(err) == ingest.CodeRunOpen {
+		return false, nil
 	}
-	s.cfg.Log.Info("praxium computes the range of a decision later: every source of the KG has a run that is not over", slog.String("kg", kg.String()))
-	return false, nil
-}
-
-// waitsOutDecision waits for the run that computes a decision again when that run is what refused a start (the error of openRefused), and says whether to start once more: the
-// run is the server's own work on the KG, so a start of the source comes after it and is not refused for it (ADR-0265).
-func (s *Service) waitsOutDecision(ctx context.Context, refused error, rs runStart) bool {
-	no, open := ExistingRun(refused)
-	if !open || rs.waited || rs.trigger == ingest.TriggerDecision {
-		return false
+	if err != nil {
+		return false, err
 	}
-	rec, err := s.cfg.Store.ReadRun(ctx, no)
-	if err != nil || rec.Trigger != ingest.TriggerDecision {
-		return false
-	}
-	_, err = s.awaitRun(ctx, no)
-	return err == nil
+	return s.awaitRun(ctx, no)
 }
 
 // recomputeSources are the sources the KG has collected that the definitions still have and do not disable.
@@ -112,11 +95,11 @@ func (s *Service) modeOf(ctx context.Context, rs runStart) (mode, reason string,
 	return s.heldFirst(ctx, rs.source, rs.mode, rs.reason)
 }
 
-// refusedStart answers a start whose run was not opened: it starts once more after the run of a decision that refused it.
-func (s *Service) refusedStart(ctx context.Context, refused error, rs runStart) (RunID, error) {
-	if !s.waitsOutDecision(ctx, refused, rs) {
-		return 0, refused
+// plansFor are the plans a run of the source is made of: those of the setup, and for the turn of the decisions the plan of its own source with them.
+func plansFor(setup Setup, source string) []*ingest.Plan {
+	plans := setup.Plans()
+	if source != ingest.DecisionSourceID || len(plans) == 0 {
+		return plans
 	}
-	rs.waited = true
-	return s.startRun(ctx, rs)
+	return append(slices.Clip(plans), ingest.DecisionPlan(plans[0]))
 }

@@ -173,8 +173,6 @@ type runStart struct {
 	whole  bool
 	events *ingest.EventReader
 	via    *readVia
-	// waited is a start that waited out the run of a decision once (waitsOutDecision).
-	waited bool
 }
 
 // startRun is Start of a run that something started.
@@ -205,7 +203,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		_ = setup.Close()
 		return 0, err
 	}
-	kind := runKindOf(planOf(setup.Plans(), source), rs.whole)
+	kind := runKindOf(planOf(plansFor(setup, source), source), rs.whole)
 	if events != nil {
 		j.reader, kind = events, ingest.RunKindStream
 	}
@@ -220,7 +218,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	lease, err := s.cfg.Store.OpenRunAsked(ctx, open, accepted)
 	if err != nil {
 		_ = setup.Close()
-		return s.refusedStart(ctx, s.openRefused(ctx, err, j.kg, source), rs)
+		return 0, s.openRefused(ctx, err, j.kg, source)
 	}
 	j.lease, j.accept, j.unwatched, j.decision = lease, accepted, unwatchedTrigger(trigger), trigger == ingest.TriggerDecision
 	// the rows are written before the run is driven and before the sender is told it was accepted: a failure here ends the run and is the sender's error
@@ -257,7 +255,7 @@ type job struct {
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
 // put to it, the bundle of the plans of the sources of the KG and the writer of the KG.
 func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string, via *readVia) (*job, error) {
-	plan := planOf(setup.Plans(), source)
+	plan := planOf(plansFor(setup, source), source)
 	if plan == nil {
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
 	}
@@ -337,6 +335,9 @@ func planOf(plans []*ingest.Plan, source string) *ingest.Plan {
 }
 
 func datasetsOf(p *ingest.Plan) []string {
+	if p.Source.ID == ingest.DecisionSourceID {
+		return []string{"none"} // a source is put to a KG with a dataset; the runs of the decisions read none
+	}
 	out := make([]string, 0, len(p.Source.Datasets))
 	for _, d := range p.Source.Datasets {
 		out = append(out, d.ID)

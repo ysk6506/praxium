@@ -150,7 +150,7 @@ func (s *Service) resumeJob(ctx context.Context, rec ingest.RunRecord) (*job, er
 }
 
 func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRecord) (*job, error) {
-	if planOf(setup.Plans(), rec.Source) == nil {
+	if planOf(plansFor(setup, rec.Source), rec.Source) == nil {
 		return nil, kernel.Errorf(ingest.CodeDefinitionsChanged, "the definitions have no source %q any more", rec.Source)
 	}
 	var via *readVia

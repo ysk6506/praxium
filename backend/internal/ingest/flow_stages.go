@@ -195,7 +195,7 @@ func (r *flowRun) keepGuard(reasons []GuardReason) error {
 // ended) names no source: only its progress is read and its apply abandoned.
 func (r *flowRun) applyOf() graph.StagedApply {
 	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync}
-	if r.plan != nil {
+	if r.plan != nil && r.plan.Source.ID != DecisionSourceID {
 		ap.SourceID = r.plan.Source.ID
 	}
 	return ap

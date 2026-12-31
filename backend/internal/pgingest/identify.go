@@ -219,6 +219,23 @@ func (r *identRun) dormantRef(alias string) string {
 		a + "role = " + strconv.Itoa(int(pgschema.RefRoleIdentity)) + " END))"
 }
 
+// ownFeedGiven refuses an identification that is given no feed of the run's own source. The turn of the decisions has none: it reads no source (ADR-0266
+// decision 7).
+func ownFeedGiven(ctx context.Context, tx *sql.Tx, runNo, srcNo int64, feeds []ingest.IdentifyFeed) error {
+	if slices.ContainsFunc(feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == srcNo }) {
+		return nil
+	}
+	var id string
+	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSourceID+" FROM "+pgschema.TableSourceState+" WHERE "+pgschema.ColSrcNo+" = $1", srcNo).Scan(&id)
+	switch {
+	case err != nil && !isNoRows(err):
+		return dbErr(err, "read the source of the run")
+	case id == ingest.DecisionSourceID:
+		return nil
+	}
+	return kernel.Errorf(kernel.CodeInvalidValue, "the identification of the run %d is given no feed of its own source %d", runNo, srcNo)
+}
+
 // BeginIdentify starts the identification: see ingest.Identifier.
 func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start ingest.IdentifyStart) error {
 	if err := start.Validate(); err != nil {
@@ -236,8 +253,8 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(start.Feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == run.srcNo }) {
-			return kernel.Errorf(kernel.CodeInvalidValue, "the identification of the run %d is given no feed of its own source %d", lease.No, run.srcNo)
+		if err := ownFeedGiven(ctx, tx, lease.No, run.srcNo, start.Feeds); err != nil {
+			return err
 		}
 		if run.job == pgschema.CalcJobIdentify {
 			return kernel.Errorf(ingest.CodeRunStage, "the identification of the run %d has begun already", lease.No)
