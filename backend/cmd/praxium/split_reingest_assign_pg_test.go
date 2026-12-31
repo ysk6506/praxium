@@ -60,7 +60,7 @@ func TestSplAKeyLineThatCannotBeToldIsGivenToASideByTheDecision(t *testing.T) {
 }
 
 // [REQ-1934]
-// A split is corrected over REST by deciding again, with nothing changed in the source: the two are decided to be the same, merged, and decided to be different, split. Each
+// A split is corrected over REST by deciding again, with nothing changed in the source: the two are decided to be the same, merged, and the merge is taken back, split. Each
 // record is under its own object with its own values however its keys changed in between, so there is no key line that can be given wrongly.
 func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgainWithNothingChangedInTheSource(t *testing.T) {
 	s, idS, idR, _ := splKeyChangedWhileMerged(t)
@@ -70,7 +70,7 @@ func TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgainWithNothingC
 	s.splDecide(t, s.splCandidate(t, idS, idR), "same", idS)
 	s.splApplied(t, "merge", 2)
 	s.splIsMerged(t, "merged again", idR, idS)
-	s.splDecide(t, s.splCandidate(t, idS, idR), "different", "")
+	s.splRevert(t, idR) // a merged pair is split by taking its merge back: there are no two objects to decide about
 	s.splApplied(t, "split", 2)
 	s.splEachHasItsOwn(t, "split again", idS, idR)
 }
