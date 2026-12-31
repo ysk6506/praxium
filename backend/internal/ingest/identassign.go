@@ -40,12 +40,7 @@ type GroupResult struct {
 
 // ComputeGroups says which records are one object and which id each object has.
 func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[string]GroupObject) GroupResult {
-	found := findDisputes(records)
-	kept, bare, refused := found.strip(records)
-	w := newGroupWork(kept, rows)
-	w.place()
-	w.joinSame()
-	w.joinRecords()
+	found, w, bare, refused := joinGroups(records, rows)
 	a := newGroupAssign(w, objects)
 	for _, candidates := range []func(int) []string{a.roots, a.open, a.current, a.before, a.closed} {
 		for i := range a.groups {
@@ -64,6 +59,17 @@ func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[stri
 		memory[r.ID] = bareMemory(r)
 	}
 	return GroupResult{Groups: a.groups, Memory: memory, Refused: append(refused, w.refused...), Told: slices.Sorted(maps.Keys(found.told)), Contradicted: w.contradicted}
+}
+
+// joinGroups is the part of the computing before the ids: the disputed keys taken out, then the keys of the decisions and of the records joined.
+func joinGroups(records []GroupRecord, rows []GroupDecision) (disputes, *groupWork, []GroupRecord, []GroupRefusal) {
+	found := findDisputes(records)
+	kept, bare, refused := found.strip(records)
+	w := newGroupWork(kept, rows)
+	w.place()
+	w.joinSame()
+	w.joinRecords()
+	return found, w, bare, refused
 }
 
 type groupAssign struct {
@@ -243,13 +249,21 @@ func (a *groupAssign) before(i int) []string {
 
 // fresh gives a group that has no candidate the id of a key: the first of the keys of a survivor that stands in it, else its first key.
 func (a *groupAssign) fresh(i int) {
-	roots := make([]string, 0, len(a.rootsOf[i]))
-	for id := range a.rootsOf[i] {
-		roots = append(roots, id)
+	keys := a.groups[i].Keys
+	if k, ok := a.survivorKey(i); ok {
+		keys = append([]GroupKey{k}, keys...)
 	}
-	slices.Sort(roots)
-	var order []GroupKey
-	for _, id := range roots {
+	for _, k := range keys {
+		if !a.taken[k.Natural] {
+			a.groups[i].ID, a.taken[k.Natural] = k.Natural, true
+			return
+		}
+	}
+}
+
+// survivorKey is the first key of the group that a survivor stands at, of the first of the survivors (by their ids) that has one in it.
+func (a *groupAssign) survivorKey(i int) (GroupKey, bool) {
+	for _, id := range slices.Sorted(maps.Keys(a.rootsOf[i])) {
 		var base []GroupKey
 		for _, k := range a.groups[i].Keys {
 			if slices.Contains(a.w.places[id], k.Sig) {
@@ -257,16 +271,10 @@ func (a *groupAssign) fresh(i int) {
 			}
 		}
 		if len(base) > 0 {
-			order = []GroupKey{slices.MinFunc(base, compareGroupKeys)}
-			break
+			return slices.MinFunc(base, compareGroupKeys), true
 		}
 	}
-	for _, k := range append(order, a.groups[i].Keys...) {
-		if !a.taken[k.Natural] {
-			a.groups[i].ID, a.taken[k.Natural] = k.Natural, true
-			return
-		}
-	}
+	return GroupKey{}, false
 }
 
 // memory is what the records keep: the object, and the one they were under before a merge moved them (the first of several), which a record that kept none of its keys, or

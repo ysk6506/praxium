@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -169,9 +170,9 @@ func TestIdnAChainOfSerialNumbersThatUUIDsJoinIsAnObjectForEachSerialAndEachRefu
 			objects int
 		}{"joined": {idnChainMapping, idnChainServers, 1}, "refused": {idnServerMapping, idnServers, (n + 1) / 2}} {
 			s := rdfNew(t, pgiPlan(t, idnServerSource, c.mapping))
-			began := time.Now()
+			began := kernel.SystemClock{}.Now()
 			_, counts := idnPipelineWith(s, t, c.texts(idnChain("r", n, n/2)...), rdfT0, 2, 0, 0, 0, 0)
-			took[name] = time.Since(began)
+			took[name] = kernel.SystemClock{}.Now().Sub(began)
 			objs, conflicts := len(idnObjectsOf(s, t)), idnfConflicts(s, t)
 			// each uuid that two serial numbers claim is nobody's (ADR-0266 decision 2.4): the two records that give it lose it, and every record of the things that claim
 			// it is told, which in this chain is every record. A record lost a key when one of its keys stands for no object
