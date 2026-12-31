@@ -203,7 +203,7 @@ func (r *flowRun) keepGuard(reasons []GuardReason) error {
 // applyOf is the staged apply of the run, under the lease of the KG the runner holds. A run whose source has no plan any more (it is being
 // ended) names no source: only its progress is read and its apply abandoned.
 func (r *flowRun) applyOf() graph.StagedApply {
-	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync}
+	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync, Joins: r.f.Plans.keyJoins()}
 	if r.plan != nil {
 		ap.SourceID = r.plan.Source.ID
 	}

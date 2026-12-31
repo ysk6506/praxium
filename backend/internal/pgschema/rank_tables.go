@@ -3,7 +3,7 @@ package pgschema
 // The tables of the assignment of the ids of the groups of a run (ADR-0266 decision 3): calc_group a group of a round and the id it is given, calc_gkey its keys (the
 // id each key makes, whether a decision puts it first, whether its records give no name, and the record Go is asked about), calc_grec its records with what they are
 // under, calc_ban the ids a decision of different keeps a group from, calc_cand the candidates by rank, calc_gmem what the records keep and calc_place where the
-// objects of the decisions stand.
+// objects of the decisions stand. calc_born has the objects of decisions of same that are one with another and never were (ADR-0266 decision 10).
 const (
 	TableCalcGroup = "calc_group"
 	TableCalcGKey  = "calc_gkey"
@@ -12,6 +12,7 @@ const (
 	TableCalcCand  = "calc_cand"
 	TableCalcGMem  = "calc_gmem"
 	TableCalcPlace = "calc_place"
+	TableCalcBorn  = "calc_born"
 )
 
 const typeRefText = `text COLLATE "C"`
@@ -48,6 +49,7 @@ func rankTableDefs() []tableDef {
 			col("kind", typeSmall), col(ColRef, typeRefText+" NOT NULL"), col("other", typeRefText+" NOT NULL"), col("side", typeSmall),
 			col(ColTypeNo, typeSmall), col("raw", typeHash16), col(ColAncSigs, "bytea[]"),
 		}},
+		{Name: TableCalcBorn, Cols: []string{col(ColRef, typeRefText+" NOT NULL PRIMARY KEY"), col("into_ref", typeRefText+" NOT NULL"), col(ColTypeNo, typeSmall)}},
 	}
 }
 

@@ -36,6 +36,17 @@ const eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_
 const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind) SELECT o.obj_no, o.obj_no, 'revive' " +
 	"FROM {stobj} so JOIN {obj} o ON o.obj_no = so.obj_no AND o.retired_seq IS NOT NULL ON CONFLICT DO NOTHING"
 
+// eventBornSQL notes the objects of decisions of same that are one with another object and that the history does not say so of: an object a KG made again never had, as
+// much as one that closed without a merge. The apply tells each as a merge (ADR-0266 decision 10: every decision of same that holds is in the history, so that it can
+// be taken back).
+var eventBornSQL = "INSERT INTO {born} (ref, into_ref, type_no) SELECT DISTINCT ON (p.ref) p.ref, g.ref, p.type_no FROM {place} p " +
+	"JOIN {key} k ON k.type_no = p.type_no AND k.sig_hash = p.raw AND k.anc_sigs IS NOT DISTINCT FROM p.anc_sigs JOIN {gmem} g ON g.rid = k.rid AND g.feed_no = k.feed_no " +
+	"WHERE p.kind = " + strconv.Itoa(placeSame) + " AND g.ref <> p.ref " +
+	"AND (SELECT true FROM {obj} o WHERE o.ref = p.ref AND o.retired_seq IS NULL LIMIT 1) IS NULL AND (SELECT true FROM {newobj} n WHERE n.ref = p.ref LIMIT 1) IS NULL " +
+	"AND (SELECT e.event_kind FROM {obj} o JOIN {idev} e ON e.retired_obj_no = o.obj_no WHERE o.ref = p.ref ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS DISTINCT FROM 'merge' " +
+	"AND (SELECT true FROM {obj} o JOIN {cevent} c ON c.retired_obj_no = o.obj_no WHERE o.ref = p.ref LIMIT 1) IS NULL " +
+	"ORDER BY p.ref, g.ref COLLATE \"C\""
+
 // eventLinksSQL writes the map of the link ids of a merge or a split: a link of the object the records left (f) that the difference closes, and the link the run
 // stages, or the KG has, with the same type and discriminator where f is the object they went to (t) and an end that merged is what it went into.
 const eventLinksSQL = "WITH ev AS (SELECT retired_obj_no AS id, CASE WHEN event_kind = 'merge' THEN retired_obj_no ELSE into_obj_no END AS f, " +
@@ -76,6 +87,11 @@ func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
 		"{YA}", eventHasKey("m.to_no", "a"), "{YB}", eventHasKey("m.to_no", "b")).Replace(eventMergeSQL)
 	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, samePairs(r.exceptions)...); err != nil {
 		return err
+	}
+	if r.decided {
+		if _, err := r.exec(ctx, tx, "tell the objects of decisions that never were", eventBornSQL); err != nil {
+			return err
+		}
 	}
 	for _, s := range []struct{ what, query string }{
 		{"tell the objects that are split off", eventSplitSQL},

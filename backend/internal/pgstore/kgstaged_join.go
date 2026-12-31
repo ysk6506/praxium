@@ -1,67 +1,45 @@
 package pgstore
 
-import (
-	"encoding/hex"
+import "github.com/ysk6506/praxium/backend/internal/pgschema"
 
-	"github.com/lib/pq"
+// A decision of same stands for a merge, so that a decision of different can take it back (ADR-0265). The run that computed the objects noted those of the decisions
+// that are one with another and never were (calc_born, ADR-0266 decision 10); the last chunk of its apply records each, after the objects it is one with are there.
 
-	"github.com/ysk6506/praxium/backend/internal/pgschema"
-)
-
-// A run that binds the two keys a decision of same joins to one object records the merge that stands for, in the transaction of the chunk that binds the key (graph.KeyJoin,
-// ADR-0265): there is no time at which the two are one object and nothing says so.
-
-// joins records the merges of the decisions whose keys this chunk brought together: both lines stand under one object and at least one of them was bound by this chunk.
+// joins records the merges of the objects the run noted.
 func (c *stagedChunk) joins() {
-	if c.err != nil || len(c.ap.Joins) == 0 {
+	if c.err != nil || len(c.ap.Joins) == 0 || !c.from.Last() {
 		return
 	}
-	var types []int64
-	var as, bs []string
+	types := map[int]string{}
 	for _, j := range c.ap.Joins {
-		types, as, bs = append(types, int64(j.TypeNo)), append(as, hex.EncodeToString(j.A[:])), append(bs, hex.EncodeToString(j.B[:]))
+		types[j.TypeNo] = j.TypeID
 	}
-	rows, err := c.tx.QueryContext(c.ctx, c.q(`SELECT u.ord, o.ref FROM unnest($1::bigint[], $2::text[], $3::text[]) WITH ORDINALITY AS u(type_no, a, b, ord)
-		JOIN {object_key} a ON a.type_no = u.type_no AND a.ctx_no = 0 AND a.sig_hash = decode(u.a, 'hex')
-		JOIN {object_key} b ON b.type_no = u.type_no AND b.ctx_no = 0 AND b.sig_hash = decode(u.b, 'hex') AND b.obj_no = a.obj_no
-		JOIN {object} o ON o.obj_no = a.obj_no
-		WHERE a.bound_seq = $4 OR b.bound_seq = $4 ORDER BY u.ord`), pq.Array(types), pq.Array(as), pq.Array(bs), c.seq)
+	rows, err := c.tx.QueryContext(c.ctx, c.q(`SELECT ref, into_ref, type_no FROM {calc_born} ORDER BY ref`))
 	if err != nil {
-		c.fail(dbErr(err, "find the keys a decision of same brought together"))
+		c.fail(dbErr(err, "find the objects of decisions that never were"))
 		return
 	}
 	defer func() { _ = rows.Close() }()
-	found := map[int]string{}
-	var order []int
+	var born []bornJoin
 	for rows.Next() {
-		var ord int
-		var ref string
-		if err := rows.Scan(&ord, &ref); err != nil {
-			c.fail(dbErr(err, "read the keys a decision of same brought together"))
+		var j bornJoin
+		if err := rows.Scan(&j.gone, &j.into, &j.typeNo); err != nil {
+			c.fail(dbErr(err, "read the objects of decisions that never were"))
 			return
 		}
-		found[ord-1], order = ref, append(order, ord-1)
+		born = append(born, j)
 	}
 	if err := rows.Err(); err != nil {
-		c.fail(dbErr(err, "read the keys a decision of same brought together"))
+		c.fail(dbErr(err, "read the objects of decisions that never were"))
 		return
 	}
-	for _, i := range order {
-		c.join(i, found[i])
+	for _, j := range born {
+		c.exec("record the merge of a decision of same", pgschema.BornMergeSQL(c.a.rec.Schema()), j.into, j.gone, c.ap.KG.String(), c.seq, types[j.typeNo])
 	}
 }
 
-// join records that the other object of the decision is one with the object ref that holds both keys: the one that goes is the second of the pair, or the first when the second
-// is the object that holds them (the ids of a KG made again may be neither, and then the first that has no record).
-func (c *stagedChunk) join(i int, ref string) {
-	j := c.ap.Joins[i]
-	for _, gone := range []string{j.Pair[1], j.Pair[0]} {
-		if gone == ref {
-			continue
-		}
-		n := c.exec("record the merge of a decision of same", pgschema.BornMergeSQL(c.a.rec.Schema()), ref, gone, c.ap.KG.String(), c.seq, j.TypeID)
-		if n > 0 || ref == j.Pair[0] || ref == j.Pair[1] {
-			return
-		}
-	}
+// bornJoin is an object a decision of same made one with another without its ever having been.
+type bornJoin struct {
+	into, gone string
+	typeNo     int
 }

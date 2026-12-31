@@ -420,7 +420,7 @@ func ComputeTables() []string {
 		TableCalcDropped, TableCalcObject, TableCalcSlot, TableCalcLabel, TableCalcKLabel, TableCalcAsk, TableCalcNewObj, TableCalcXKey, TableStageObject, TableStageLink, TableStageVolat, TableStageIdent,
 		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan,
 		TableCalcSeatLink, TableCalcMemory, TableCalcMove, TableCalcEvent, TableCalcGroup, TableCalcGKey, TableCalcGRec, TableCalcBan, TableCalcCand,
-		TableCalcGMem, TableCalcPlace, TableIngestDiff,
+		TableCalcGMem, TableCalcPlace, TableCalcBorn, TableIngestDiff,
 	}
 }
 
