@@ -70,38 +70,48 @@ type disputeStep struct {
 func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool) *disputeStep {
 	s := &disputeStep{up: up, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
 		holders: map[KeyHash][]stepGroup{}, own: map[stepGroup]strongValues{}}
-	held := map[KeyHash]map[stepGroup]bool{}
+	held := map[stepNode]bool{}
 	for i, r := range records {
-		s.group[i] = stepGroup{rec: i + 1}
-		for _, k := range r.Keys {
-			if k.Stage < stage && !gone[k.Sig] {
-				s.group[i] = stepGroup{root: up.find(k.Sig)}
-				break
-			}
-		}
-		if s.own[s.group[i]] == nil {
-			s.own[s.group[i]] = strongValues{}
-		}
-		for _, k := range r.Keys {
-			if k.Stage < stage && !gone[k.Sig] {
-				s.own[s.group[i]].add(k)
-			}
-		}
+		s.enter(i, r, stage, gone)
 		for _, k := range r.Keys {
 			if k.Stage != stage {
 				continue
 			}
 			s.values[i] = append(s.values[i], k.Sig)
-			if held[k.Sig] == nil {
-				held[k.Sig] = map[stepGroup]bool{}
-			}
-			if !held[k.Sig][s.group[i]] {
-				held[k.Sig][s.group[i]] = true
+			if at := (stepNode{group: s.group[i], value: k.Sig}); !held[at] {
+				held[at] = true
 				s.holders[k.Sig] = append(s.holders[k.Sig], s.group[i])
 			}
 		}
 	}
 	return s
+}
+
+// enter finds the group the record is of before the step and adds the strong keys it gives of the earlier steps to the group's.
+func (s *disputeStep) enter(i int, r GroupRecord, stage int, gone map[KeyHash]bool) {
+	s.group[i] = stepGroup{rec: i + 1}
+	var earlier []GroupKey
+	for _, k := range r.Keys {
+		if k.Stage < stage && !gone[k.Sig] {
+			earlier = append(earlier, k)
+		}
+	}
+	if len(earlier) > 0 {
+		s.group[i] = stepGroup{root: s.up.find(earlier[0].Sig)}
+	}
+	if s.own[s.group[i]] == nil {
+		s.own[s.group[i]] = strongValues{}
+	}
+	for _, k := range earlier {
+		s.own[s.group[i]].add(k)
+	}
+}
+
+// stepNode is a group, a value of the step, or the two.
+type stepNode struct {
+	group   stepGroup
+	value   KeyHash
+	isValue bool
 }
 
 // full are the strong keys each group has with the values of the step its own records give it, the disputed ones left out.
@@ -134,59 +144,56 @@ func (s *disputeStep) disputed(records []GroupRecord, stage int) map[KeyHash]boo
 			out[v] = true
 		}
 	}
-	// what is left joins: a node for each group and each value
-	part := newPartSets()
+	s.partsThatStillClash(records, stage, out)
+	return out
+}
+
+// partsThatStillClash joins what is left and adds to out the values that join two groups of a part that still has two groups with other values.
+func (s *disputeStep) partsThatStillClash(records []GroupRecord, stage int, out map[KeyHash]bool) {
+	part := partSets{}
 	for i, values := range s.values {
 		for _, v := range values {
 			if !out[v] {
-				part.union(partNode{group: s.group[i]}, partNode{value: v, isValue: true})
+				part.union(stepNode{group: s.group[i]}, stepNode{value: v, isValue: true})
 			}
 		}
 	}
-	members := map[partNode][]stepGroup{}
+	members := map[stepNode][]stepGroup{}
 	for g := range s.own {
-		root := part.find(partNode{group: g})
+		root := part.find(stepNode{group: g})
 		members[root] = append(members[root], g)
 	}
 	full := s.full(records, stage, out)
-	bad := map[partNode]bool{}
+	bad := map[stepNode]bool{}
 	for root, groups := range members {
 		bad[root] = len(groups) > 1 && clash(groups, full)
 	}
 	for v, groups := range s.holders {
-		if len(groups) > 1 && !out[v] && bad[part.find(partNode{value: v, isValue: true})] {
+		if len(groups) > 1 && !out[v] && bad[part.find(stepNode{value: v, isValue: true})] {
 			out[v] = true
 		}
 	}
-	return out
 }
 
-type partNode struct {
-	group   stepGroup
-	value   KeyHash
-	isValue bool
-}
+// partSets is a union-find over the groups and values of a step.
+type partSets map[stepNode]stepNode
 
-type partSets struct{ up map[partNode]partNode }
-
-func newPartSets() *partSets { return &partSets{up: map[partNode]partNode{}} }
-
-func (s *partSets) find(x partNode) partNode {
+func (s partSets) find(x stepNode) stepNode {
 	for {
-		p, ok := s.up[x]
+		p, ok := s[x]
 		if !ok {
 			return x
 		}
-		if q, ok := s.up[p]; ok {
-			s.up[x] = q
+		if q, ok := s[p]; ok {
+			s[x] = q
 		}
 		x = p
 	}
 }
 
-func (s *partSets) union(a, b partNode) {
+func (s partSets) union(a, b stepNode) {
 	if a, b = s.find(a), s.find(b); a != b {
-		s.up[a] = b
+		s[a] = b
 	}
 }
 

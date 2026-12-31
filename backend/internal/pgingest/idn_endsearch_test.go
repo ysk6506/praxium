@@ -181,3 +181,30 @@ func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeysAreEachOfOneObjectButOfTwoIs
 		t.Errorf("P is %q (Q %q, R %q, conflicts %v): want the object of its serial, and the three told", bound["P"], bound["Q"], bound["R"], conflicts)
 	}
 }
+
+// [REQ-2057]
+func TestIdnARecordWhoseOnlyKeyIsNobodysIsLeftAndTheLineOfTheKeyIsTakenAway(t *testing.T) {
+	// B and X are one object by the uuid u2; then D claims u2 with another serial number: u2 is nobody's (ADR-0266 decision 2.4), X has no key left and is unresolved, B
+	// and D are objects by their serial numbers, the three are told and no line of u2 stays
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	first := []string{"B,sn2,Zorvane,u2", "X,,Zorvane,u2"}
+	l1, _ := idnPipelineWith(s, t, idnServers(first...), rdfT0, 3, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l1)
+	lines := func() int {
+		return s.e.count(t, idnfKG(`SELECT count(*) FROM KG.object_key`, s.ref.KGNo))
+	}
+	if lines() != 2 {
+		t.Fatalf("%d lines after the first run", lines())
+	}
+	_, counts := idnPipelineWith(s, t, idnServers(append(first, "D,snD,Zorvane,u2")...), rdfT0.Add(time.Hour), 4, 0, 0, 0, 0)
+	told := s.e.text(t, idnfKG(`SELECT string_agg(DISTINCT c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
+	left := s.e.text(t, idnfKG(`SELECT coalesce(string_agg(c.key, ' '), '') FROM KG.calc_ref r JOIN KG.calc_record c ON c.rid = r.rid WHERE r.role = 1 AND r.target_no IS NULL`, s.ref.KGNo))
+	if told != "B D X" || left != "X" {
+		t.Errorf("told %q, left %q: %+v", told, left, counts)
+	}
+	idnApply(s, t)
+	if lines() != 2 {
+		t.Errorf("%d lines: want the two serial numbers and no uuid", lines())
+	}
+}
