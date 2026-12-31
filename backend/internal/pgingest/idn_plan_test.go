@@ -60,6 +60,8 @@ type idnRead struct {
 type idnPlans struct {
 	most map[string]*idnRead
 	seen int
+	// all is the rows every statement of the run read, of every unit.
+	all float64
 }
 
 func (p *idnPlans) idnHook(tx *sql.Tx, what, query string, args []any) {
@@ -112,6 +114,9 @@ func (p *idnPlans) idnHook(tx *sql.Tx, what, query string, args []any) {
 		walk(t.Plan)
 	}
 	p.seen++
+	for _, n := range read.rows {
+		p.all += n
+	}
 	old := p.most[what]
 	if old == nil {
 		p.most[what] = read
@@ -154,6 +159,14 @@ func idnScaled(t *testing.T, n, size int, explain bool) (map[string]*idnRead, ti
 
 // idnScaledWith is idnScaled with the rows of the source made by rows (the records, whether the second run has the new ones, the tag).
 func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool, func(int) string) string) (map[string]*idnRead, time.Duration, ingest.IdentifyCounts) {
+	t.Helper()
+	plans := &idnPlans{most: map[string]*idnRead{}}
+	took, counts := idnScaledInto(t, n, size, explain, rows, plans)
+	return plans.most, took, counts
+}
+
+// idnScaledInto is idnScaledWith with what the second run read noted in plans.
+func idnScaledInto(t *testing.T, n, size int, explain bool, rows func(int, bool, func(int) string) string, plans *idnPlans) (time.Duration, ingest.IdentifyCounts) {
 	t.Helper()
 	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
 	texts := func(rows string) pgiTexts {
@@ -200,7 +213,6 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 	mark = idnNow.Now()
 	s.e.exec(t, `VACUUM ANALYZE`)
 	t.Logf("vacuum: %v", idnNow.Now().Sub(mark))
-	plans := &idnPlans{most: map[string]*idnRead{}}
 	if explain {
 		s.e.st.identSeen = plans.idnHook
 		defer func() { s.e.st.identSeen = nil }()
@@ -213,7 +225,7 @@ func idnScaledWith(t *testing.T, n, size int, explain bool, rows func(int, bool,
 	}
 	start := idnNow.Now()
 	_, counts := run(rows(n, true, tag), rdfT0.Add(time.Hour), size)
-	return plans.most, idnNow.Now().Sub(start), counts
+	return idnNow.Now().Sub(start), counts
 }
 
 // idnCheckReads holds what a unit of the second run read, in the larger source, to what the same unit read in the smaller one.
