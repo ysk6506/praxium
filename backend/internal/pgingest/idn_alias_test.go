@@ -3,6 +3,7 @@ package pgingest
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,8 +63,14 @@ func TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWha
 		if counts.NewObjects != 4 {
 			t.Errorf("run %d: %+v", run, counts)
 		}
-		if n := s.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".calc_problem p JOIN "s_%d".calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict' AND c.key = 'E'`, s.ref.KGNo, s.ref.KGNo)); n != 1 {
-			t.Errorf("run %d: the conflict of E is told %d times", run, n)
+		// every refused join is told (ADR-0266 decision 2.4), of the record that lost the key and of no other. The keys are joined in the order of the model and of
+		// their signatures, so u2 goes to D although B had it, and u1 to L1 although A had it; the second keys of the records listed stand for another object or for none
+		lost := s.e.text(t, idnfKG(`SELECT string_agg(c.key, ' ' ORDER BY c.key) FROM KG.calc_record c JOIN KG.calc_key k ON k.rid = c.rid AND k.key_ord = 1 `+
+			`JOIN KG.calc_ref r ON r.rid = c.rid AND r.role = 1 LEFT JOIN KG.calc_newkey n USING (type_no, sig_hash) LEFT JOIN KG.object_key o ON o.type_no = k.type_no `+
+			`AND o.sig_hash = k.sig_hash WHERE coalesce(n.obj_no, o.obj_no) IS DISTINCT FROM r.target_no`, s.ref.KGNo))
+		told := s.e.text(t, idnfKG(`SELECT string_agg(c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
+		if lost != "A B E F H L2" || told != lost {
+			t.Errorf("run %d: the records that lost their second key are %q and the ones told are %q", run, lost, told)
 		}
 		idnUndo(s, t, l)
 	}
@@ -79,4 +86,9 @@ func idnReversed(rows []string) []string {
 
 func idnRotated(rows []string, n int) []string {
 	return append(append([]string{}, rows[n:]...), rows[:n]...)
+}
+
+// idnfKG writes the schema of the KG in a statement.
+func idnfKG(query string, kgNo int64) string {
+	return strings.ReplaceAll(query, "KG.", fmt.Sprintf(`"s_%d".`, kgNo))
 }
