@@ -14,6 +14,9 @@ touches_protected:
   - docs/design-docs/adr/0265-merge-split-and-upgrade-end-with-the-kg-that-a-build-from-nothing-would-give-by-computing-the-affected-range-again.md
   - docs/product-specs/requirements-ingestion.md
   - docs/product-specs/requirements-model-storage.md
+amends_tests:
+  - go:backend/internal/pgschema::TestControlReservesThePartitionPrefix
+test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다.
 updates_docs:
   - docs/design-docs/ingestion-at-scale-identity.md
   - docs/design-docs/definitions.md
