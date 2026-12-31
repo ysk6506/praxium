@@ -20,6 +20,7 @@ var generatorAdditions = map[int]func(schema string, old Manifest) ([]Step, erro
 	14: func(schema string, _ Manifest) ([]Step, error) { return diffSteps(schema), nil },
 	15: func(schema string, _ Manifest) ([]Step, error) { return seatOrderSteps(schema), nil },
 	16: func(string, Manifest) ([]Step, error) { return nil, nil },
+	17: func(schema string, _ Manifest) ([]Step, error) { return recordKeySteps(schema), nil },
 }
 
 // oldestFollowed is the oldest generator version whose schemas a newer version follows. Version 1 was made by a
@@ -227,6 +228,17 @@ func diffSteps(schema string) []Step { return besideSteps(schema, diffTableDefs(
 // it is made beside the others (no table that is there is altered, REQ-680), the step can be run twice, and a schema that has no
 // computation tables is left as it is. It needs no index besides its key.
 func seatOrderSteps(schema string) []Step { return besideSteps(schema, seatOrderTableDefs(), nil) }
+
+// recordKeySteps is what generator version 17 adds (ADR-0266): the copy of the keys of the records, which is kept between runs, and the table of the memory a run
+// computes. They are made beside the others, and each step can be run twice.
+func recordKeySteps(schema string) []Step {
+	d := recordKeyDef()
+	steps := []Step{{Phase: InTx, What: WhatTable, Name: d.Name, SQL: strings.Replace(d.sql(schema), "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)}}
+	for _, x := range recordKeyIndexDefs() {
+		steps = append(steps, Step{Phase: InTx, What: WhatIndex, Name: x.Name, SQL: createIfNotExists(x.sql(schema, false))})
+	}
+	return append(steps, besideSteps(schema, []tableDef{calcMemoryDef()}, nil)...)
+}
 
 // createIfNotExists is the statement of an index made to be run again.
 func createIfNotExists(sql string) string {

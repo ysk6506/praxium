@@ -17,6 +17,9 @@ const (
 	// retired once nothing stands under it (the old flow's "once on, always on", ADR-0118). It is a table beside the registry of the
 	// objects and not a column of it, so that adjusting an older KG makes a table and does not take the registry from a reader.
 	TableObjectRetire = "object_retire"
+	// TableRecordKey keeps, for every record and feed, the keys it gave when the computation was last applied, its hash (the same in every KG), and the object it was
+	// under before a merge moved it: the input of the identification of a record that cannot be read again, and the memory of the ids (ADR-0266 decisions 3 and 8).
+	TableRecordKey = "record_key"
 
 	// Staged, one set per source (a partition per source of each, see SourceTables).
 	TableStageRecord = "stage_record"
@@ -416,9 +419,18 @@ func ComputeTables() []string {
 		TableCalcRecord, TableCalcWait, TableCalcOwner, TableCalcKey, TableCalcEnd, TableCalcClaim, TableCalcBind, TableCalcNewKey,
 		TableCalcDropped, TableCalcObject, TableCalcSlot, TableCalcLabel, TableCalcKLabel, TableCalcAsk, TableCalcNewObj, TableCalcXKey, TableStageObject, TableStageLink, TableStageVolat, TableStageIdent,
 		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan,
-		TableCalcSeatLink, TableIngestDiff,
+		TableCalcSeatLink, TableCalcMemory, TableIngestDiff,
 	}
 }
+
+// TableCalcMemory is what the identification of a run says each record and feed was under before a merge.
+const TableCalcMemory = "calc_memory"
+
+// The columns of the copy of the keys.
+const (
+	ColRecHash  = "rec_hash"
+	ColBeforeNo = "before_no"
+)
 
 // SourceTables lists the tables that have a partition per source: the raw records, which stay, and the four
 // that a source is received into, which are emptied when its run ends or is discarded.

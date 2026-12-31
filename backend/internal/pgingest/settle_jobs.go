@@ -42,13 +42,17 @@ func (r *stlRun) refsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 		{"write the problems the receiving found", stlReceivedSQL, &st.Counts.Received, []any{lo, hi, nos, ids, r.srcNo}},
 		{"take away the references the run wrote again", stlRefsGoneSQL, &st.Counts.RefsDeleted, []any{lo, hi}},
 		{"write the references the run computed", stlRefsSQL, &st.Counts.Refs, []any{lo, hi}},
+		{"take away the keys the run made again", stlKeysGoneSQL, nil, []any{lo, hi}},
+		{"keep the keys the run made", stlKeysSQL, nil, []any{lo, hi}},
 	}
 	for _, s := range steps {
 		n, err := r.exec(ctx, tx, s.what, s.query, s.args...)
 		if err != nil {
 			return false, err
 		}
-		*s.count += n
+		if s.count != nil {
+			*s.count += n
+		}
 	}
 	st.Cur = hi
 	if last {
@@ -104,7 +108,9 @@ func (r *stlRun) rawBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		*s.count += n
+		if s.count != nil {
+			*s.count += n
+		}
 	}
 	st.Cur = hi
 	return last, nil

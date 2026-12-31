@@ -17,7 +17,7 @@ func (r *stlRun) q(query string) string {
 	isLink, isFeed := pgschema.ProblemDefIsLinkSQL("p.def_no"), pgschema.ProblemDefIsFeedSQL("p.def_no")
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{cref}", r.t(pgschema.TableCalcRef), "{cprob}", r.t(pgschema.TableCalcProblem), "{cend}", r.t(pgschema.TableCalcEnd),
-		"{rref}", r.t(pgschema.TableRecordRef), "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
+		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
 		"{rawp}", r.t(pgschema.SourcePartition(pgschema.TableRawRecord, r.srcNo)), "{wait}", r.t(pgschema.TableRecordWait), "{cwait}", r.t(pgschema.TableCalcWait),
 		"{stobj}", r.t(pgschema.TableStageObject), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
 		"{EXP}", stlNum(pgschema.CalcWhyExpanded), "{CHG}", stlNum(pgschema.CalcWhyChanged), "{NEW}", stlNum(pgschema.CalcWhyNew), "{CLOSED}", stlNum(pgschema.CalcWhyClosed),
@@ -107,6 +107,20 @@ var (
 	stlRefsSQL = "WITH " + stlRecs + " INSERT INTO {rref} (src_no, dataset_no, key, role, def_no, sub, lookup_hash, target_no, state, retirable) " +
 		"SELECT r.src_no, r.dataset_no, r.key, y.role, y.def_no, y.sub, y.lookup_hash, y.target_no, y.state, y.retirable FROM r " +
 		"CROSS JOIN LATERAL (SELECT y.* FROM {cref} y WHERE y.rid = r.rid OFFSET 0) y WHERE r.why <> {CLOSED}"
+
+	// stlKeysGoneSQL takes away the copy of the keys of a record the run closed, and of a feed the run made keys of again.
+	stlKeysGoneSQL = "WITH " + stlRecs + " DELETE FROM {rkey} WHERE ctid = ANY(ARRAY(SELECT p.at FROM r" + stlLinesOf("{rkey}", "x.feed_no") +
+		" WHERE r.why = {CLOSED} OR r.received OR " + stlHas("{ckey} y", "y.rid = r.rid AND y.feed_no = p.feed_no") + "))"
+
+	// stlKeysSQL keeps the keys the run made of the records that are open, the hash that names the record in every KG (the source, the dataset, the original key) and the
+	// object it was under before a merge (ADR-0266).
+	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, rec_hash, before_no) " +
+		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.cand_ref, k.anc_types, k.anc_sigs, " +
+		"substring(sha256(convert_to(s.source_id || chr(31) || d.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
+		"JOIN {ds} d ON d.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
+		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +
+		"LEFT JOIN LATERAL (SELECT x.before_no FROM {cmem} x WHERE x.rid = r.rid AND x.feed_no = k.feed_no LIMIT 1) m ON true " +
+		"WHERE r.why <> {CLOSED} AND NOT k.held"
 
 	// stlProblemsSQL writes the problems the run computed of the records that are open, a range of the blocks of calc_problem at a time.
 	stlProblemsSQL = "INSERT INTO {rprob} (src_no, dataset_no, key, def_no, field, kind, reason) SELECT c.src_no, c.dataset_no, c.key, p.def_no, p.field, p.kind, p.reason " +

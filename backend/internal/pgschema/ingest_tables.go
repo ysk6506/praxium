@@ -72,12 +72,38 @@ func permanentIngestDefs() []tableDef {
 			col(ColField, "text NOT NULL DEFAULT ''"), kindCheck(), col(ColReason, "text NOT NULL"),
 		}},
 		objectRetireDef(),
+		recordKeyDef(),
 	}
 }
 
 // objectRetireDef is the table of the objects that are held to retire for good (ADR-0118): the number of the object is its key.
 func objectRetireDef() tableDef {
 	return tableDef{Name: TableObjectRetire, With: vacuumBig, Cols: []string{col(ColObjNo, "bigint NOT NULL PRIMARY KEY")}}
+}
+
+// recordKeyDef is the copy of the keys (TableRecordKey): a row for each key of a record and feed.
+func recordKeyDef() tableDef {
+	return tableDef{Name: TableRecordKey, With: vacuumBig, Cols: []string{
+		col(ColSrcNo, typeSrc), col(ColDatasetNo, typeInt), col(ColKey, typeKeyText), col(ColFeedNo, typeInt), col(ColKeyOrd, typeSmall),
+		col(ColTypeNo, typeSmall), col(ColSigHash, typeHash16), col(ColCandRef, `text COLLATE "C"`), col(ColAncTypes, "smallint[]"), col(ColAncSigs, "bytea[]"),
+		col(ColRecHash, typeHash16), col(ColBeforeNo, "bigint"),
+		"PRIMARY KEY (" + strings.Join([]string{ColSrcNo, ColDatasetNo, ColKey, ColFeedNo, ColKeyOrd}, ", ") + ")",
+	}}
+}
+
+// calcMemoryDef is the table of what a run says of the objects before a merge (TableCalcMemory).
+func calcMemoryDef() tableDef {
+	return tableDef{Name: TableCalcMemory, Cols: []string{
+		col(ColRid, typeBig), col(ColFeedNo, typeInt), col(ColBeforeNo, "bigint"), "PRIMARY KEY (" + ColRid + ", " + ColFeedNo + ")",
+	}}
+}
+
+// recordKeyIndexDefs are the indexes the copy of the keys is read by: the records that give a key, and the record a decision names.
+func recordKeyIndexDefs() []indexDef {
+	return []indexDef{
+		{Name: "record_key_sig", Table: TableRecordKey, Expr: ColTypeNo + ", " + ColSigHash},
+		{Name: "record_key_rec", Table: TableRecordKey, Expr: ColRecHash},
+	}
 }
 
 // receiveTableDefs are the tables a source is received into, one partition per source. A page gives all its rows
@@ -124,6 +150,7 @@ func computeTableDefs() []tableDef {
 	defs = append(defs, isolateTableDefs()...)
 	defs = append(defs, diffTableDefs()...)
 	defs = append(defs, seatOrderTableDefs()...)
+	defs = append(defs, calcMemoryDef())
 	return append(defs, ingestDiffDef())
 }
 
@@ -394,6 +421,7 @@ func ingestIndexDefs() []indexDef {
 		// takes the last row of a key by the place.
 		stageRecordKeyIndex(),
 	}
+	out = append(out, recordKeyIndexDefs()...)
 	return append(append(append(append(out, identifyIndexDefs()...), recomputeIndexDefs()...), linkIndexDefs()...), isolateIndexDefs()...)
 }
 
