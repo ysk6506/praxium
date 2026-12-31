@@ -504,7 +504,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "merge_value_differs (a value lost to another), decision_contradicted (a pair decided to be different has a strong key in common now) or merge_refused (the merge was refused, location says why).",
+            "description": "merge_value_differs (a value lost to another), decision_contradicted (a pair decided to be different has a strong key in common now) or merge_refused (a merge was refused, or the decision could not be applied to the objects as decided; location says why, such as parent_merged, records, object_frozen, no_place or check_records, and a decision that is applied may have it too).",
             "enum": ["merge_value_differs", "decision_contradicted", "merge_refused"]
           },
           "location": {

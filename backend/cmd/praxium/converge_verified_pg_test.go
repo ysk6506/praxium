@@ -206,7 +206,7 @@ func TestCvgChildrenOfAMergedParentAreNotTakenApart(t *testing.T) {
 // [REQ-2026]
 func TestCvgABlockedDecisionSaysWhatToDo(t *testing.T) {
 	s, data := cvgStarted(t)
-	// b-1 and b-3 stand in two racks: the KG cannot hold them as one
+	// b-1 and b-3 stand in two racks
 	data.b[2].rack = "T2"
 	s.cvgPublish(*data)
 	s.cvgRun(t, "main", "src_b")
@@ -215,14 +215,16 @@ func TestCvgABlockedDecisionSaysWhatToDo(t *testing.T) {
 	s.splApplied(t, "merge", 1)
 	candidate := s.splCandidate(t, ids["a-1"], ids["b-3"])
 	s.splDecide(t, candidate, "same", ids["a-1"])
-	var answer string
-	splWait(t, "the decision is blocked", nil, func() bool {
+	// the number of links is no reason to keep two apart: the three are one, and the link that does not fit is a problem of the run (ADR-0266 decision 6)
+	splWait(t, "the decision is applied", nil, func() bool {
 		a := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", "")
-		answer = fmt.Sprint(irwAt(a.doc, "data", "problems"))
-		return irwAt(a.doc, "data", "apply_state") == "blocked"
+		return irwAt(a.doc, "data", "apply_state") == "applied"
 	})
-	if !strings.Contains(answer, "graph_cardinality") || !strings.Contains(answer, "fix:") {
-		t.Errorf("the problems of the blocked decision: %s", answer)
+	data.b[2].host = "h3-new.example.test"
+	s.cvgPublish(*data)
+	done := s.splRun(t, "src_b")
+	if !strings.Contains(done.text, `"cardinality"`) {
+		t.Errorf("the report of the run does not tell the link that does not fit: %s", done.text)
 	}
 }
 

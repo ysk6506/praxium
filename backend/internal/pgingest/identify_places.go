@@ -127,15 +127,15 @@ func (f placeFinder) firstOfRecord(hits []placeHit, typ int, feed string) []plac
 	return out
 }
 
-// found are the hits of every object of the rows.
-func (f placeFinder) found(ctx context.Context, rows []identRow) (map[string][]placeHit, error) {
+// found are the hits of every object of the rows, and of the representative records of the rows by their hash.
+func (f placeFinder) found(ctx context.Context, rows []identRow) (map[string][]placeHit, map[string][]placeHit, error) {
 	var objects []string
 	for _, row := range rows {
 		objects = append(objects, row.Sides[0].Object, row.Sides[1].Object)
 	}
 	natural, err := f.hits(ctx, "find the places of the objects of the decisions by their ids", naturalHitsSQL, textArray(objects))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[string][]placeHit{}
 	add := map[string][]placeHit{}
@@ -143,10 +143,12 @@ func (f placeFinder) found(ctx context.Context, rows []identRow) (map[string][]p
 		add[u.side.Object] = ofType(natural[u.side.Object], u.typ)
 	}
 	addPlaces(out, add)
-	if err := f.byRecords(ctx, rows, out); err != nil {
-		return nil, err
+	records, err := f.records(ctx, rows)
+	if err != nil {
+		return nil, nil, err
 	}
-	return out, f.byKeys(ctx, rows, out)
+	f.byRecords(rows, records, out)
+	return out, records, f.byKeys(ctx, rows, out)
 }
 
 // unplacedSide is a side of a row that has no place yet, with the type of the row.
@@ -174,30 +176,31 @@ func addPlaces(out, found map[string][]placeHit) {
 	}
 }
 
-// byRecords finds the places of the sides that have none by their representative records.
-func (f placeFinder) byRecords(ctx context.Context, rows []identRow, out map[string][]placeHit) error {
-	sides := unplaced(rows, out)
+// records are the hits of the representative records of every side of the rows, by the hash of the record.
+func (f placeFinder) records(ctx context.Context, rows []identRow) (map[string][]placeHit, error) {
 	var hashes []string
-	for _, u := range sides {
-		for _, p := range u.side.Records {
-			hashes = append(hashes, `\x`+p.Hash)
+	for _, row := range rows {
+		for _, side := range row.Sides {
+			for _, p := range side.Records {
+				hashes = append(hashes, `\x`+p.Hash)
+			}
 		}
 	}
 	if len(hashes) == 0 {
-		return nil
+		return nil, nil
 	}
-	hits, err := f.hits(ctx, "find the places of the objects of the decisions by their records", recordHitsSQL, textArray(hashes))
-	if err != nil {
-		return err
-	}
+	return f.hits(ctx, "find the places of the objects of the decisions by their records", recordHitsSQL, textArray(hashes))
+}
+
+// byRecords finds the places of the sides that have none by their representative records.
+func (f placeFinder) byRecords(rows []identRow, hits map[string][]placeHit, out map[string][]placeHit) {
 	add := map[string][]placeHit{}
-	for _, u := range sides {
+	for _, u := range unplaced(rows, out) {
 		for _, p := range u.side.Records {
 			add[u.side.Object] = append(add[u.side.Object], f.firstOfRecord(hits[p.Hash], u.typ, p.Feed)...)
 		}
 	}
 	addPlaces(out, add)
-	return nil
 }
 
 // byKeys finds the places of the sides that have none still by the keys the decision keeps of them.
@@ -308,8 +311,12 @@ func (r *identRun) places(ctx context.Context, tx *sql.Tx) error {
 	if err := r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey); err != nil {
 		return err
 	}
-	found, err := r.placeFinder(tx).found(ctx, st.Decisions)
+	found, records, err := r.placeFinder(tx).found(ctx, st.Decisions)
 	if err != nil {
+		return err
+	}
+	st.NoPlace, st.Check = toBeSeen(st.Decisions, found, records)
+	if err := r.differs(ctx, tx); err != nil {
 		return err
 	}
 	rows, against := placeRowsOf(st.Decisions, placesOf(found))

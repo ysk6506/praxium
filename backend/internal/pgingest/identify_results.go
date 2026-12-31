@@ -3,9 +3,12 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -17,6 +20,7 @@ import (
 const (
 	resultApplied      = "applied"
 	resultContradicted = "decision_contradicted"
+	resultBlocked      = "blocked"
 )
 
 // pairOfRow is the pair of the objects of a row, the smaller id first.
@@ -75,11 +79,15 @@ func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []
 	return due, withdrawn, nil
 }
 
+// keptDiffersSQL is what stays of the problems of a result that is computed again under the same row: the values that differed when the two became one.
+const keptDiffersSQL = "EXCLUDED.problems || CASE WHEN dup_result.row_hash = EXCLUDED.row_hash AND EXCLUDED.state = 'applied' AND NOT EXCLUDED.problems @> '[{\"kind\":\"merge_value_differs\"}]'::jsonb " +
+	"THEN COALESCE((SELECT jsonb_agg(p) FROM jsonb_array_elements(dup_result.problems) p WHERE p->>'kind' = 'merge_value_differs'), '[]'::jsonb) ELSE '[]'::jsonb END"
+
 const putResultsSQL = "INSERT INTO dup_result (kg_id, type_id, obj_a, obj_b, row_hash, set_no, state, problems, updated_at) " +
-	"SELECT $1, u.t, u.a, u.b, u.h, $2, u.s, '[]'::jsonb, now() FROM unnest($3::text::text[], $4::text::text[], $5::text::text[], $6::text::text[], $7::text::text[]) u(t, a, b, h, s) " +
+	"SELECT $1, u.t, u.a, u.b, u.h, $2, u.s, u.p::jsonb, now() FROM unnest($3::text::text[], $4::text::text[], $5::text::text[], $6::text::text[], $7::text::text[], $8::text::text[]) u(t, a, b, h, s, p) " +
 	"ON CONFLICT (kg_id, obj_a, obj_b) DO UPDATE SET type_id = EXCLUDED.type_id, row_hash = EXCLUDED.row_hash, set_no = EXCLUDED.set_no, state = EXCLUDED.state, " +
-	"problems = CASE WHEN dup_result.row_hash IN ('', EXCLUDED.row_hash) THEN dup_result.problems ELSE '[]'::jsonb END, updated_at = now() " +
-	"WHERE dup_result.set_no <= EXCLUDED.set_no AND (dup_result.row_hash, dup_result.state, dup_result.set_no) IS DISTINCT FROM (EXCLUDED.row_hash, EXCLUDED.state, EXCLUDED.set_no)"
+	"problems = " + keptDiffersSQL + ", updated_at = now() " +
+	"WHERE dup_result.set_no <= EXCLUDED.set_no AND (dup_result.row_hash, dup_result.state, dup_result.set_no, dup_result.problems) IS DISTINCT FROM (EXCLUDED.row_hash, EXCLUDED.state, EXCLUDED.set_no, " + keptDiffersSQL + ")"
 
 const dropResultsSQL = "DELETE FROM dup_result d USING unnest($3::text::text[], $4::text::text[]) u(a, b) WHERE d.kg_id = $1 AND d.set_no <= $2 AND d.obj_a = u.a AND d.obj_b = u.b"
 
@@ -127,7 +135,11 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 	if err != nil {
 		return err
 	}
-	var types, a, b, hashes, states []string
+	frozen, err := notKept(ctx, tx, st, q)
+	if err != nil {
+		return err
+	}
+	var types, a, b, hashes, states, problems []string
 	seen := map[[2]string]bool{}
 	for _, row := range st.Decisions {
 		pair := pairOfRow(row)
@@ -135,14 +147,15 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 			continue
 		}
 		seen[pair] = true
-		state := resultApplied
-		if against[pair] {
-			state = resultContradicted
+		state, found := st.resultOf(pair, against, frozen)
+		raw, err := json.Marshal(found)
+		if err != nil {
+			return kernel.Wrap(kernel.CodeInternal, err, "write the problems of a decision")
 		}
-		types, a, b, hashes, states = append(types, row.TypeID), append(a, pair[0]), append(b, pair[1]), append(hashes, row.Hash), append(states, state)
+		types, a, b, hashes, states, problems = append(types, row.TypeID), append(a, pair[0]), append(b, pair[1]), append(hashes, row.Hash), append(states, state), append(problems, string(raw))
 	}
 	if len(a) > 0 {
-		if _, err := tx.ExecContext(ctx, putResultsSQL, kg, st.DecisionSet, textArray(types), textArray(a), textArray(b), textArray(hashes), textArray(states)); err != nil {
+		if _, err := tx.ExecContext(ctx, putResultsSQL, kg, st.DecisionSet, textArray(types), textArray(a), textArray(b), textArray(hashes), textArray(states), textArray(problems)); err != nil {
 			return dbErr(err, "write the results of the decisions")
 		}
 	}
@@ -167,6 +180,6 @@ func (r *stlRun) results(ctx context.Context, tx *sql.Tx) error {
 	if !r.ident.Told {
 		return nil
 	}
-	names := strings.NewReplacer("{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent))
+	names := strings.NewReplacer("{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{rref}", r.t(pgschema.TableRecordRef), "{IDENT}", strconv.Itoa(int(pgschema.RefRoleIdentity)))
 	return putResults(ctx, tx, r.kgID, r.ident, names.Replace)
 }

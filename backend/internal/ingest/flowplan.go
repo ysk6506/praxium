@@ -3,6 +3,7 @@ package ingest
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -208,11 +209,32 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 
 // identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
-	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions, DecisionsKnown: b.decisionsKnown}
+	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions, DecisionsKnown: b.decisionsKnown, PropertyNames: b.decidedProperties()}
 	if !full {
 		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
 	}
 	return st
+}
+
+// decidedProperties names the values of the types the decisions are about, by "typeNo.attrNo".
+func (b *PlanBundle) decidedProperties() map[string]string {
+	types := map[int]bool{}
+	for _, x := range b.exceptions {
+		types[x.TypeNo] = true
+	}
+	if len(types) == 0 {
+		return nil
+	}
+	reg, out := b.first().reg, map[string]string{}
+	for _, t := range reg.ObjectTypes() {
+		if !types[t.TypeNo] {
+			continue
+		}
+		for _, p := range reg.EffectiveProperties(t.ID) {
+			out[strconv.Itoa(t.TypeNo)+"."+strconv.Itoa(p.AttrNo)] = p.Name
+		}
+	}
+	return out
 }
 
 // keyLinksOf is the link definitions of the plans that find their end by a key of the To side, by source (IdentifyStart.KeyLinks): the ones of

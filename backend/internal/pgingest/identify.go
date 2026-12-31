@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,6 +81,12 @@ type identState struct {
 	Due         [][2]string `json:"due,omitempty"`
 	Withdrawn   [][2]string `json:"withdrawn,omitempty"`
 	Against     [][2]string `json:"against,omitempty"`
+	// NoPlace are the pairs of the rows with an object this KG has nothing of, Check the ones whose representative records give none of the keys of their object, and
+	// Differs the values the two objects of a decision of same have differently before they are one (identify_report.go). PropertyNames names those values.
+	NoPlace       [][2]string       `json:"no_place,omitempty"`
+	Check         [][2]string       `json:"check,omitempty"`
+	Differs       []identDiffer     `json:"differs,omitempty"`
+	PropertyNames map[string]string `json:"property_names,omitempty"`
 	// Places are the rows of calc_place (identify_places.go), and Rank the rank of candidates the round gives ids from.
 	Places   int            `json:"places,omitempty"`
 	Rank     int            `json:"rank,omitempty"`
@@ -219,23 +224,6 @@ func (r *identRun) dormantRef(alias string) string {
 		a + "role = " + strconv.Itoa(int(pgschema.RefRoleIdentity)) + " END))"
 }
 
-// ownFeedGiven refuses an identification that is given no feed of the run's own source. The turn of the decisions has none: it reads no source (ADR-0266
-// decision 7).
-func ownFeedGiven(ctx context.Context, tx *sql.Tx, runNo, srcNo int64, feeds []ingest.IdentifyFeed) error {
-	if slices.ContainsFunc(feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == srcNo }) {
-		return nil
-	}
-	var id string
-	err := tx.QueryRowContext(ctx, "SELECT "+pgschema.ColSourceID+" FROM "+pgschema.TableSourceState+" WHERE "+pgschema.ColSrcNo+" = $1", srcNo).Scan(&id)
-	switch {
-	case err != nil && !isNoRows(err):
-		return dbErr(err, "read the source of the run")
-	case id == ingest.DecisionSourceID:
-		return nil
-	}
-	return kernel.Errorf(kernel.CodeInvalidValue, "the identification of the run %d is given no feed of its own source %d", runNo, srcNo)
-}
-
 // BeginIdentify starts the identification: see ingest.Identifier.
 func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start ingest.IdentifyStart) error {
 	if err := start.Validate(); err != nil {
@@ -276,7 +264,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), PropertyNames: start.PropertyNames, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
 		if err := st.askDue(ctx, tx, run.kgID, start); err != nil {

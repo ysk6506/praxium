@@ -10,6 +10,9 @@ const (
 
 // refusalFixes are the sentences of the reasons a merge or a split is refused with (the location of merge_refused).
 var refusalFixes = map[string]string{
+	"object_frozen":          "One of the two objects has no record the computation can read, so it is neither closed nor split. Read the source that reports it again, or take the decision back.",
+	"no_place":               "This KG has no record of one of the two objects, so the decision has nothing to join or keep apart here. Read the source that reports it, or take the decision back if it is gone for good.",
+	"check_records":          "The records the decision was made on give none of the keys the object had then: the row may stand for another thing now, or its key was corrected. Read the candidate and decide again.",
 	"graph_cardinality":      "The merged object would have more links of one type than the model allows (for example one server in two racks). Correct the link in the source that is wrong, or decide the pair is different.",
 	"graph_identifier_taken": "An identifier of one of the two names a third object now. Correct the identifier in the source that is wrong, read that source again, and ask for a scan of the type again.",
 	"graph_binding_missing":  "The model allows no such link for the merged object. Change the link in the source or the mapping, or decide the pair is different.",
