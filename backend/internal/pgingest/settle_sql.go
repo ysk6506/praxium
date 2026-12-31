@@ -126,10 +126,11 @@ var (
 
 	// stlKeyParentsSQL finds again the parents of the copies of the keys that stand under an object the run moved records from (ADR-0266): the parents merged or one
 	// was split, and a record under it that the run did not read keeps the number of the object its parent was. The types the copy has keys of are found one after
-	// another by the index, and the keys under an object by it.
+	// another by the index, and the keys under the objects
+	// all at once for each type: nothing measures how many keys stand under one object, and a look for each object was planned as a read of the whole copy each.
 	stlKeyParentsSQL = "WITH RECURSIVE t(type_no) AS (SELECT min(type_no) FROM {rkey} UNION ALL SELECT (SELECT min(x.type_no) FROM {rkey} x WHERE x.type_no > t.type_no) " +
-		"FROM t WHERE t.type_no IS NOT NULL), under AS (SELECT y.* FROM (SELECT DISTINCT obj_no FROM {move}) o CROSS JOIN t CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
-		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = t.type_no AND z.ctx_no = o.obj_no OFFSET 0) y), " +
+		"FROM t WHERE t.type_no IS NOT NULL), under AS (SELECT y.* FROM t CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
+		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = t.type_no AND z.ctx_no = ANY(ARRAY(SELECT obj_no FROM {move})) OFFSET 0) y), " +
 		"p AS (SELECT k.src_no, k.dataset_no, k.key, k.feed_no, k.key_ord, {PARENT} AS ctx_no FROM under k{CHAIN}) " +
 		"UPDATE {rkey} u SET ctx_no = p.ctx_no FROM p WHERE u.src_no = p.src_no AND u.dataset_no = p.dataset_no AND u.key = p.key AND u.feed_no = p.feed_no " +
 		"AND u.key_ord = p.key_ord AND u.ctx_no IS DISTINCT FROM p.ctx_no"
