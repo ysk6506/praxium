@@ -70,6 +70,8 @@ func mvNew(t *testing.T, w mvWorld) *mvKG {
 	t.Helper()
 	s := rdfNew(t, pgiPlan(t, mvSource, mvMapping))
 	k := &mvKG{s: s, v: flwServerOf(s, t, "server-a", nil), no: map[string]int64{}}
+	// a row of the difference for each chunk of the apply, so that the two rows of a line that moves are never written together
+	k.v.sizes.ChunkRows = 1
 	k.run(t, w, nil)
 	for _, line := range k.list(t, `SELECT name || '=' || obj_no FROM {k}.object`) {
 		name, no, _ := strings.Cut(line, "=")
@@ -363,6 +365,21 @@ func TestMvAMergeADecisionOfSameAsksForSaysSo(t *testing.T) {
 			fmt.Sprintf(`[{"type":%d,"a":"%s","b":"%s","same":true}]`, idnServerTypeNo(t), sig("B"), sig("A")))
 	})
 	if events := strings.Join(k.events(t), "; "); !strings.HasPrefix(events, "merge B>A decision 3") {
+		t.Errorf("the events: %s", events)
+	}
+}
+
+// [REQ-2046]
+func TestMvAClosedIdThatComesBackWithNoKeyOfTheOtherIsToldToHaveComeBack(t *testing.T) {
+	k := mvNew(t, mvTwo())
+	w := mvTwo()
+	w.note = "2"
+	k.run(t, w, func(int64) { k.merge(t) })
+	// the record of B is B again, with no line of A and nothing that says a merge had brought it to A
+	k.exec(t, `UPDATE {k}.record_key SET before_no = NULL`)
+	w.note = "3"
+	k.run(t, w, func(int64) { k.bind(t, "ds_s", "B", "B", 0) })
+	if events := strings.Join(k.events(t), "; "); !strings.Contains(events, "revive B>B  0") {
 		t.Errorf("the events: %s", events)
 	}
 }
