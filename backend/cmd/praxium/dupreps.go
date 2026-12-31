@@ -73,30 +73,15 @@ func (k kindsDesk) withRecords(ctx context.Context, name string, body json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	added := false
-	var missing []string
-	for i := range doc.Rows {
-		row := &doc.Rows[i]
-		if old, had := held.Row(row.Pair[0], row.Pair[1]); had {
-			kept := duplicates.KeepRecords(row.Records, old.Records, row.Pair)
-			added = added || len(kept) != len(row.Records)
-			row.Records = kept
-		}
-		for _, object := range row.Pair {
-			if !slices.ContainsFunc(row.Records, func(r duplicates.ExceptionRecord) bool { return r.Object == object }) {
-				missing = append(missing, object)
-			}
-		}
-	}
-	slices.Sort(missing)
-	found, err := k.dups.recordsOf(ctx, slices.Compact(missing))
+	added := keepRecords(&doc, held)
+	found, err := k.dups.recordsOf(ctx, unrepresented(doc))
 	if err != nil {
 		return nil, err
 	}
 	for i := range doc.Rows {
 		row := &doc.Rows[i]
 		for _, object := range row.Pair {
-			if !slices.ContainsFunc(row.Records, func(r duplicates.ExceptionRecord) bool { return r.Object == object }) && len(found[object]) > 0 {
+			if !represented(*row, object) && len(found[object]) > 0 {
 				row.Records, added = append(row.Records, found[object]...), true
 			}
 		}
@@ -105,6 +90,39 @@ func (k kindsDesk) withRecords(ctx context.Context, name string, body json.RawMe
 		return body, nil
 	}
 	return doc.Marshal()
+}
+
+// keepRecords gives the rows of the document the records the rows of the same pairs hold, and says whether a row got one.
+func keepRecords(doc *duplicates.ExceptionsDoc, held duplicates.ExceptionsDoc) bool {
+	added := false
+	for i := range doc.Rows {
+		row := &doc.Rows[i]
+		if old, had := held.Row(row.Pair[0], row.Pair[1]); had {
+			kept := duplicates.KeepRecords(row.Records, old.Records, row.Pair)
+			added = added || len(kept) != len(row.Records)
+			row.Records = kept
+		}
+	}
+	return added
+}
+
+// unrepresented are the objects of the rows that have no record in their row, each once.
+func unrepresented(doc duplicates.ExceptionsDoc) []string {
+	var missing []string
+	for _, row := range doc.Rows {
+		for _, object := range row.Pair {
+			if !represented(row, object) {
+				missing = append(missing, object)
+			}
+		}
+	}
+	slices.Sort(missing)
+	return slices.Compact(missing)
+}
+
+// represented says whether the row holds a record of the object.
+func represented(row duplicates.ExceptionRow, object string) bool {
+	return slices.ContainsFunc(row.Records, func(r duplicates.ExceptionRecord) bool { return r.Object == object })
 }
 
 // headExceptions is the document of the item name at the head of the definitions; empty when there is none.
