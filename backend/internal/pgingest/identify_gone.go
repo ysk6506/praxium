@@ -110,7 +110,7 @@ func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 		st.Lost += n
-		if err := r.widenRange(ctx, tx, widenFromSQL, st.Cur, min(hi, st.Cur2)); err != nil {
+		if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
 			return err
 		}
 		st.Cur = hi

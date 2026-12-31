@@ -11,16 +11,25 @@ import (
 
 // The records that share a key with a record of the run are records of the run (ADR-0266 decision 9): a refusal and a join are told only of records the run reads. The
 // records of the run are read a range at a time and each adds the records that hold one of its keys, which are read in their turn, so no unit reads more than its range and
-// what shares a key with it. A record the run was given starts this only with a key that is not kept of it, and then only with a record of two keys or more (which can join)
-// or a key that has no line in the index (which a disputed key has not): a key with a line that a record of one key gives joins nothing, and every record under one parent has it.
+// what shares a key with it. A record the run was given starts this with a key that has no line in the index (a key that is nobody's has none: who claims it is judged again),
+// or with a record of two keys or more that is not kept with it (which may join): a key with a line that a record of one key gives joins nothing, and every record under
+// one parent has such a key.
 // Only keys without a parent are followed here.
 
-// widenFromSQL are the keys of the records of a range the run was given that are not kept of them.
+// widenFromSQL are the keys of the records of a range the run was given that have no line or are new to a record that can join.
 const widenFromSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no FROM {key} y " +
 	"WHERE y.rid = c.rid AND y.anc_types IS NULL AND NOT y.held OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2 " +
-	"AND (EXISTS (SELECT 1 FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash) " +
-	"OR NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = 0 AND l.sig_hash = k.sig_hash)) " +
-	"AND NOT EXISTS (SELECT 1 FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash)"
+	"AND (NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = 0 AND l.sig_hash = k.sig_hash) " +
+	"OR (EXISTS (SELECT 1 FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash) " +
+	"AND NOT EXISTS (SELECT 1 FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash)))"
+
+// widenOldSQL are the kept keys of the records of a range that they give no more (a changed or closed record): what they shared them with is judged again without them, so
+// that a key that was nobody's goes back to the one that is left to claim it.
+const widenOldSQL = "SELECT y.type_no, y.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no FROM {rkey} y " +
+	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key AND y.anc_types IS NULL OFFSET 0) y WHERE c.rid > $1 AND c.rid <= $2 " +
+	"AND NOT EXISTS (SELECT 1 FROM {key} k WHERE k.rid = c.rid AND k.feed_no = y.feed_no AND k.sig_hash = y.sig_hash) " +
+	"AND (EXISTS (SELECT 1 FROM {rkey} o WHERE o.src_no = c.src_no AND o.dataset_no = c.dataset_no AND o.key = c.key AND o.feed_no = y.feed_no AND o.sig_hash <> y.sig_hash) " +
+	"OR NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = y.type_no AND l.ctx_no = 0 AND l.sig_hash = y.sig_hash))"
 
 // widenOnSQL are the kept keys of the records of a range that were added.
 const widenOnSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash FROM {rkey} y " +

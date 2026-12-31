@@ -197,7 +197,7 @@ func TestIdnARecordWhoseOnlyKeyIsNobodysIsLeftAndTheLineOfTheKeyIsTakenAway(t *t
 	if lines() != 2 {
 		t.Fatalf("%d lines after the first run", lines())
 	}
-	_, counts := idnPipelineWith(s, t, idnServers(append(first, "D,snD,Zorvane,u2")...), rdfT0.Add(time.Hour), 4, 0, 0, 0, 0)
+	l2, counts := idnPipelineWith(s, t, idnServers(append(first, "D,snD,Zorvane,u2")...), rdfT0.Add(time.Hour), 4, 0, 0, 0, 0)
 	told := s.e.text(t, idnfKG(`SELECT string_agg(DISTINCT c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
 	left := s.e.text(t, idnfKG(`SELECT coalesce(string_agg(c.key, ' '), '') FROM KG.calc_ref r JOIN KG.calc_record c ON c.rid = r.rid WHERE r.role = 1 AND r.target_no IS NULL`, s.ref.KGNo))
 	if told != "B D X" || left != "X" {
@@ -206,5 +206,22 @@ func TestIdnARecordWhoseOnlyKeyIsNobodysIsLeftAndTheLineOfTheKeyIsTakenAway(t *t
 	idnApply(s, t)
 	if lines() != 2 {
 		t.Errorf("%d lines: want the two serial numbers and no uuid", lines())
+	}
+	// the next run reads X again, which is unresolved: D still claims u2, so B and D are read with it and X stays unresolved
+	s.rdfSettle(t, l2)
+	claimed := []string{first[0], first[1], "D,snD,Zorvane,u2"}
+	l3, again := idnPipelineWith(s, t, idnServers(claimed...), rdfT0.Add(2*time.Hour), 4, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l3)
+	if lines() != 2 || again.Unresolved != 1 {
+		t.Errorf("with D still claiming u2: %d lines, %+v", lines(), again)
+	}
+	// D gives u2 no more: B and X, which are read for the key D gave, are one object with it
+	l4, _ := idnPipelineWith(s, t, idnServers(first[0], first[1], "D,snD,Zorvane,uD"), rdfT0.Add(3*time.Hour), 4, 0, 0, 0, 0)
+	bs := idnBounds(s, t)
+	idnApply(s, t)
+	s.rdfSettle(t, l4)
+	if lines() != 4 || idnRefOf(bs, "ds_s", "B") == "" || idnRefOf(bs, "ds_s", "X") != idnRefOf(bs, "ds_s", "B") {
+		t.Errorf("after D let go of u2: %d lines, B %q and X %q", lines(), idnRefOf(bs, "ds_s", "B"), idnRefOf(bs, "ds_s", "X"))
 	}
 }
