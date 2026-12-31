@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"cmp"
 	"encoding/binary"
 	"slices"
 	"strconv"
@@ -10,66 +11,68 @@ import (
 // The split of a group of records that share keys, when its keys have two values of a strong key (ADR-0266 decision 2.4, identdisputes.go).
 
 // JoinKey is one key of one pair (a record and a feed) of a group. Key is what names the key (the same text for the same key), Order the place of the key in the order of
-// the model, and Added says that a decision gave the key to the pair, not its record.
+// the model, and Added says that a decision gave the key to the pair, not its record. Apart are the sides of the decisions of different the key is on, each as the number
+// of the decision times two plus the side.
 type JoinKey struct {
 	Pair   int64
 	Key    string
 	Order  int
 	Strong bool
 	Added  bool
+	Apart  []int
 }
 
 // JoinGroup is the keys of the pairs of one group.
 type JoinGroup struct{ Keys []JoinKey }
 
-// GroupSplit is what the values that are nobody's make of a group: the keys taken from the pairs, the pairs that are told, the part each pair that keeps a key is of (the
+// GroupSplit is what the values that are nobody's and the decisions of different make of a group: the keys taken from the pairs because they are nobody's (Refused) or
+// because a decision keeps their object apart from the one of the pair (Parted), the pairs that are told of a value, the part each pair that keeps a key is of (the
 // smallest pair of its part) and the pairs left with none.
 type GroupSplit struct {
 	Refused []JoinKey
+	Parted  []JoinKey
 	Told    []int64
 	Parts   map[int64]int64
 	Bare    []int64
 }
 
 // SplitGroup judges the values of the keys the records of a group give and gives the parts of what is left. A key a decision gave a pair is not judged, and is taken away
-// with the rest when it is disputed.
+// with the rest when it is disputed. What is left of a group that holds both sides of a different is joined as ComputeGroups joins: the keys the decisions of same gave
+// first, then the keys of each record, one that would bring the two sides together left out.
 func SplitGroup(g JoinGroup) GroupSplit {
 	keys, names := joinKeys(g)
-	records, _ := joinRecordsOf(g, keys, names)
+	records, added := joinRecordsOf(g, keys, names)
 	found := findDisputes(records)
-	up, first := newGroupSets(map[KeyHash]GroupKey{}), map[int64]KeyHash{}
-	for sig := range names {
-		up.up[sig] = sig
-	}
-	byName := map[string]KeyHash{}
+	byName, byKey := map[string]KeyHash{}, map[KeyHash]GroupKey{}
 	for sig, name := range names {
-		byName[name] = sig
+		byName[name], byKey[sig] = sig, keys[joinSig{sig}]
 	}
+	w := &groupWork{keys: byKey, sides: joinSides(g, byName)}
+	w.records, _, _ = found.strip(records)
+	w.all = newGroupSets(byKey)
 	out := GroupSplit{Parts: map[int64]int64{}}
-	pairs := map[int64]bool{}
-	for _, k := range g.Keys {
-		pairs[k.Pair] = true
-		sig := byName[k.Key]
-		if found.keys[sig] {
-			out.Refused = append(out.Refused, JoinKey{Pair: k.Pair, Key: k.Key})
-			continue
-		}
-		if at, ok := first[k.Pair]; ok {
-			up.union(at, sig)
-			continue
-		}
-		first[k.Pair] = sig
-	}
+	first := w.joinPairs(g, byName, found.keys, added)
 	smallest := map[KeyHash]int64{}
 	for pair, sig := range first {
-		root := up.find(sig)
+		root := w.all.find(sig)
 		if m, ok := smallest[root]; !ok || pair < m {
 			smallest[root] = pair
 		}
 	}
+	pairs := map[int64]bool{}
+	for _, k := range g.Keys {
+		pairs[k.Pair] = true
+		sig := byName[k.Key]
+		switch at, ok := first[k.Pair]; {
+		case found.keys[sig]:
+			out.Refused = append(out.Refused, JoinKey{Pair: k.Pair, Key: k.Key})
+		case ok && w.all.find(at) != w.all.find(sig):
+			out.Parted = append(out.Parted, JoinKey{Pair: k.Pair, Key: k.Key})
+		}
+	}
 	for pair := range pairs {
 		if sig, ok := first[pair]; ok {
-			out.Parts[pair] = smallest[up.find(sig)]
+			out.Parts[pair] = smallest[w.all.find(sig)]
 		} else {
 			out.Bare = append(out.Bare, pair)
 		}
@@ -82,13 +85,68 @@ func SplitGroup(g JoinGroup) GroupSplit {
 	return out
 }
 
+// joinPairs joins the keys of the group and gives the first key of each pair: the keys a decision gave a pair to its first key, then the keys of the records.
+func (w *groupWork) joinPairs(g JoinGroup, byName map[string]KeyHash, disputed map[KeyHash]bool, added []joinAdded) map[int64]KeyHash {
+	first := map[int64]KeyHash{}
+	for i := range w.records {
+		r := &w.records[i]
+		if len(r.Keys) == 0 {
+			continue
+		}
+		slices.SortFunc(r.Keys, compareGroupKeys)
+		pair, _ := strconv.ParseInt(r.ID, 10, 64)
+		first[pair] = r.Keys[0].Sig
+	}
+	w.records = slices.DeleteFunc(w.records, func(r GroupRecord) bool { return len(r.Keys) == 0 })
+	slices.SortFunc(w.records, func(a, b GroupRecord) int { return cmp.Compare(a.ID, b.ID) })
+	for _, a := range added {
+		if disputed[a.sig] {
+			continue
+		}
+		if at, ok := first[a.pair]; ok {
+			w.all.union(at, a.sig)
+		} else {
+			first[a.pair] = a.sig
+		}
+	}
+	w.joinRecords()
+	return first
+}
+
+// joinSides are the two sides of every decision of different the keys of the group are on.
+func joinSides(g JoinGroup, byName map[string]KeyHash) []groupSides {
+	sides := map[int]*groupSides{}
+	var order []int
+	for _, k := range g.Keys {
+		for _, a := range k.Apart {
+			s, ok := sides[a/2]
+			if !ok {
+				s = &groupSides{}
+				sides[a/2], order = s, append(order, a/2)
+			}
+			if sig := byName[k.Key]; !slices.Contains(s.keys[a%2], sig) {
+				s.keys[a%2] = append(s.keys[a%2], sig)
+			}
+		}
+	}
+	slices.Sort(order)
+	out := make([]groupSides, len(order))
+	for i, n := range order {
+		out[i] = *sides[n]
+	}
+	return out
+}
+
 type joinSig struct{ Sig KeyHash }
 
 // joinKeys numbers the keys of a group in the order of the model, then of their names (the signature is at the end of a name).
 func joinKeys(g JoinGroup) (map[joinSig]GroupKey, map[KeyHash]string) {
 	byName := map[string]JoinKey{}
 	for _, k := range g.Keys {
-		byName[k.Key] = k
+		// the key as a record gives it, when one does: a key a decision gave has the place of another key of the pair
+		if old, ok := byName[k.Key]; !ok || old.Added {
+			byName[k.Key] = k
+		}
 	}
 	sorted := make([]JoinKey, 0, len(byName))
 	for _, k := range byName {

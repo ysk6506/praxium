@@ -29,7 +29,7 @@ func IdentifyFeedsOf(plans map[int64]*Plan) []IdentifyFeed {
 func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {
 	out := make([]IdentifyFeed, 0, len(p.feeds))
 	for _, fp := range p.feeds {
-		f := IdentifyFeed{SrcNo: srcNo, Feed: fp.index, TypeNo: fp.typ.TypeNo, Creates: fp.feed.CreatesObjects, Retires: fp.feed.CreatesObjects && fp.feed.RetiresObjects, NameCol: p.nameCell(fp)}
+		f := IdentifyFeed{SrcNo: srcNo, Feed: fp.index, ID: fp.feed.ID, TypeNo: fp.typ.TypeNo, Creates: fp.feed.CreatesObjects, Retires: fp.feed.CreatesObjects && fp.feed.RetiresObjects, NameCol: p.nameCell(fp)}
 		for ord := range fp.keys {
 			k := IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd, Strong: fp.keys[ord].strong}
 			for _, c := range fp.keys[ord].ctxs() {
@@ -214,10 +214,8 @@ func (k *PlanKeys) Answer(a AskRow) (Answer, error) {
 			return out, err
 		}
 	}
-	if objectName(pf.fp, views[pr.ids[pf.fp.feed.Dataset]].row, f.own) == "" {
-		out.Missing = true
-		return out, nil
-	}
+	// the key of a row with no name still has an id: it finds the object there is, and only a new object needs the name
+	out.Missing = objectName(pf.fp, views[pr.ids[pf.fp.feed.Dataset]].row, f.own) == ""
 	id, err := graph.NewObjectID(pf.fp.typ.ID, parts)
 	if err != nil {
 		return out, err

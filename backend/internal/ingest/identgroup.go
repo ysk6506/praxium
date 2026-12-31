@@ -132,6 +132,11 @@ func (w *groupWork) place() {
 			w.places[side.ID] = append(w.places[side.ID], w.placeOfSide(side, first)...)
 		}
 	}
+	w.parts()
+}
+
+// parts finds the two sides of every decision of different among the places.
+func (w *groupWork) parts() {
 	for _, d := range w.rows {
 		if d.Same {
 			continue

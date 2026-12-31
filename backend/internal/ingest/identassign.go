@@ -134,24 +134,7 @@ func (a *groupAssign) gather() {
 
 // markRoots gives each group the survivors of the trees of same (without the contradicted rows) that have a key in it.
 func (a *groupAssign) markRoots() {
-	up := map[string]string{}
-	for _, d := range a.w.rows {
-		if !d.Same || slices.Contains(a.w.contradicted, *pairOf(d)) {
-			continue
-		}
-		for _, side := range d.Sides {
-			if side.ID != d.Survivor {
-				up[side.ID] = d.Survivor
-			}
-		}
-	}
-	root := func(o string) string {
-		// the rows that are stored make a tree (decision 5); rows kept from before it may not, and a walk longer than the rows is a circle
-		for i := 0; i < len(up) && up[o] != ""; i++ {
-			o = up[o]
-		}
-		return o
-	}
+	up, root := a.w.survivors()
 	for child, parent := range up {
 		for _, o := range []string{child, parent} {
 			for _, sig := range a.w.places[o] {
@@ -297,4 +280,26 @@ func (a *groupAssign) memory() map[string]GroupMemory {
 		}
 	}
 	return out
+}
+
+// survivors are the parent of every object of a decision of same in force that does not stay, and the survivor of the tree of an object.
+func (w *groupWork) survivors() (map[string]string, func(string) string) {
+	up := map[string]string{}
+	for _, d := range w.rows {
+		if !d.Same || slices.Contains(w.contradicted, *pairOf(d)) {
+			continue
+		}
+		for _, side := range d.Sides {
+			if side.ID != d.Survivor {
+				up[side.ID] = d.Survivor
+			}
+		}
+	}
+	return up, func(o string) string {
+		// the rows that are stored make a tree (decision 5); rows kept from before it may not, and a walk longer than the rows is a circle
+		for i := 0; i < len(up) && up[o] != ""; i++ {
+			o = up[o]
+		}
+		return o
+	}
 }

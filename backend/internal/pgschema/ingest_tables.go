@@ -105,6 +105,7 @@ func recordKeyIndexDefs() []indexDef {
 	return []indexDef{
 		{Name: "record_key_sig", Table: TableRecordKey, Expr: strings.Join([]string{ColTypeNo, ColCtxNo, ColSigHash}, ", ")},
 		{Name: "record_key_rec", Table: TableRecordKey, Expr: ColRecHash},
+		{Name: "record_key_cand", Table: TableRecordKey, Expr: ColCandRef, Where: ColCandRef + " IS NOT NULL"},
 	}
 }
 
@@ -154,6 +155,7 @@ func computeTableDefs() []tableDef {
 	defs = append(defs, seatOrderTableDefs()...)
 	defs = append(defs, calcMemoryDef())
 	defs = append(defs, moveTableDefs()...)
+	defs = append(defs, rankTableDefs()...)
 	return append(defs, ingestDiffDef())
 }
 
@@ -425,6 +427,7 @@ func ingestIndexDefs() []indexDef {
 		stageRecordKeyIndex(),
 	}
 	out = append(out, recordKeyIndexDefs()...)
+	out = append(out, rankIndexDefs()...)
 	return append(append(append(append(out, identifyIndexDefs()...), recomputeIndexDefs()...), linkIndexDefs()...), isolateIndexDefs()...)
 }
 

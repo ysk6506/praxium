@@ -237,7 +237,7 @@ func recordKeySteps(schema string) []Step {
 	for _, x := range recordKeyIndexDefs() {
 		steps = append(steps, Step{Phase: InTx, What: WhatIndex, Name: x.Name, SQL: createIfNotExists(x.sql(schema, false))})
 	}
-	steps = append(steps, besideSteps(schema, append([]tableDef{calcMemoryDef()}, moveTableDefs()...), nil)...)
+	steps = append(steps, besideSteps(schema, append(append([]tableDef{calcMemoryDef()}, moveTableDefs()...), rankTableDefs()...), rankIndexDefs())...)
 	return append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + ".cause",
 		SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS cause " + typeCause})
 }

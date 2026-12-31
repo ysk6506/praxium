@@ -26,6 +26,24 @@ type IdentityException struct {
 	// TypeID and Pair are of a pair that is one thing: the id of the type and the ids of the two objects, the one that stays first.
 	TypeID string
 	Pair   [2]string
+	// Sides are the two objects of a row of the decisions, with what finds where each stands (ADR-0266 decision 4): its keys and its representative records. Only the
+	// first edge of a row carries them; an edge without sides is read as a row of the two keys alone.
+	Sides []ExceptionSide
+	// Survivor is the object of Sides that stays when the two are one ("" names none).
+	Survivor string
+}
+
+// ExceptionSide is one object of a decision as the row keeps it.
+type ExceptionSide struct {
+	Object  string
+	Keys    []KeyHash
+	Records []ExceptionRecord
+}
+
+// ExceptionRecord names a representative record: the feed it is read by and the hash of its source, dataset and original key, the same in every KG.
+type ExceptionRecord struct {
+	Feed string
+	Hash [16]byte
 }
 
 // keyJoins are the decisions of same as the apply of a run reads them.

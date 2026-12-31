@@ -47,6 +47,8 @@ type IdentifyFeed struct {
 	// SrcNo is the number of the source whose mapping the feed is of.
 	SrcNo int64
 	Feed  int
+	// ID is the id of the feed in its mapping, by which a representative record of a decision is told.
+	ID string `json:",omitempty"`
 	// TypeNo is the number of the object type of the feed.
 	TypeNo int
 	// Creates says that a record of the feed may make an object. A feed that does not only finds the objects there are.
