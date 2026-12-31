@@ -56,7 +56,7 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 		{"bind the keys of the groups", "WITH " + pl + ", ks AS (SELECT s.type_no, s.ctx_no, s.sig_hash, min(g.obj_no) AS obj, bool_and(s.found_no IS NULL) AS fresh FROM ps s" + groupOf +
 			" WHERE g.obj_no IS NOT NULL GROUP BY s.type_no, s.ctx_no, s.sig_hash HAVING bool_or(s.found_no IS DISTINCT FROM g.obj_no)), " +
 			"ins AS (INSERT INTO {newkey} (type_no, ctx_no, sig_hash, obj_no, round_no) SELECT type_no, ctx_no, sig_hash, obj, {R} FROM ks ON CONFLICT DO NOTHING " +
-			"RETURNING type_no, ctx_no, sig_hash) SELECT (SELECT count(*) FROM ins JOIN ks USING (type_no, ctx_no, sig_hash) WHERE ks.fresh), 0", []*int{&c.NewKeys, &c.Dropped}, true},
+			"RETURNING type_no, ctx_no, sig_hash) SELECT (SELECT count(*) FROM (SELECT type_no, ctx_no, sig_hash FROM ins INTERSECT SELECT type_no, ctx_no, sig_hash FROM ks WHERE fresh) x), 0", []*int{&c.NewKeys, &c.Dropped}, true},
 		r.boundStep(pl),
 		{what: "leave the records of the groups with no object", query: "WITH " + pl + ", u AS (SELECT DISTINCT s.label, s.rid, s.feed_no FROM ps s" + groupOf + " WHERE g.obj_no IS NULL), " +
 			"z AS (SELECT u.rid, u.feed_no, (SELECT true FROM {gkey} k WHERE k.round_no = {R} AND k.label = u.label AND k.unnamed LIMIT 1) IS NOT NULL AS unnamed FROM u), " +
