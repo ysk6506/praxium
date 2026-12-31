@@ -49,6 +49,7 @@ const (
 	xkStale   int16 = 11 // an object of xkGone of a type that may be a parent: a line of it that no record gives is taken from the index
 	xkHeld    int16 = 10 // a key (the signature) that a record bound in the run gives an object of xkGone
 	xkDecided int16 = 20 // an object of a decision that changed, marked xkGone for what depends on it only: the mark does not close it
+	xkHeldAt  int16 = 21 // a key with its parent (number and signature) that a record bound in the run gives an object of xkGone
 )
 
 // expRange is the records of the run of the range of a unit.

@@ -175,6 +175,9 @@ func (r *diffRun) keys(ctx context.Context, tx *sql.Tx) error {
 		if err := r.written(ctx, tx, "compare the keys no record gives", diffUnheldSQL()); err != nil {
 			return err
 		}
+		if err := r.written(ctx, tx, "compare the lines the decisions took the children from", diffLeftSQL()); err != nil {
+			return err
+		}
 		if err := r.events(ctx, tx); err != nil {
 			return err
 		}

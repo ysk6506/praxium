@@ -183,8 +183,9 @@ func (r *identRun) seedStanding(ctx context.Context, tx *sql.Tx) (int, error) {
 func (r *identRun) boundStep(pl string) unitStep {
 	held := ""
 	if r.st.Lost > 0 {
-		held = "h AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT " + expNum(xkHeld) + "::smallint, b.obj_no, s.sig_hash FROM ps s" + bindOf("s", "b") +
-			probe("1 AS one", "{xkey}", "g", "x.kind = "+expNum(xkGone)+" AND x.key_no = b.obj_no") + " ON CONFLICT DO NOTHING), "
+		marked := bindOf("s", "b") + probe("1 AS one", "{xkey}", "g", "x.kind = "+expNum(xkGone)+" AND x.key_no = b.obj_no") + " ON CONFLICT DO NOTHING), "
+		held = "h AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT " + expNum(xkHeld) + "::smallint, b.obj_no, s.sig_hash FROM ps s" + marked +
+			"ha AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT " + expNum(xkHeldAt) + "::smallint, b.obj_no, int8send(s.ctx_no) || s.sig_hash FROM ps s" + marked
 	}
 	return unitStep{"note the objects the unit bound", "WITH " + pl + ", " + held + "u AS (SELECT DISTINCT b.obj_no FROM ps s" + bindOf("s", "b") + "), " +
 		"c AS (SELECT u.obj_no FROM u" + probe("1 AS one", "{obj}", "o", "x.obj_no = u.obj_no AND x.retired_seq IS NOT NULL") + ") " +

@@ -159,6 +159,21 @@ func diffUnheldSQL() string {
 		" AND NOT " + isoHas("{dropped}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash AND x.round_no = "+strconv.Itoa(disputedRound)) + diffReturning
 }
 
+// The lines of an object that stands on an object of a decision, which no record bound in this run gives it, are taken away when the run brings back an object the
+// decision had closed, that is when it splits (ADR-0266 decision 2): the records are under their own parents again, so what was made for them under the one that stayed
+// stands for nothing, and a record that gave such a key would find another object's child by it. An object nothing is bound to keeps its lines.
+func diffLeftSQL() string {
+	h := pgschema.KeyRowHashExpr("k")
+	held := "x.kind = " + expNum(xkHeldAt) + " AND x.key_no = k.obj_no AND x.key_hash "
+	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash, ctx_no, sig_hash) SELECT {KK}, k.type_no, o.ref, " + h + ", k.obj_no, {CR}, " + h +
+		", k.ctx_no, k.sig_hash FROM {xkey} g JOIN {okey} k ON k.obj_no = g.key_no JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.kind = " + expNum(xkGone) +
+		" AND (SELECT true FROM {xkey} d JOIN {xkey} v ON v.kind = " + expNum(xkRevived) + " AND v.key_no = d.key_no WHERE d.kind = " + expNum(xkDecided) + " LIMIT 1) IS NOT NULL" +
+		" AND " + isoHas("{xkey}", held+">= ''::bytea") +
+		" AND NOT " + isoHas("{xkey}", held+"= int8send(k.ctx_no) || k.sig_hash") +
+		" AND NOT " + isoHas("{newkey}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash") +
+		" AND NOT EXISTS (SELECT 1 FROM {drow} r WHERE r.kind = {KK} AND r.type_no = k.type_no AND r.ref = o.ref AND r.tie = " + h + ")" + diffReturning
+}
+
 // The order: the plan is written from the counts, and the rows of a kind and a type ($1, $2) after the place ($3, $4) are numbered in the
 // order of their id and tie, $5 being how many of them are numbered already and $6 the most rows of a chunk; the row $5 rows after the place
 // (diffEndSQL) ends a unit that is not the last ($7, $8). The first kind and type of the plan is the one after the place (-1, -1).
