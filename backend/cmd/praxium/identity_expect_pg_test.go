@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"flag"
 	"fmt"
 	"slices"
@@ -365,13 +364,8 @@ func (w *idwWorld) busy() bool {
 	if count(`SELECT count(*) FROM `+pgschema.TableSyncRun+` WHERE stage IN ('computing', 'applying', 'volatile', 'settling')`) > 0 {
 		return true
 	}
-	// the tables of the earlier way of applying a decision: they go with it (ADR-0266 decision 11), and what takes its place is a turn of the line above
-	var merges sql.NullString
-	if err := w.s.db.QueryRow(`SELECT to_regclass('public.dup_merge')::text`).Scan(&merges); err != nil {
-		w.t.Fatal(err)
-	}
-	return merges.Valid && count(`SELECT (SELECT count(*) FROM dup_merge WHERE (state = 'merged' AND moves IS NULL) OR NOT COALESCE(recomputed, false)) +
-		(SELECT count(*) FROM dup_apply WHERE state IN ('applying', 'waiting_for_lease'))`) > 0
+	// a decision that changed and was not computed yet is work left
+	return count(`SELECT count(*) FROM dup_result WHERE state = 'applying'`) > 0
 }
 
 // settle waits until the KG is what the model says and the server is quiet, and fails the test with the differences if it does not come to be.

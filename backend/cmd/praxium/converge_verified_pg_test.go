@@ -25,18 +25,14 @@ func cvgStarted(t *testing.T) (*splServer, *cvgData) {
 // cvgStanding is how many merges of a KG stand.
 func (s *splServer) cvgStanding(t *testing.T, kg string) int {
 	t.Helper()
-	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = $1 AND m.state = 'merged'`, kg).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
+	return len(s.standingMerges(t, kg))
 }
 
 // cvgApply is the state the apply of the pair of two objects has in a KG, "" when none is kept.
 func (s *splServer) cvgApply(t *testing.T, kg, a, b string) string {
 	t.Helper()
 	var state string
-	if err := s.db.QueryRow(`SELECT COALESCE(max(d.state), '') FROM dup_apply d JOIN kg_catalog k ON k.kg_id = d.kg_id
+	if err := s.db.QueryRow(`SELECT COALESCE(max(d.state), '') FROM dup_result d JOIN kg_catalog k ON k.kg_id = d.kg_id
 		WHERE k.name = $1 AND ((d.obj_a = $2 AND d.obj_b = $3) OR (d.obj_a = $3 AND d.obj_b = $2))`, kg, a, b).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
@@ -152,8 +148,8 @@ func (s *splServer) cvgState(t *testing.T) {
 	if !t.Failed() {
 		return
 	}
-	rows, err := s.db.Query(`SELECT 'merge ' || k.name || ' ' || m.survivor || '<' || m.absorbed || ' ' || m.state || ' recomputed=' || COALESCE(m.recomputed, false) || ' cause=' || COALESCE(m.cause, '') FROM dup_merge m JOIN kg_catalog k USING (kg_id)
-		UNION ALL SELECT 'apply ' || k.name || ' ' || d.obj_a || ' ' || d.obj_b || ' ' || d.state || ' ' || d.problems::text FROM dup_apply d JOIN kg_catalog k USING (kg_id) ORDER BY 1`)
+	t.Logf("the merges of main that stand: %v", s.standingMerges(t, "main"))
+	rows, err := s.db.Query(`SELECT 'result ' || k.name || ' ' || d.obj_a || ' ' || d.obj_b || ' ' || d.state || ' ' || d.problems::text FROM dup_result d JOIN kg_catalog k USING (kg_id) ORDER BY 1`)
 	if err != nil {
 		t.Log(err)
 		return
@@ -189,7 +185,12 @@ func TestCvgChildrenOfAMergedParentAreNotTakenApart(t *testing.T) {
 	s.splApplied(t, "merge", 1)
 	var child string
 	splWait(t, "the two processors are one", nil, func() bool {
-		return s.db.QueryRow(`SELECT absorbed FROM dup_merge WHERE state = 'merged' AND cause <> '' AND recomputed`).Scan(&child) == nil
+		for _, m := range s.standingMerges(t, "main") {
+			if m.cause == "parent_merge" {
+				child = m.absorbed
+			}
+		}
+		return child != "" && s.decisionsDue(t, "main") == 0
 	})
 	a := s.splRevertWith(t, child, "")
 	if a.status != http.StatusConflict || !strings.Contains(a.text, "parent_merged_first") || !strings.Contains(a.text, `"fix"`) {

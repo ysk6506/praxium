@@ -155,8 +155,13 @@ func TestMrbASplitAfterARunOfOneSourceGivesEachObjectItsOwnValues(t *testing.T) 
 func (s *splServer) mrbAbsorbed(t *testing.T, survivor string) string {
 	t.Helper()
 	var id string
-	if err := s.db.QueryRow(`SELECT absorbed FROM dup_merge WHERE survivor = $1 AND state = 'merged'`, survivor).Scan(&id); err != nil {
-		t.Fatal(err)
+	for _, m := range s.standingMerges(t, "main") {
+		if m.survivor == survivor {
+			id = m.absorbed
+		}
+	}
+	if id == "" {
+		t.Fatalf("no merge into %s stands", survivor)
 	}
 	return id
 }
@@ -243,9 +248,7 @@ func (s *splServer) mrbAge(t *testing.T, idA, idB string) (rref string, aNo int6
 // mrbUnmark takes away the mark that the work of the merge was done, so that the server does it.
 func (s *splServer) mrbUnmark(t *testing.T, absorbed string) {
 	t.Helper()
-	if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, absorbed); err != nil {
-		t.Fatal(err)
-	}
+	s.decisionsAgain(t, "main", absorbed)
 }
 
 // mrbAgeRecords puts only the records into that state: the server still takes the work for done and leaves them.

@@ -15,7 +15,7 @@ import (
 func (s *splServer) mrbRebound(t *testing.T, absorbed string) bool {
 	t.Helper()
 	var done bool
-	if err := s.db.QueryRow(`SELECT COALESCE(recomputed, false) FROM dup_merge WHERE absorbed = $1`, absorbed).Scan(&done); err != nil {
+	if err := s.db.QueryRow(`SELECT count(*) = 0 FROM dup_result WHERE $1 IN (obj_a, obj_b) AND state = 'applying'`, absorbed).Scan(&done); err != nil {
 		t.Fatal(err)
 	}
 	return done
@@ -32,9 +32,7 @@ func TestCvgEveryStartOfTheServerDoesTheWorkAnUpgradeLeft(t *testing.T) {
 	idA := s.mrbAbsorbed(t, idB)
 	s.stop()
 	for i := 1; i <= cvgRestarts; i++ {
-		if _, err := s.db.Exec(`UPDATE dup_merge SET recomputed = NULL WHERE absorbed = $1`, idA); err != nil {
-			t.Fatal(err)
-		}
+		s.decisionsAgain(t, "main", idA)
 		again, _ := splServe(t, s.args...)
 		done := false
 		for wait := 0; wait < 100 && !done; wait++ {

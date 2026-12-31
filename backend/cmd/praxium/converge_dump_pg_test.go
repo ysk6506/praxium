@@ -164,8 +164,9 @@ func (s *splServer) cvgKept(t *testing.T, kg string, names map[graph.ObjectID]st
 	}
 	add(`SELECT ss.source_id, p.key, p.kind FROM `+of(pgschema.TableRecordProblem)+` p JOIN source_state ss ON ss.kg_id = $1 AND ss.src_no = p.src_no`,
 		func(source, key, kind string) string { return "problem of " + source + "/" + key + ": " + kind }, id)
-	add(`SELECT o.ref, i.value, '' FROM `+of(pgschema.TableObjectIdentifier)+` i JOIN `+of(pgschema.TableObject)+` o ON o.obj_no = i.obj_no JOIN dup_merge m ON m.kg_id = $1 AND m.absorbed = o.ref AND m.state = 'merged' WHERE i.seq_to IS NULL AND o.retired_seq IS NOT NULL`,
-		func(_, value, _ string) string { return "identifier open on an object a merge closed: " + value }, id)
+	add(`SELECT o.ref, i.value, '' FROM `+of(pgschema.TableObjectIdentifier)+` i JOIN `+of(pgschema.TableObject)+` o ON o.obj_no = i.obj_no WHERE i.seq_to IS NULL AND o.retired_seq IS NOT NULL
+		AND (SELECT e.event_kind FROM `+of(pgschema.TableIdentityEvent)+` e WHERE e.retired_obj_no = o.obj_no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) = 'merge'`,
+		func(_, value, _ string) string { return "identifier open on an object a merge closed: " + value })
 	// a line under a closed parent is what a merge keeps for its split: only a child that was there before the merge has one, and nothing is looked up under a closed object
 	add(`SELECT o.ref, COALESCE(p.ref, ''), k.type_no || ' ' || encode(k.sig_hash, 'hex') FROM `+of(pgschema.TableObjectKey)+` k JOIN `+of(pgschema.TableObject)+` o ON o.obj_no = k.obj_no
 		LEFT JOIN `+of(pgschema.TableObject)+` p ON p.obj_no = k.ctx_no WHERE o.retired_seq IS NULL AND p.retired_seq IS NULL`, func(obj, parent, key string) string {

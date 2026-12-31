@@ -25,8 +25,7 @@ func (c *cvgCase) cvgSettled(t *testing.T, kg string) bool {
 		}
 		time.Sleep(200 * time.Millisecond)
 		now := count(`SELECT count(*) FROM sync_run WHERE true`)
-		waiting := count(`SELECT count(*) FROM dup_merge WHERE ((state = 'merged' AND moves IS NULL) OR NOT COALESCE(recomputed, false))`) +
-			count(`SELECT count(*) FROM dup_apply WHERE state = 'applying'`) + count(`SELECT count(*) FROM dup_result WHERE state = 'applying'`)
+		waiting := count(`SELECT count(*) FROM dup_result WHERE state = 'applying'`)
 		if now == runs && waiting == 0 {
 			calm++
 		} else {
@@ -43,10 +42,13 @@ func (c *cvgCase) cvgSettled(t *testing.T, kg string) bool {
 // cvgOneWay holds that no two standing merges of a KG say that each of two objects went into the other.
 func (c *cvgCase) cvgOneWay(t *testing.T, kg string) {
 	t.Helper()
-	var n int
-	if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge a JOIN dup_merge b ON b.kg_id = a.kg_id AND b.survivor = a.absorbed AND b.absorbed = a.survivor AND b.state = 'merged'
-		WHERE a.state = 'merged' AND a.kg_id = (SELECT kg_id FROM kg_catalog WHERE name = $1)`, kg).Scan(&n); err != nil {
-		t.Fatal(err)
+	merges := map[[2]string]bool{}
+	n := 0
+	for _, m := range c.s.standingMerges(t, kg) {
+		merges[[2]string{m.survivor, m.absorbed}] = true
+		if merges[[2]string{m.absorbed, m.survivor}] {
+			n++
+		}
 	}
 	if n > 0 {
 		t.Errorf("the KG %s says of %d pairs that each went into the other", kg, n)

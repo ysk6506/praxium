@@ -242,18 +242,9 @@ func (c *cvgCase) settled(t *testing.T, id string) (state string) {
 // mergedRows are the merges that stand, as survivor and absorbed, in an order that does not depend on the time.
 func (c *cvgCase) mergedRows(t *testing.T) [][2]string {
 	t.Helper()
-	rows, err := c.s.db.Query(`SELECT m.survivor, m.absorbed FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND m.state = 'merged' ORDER BY m.absorbed`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
 	var out [][2]string
-	for rows.Next() {
-		var r [2]string
-		if err := rows.Scan(&r[0], &r[1]); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, r)
+	for _, m := range c.s.standingMerges(t, "main") {
+		out = append(out, [2]string{m.survivor, m.absorbed})
 	}
 	return out
 }
@@ -339,9 +330,7 @@ func (s *splServer) cvgAge(t *testing.T, survivor, absorbed string, records []st
 	if _, err := s.db.Exec(`UPDATE `+rref+` SET state = $1 WHERE state = $2 AND target_no IN (SELECT obj_no FROM `+obj+` WHERE ref IN ($3, $4))`, pgschema.RefResolved, pgschema.RefUnresolved, survivor, absorbed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`UPDATE dup_merge m SET recomputed = NULL FROM kg_catalog k WHERE k.kg_id = m.kg_id AND k.name = 'main' AND m.absorbed = $1`, absorbed); err != nil {
-		t.Fatal(err)
-	}
+	s.decisionsAgain(t, "main", absorbed)
 }
 
 // quiet waits until the server has no work left about the decisions.
@@ -351,11 +340,7 @@ func (c *cvgCase) quiet(t *testing.T) {
 		c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
 	}
 	splWait(t, "no work is left about the decisions", ask, func() bool {
-		var n int
-		if err := c.s.db.QueryRow(`SELECT count(*) FROM dup_merge m JOIN kg_catalog k ON k.kg_id = m.kg_id WHERE k.name = 'main' AND ((m.state = 'merged' AND m.moves IS NULL) OR NOT COALESCE(m.recomputed, false))`).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n == 0
+		return c.s.decisionsDue(t, "main") == 0
 	})
 }
 

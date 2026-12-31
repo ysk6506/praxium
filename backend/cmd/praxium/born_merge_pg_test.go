@@ -90,8 +90,11 @@ func TestBrnAJoinMadeByACollectionIsSplitByADecisionOfDifferent(t *testing.T) {
 		t.Fatalf("the collection made %d servers, not one: %v", len(ids), ids)
 	}
 	var survivor, absorbed string
-	if err := s.db.QueryRow(`SELECT survivor, absorbed FROM dup_merge WHERE state = 'merged'`).Scan(&survivor, &absorbed); err != nil {
-		t.Fatalf("the join left no record of a merge: %v", err)
+	for _, m := range s.standingMerges(t, "main") {
+		survivor, absorbed = m.survivor, m.absorbed
+	}
+	if absorbed == "" {
+		t.Fatal("the join left no merge in the identity history")
 	}
 	s.splIs(t, "collected", survivor, "src_a,src_b", "name=a-1", "serial_number=SN-1", "system_uuid=uuid-1", "hostname=h1.example.test")
 	s.splIsMerged(t, "collected", absorbed, survivor)
