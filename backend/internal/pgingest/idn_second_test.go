@@ -394,3 +394,24 @@ func TestIdnTheOldPipelineDoesNotCompileTheMappingOfTheKeysOfAContextThatTheWitn
 		t.Error("the old compile reads the keys of a context: the witness can be held to the old pipeline")
 	}
 }
+
+// [REQ-2057]
+func TestIdnTheCopyOfAKeyUnderAParentNamesTheParentAndARunReadsOnlyTheRecordsUnderThatOne(t *testing.T) {
+	// two racks named rkA in two rooms: the copy of their keys names the room, and a new record of the rack of the first room is identified with the records of
+	// that rack and not with those of the other (ADR-0266 decision 9)
+	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
+	first := []string{"a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkA,tK"}
+	l1, _ := idnPipelineWith(s, t, idnPlacesTexts(first...), rdfT0, 2, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l1)
+	kept := s.e.count(t, idnfKG(`SELECT count(*) FROM KG.record_key WHERE anc_types IS NOT NULL AND ctx_no > 0`, s.ref.KGNo))
+	astray := s.e.count(t, idnfKG(`SELECT count(*) FROM KG.record_key k WHERE NOT EXISTS (SELECT 1 FROM KG.object_key o WHERE o.type_no = k.type_no AND o.ctx_no = k.ctx_no AND o.sig_hash = k.sig_hash)`, s.ref.KGNo))
+	if kept == 0 || astray != 0 {
+		t.Fatalf("%d copies under a parent, %d copies with no line of the index", kept, astray)
+	}
+	idnPipelineWith(s, t, idnPlacesTexts(append(first, "n0,S,B,F,R1,rkA,tN")...), rdfT0.Add(time.Hour), 2, 0, 0, 0, 0)
+	read := s.e.text(t, idnfKG(`SELECT string_agg(key, ' ' ORDER BY key) FROM KG.calc_record`, s.ref.KGNo))
+	if read != "a0 n0" {
+		t.Errorf("the second run identifies %q, want a0 n0", read)
+	}
+}

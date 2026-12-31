@@ -14,30 +14,33 @@ import (
 // what shares a key with it. A record the run was given starts this with a key that has no line in the index (a key that is nobody's has none: who claims it is judged again),
 // or with a record of two keys or more that is not kept with it (which may join): a key with a line that a record of one key gives joins nothing, and every record under
 // one parent has such a key.
-// Only keys without a parent are followed here.
+// A key is (type, parent, signature): the signature of a key under a parent is the same under every parent, so the records that share it are those under the same one. The
+// parent of a key of the run is the object the index has for it now; a parent this run makes has no record kept under it.
 
 // widenFromSQL are the keys of the records of a range the run was given that have no line or are new to a record that can join.
-const widenFromSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no FROM {key} y " +
-	"WHERE y.rid = c.rid AND y.anc_types IS NULL AND NOT y.held OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2 " +
-	"AND (NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = 0 AND l.sig_hash = k.sig_hash) " +
-	"OR (EXISTS (SELECT 1 FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash) " +
-	"AND NOT EXISTS (SELECT 1 FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash)))"
+const widenFromSQL = "SELECT DISTINCT k.type_no, p.ctx_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no, y.anc_types, y.anc_sigs FROM {key} y " +
+	"WHERE y.rid = c.rid AND NOT y.held OFFSET 0) k{CHAIN} CROSS JOIN LATERAL (SELECT {PARENT} AS ctx_no) p WHERE c.rid > $1 AND c.rid <= $2 AND p.ctx_no IS NOT NULL " +
+	"AND ((SELECT true FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = p.ctx_no AND l.sig_hash = k.sig_hash LIMIT 1) IS NULL " +
+	"OR ((SELECT true FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash LIMIT 1) " +
+	"AND (SELECT true FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash LIMIT 1) IS NULL))"
 
 // widenOldSQL are the kept keys of the records of a range that they give no more (a changed or closed record): what they shared them with is judged again without them, so
 // that a key that was nobody's goes back to the one that is left to claim it.
-const widenOldSQL = "SELECT y.type_no, y.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no FROM {rkey} y " +
-	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key AND y.anc_types IS NULL OFFSET 0) y WHERE c.rid > $1 AND c.rid <= $2 " +
-	"AND NOT EXISTS (SELECT 1 FROM {key} k WHERE k.rid = c.rid AND k.feed_no = y.feed_no AND k.sig_hash = y.sig_hash) " +
-	"AND (EXISTS (SELECT 1 FROM {rkey} o WHERE o.src_no = c.src_no AND o.dataset_no = c.dataset_no AND o.key = c.key AND o.feed_no = y.feed_no AND o.sig_hash <> y.sig_hash) " +
-	"OR NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = y.type_no AND l.ctx_no = 0 AND l.sig_hash = y.sig_hash))"
+const widenOldSQL = "SELECT y.type_no, y.ctx_no, y.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.ctx_no, y.sig_hash, y.feed_no FROM {rkey} y " +
+	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key OFFSET 0) y WHERE c.rid > $1 AND c.rid <= $2 AND y.ctx_no IS NOT NULL " +
+	"AND (SELECT true FROM {key} k WHERE k.rid = c.rid AND k.feed_no = y.feed_no AND k.sig_hash = y.sig_hash LIMIT 1) IS NULL " +
+	"AND ((SELECT true FROM {rkey} o WHERE o.src_no = c.src_no AND o.dataset_no = c.dataset_no AND o.key = c.key AND o.feed_no = y.feed_no AND o.sig_hash <> y.sig_hash LIMIT 1) " +
+	"OR (SELECT true FROM {okey} l WHERE l.type_no = y.type_no AND l.ctx_no = y.ctx_no AND l.sig_hash = y.sig_hash LIMIT 1) IS NULL)"
 
-// widenOnSQL are the kept keys of the records of a range that were added.
-const widenOnSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash FROM {rkey} y " +
-	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key AND y.anc_types IS NULL OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2"
+// widenOnSQL are the kept keys of the records of a range that were added. A record with one key of a feed joins nothing by it beyond those the key brought it in with, so
+// only the keys of a feed with two or more are followed: the key of a parent, which every record under it gives, leads to none of them.
+const widenOnSQL = "SELECT DISTINCT k.type_no, k.ctx_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.ctx_no, y.sig_hash, y.feed_no FROM {rkey} y " +
+	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2 " +
+	"AND (SELECT true FROM {rkey} o WHERE o.src_no = c.src_no AND o.dataset_no = c.dataset_no AND o.key = c.key AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash LIMIT 1)"
 
 // widenSQL adds the records that hold a key of seed.
 const widenSQL = "WITH seed AS MATERIALIZED ({seed}), u AS (SELECT DISTINCT x.src_no, x.dataset_no, x.key FROM seed s CROSS JOIN LATERAL (SELECT y.src_no, y.dataset_no, y.key " +
-	"FROM {rkey} y WHERE y.type_no = s.type_no AND y.sig_hash = s.sig_hash AND y.anc_types IS NULL AND y.src_no = ANY({sources}) OFFSET 0) x) " +
+	"FROM {rkey} y WHERE y.type_no = s.type_no AND y.ctx_no = s.ctx_no AND y.sig_hash = s.sig_hash AND y.src_no = ANY({sources}) OFFSET 0) x) " +
 	"INSERT INTO {rec} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) " +
 	"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} FROM u " +
 	"CROSS JOIN LATERAL (SELECT z.* FROM {raw} z WHERE z.src_no = u.src_no AND z.dataset_no = u.dataset_no AND z.key = u.key OFFSET 0) w " +
@@ -46,6 +49,7 @@ const widenSQL = "WITH seed AS MATERIALIZED ({seed}), u AS (SELECT DISTINCT x.sr
 
 // widenRange adds the records that share a key with a record of the range (lo, hi], starting from the keys of seed.
 func (r *identRun) widenRange(ctx context.Context, tx *sql.Tx, seed string, lo, hi int64) error {
+	seed = strings.NewReplacer("{PARENT}", keyParentSQL(), "{CHAIN}", chainBy(indexedSQL, 1)).Replace(seed)
 	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
 		"{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(strings.Replace(widenSQL, "{seed}", seed, 1)))
 	added, err := r.exec(ctx, tx, "add the records that share a key with a changed one", query, lo, hi)

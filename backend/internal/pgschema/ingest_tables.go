@@ -81,12 +81,13 @@ func objectRetireDef() tableDef {
 	return tableDef{Name: TableObjectRetire, With: vacuumBig, Cols: []string{col(ColObjNo, "bigint NOT NULL PRIMARY KEY")}}
 }
 
-// recordKeyDef is the copy of the keys (TableRecordKey): a row for each key of a record and feed.
+// recordKeyDef is the copy of the keys (TableRecordKey): a row for each key of a record and feed. ctx_no is the object the parent of the key is (0: the key has no parent;
+// NULL: no object of the KG is the parent).
 func recordKeyDef() tableDef {
 	return tableDef{Name: TableRecordKey, With: vacuumBig, Cols: []string{
 		col(ColSrcNo, typeSrc), col(ColDatasetNo, typeInt), col(ColKey, typeKeyText), col(ColFeedNo, typeInt), col(ColKeyOrd, typeSmall),
 		col(ColTypeNo, typeSmall), col(ColSigHash, typeHash16), col(ColCandRef, `text COLLATE "C"`), col(ColAncTypes, "smallint[]"), col(ColAncSigs, "bytea[]"),
-		col(ColRecHash, typeHash16), col(ColBeforeNo, "bigint"),
+		col(ColCtxNo, "bigint"), col(ColRecHash, typeHash16), col(ColBeforeNo, "bigint"),
 		"PRIMARY KEY (" + strings.Join([]string{ColSrcNo, ColDatasetNo, ColKey, ColFeedNo, ColKeyOrd}, ", ") + ")",
 	}}
 }
@@ -101,7 +102,7 @@ func calcMemoryDef() tableDef {
 // recordKeyIndexDefs are the indexes the copy of the keys is read by: the records that give a key, and the record a decision names.
 func recordKeyIndexDefs() []indexDef {
 	return []indexDef{
-		{Name: "record_key_sig", Table: TableRecordKey, Expr: ColTypeNo + ", " + ColSigHash},
+		{Name: "record_key_sig", Table: TableRecordKey, Expr: strings.Join([]string{ColTypeNo, ColCtxNo, ColSigHash}, ", ")},
 		{Name: "record_key_rec", Table: TableRecordKey, Expr: ColRecHash},
 	}
 }

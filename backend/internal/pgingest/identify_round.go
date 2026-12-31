@@ -58,6 +58,11 @@ func standingSQL(typ, ctx, sig string) string {
 // branches is how many contexts the keys the statement reads have at most. A chain after that is not looked up, its parent is NULL: each lookup is a part of the
 // statement that the database plans, and planning all of them for keys that cannot have them takes longer than the statement runs.
 func chainSQL(branches int) string {
+	return chainBy(standingSQL, branches)
+}
+
+// chainBy is chainSQL with the object a key of a parent stands for given by lookup.
+func chainBy(lookup func(typ, ctx, sig string) string, branches int) string {
 	sep := "(-1)::smallint"
 	var b strings.Builder
 	b.WriteString(" CROSS JOIN LATERAL (SELECT t.s1, t.s2, CASE WHEN t.s1 IS NULL THEN t.tot ELSE t.s1 - 1 END AS n1, " +
@@ -81,10 +86,21 @@ func chainSQL(branches int) string {
 				continue
 			}
 			idx := off + " + " + strconv.Itoa(i)
-			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", standingSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
+			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", lookup("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
 		}
 	}
 	return b.String()
+}
+
+// indexedSQL is the object the index of the keys has for a key, for the statements that read the KG as it is (no new key, no mark of the run).
+func indexedSQL(typ, ctx, sig string) string {
+	return "(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + ")"
+}
+
+// keyParentSQL is the object the parent of a key (alias k) is, after chainBy(indexedSQL, 1): the parent of the first context, which is the context of the line of the
+// key; 0 for a key with no parent and NULL when the KG has no parent.
+func keyParentSQL() string {
+	return "(CASE WHEN k.anc_types IS NULL THEN 0 ELSE " + parentSQL(1) + " END)"
 }
 
 // maxBranches is how many contexts a key has at most.

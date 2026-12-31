@@ -15,9 +15,11 @@ import (
 // q writes the names of the tables and the numbers into a statement.
 func (r *stlRun) q(query string) string {
 	isLink, isFeed := pgschema.ProblemDefIsLinkSQL("p.def_no"), pgschema.ProblemDefIsFeedSQL("p.def_no")
+	// the parents of the keys are found in the index as the apply left it
+	query = strings.NewReplacer("{PARENT}", keyParentSQL(), "{CHAIN}", chainBy(indexedSQL, 1)).Replace(query)
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{cref}", r.t(pgschema.TableCalcRef), "{cprob}", r.t(pgschema.TableCalcProblem), "{cend}", r.t(pgschema.TableCalcEnd),
-		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
+		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{okey}", r.t(pgschema.TableObjectKey), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
 		"{rawp}", r.t(pgschema.SourcePartition(pgschema.TableRawRecord, r.srcNo)), "{wait}", r.t(pgschema.TableRecordWait), "{cwait}", r.t(pgschema.TableCalcWait),
 		"{stobj}", r.t(pgschema.TableStageObject), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
 		"{EXP}", stlNum(pgschema.CalcWhyExpanded), "{CHG}", stlNum(pgschema.CalcWhyChanged), "{NEW}", stlNum(pgschema.CalcWhyNew), "{CLOSED}", stlNum(pgschema.CalcWhyClosed),
@@ -114,12 +116,12 @@ var (
 
 	// stlKeysSQL keeps the keys the run made of the records that are open, the hash that names the record in every KG (the source, the dataset, the original key) and the
 	// object it was under before a merge (ADR-0266).
-	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, rec_hash, before_no) " +
-		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.cand_ref, k.anc_types, k.anc_sigs, " +
-		"substring(sha256(convert_to(s.source_id || chr(31) || d.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
-		"JOIN {ds} d ON d.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
+	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, ctx_no, rec_hash, before_no) " +
+		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, k.cand_ref, k.anc_types, k.anc_sigs, {PARENT}, " +
+		"substring(sha256(convert_to(s.source_id || chr(31) || ds.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
+		"JOIN {ds} ds ON ds.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
 		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +
-		"LEFT JOIN LATERAL (SELECT x.before_no FROM {cmem} x WHERE x.rid = r.rid AND x.feed_no = k.feed_no LIMIT 1) m ON true " +
+		"LEFT JOIN LATERAL (SELECT x.before_no FROM {cmem} x WHERE x.rid = r.rid AND x.feed_no = k.feed_no LIMIT 1) m ON true{CHAIN} " +
 		"WHERE r.why <> {CLOSED} AND NOT k.held"
 
 	// stlProblemsSQL writes the problems the run computed of the records that are open, a range of the blocks of calc_problem at a time.
