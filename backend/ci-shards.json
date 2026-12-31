@@ -1,5 +1,5 @@
 {
-  "shards": ["s1", "s2", "s3", "s4", "s5"],
+  "shards": ["s1", "s2", "s3", "s4", "s5", "s6"],
   "default": "s2",
   "packages": {
     "cmd/praxium": { "shard": "s2", "seconds": 370 },
@@ -64,6 +64,6 @@
     "internal/xlsx": { "shard": "s4", "seconds": 11.5 }
   },
   "splits": {
-    "cmd/praxium": { "tests": "^Test(Spl|Cvg|Mpr|Mrb|Mnm)", "shard": "s4", "seconds": 330 }
+    "cmd/praxium": { "tests": "^Test(Spl|Cvg|Mpr|Mrb|Mnm|Identity|Decision|TwoProposals)", "shard": "s6", "seconds": 480 }
   }
 }
