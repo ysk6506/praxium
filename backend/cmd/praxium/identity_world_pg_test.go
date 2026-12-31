@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"testing"
@@ -186,14 +187,27 @@ func (w *idwWorld) publish() {
 	w.s.c.set("/cpus_u", idwCPULines(w.cpus, "U")...)
 }
 
-// run reads a source once into the KG and tells the model what the source says now.
-func (w *idwWorld) run(source string) {
+// run reads a source once into the KG main, tells the model what the source says now and gives the answer of the run.
+func (w *idwWorld) run(source string) irwAnswer {
 	w.t.Helper()
 	w.publish()
-	w.s.cvgRun(w.t, "main", source)
+	done := w.read1("main", source)
 	w.reads++
 	w.told(source)
 	w.computeModel()
+	return done
+}
+
+// read1 reads a source once, as it is published, into a KG.
+func (w *idwWorld) read1(kg, source string) irwAnswer {
+	t := w.t
+	t.Helper()
+	a := w.s.splCall(t, http.MethodPost, "/v1/sync-runs", splKeyOf("run"), `{"kg":"`+kg+`","source_id":"`+source+`","accept":["first_apply","definitions_changed","mass_loss"]}`)
+	done := w.s.splAwait(t, irwRunID(t, a))
+	if irwAt(done.doc, "data", "stage") != "succeeded" {
+		t.Fatalf("the run of %s into %s did not succeed: %s", source, kg, done.text)
+	}
+	return done
 }
 
 // told takes what the source says now as what was read, and notes the records that are new or changed.

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -233,12 +234,10 @@ func (s *splServer) splCall(t *testing.T, method, path, key, body string) irwAns
 	return irwAnswer{}
 }
 
-var splKey int
+var splKey atomic.Int64 // the tests run beside each other (pgconn.TestInParallel)
 
-// splKeyOf makes an Idempotency-Key that has not been used.
 func splKeyOf(what string) string {
-	splKey++
-	return "spl-" + what + "-" + strconv.Itoa(1000+splKey)
+	return "spl-" + what + "-" + strconv.FormatInt(1000+splKey.Add(1), 10)
 }
 
 // splRun reads a source once, as a run of the whole source, and gives the answer of the run when it is over. It accepts the safeguards a changed definition raises. It fails

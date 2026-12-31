@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
 // The properties of ADR-0266 over random orders on PostgreSQL: after every step (a source read, a record that goes or comes back, a decision added, refused or withdrawn) the
@@ -252,6 +253,7 @@ func (w *idwWorld) rebuilt(kg string, order ...string) {
 
 // [REQ-2040] [REQ-2043] [REQ-2044] [REQ-2054]
 func TestIdentityRandomOrdersGiveWhatTheReferenceModelGives(t *testing.T) {
+	pgconn.TestInParallel(t)
 	for seed := *idwFirst; seed < *idwFirst+*idwSeeds; seed++ {
 		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
 			t.Parallel()

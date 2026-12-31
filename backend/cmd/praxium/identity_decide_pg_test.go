@@ -63,8 +63,8 @@ func idwRow(d idmDecision) map[string]any {
 	keys := []map[string]string{}
 	for _, o := range d.pair {
 		for _, k := range d.keys[o] {
-			if k.scheme == "M" {
-				continue // a weak key is not kept in a row
+			if k.scheme == "M" || k.scheme == "C" {
+				continue // a weak key is not kept in a row, and a key of a child is found by the records of the row
 			}
 			name, value := idwStrong(k)
 			keys = append(keys, map[string]string{"object": o, "scheme": name, "value": value})
@@ -77,9 +77,9 @@ func idwRow(d idmDecision) map[string]any {
 	return row
 }
 
-// write makes the item of the exceptions of the servers hold the rows, and gives the answer.
-func (w *idwWorld) write(rows []idmDecision) irwAnswer {
-	w.t.Helper()
+// idwDocument is the document of the decisions about the objects of a type, its rows in the order of their pairs.
+func idwDocument(t *testing.T, typeName string, rows []idmDecision) string {
+	t.Helper()
 	list := []map[string]any{}
 	for _, d := range rows {
 		list = append(list, idwRow(d))
@@ -87,15 +87,22 @@ func (w *idwWorld) write(rows []idmDecision) irwAnswer {
 	slices.SortFunc(list, func(a, b map[string]any) int {
 		return slices.Compare(a["pair"].([]string), b["pair"].([]string))
 	})
-	body, err := json.Marshal(map[string]any{"type": "PhysicalServer", "rows": list})
+	body, err := json.Marshal(map[string]any{"type": typeName, "rows": list})
 	if err != nil {
-		w.t.Fatal(err)
+		t.Fatal(err)
 	}
-	got := w.idwSend(http.MethodGet, idwItem+"/PhysicalServer", "", "")
+	return string(body)
+}
+
+// write makes the item of the exceptions of a type hold the rows, and gives the answer.
+func (w *idwWorld) write(typeName string, rows []idmDecision) irwAnswer {
+	w.t.Helper()
+	body := idwDocument(w.t, typeName, rows)
+	got := w.idwSend(http.MethodGet, idwItem+"/"+typeName, "", "")
 	if got.status == http.StatusNotFound {
-		return w.idwSend(http.MethodPost, idwItem, "", string(body))
+		return w.idwSend(http.MethodPost, idwItem, "", body)
 	}
-	return w.idwSend(http.MethodPut, idwItem+"/PhysicalServer", got.header.Get("ETag"), string(body))
+	return w.idwSend(http.MethodPut, idwItem+"/"+typeName, got.header.Get("ETag"), body)
 }
 
 // decision is the row of a verdict about two objects the model has records under now. The survivor of a same is the first.
@@ -107,16 +114,26 @@ func (w *idwWorld) decision(verdict, a, b string) idmDecision {
 	return d
 }
 
-// decide writes a new row (or the row of the pair with another verdict). A row that contradicts the rows there are has to be refused with its code (ADR-0266 decision 5);
-// every other one has to be taken, and the model takes it too.
+// decide writes a new row (or the row of the pair with another verdict) about two objects the model has records under now.
 func (w *idwWorld) decide(verdict, a, b string) {
+	w.t.Helper()
+	w.rule(w.decision(verdict, a, b))
+}
+
+// rule writes a row of the servers. A row that contradicts the rows there are has to be refused with its code (ADR-0266 decision 5); every other one has to be taken,
+// and the model takes it too.
+func (w *idwWorld) rule(d idmDecision) {
+	w.t.Helper()
+	w.ruleIn("PhysicalServer", w.model, d)
+}
+
+func (w *idwWorld) ruleIn(typeName string, m *idmModel, d idmDecision) {
 	t := w.t
 	t.Helper()
-	d := w.decision(verdict, a, b)
-	rows := slices.DeleteFunc(slices.Clone(w.model.dec), func(x idmDecision) bool { return x.pair == d.pair })
-	w.note("decide %s {%s} {%s}, survivor the first", verdict, idwRecords(w.model.under(a)), idwRecords(w.model.under(b)))
+	rows := slices.DeleteFunc(slices.Clone(m.dec), func(x idmDecision) bool { return x.pair == d.pair })
+	w.note("decide %s {%s} {%s}, survivor %s", d.verdict, idwRecords(d.reps[d.pair[0]]), idwRecords(d.reps[d.pair[1]]), d.survivor)
 	refusal := idmRefusal(rows, d)
-	got := w.write(append(rows, d))
+	got := w.write(typeName, append(rows, d))
 	if refusal != "" {
 		if got.status != http.StatusUnprocessableEntity || !strings.Contains(got.text, refusal) {
 			t.Fatalf("a row that contradicts the rows there are has to be refused with %s, got %d %s", refusal, got.status, got.text)
@@ -124,8 +141,24 @@ func (w *idwWorld) decide(verdict, a, b string) {
 		return
 	}
 	idwTaken(t, got)
-	w.model.dec = append(rows, d)
+	m.dec = append(rows, d)
 	w.computeModel()
+}
+
+// turn changes the verdict of the row of two ids, or its survivor (the first of the two): what the row keeps of its objects stays as it was written.
+func (w *idwWorld) turn(a, b, verdict string) {
+	w.t.Helper()
+	pair := [2]string{min(a, b), max(a, b)}
+	i := slices.IndexFunc(w.model.dec, func(d idmDecision) bool { return d.pair == pair })
+	if i < 0 {
+		w.t.Fatalf("no row of %s and %s to change", a, b)
+	}
+	d := w.model.dec[i]
+	d.verdict, d.survivor = verdict, ""
+	if verdict == "same" {
+		d.survivor = a
+	}
+	w.rule(d)
 }
 
 func idwTaken(t *testing.T, got irwAnswer) {
@@ -148,7 +181,7 @@ func (w *idwWorld) withdraw(a, b string) {
 		t.Fatalf("no row of %s and %s to withdraw", a, b)
 	}
 	w.note("withdraw the row of %s and %s", a, b)
-	idwTaken(t, w.write(w.model.dec))
+	idwTaken(t, w.write("PhysicalServer", w.model.dec))
 	w.computeModel()
 }
 
