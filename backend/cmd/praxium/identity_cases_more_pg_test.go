@@ -12,7 +12,7 @@ import (
 // run with no parent source) keep the tests they have: hld_making_pg_test.go and internal/pgingest/rpc_wait_test.go.
 
 // Case 11 (s2, s11): two decisions about one object are there before a KG reads anything. One object comes of it, reading again changes nothing, and taking the inner
-// decision back splits off only its object.
+// decision back splits off only its object. The source that holds the survivor is read first: a KG makes an id only of a key it has read (ADR-0266 decision 4).
 //
 // [REQ-2040] [REQ-2045]
 func TestIdentityChainUnderDecisionsSettlesInOneTurn(t *testing.T) {
@@ -20,7 +20,7 @@ func TestIdentityChainUnderDecisionsSettlesInOneTurn(t *testing.T) {
 	s, u := w.nat("S1"), w.nat("U1")
 	w.eventsStay("the chain")
 	w.newKG("fresh")
-	for _, source := range []string{"src_a", "src_b"} {
+	for _, source := range []string{"src_b", "src_a"} {
 		w.readInto("fresh", source, nil)
 	}
 	w.kgAre("fresh", "built from nothing under the chain", "M1: a/1 b/1 b/2")
