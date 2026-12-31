@@ -34,7 +34,7 @@ func TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWha
 	s.rdfSettle(t, l1)
 	second := append(append([]string{}, first...),
 		"C,sn1,Zorvane,u3",  // the serial finds A; the uuid is new and is bound to A
-		"D,snD,Zorvane,u2",  // the uuid finds B, but the serial is another one: D is another thing, and the uuid is not joined to it
+		"D,snD,Zorvane,u2",  // the uuid is B's too, but the serial is another one: the uuid is nobody's and D is another thing
 		"E,sn1,Zorvane,u2",  // the serial finds A and the uuid finds B: the first key wins, and it is told
 		"F,snN,Zorvane,uN",  // F and G have one serial and are one new object
 		"G,snN,Zorvane,uM",  //
@@ -63,13 +63,14 @@ func TestIdnTheKeysOfARecordFindNoObjectOneObjectOrSeveralAndTheGroupsAreMadeWha
 		if counts.NewObjects != 4 {
 			t.Errorf("run %d: %+v", run, counts)
 		}
-		// every refused join is told (ADR-0266 decision 2.4), of the record that lost the key and of no other. The keys are joined in the order of the model and of
-		// their signatures, so u2 goes to D although B had it, and u1 to L1 although A had it; the second keys of the records listed stand for another object or for none
+		// a uuid that two serial numbers claim is nobody's, and every record of the things that claim it is told (ADR-0266 decision 2.4): u1 (A and L1), u2 (B, D, E and L2)
+		// and uM (G and H). This keeps, key by key, what REQ-882 asked: a key two objects claim says nothing of either
 		lost := s.e.text(t, idnfKG(`SELECT string_agg(c.key, ' ' ORDER BY c.key) FROM KG.calc_record c JOIN KG.calc_key k ON k.rid = c.rid AND k.key_ord = 1 `+
 			`JOIN KG.calc_ref r ON r.rid = c.rid AND r.role = 1 LEFT JOIN KG.calc_newkey n USING (type_no, sig_hash) LEFT JOIN KG.object_key o ON o.type_no = k.type_no `+
-			`AND o.sig_hash = k.sig_hash WHERE coalesce(n.obj_no, o.obj_no) IS DISTINCT FROM r.target_no`, s.ref.KGNo))
-		told := s.e.text(t, idnfKG(`SELECT string_agg(c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
-		if lost != "A B E F H L2" || told != lost {
+			`AND o.sig_hash = k.sig_hash AND NOT EXISTS (SELECT 1 FROM KG.calc_dropped d WHERE d.type_no = o.type_no AND d.sig_hash = o.sig_hash AND d.round_no = -1) `+
+			`WHERE coalesce(n.obj_no, o.obj_no) IS DISTINCT FROM r.target_no`, s.ref.KGNo))
+		told := s.e.text(t, idnfKG(`SELECT string_agg(DISTINCT c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
+		if lost != "A B D E G H L1 L2" || told != "A B C D E F G H L1 L2" {
 			t.Errorf("run %d: the records that lost their second key are %q and the ones told are %q", run, lost, told)
 		}
 		idnUndo(s, t, l)

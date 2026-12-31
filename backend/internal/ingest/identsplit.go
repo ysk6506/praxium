@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// The split of a group of records that share keys, when its keys have two values of a strong key (ADR-0266 decision 2.4): the joins are made one at a time in the order of
-// the keys, and one that would make a group with two values is refused.
+// The split of a group of records that share keys, when its keys have two values of a strong key (ADR-0266 decision 2.4, identdisputes.go).
 
 // JoinKey is one key of one pair (a record and a feed) of a group. Key is what names the key (the same text for the same key), Order the place of the key in the order of
 // the model, and Added says that a decision gave the key to the pair, not its record.
@@ -23,45 +22,64 @@ type JoinKey struct {
 // JoinGroup is the keys of the pairs of one group.
 type JoinGroup struct{ Keys []JoinKey }
 
-// SplitGroup says which keys of the pairs are refused, and which part each pair is of (the smallest pair of its part).
-func SplitGroup(g JoinGroup) (refused []JoinKey, parts map[int64]int64) {
+// GroupSplit is what the values that are nobody's make of a group: the keys taken from the pairs, the pairs that are told, the part each pair that keeps a key is of (the
+// smallest pair of its part) and the pairs left with none.
+type GroupSplit struct {
+	Refused []JoinKey
+	Told    []int64
+	Parts   map[int64]int64
+	Bare    []int64
+}
+
+// SplitGroup judges the values of the keys the records of a group give and gives the parts of what is left. A key a decision gave a pair is not judged, and is taken away
+// with the rest when it is disputed.
+func SplitGroup(g JoinGroup) GroupSplit {
 	keys, names := joinKeys(g)
-	records, added := joinRecordsOf(g, keys)
-	w := newGroupWork(records, nil)
-	for sig, k := range keys {
-		if _, ok := w.keys[sig.Sig]; !ok {
-			w.keys[sig.Sig] = k
-			w.all.up[sig.Sig], w.data.up[sig.Sig] = sig.Sig, sig.Sig
+	records, _ := joinRecordsOf(g, keys, names)
+	found := findDisputes(records)
+	up, first := newGroupSets(map[KeyHash]GroupKey{}), map[int64]KeyHash{}
+	for sig := range names {
+		up.up[sig] = sig
+	}
+	byName := map[string]KeyHash{}
+	for sig, name := range names {
+		byName[name] = sig
+	}
+	out := GroupSplit{Parts: map[int64]int64{}}
+	pairs := map[int64]bool{}
+	for _, k := range g.Keys {
+		pairs[k.Pair] = true
+		sig := byName[k.Key]
+		if found.keys[sig] {
+			out.Refused = append(out.Refused, JoinKey{Pair: k.Pair, Key: k.Key})
+			continue
 		}
-	}
-	w.joinRecords()
-	for _, x := range w.refused {
-		pair, _ := strconv.ParseInt(x.Record, 10, 64)
-		refused = append(refused, JoinKey{Pair: pair, Key: names[x.Key]})
-	}
-	// the decisions of same join after the records, and are not judged by the values
-	first := map[int64]KeyHash{}
-	for _, r := range w.records {
-		pair, _ := strconv.ParseInt(r.ID, 10, 64)
-		first[pair] = r.Keys[0].Sig
-	}
-	for _, a := range added {
-		if at, ok := first[a.pair]; ok {
-			w.all.union(at, a.sig)
+		if at, ok := first[k.Pair]; ok {
+			up.union(at, sig)
+			continue
 		}
+		first[k.Pair] = sig
 	}
 	smallest := map[KeyHash]int64{}
 	for pair, sig := range first {
-		root := w.all.find(sig)
+		root := up.find(sig)
 		if m, ok := smallest[root]; !ok || pair < m {
 			smallest[root] = pair
 		}
 	}
-	parts = map[int64]int64{}
-	for pair, sig := range first {
-		parts[pair] = smallest[w.all.find(sig)]
+	for pair := range pairs {
+		if sig, ok := first[pair]; ok {
+			out.Parts[pair] = smallest[up.find(sig)]
+		} else {
+			out.Bare = append(out.Bare, pair)
+		}
+		if found.told[strconv.FormatInt(pair, 10)] {
+			out.Told = append(out.Told, pair)
+		}
 	}
-	return refused, parts
+	slices.Sort(out.Told)
+	slices.Sort(out.Bare)
+	return out
 }
 
 type joinSig struct{ Sig KeyHash }
@@ -91,7 +109,7 @@ func joinKeys(g JoinGroup) (map[joinSig]GroupKey, map[KeyHash]string) {
 		var sig KeyHash
 		binary.BigEndian.PutUint64(sig[:8], uint64(i))
 		typ := k.Key[:strings.IndexByte(k.Key, ':')]
-		keys[joinSig{sig}] = GroupKey{Sig: sig, Ord: i, Method: typ + "/" + strconv.Itoa(k.Order), Strong: k.Strong}
+		keys[joinSig{sig}] = GroupKey{Sig: sig, Ord: i, Stage: k.Order, Method: typ + "/" + strconv.Itoa(k.Order), Strong: k.Strong}
 		names[sig] = k.Key
 	}
 	return keys, names
@@ -103,13 +121,12 @@ type joinAdded struct {
 }
 
 // joinRecordsOf are the pairs as records with the keys their records give, and the keys a decision gave them.
-func joinRecordsOf(g JoinGroup, keys map[joinSig]GroupKey) ([]GroupRecord, []joinAdded) {
+func joinRecordsOf(g JoinGroup, keys map[joinSig]GroupKey, names map[KeyHash]string) ([]GroupRecord, []joinAdded) {
 	byName := map[string]GroupKey{}
 	sorted := make([]GroupKey, len(keys))
 	for _, k := range keys {
 		sorted[k.Ord] = k
 	}
-	_, names := joinKeys(g)
 	for _, k := range sorted {
 		byName[names[k.Sig]] = k
 	}

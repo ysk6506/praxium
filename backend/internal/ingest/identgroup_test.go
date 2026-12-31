@@ -6,7 +6,7 @@ import (
 )
 
 func grpKey(n byte, method, natural string) GroupKey {
-	return GroupKey{Sig: KeyHash{n}, Ord: int(n), Method: method, Strong: true, Natural: natural}
+	return GroupKey{Sig: KeyHash{n}, Ord: int(n), Stage: int(n), Method: method, Strong: true, Natural: natural}
 }
 
 func grpIDs(res GroupResult) []string {

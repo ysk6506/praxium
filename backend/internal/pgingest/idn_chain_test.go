@@ -173,12 +173,16 @@ func TestIdnAChainOfSerialNumbersThatUUIDsJoinIsAnObjectForEachSerialAndEachRefu
 			_, counts := idnPipelineWith(s, t, c.texts(idnChain("r", n, n/2)...), rdfT0, 2, 0, 0, 0, 0)
 			took[name] = time.Since(began)
 			objs, conflicts := len(idnObjectsOf(s, t)), idnfConflicts(s, t)
-			// a record lost a key when one of its keys stands for another object than its own, or for none: each such record is told, and no other. The system uuid is strong too,
-			// so a serial number with two of them loses one as well: there are at least as many as joins of two serial numbers
+			// each uuid that two serial numbers claim is nobody's (ADR-0266 decision 2.4): the two records that give it lose it, and every record of the things that claim
+			// it is told, which in this chain is every record. A record lost a key when one of its keys stands for no object
 			lost := s.e.count(t, fmt.Sprintf(`SELECT count(DISTINCT k.rid) FROM "s_%d".calc_key k LEFT JOIN "s_%d".calc_newkey x USING (type_no, sig_hash) `+
 				`JOIN "s_%d".calc_ref r ON r.rid = k.rid AND r.role = %d WHERE x.obj_no IS DISTINCT FROM r.target_no`, s.ref.KGNo, s.ref.KGNo, s.ref.KGNo, pgschema.RefRoleIdentity))
 			told := s.e.count(t, fmt.Sprintf(`SELECT count(DISTINCT rid) FROM "s_%d".calc_problem WHERE kind = 'identity_conflict'`, s.ref.KGNo))
-			if conflicts != lost || told != lost || (name == "refused") != (lost >= (n-1)/2) || (name == "joined" && lost != 0) {
+			wantLost, wantTold := 0, 0
+			if name == "refused" {
+				wantLost, wantTold = (n-1)/2*2, n
+			}
+			if lost != wantLost || told != wantTold || conflicts != told {
 				t.Errorf("%s chain of %d records: %d records lost a key, %d are told in %d problems", name, n, lost, told, conflicts)
 			}
 			if objs != c.objects || counts.Unsettled != 0 || counts.Unresolved != 0 {

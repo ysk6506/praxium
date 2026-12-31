@@ -134,13 +134,15 @@ type idmWork struct {
 	places map[string]map[string]bool
 	excl   [][2]map[string]bool
 	diffs  [][2]string
-	// uf joins the keys, data only those the records joined (the conflict of two strong keys is judged over these, decision 2.4)
-	uf, data idmUF
+	// uf joins the keys
+	uf idmUF
+	// recs are the records without the keys that are nobody's (decision 2.4)
+	recs map[string]idmRec
 }
 
 func (m *idmModel) work() *idmWork {
-	w := &idmWork{m: m, given: map[string]idmKey{}, places: map[string]map[string]bool{}, uf: idmUF{}, data: idmUF{}}
-	for name, r := range m.recs {
+	w := &idmWork{m: m, given: map[string]idmKey{}, places: map[string]map[string]bool{}, uf: idmUF{}, recs: m.usable()}
+	for name, r := range w.recs {
 		if len(r.keys) == 0 {
 			continue
 		}
@@ -191,7 +193,7 @@ func (w *idmWork) placesOf(obj string) map[string]bool {
 		}
 		found := false
 		for _, name := range d.reps[obj] {
-			if r, ok := w.m.recs[name]; ok && len(r.keys) > 0 {
+			if r, ok := w.recs[name]; ok && len(r.keys) > 0 {
 				out[w.m.min(r.keys).String()], found = true, true
 			}
 		}
@@ -274,27 +276,6 @@ func idmRoots(u idmUF, keys map[string]bool) map[string]bool {
 	return out
 }
 
-// conflicts says the two groups the records made have strong keys of one scheme with other values (decision 2.4).
-func (w *idmWork) conflicts(a, b string) bool {
-	fa, fb := w.data.find(a), w.data.find(b)
-	if fa == fb {
-		return false
-	}
-	side := map[string]int{}
-	for text, k := range w.given {
-		if k.scheme != "S" && k.scheme != "U" {
-			continue
-		}
-		switch w.data.find(text) {
-		case fa:
-			side[k.scheme] |= 1
-		case fb:
-			side[k.scheme] |= 2
-		}
-	}
-	return side["S"] == 3 || side["U"] == 3
-}
-
 // joinRecords connects the keys the records give, one by one, in the order of the keys (decision 2.4).
 func (w *idmWork) joinRecords() {
 	type edge struct {
@@ -303,7 +284,7 @@ func (w *idmWork) joinRecords() {
 	}
 	var edges []edge
 	for _, name := range w.names {
-		keys := w.m.sorted(w.m.recs[name].keys)
+		keys := w.m.sorted(w.recs[name].keys)
 		for _, k := range keys[1:] {
 			edges = append(edges, edge{keys[0], k, name})
 		}
@@ -316,10 +297,8 @@ func (w *idmWork) joinRecords() {
 	})
 	for _, e := range edges {
 		a, b := e.a.String(), e.b.String()
-		apart := w.uf.find(a) != w.uf.find(b) || w.data.find(a) != w.data.find(b)
-		if apart && !w.meetsDifferent(a, b) && !w.conflicts(a, b) {
+		if w.uf.find(a) != w.uf.find(b) && !w.meetsDifferent(a, b) {
 			w.uf.union(a, b)
-			w.data.union(a, b)
 		}
 	}
 }
@@ -335,7 +314,7 @@ func (w *idmWork) bundles() []idmBundle {
 		groups[root].keys = append(groups[root].keys, k)
 	}
 	for _, name := range w.names {
-		g := groups[w.uf.find(w.m.min(w.m.recs[name].keys).String())]
+		g := groups[w.uf.find(w.m.min(w.recs[name].keys).String())]
 		g.recs = append(g.recs, name)
 	}
 	var out []idmBundle
@@ -582,6 +561,17 @@ func (m *idmModel) remember(bs []idmBundle, kept, taken map[string]bool) {
 				mem.pre = ""
 			}
 			mem.cur, mem.prev = b.id, m.recs[name].declared
+		}
+	}
+	held := map[string]bool{}
+	for _, b := range bs {
+		for _, name := range b.recs {
+			held[name] = true
+		}
+	}
+	for name, r := range m.recs {
+		if len(r.keys) > 0 && !held[name] {
+			m.mem[name].cur, m.mem[name].prev = "", r.declared
 		}
 	}
 	for id, o := range m.objs {

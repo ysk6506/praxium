@@ -1,0 +1,271 @@
+package ingest
+
+import (
+	"cmp"
+	"slices"
+)
+
+// The values that are nobody's (ADR-0266 decision 2.4). The keys are taken a step of their priority at a time, over the groups the steps before made. A value of the
+// step that reaches two groups with other values of one strong method is disputed: no record has it, and every record of the groups it reaches is told. What is left
+// joins; a part that still has two such groups (they were joined through groups without that strong key) loses every value of the step that reached two of its groups.
+// The answer depends on the set of the records and their keys alone, not on an order of records or signatures.
+
+// disputes is the outcome: the keys that are nobody's and the records (by their ids) that are told of it.
+type disputes struct {
+	keys map[KeyHash]bool
+	told map[string]bool
+}
+
+// stepGroup is a group as a step finds it: the root of the keys of the earlier steps, or a record on its own that has none.
+type stepGroup struct {
+	root KeyHash
+	rec  int
+}
+
+// strongValues are the strong keys of a group, by their method.
+type strongValues map[string]map[KeyHash]bool
+
+func (v strongValues) add(k GroupKey) {
+	if !k.Strong {
+		return
+	}
+	if v[k.Method] == nil {
+		v[k.Method] = map[KeyHash]bool{}
+	}
+	v[k.Method][k.Sig] = true
+}
+
+// clash says that two of the groups have other values of one strong method.
+func clash(groups []stepGroup, values map[stepGroup]strongValues) bool {
+	first := map[string]map[KeyHash]bool{}
+	for _, g := range groups {
+		for method, set := range values[g] {
+			have, ok := first[method]
+			if !ok {
+				first[method] = set
+				continue
+			}
+			if len(have) != len(set) {
+				return true
+			}
+			for sig := range set {
+				if !have[sig] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// disputeStep is one step: the groups as they stand before it, the values of the step and the groups each reaches.
+type disputeStep struct {
+	up      *groupSets
+	group   []stepGroup
+	values  []([]KeyHash)
+	holders map[KeyHash][]stepGroup
+	own     map[stepGroup]strongValues
+}
+
+func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool) *disputeStep {
+	s := &disputeStep{up: up, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
+		holders: map[KeyHash][]stepGroup{}, own: map[stepGroup]strongValues{}}
+	held := map[KeyHash]map[stepGroup]bool{}
+	for i, r := range records {
+		s.group[i] = stepGroup{rec: i + 1}
+		for _, k := range r.Keys {
+			if k.Stage < stage && !gone[k.Sig] {
+				s.group[i] = stepGroup{root: up.find(k.Sig)}
+				break
+			}
+		}
+		if s.own[s.group[i]] == nil {
+			s.own[s.group[i]] = strongValues{}
+		}
+		for _, k := range r.Keys {
+			if k.Stage < stage && !gone[k.Sig] {
+				s.own[s.group[i]].add(k)
+			}
+		}
+		for _, k := range r.Keys {
+			if k.Stage != stage {
+				continue
+			}
+			s.values[i] = append(s.values[i], k.Sig)
+			if held[k.Sig] == nil {
+				held[k.Sig] = map[stepGroup]bool{}
+			}
+			if !held[k.Sig][s.group[i]] {
+				held[k.Sig][s.group[i]] = true
+				s.holders[k.Sig] = append(s.holders[k.Sig], s.group[i])
+			}
+		}
+	}
+	return s
+}
+
+// full are the strong keys each group has with the values of the step its own records give it, the disputed ones left out.
+func (s *disputeStep) full(records []GroupRecord, stage int, first map[KeyHash]bool) map[stepGroup]strongValues {
+	out := map[stepGroup]strongValues{}
+	for g, v := range s.own {
+		out[g] = strongValues{}
+		for method, set := range v {
+			out[g][method] = map[KeyHash]bool{}
+			for sig := range set {
+				out[g][method][sig] = true
+			}
+		}
+	}
+	for i, r := range records {
+		for _, k := range r.Keys {
+			if k.Stage == stage && !first[k.Sig] {
+				out[s.group[i]].add(k)
+			}
+		}
+	}
+	return out
+}
+
+// disputed are the values of the step that are nobody's.
+func (s *disputeStep) disputed(records []GroupRecord, stage int) map[KeyHash]bool {
+	out := map[KeyHash]bool{}
+	for v, groups := range s.holders {
+		if len(groups) > 1 && clash(groups, s.own) {
+			out[v] = true
+		}
+	}
+	// what is left joins: a node for each group and each value
+	part := newPartSets()
+	for i, values := range s.values {
+		for _, v := range values {
+			if !out[v] {
+				part.union(partNode{group: s.group[i]}, partNode{value: v, isValue: true})
+			}
+		}
+	}
+	members := map[partNode][]stepGroup{}
+	for g := range s.own {
+		root := part.find(partNode{group: g})
+		members[root] = append(members[root], g)
+	}
+	full := s.full(records, stage, out)
+	bad := map[partNode]bool{}
+	for root, groups := range members {
+		bad[root] = len(groups) > 1 && clash(groups, full)
+	}
+	for v, groups := range s.holders {
+		if len(groups) > 1 && !out[v] && bad[part.find(partNode{value: v, isValue: true})] {
+			out[v] = true
+		}
+	}
+	return out
+}
+
+type partNode struct {
+	group   stepGroup
+	value   KeyHash
+	isValue bool
+}
+
+type partSets struct{ up map[partNode]partNode }
+
+func newPartSets() *partSets { return &partSets{up: map[partNode]partNode{}} }
+
+func (s *partSets) find(x partNode) partNode {
+	for {
+		p, ok := s.up[x]
+		if !ok {
+			return x
+		}
+		if q, ok := s.up[p]; ok {
+			s.up[x] = q
+		}
+		x = p
+	}
+}
+
+func (s *partSets) union(a, b partNode) {
+	if a, b = s.find(a), s.find(b); a != b {
+		s.up[a] = b
+	}
+}
+
+// findDisputes runs the steps over the records.
+func findDisputes(records []GroupRecord) disputes {
+	out := disputes{keys: map[KeyHash]bool{}, told: map[string]bool{}}
+	keys := map[KeyHash]GroupKey{}
+	var stages []int
+	for _, r := range records {
+		for _, k := range r.Keys {
+			keys[k.Sig] = k
+			stages = append(stages, k.Stage)
+		}
+	}
+	slices.SortFunc(stages, cmp.Compare[int])
+	up := newGroupSets(keys)
+	for _, stage := range slices.Compact(stages) {
+		s := newDisputeStep(up, records, stage, out.keys)
+		found := s.disputed(records, stage)
+		out.tell(records, s, found)
+		for v := range found {
+			out.keys[v] = true
+		}
+		for _, r := range records {
+			var first *KeyHash
+			for _, k := range r.Keys {
+				if k.Stage > stage || out.keys[k.Sig] {
+					continue
+				}
+				if first == nil {
+					first = &k.Sig
+					continue
+				}
+				up.union(*first, k.Sig)
+			}
+		}
+	}
+	return out
+}
+
+// tell marks the records of every group a disputed value of the step reaches.
+func (d disputes) tell(records []GroupRecord, s *disputeStep, found map[KeyHash]bool) {
+	reached := map[stepGroup]bool{}
+	for v := range found {
+		for _, g := range s.holders[v] {
+			reached[g] = true
+		}
+	}
+	for i, r := range records {
+		if reached[s.group[i]] {
+			d.told[r.ID] = true
+		}
+	}
+}
+
+// strip takes the disputed keys from the records: the records that keep a key, the ones that are left with none and a refusal for each key taken.
+func (d disputes) strip(records []GroupRecord) (kept, bare []GroupRecord, refused []GroupRefusal) {
+	for _, r := range records {
+		var keys []GroupKey
+		for _, k := range r.Keys {
+			if d.keys[k.Sig] {
+				refused = append(refused, GroupRefusal{Record: r.ID, Key: k.Sig})
+				continue
+			}
+			keys = append(keys, k)
+		}
+		if len(keys) == 0 && len(r.Keys) > 0 {
+			bare = append(bare, r)
+		}
+		r.Keys = keys
+		kept = append(kept, r)
+	}
+	return kept, bare, refused
+}
+
+// bareMemory is what is kept of a record every key of which is disputed: it is under no object, and what it was under before a merge stays while it gives the keys.
+func bareMemory(r GroupRecord) GroupMemory {
+	if !r.Kept {
+		return GroupMemory{}
+	}
+	return GroupMemory{Before: r.Before}
+}

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -31,13 +32,17 @@ type GroupResult struct {
 	Groups  []Group
 	Memory  map[string]GroupMemory
 	Refused []GroupRefusal
+	// Told are the records that are told of a disputed value.
+	Told []string
 	// Contradicted are the pairs of the decisions of same that the data does not let stand.
 	Contradicted [][2]string
 }
 
 // ComputeGroups says which records are one object and which id each object has.
 func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[string]GroupObject) GroupResult {
-	w := newGroupWork(records, rows)
+	found := findDisputes(records)
+	kept, bare, refused := found.strip(records)
+	w := newGroupWork(kept, rows)
 	w.place()
 	w.joinSame()
 	w.joinRecords()
@@ -54,7 +59,11 @@ func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[stri
 			a.fresh(i)
 		}
 	}
-	return GroupResult{Groups: a.groups, Memory: a.memory(), Refused: w.refused, Contradicted: w.contradicted}
+	memory := a.memory()
+	for _, r := range bare {
+		memory[r.ID] = bareMemory(r)
+	}
+	return GroupResult{Groups: a.groups, Memory: memory, Refused: append(refused, w.refused...), Told: slices.Sorted(maps.Keys(found.told)), Contradicted: w.contradicted}
 }
 
 type groupAssign struct {

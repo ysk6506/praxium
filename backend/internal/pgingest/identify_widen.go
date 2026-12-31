@@ -11,13 +11,15 @@ import (
 
 // The records that share a key with a record of the run are records of the run (ADR-0266 decision 9): a refusal and a join are told only of records the run reads. The
 // records of the run are read a range at a time and each adds the records that hold one of its keys, which are read in their turn, so no unit reads more than its range and
-// what shares a key with it. A record the run was given starts this only with a set of two keys or more that is not the one kept of it. Only keys without a parent are
-// followed here.
+// what shares a key with it. A record the run was given starts this only with a key that is not kept of it, and then only with a record of two keys or more (which can join)
+// or a key that has no line in the index (which a disputed key has not): a key with a line that a record of one key gives joins nothing, and every record under one parent has it.
+// Only keys without a parent are followed here.
 
-// widenFromSQL are the keys of the records of a range the run was given, whose set of keys is not the one kept.
-const widenFromSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no, y.key_ord FROM {key} y " +
+// widenFromSQL are the keys of the records of a range the run was given that are not kept of them.
+const widenFromSQL = "SELECT DISTINCT k.type_no, k.sig_hash FROM {rec} c CROSS JOIN LATERAL (SELECT y.type_no, y.sig_hash, y.feed_no FROM {key} y " +
 	"WHERE y.rid = c.rid AND y.anc_types IS NULL AND NOT y.held OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2 " +
-	"AND EXISTS (SELECT 1 FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.key_ord <> k.key_ord) " +
+	"AND (EXISTS (SELECT 1 FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash) " +
+	"OR NOT EXISTS (SELECT 1 FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = 0 AND l.sig_hash = k.sig_hash)) " +
 	"AND NOT EXISTS (SELECT 1 FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash)"
 
 // widenOnSQL are the kept keys of the records of a range that were added.

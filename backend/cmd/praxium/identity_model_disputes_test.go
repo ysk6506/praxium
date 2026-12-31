@@ -1,0 +1,142 @@
+package main
+
+import "slices"
+
+// The values that are nobody's in the reference model (ADR-0266 decision 2.4), written a second time from the rule: a step of the key priority at a time, a value that
+// reaches two groups with other values of one strong scheme is nobody's, and so is, in a part that still has two such groups after the joins, every value of the step
+// that reached two of its groups.
+
+// idmStrongOf are the strong values of a group, by scheme.
+type idmStrongOf map[string]map[string]bool
+
+func (v idmStrongOf) add(k idmKey) {
+	if k.scheme != "S" && k.scheme != "U" {
+		return
+	}
+	if v[k.scheme] == nil {
+		v[k.scheme] = map[string]bool{}
+	}
+	v[k.scheme][k.value] = true
+}
+
+func idmClash(groups map[string]bool, values map[string]idmStrongOf) bool {
+	for a := range groups {
+		for b := range groups {
+			for _, scheme := range []string{"S", "U"} {
+				x, y := values[a][scheme], values[b][scheme]
+				if a != b && len(x) > 0 && len(y) > 0 && !idmSame(x, y) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func idmSame(a, b map[string]bool) bool { return len(a) == len(b) && len(idmMinus(a, b)) == 0 }
+
+// disputed are the keys that are nobody's.
+func (m *idmModel) disputed() map[string]bool {
+	gone, up := map[string]bool{}, idmUF{}
+	for step := 0; step <= 2; step++ {
+		group, own := map[string]string{}, map[string]idmStrongOf{}
+		holders := map[string]map[string]bool{}
+		for name, r := range m.recs {
+			group[name] = "record " + name
+			for _, k := range r.keys {
+				if idmPriority[k.scheme] < step && !gone[k.String()] {
+					group[name] = up.find(k.String())
+				}
+			}
+		}
+		for name, r := range m.recs {
+			g := group[name]
+			if own[g] == nil {
+				own[g] = idmStrongOf{}
+			}
+			for _, k := range r.keys {
+				switch p := idmPriority[k.scheme]; {
+				case p < step && !gone[k.String()]:
+					own[g].add(k)
+				case p == step:
+					if holders[k.String()] == nil {
+						holders[k.String()] = map[string]bool{}
+					}
+					holders[k.String()][g] = true
+				}
+			}
+		}
+		for v := range m.disputedAt(step, group, own, holders) {
+			gone[v] = true
+		}
+		for _, r := range m.recs {
+			var live []string
+			for _, k := range r.keys {
+				if idmPriority[k.scheme] <= step && !gone[k.String()] {
+					live = append(live, k.String())
+				}
+			}
+			for i := 1; i < len(live); i++ {
+				up.union(live[0], live[i])
+			}
+		}
+	}
+	return gone
+}
+
+func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]idmStrongOf, holders map[string]map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for v, groups := range holders {
+		if idmClash(groups, own) {
+			out[v] = true
+		}
+	}
+	// what is left joins the groups; full are their strong values with those of the step their own records give
+	part, full := idmUF{}, map[string]idmStrongOf{}
+	for g, values := range own {
+		full[g] = idmStrongOf{}
+		for scheme, set := range values {
+			for v := range set {
+				full[g].add(idmKey{scheme, v})
+			}
+		}
+	}
+	for name, r := range m.recs {
+		for _, k := range r.keys {
+			if idmPriority[k.scheme] == step && !out[k.String()] {
+				part.union("group "+group[name], "value "+k.String())
+				full[group[name]].add(k)
+			}
+		}
+	}
+	members := map[string]map[string]bool{}
+	for g := range own {
+		root := part.find("group " + g)
+		if members[root] == nil {
+			members[root] = map[string]bool{}
+		}
+		members[root][g] = true
+	}
+	var more []string
+	for v, groups := range holders {
+		if len(groups) > 1 && !out[v] && idmClash(members[part.find("value "+v)], full) {
+			more = append(more, v)
+		}
+	}
+	for _, v := range more {
+		out[v] = true
+	}
+	return out
+}
+
+// usable are the records without the keys that are nobody's; a record that is left with none is not in it.
+func (m *idmModel) usable() map[string]idmRec {
+	gone, out := m.disputed(), map[string]idmRec{}
+	for name, r := range m.recs {
+		keys := slices.DeleteFunc(slices.Clone(r.keys), func(k idmKey) bool { return gone[k.String()] })
+		if len(keys) > 0 {
+			out[name] = idmRec{keys: keys, declared: r.declared}
+		}
+	}
+	return out
+}

@@ -169,6 +169,9 @@ func (r *diffRun) keys(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if last {
+		if err := r.written(ctx, tx, "compare the lines of the disputed keys", diffDisputedSQL()); err != nil {
+			return err
+		}
 		if err := r.written(ctx, tx, "compare the keys no record gives", diffUnheldSQL()); err != nil {
 			return err
 		}

@@ -31,7 +31,7 @@ func idmServer(m, before, after *idmModel) ingest.GroupResult {
 	texts = slices.Compact(texts)
 	key := func(k idmKey) ingest.GroupKey {
 		ord, _ := slices.BinarySearch(texts, k.String())
-		return ingest.GroupKey{Sig: idmKeyHash(k), Ord: idmPriority[k.scheme]*len(texts) + ord, Method: k.scheme, Strong: k.scheme == "S" || k.scheme == "U", Natural: m.nat(k)}
+		return ingest.GroupKey{Sig: idmKeyHash(k), Ord: idmPriority[k.scheme]*len(texts) + ord, Stage: idmPriority[k.scheme], Method: k.scheme, Strong: k.scheme == "S" || k.scheme == "U", Natural: m.nat(k)}
 	}
 	var records []ingest.GroupRecord
 	for name, r := range after.recs {

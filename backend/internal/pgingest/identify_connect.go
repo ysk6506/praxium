@@ -11,9 +11,8 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// The joins that are refused (ADR-0266 decision 2.4): two groups that have strong keys of one method with other values are two things, so a record that gives a key of each
-// loses the later one. The groups are searched in SQL as they are; then, a range of the groups at a time, Go reads only the groups that have two values of a strong key,
-// takes away the refused keys and gives the parts of each group their labels.
+// The values that are nobody's (ADR-0266 decision 2.4). The groups are searched in SQL as they are; then, a range of the groups at a time, Go reads only the groups that
+// have two values of a strong key, takes away the disputed keys and gives the parts of each group their labels.
 
 // badKeysSQL are the keys of the pairs of the groups of a range of labels that have two values of a strong key: added says that a decision gave the key to the pair, not
 // its record.
@@ -26,14 +25,24 @@ const badKeysSQL = "pl AS (SELECT l.pid, l.label FROM {label} l WHERE l.round_no
 	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added FROM ks JOIN two ON two.label = ks.label " +
 	"ORDER BY ks.label, ks.pid, ks.model_ord, ks.sig_hash"
 
-// refuseSQL takes the key $2 (type, context and signature) away from the pair $1. The pairs are read one by one by their number: a key that many pairs have would read them
-// all once for each of them (the + 0 and the || keep the index of the keys out).
-const refuseSQL = "WITH u AS (SELECT pid, split_part(k, ':', 1)::smallint AS type_no, split_part(k, ':', 2)::bigint AS ctx_no, decode(split_part(k, ':', 3), 'hex') AS sig_hash " +
+// atSlotsSQL are the slots of the pairs $1 whose key is $2 (type, context and signature). The pairs are read one by one by their number: a key that many pairs have would
+// read them all once for each of them (the + 0 and the || keep the index of the keys out).
+const atSlotsSQL = "WITH u AS (SELECT pid, split_part(k, ':', 1)::smallint AS type_no, split_part(k, ':', 2)::bigint AS ctx_no, decode(split_part(k, ':', 3), 'hex') AS sig_hash " +
 	"FROM unnest($1::text::bigint[], $2::text::text[]) AS t(pid, k)), " +
 	"at AS (SELECT y.ctid AS at FROM u CROSS JOIN LATERAL (SELECT x.ctid FROM {slot} x WHERE x.round_no = {R} AND x.pid = u.pid AND x.type_no + 0 = u.type_no " +
-	"AND x.ctx_no + 0 = u.ctx_no AND x.sig_hash || ''::bytea = u.sig_hash OFFSET 0) y), " +
-	"del AS (DELETE FROM {slot} x WHERE x.ctid = ANY(ARRAY(SELECT at FROM at)) RETURNING x.rid, x.feed_no) " +
-	"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT DISTINCT rid, "
+	"AND x.ctx_no + 0 = u.ctx_no AND x.sig_hash || ''::bytea = u.sig_hash OFFSET 0) y) "
+
+// refuseSQL takes the disputed keys away from the pairs, and notes each so that no line of the index is made or kept for it.
+const refuseSQL = atSlotsSQL + ", del AS (DELETE FROM {slot} x WHERE x.ctid = ANY(ARRAY(SELECT at FROM at)) RETURNING x.type_no, x.ctx_no, x.sig_hash) " +
+	"INSERT INTO {dropped} (type_no, ctx_no, sig_hash, round_no) SELECT DISTINCT type_no, ctx_no, sig_hash, {DISPUTED}::smallint FROM del " +
+	"ON CONFLICT (type_no, ctx_no, sig_hash) DO UPDATE SET round_no = excluded.round_no"
+
+// pairsOfSQL are the pairs $1 with their records and feeds, one slot of each.
+const pairsOfSQL = "WITH p AS (SELECT y.rid, y.feed_no FROM unnest($1::text::bigint[]) AS t(pid) CROSS JOIN LATERAL (SELECT x.rid, x.feed_no FROM {slot} x " +
+	"WHERE x.round_no = {R} AND x.pid = t.pid LIMIT 1) y) "
+
+// disputedRound marks in calc_dropped a key that is nobody's, whose line is taken from the index (diffDisputedSQL).
+const disputedRound = -1
 
 // claimedSQL takes, from the pairs $1 of the parts $2 of the split groups, the object a line of the index gives for a key when the key that made the id of that object
 // went to another part: the object is that part's (ADR-0266 decision 3), and the line is written anew for the object the part gets. Parts of other groups share no key.
@@ -77,30 +86,54 @@ func (r *identRun) connect(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGroup) error {
-	var pids, keys, relabeled, labels []string
+// splits are what the groups of a unit are made of: the arrays the statements are given.
+type splits struct{ pids, keys, relabeled, labels, told, bare []string }
+
+func splitGroups(groups []ingest.JoinGroup) splits {
+	var out splits
+	num := func(n int64) string { return strconv.FormatInt(n, 10) }
 	for _, g := range groups {
-		refused, parts := ingest.SplitGroup(g)
-		for _, x := range refused {
-			pids, keys = append(pids, strconv.FormatInt(x.Pair, 10)), append(keys, x.Key)
+		s := ingest.SplitGroup(g)
+		for _, x := range s.Refused {
+			out.pids, out.keys = append(out.pids, num(x.Pair)), append(out.keys, x.Key)
 		}
-		for pid, label := range parts {
-			relabeled, labels = append(relabeled, strconv.FormatInt(pid, 10)), append(labels, strconv.FormatInt(label, 10))
+		for pid, label := range s.Parts {
+			out.relabeled, out.labels = append(out.relabeled, num(pid)), append(out.labels, num(label))
+		}
+		for _, pid := range s.Told {
+			out.told = append(out.told, num(pid))
+		}
+		for _, pid := range s.Bare {
+			out.bare = append(out.bare, num(pid))
 		}
 	}
-	if len(pids) == 0 {
+	return out
+}
+
+func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGroup) error {
+	s := splitGroups(groups)
+	if len(s.pids) == 0 {
 		return nil
 	}
-	query := r.q(refuseSQL + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemIdentityConflict +
-		"', 'a key of the record names a thing with another value of a strong key: the key was left out' FROM del")
-	if _, err := r.exec(ctx, tx, "take away the keys that would join two things", query, textArray(pids), textArray(keys)); err != nil {
-		return err
+	// what is told and left of the pairs is read from their slots before the keys are taken away
+	told := pairsOfSQL + "INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT DISTINCT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" +
+		pgschema.ProblemIdentityConflict + "', 'things with other values of a strong key claim one key: no record is given it' FROM p"
+	steps := []struct {
+		what, query string
+		args        []any
+	}{
+		{"tell the records of the disputed keys", told, []any{textArray(s.told)}},
+		{"leave the records that have no key left", pairsOfSQL + refUnresolved("p"), []any{textArray(s.bare)}},
+		{"take away the disputed keys", strings.ReplaceAll(refuseSQL, "{DISPUTED}", strconv.Itoa(disputedRound)), []any{textArray(s.pids), textArray(s.keys)}},
+		{"label the parts of the groups", relabelSQL, []any{textArray(s.relabeled), textArray(s.labels)}},
+		{"take back the objects of the keys of other groups", claimedSQL, []any{textArray(s.relabeled), textArray(s.labels)}},
 	}
-	if _, err := r.exec(ctx, tx, "label the parts of the groups", r.q(relabelSQL), textArray(relabeled), textArray(labels)); err != nil {
-		return err
+	for _, step := range steps {
+		if _, err := r.exec(ctx, tx, step.what, r.q(step.query), step.args...); err != nil {
+			return err
+		}
 	}
-	_, err := r.exec(ctx, tx, "take back the objects of the keys of other groups", r.q(claimedSQL), textArray(relabeled), textArray(labels))
-	return err
+	return nil
 }
 
 // badQuery is badKeysSQL over the groups the round decides: a group that it leaves (decideRange) is a piece of a group, and the parts of a piece would be decided under

@@ -17,6 +17,8 @@ type GroupKey struct {
 	Sig KeyHash
 	// Ord is the place of the key in the order the model puts the keys of the type in; keys of one place are ordered by their signatures.
 	Ord int
+	// Stage is the priority of the key: the keys of one stage are judged together (decision 2.4).
+	Stage int
 	// Method is the identifier scheme, or the properties joined, that the key is made of. Two groups that have strong keys of one method are two things (a group holds
 	// every record of a key, so two groups have two values).
 	Method string
@@ -49,7 +51,7 @@ type GroupDecision struct {
 	Survivor string
 }
 
-// GroupRefusal is a key of a record that is not joined to the first key of the record: the two would be two things that a decision keeps apart, or have two strong values.
+// GroupRefusal is a key a record gives that the record does not get: it is disputed (nobody's), or joining it would bring two things a decision keeps apart together.
 type GroupRefusal struct {
 	Record string
 	Key    KeyHash
@@ -62,8 +64,8 @@ type groupWork struct {
 	// places are the keys each object of a decision stands at (decision 4), sides the two sides of each decision of different
 	places map[string][]KeyHash
 	sides  []groupSides
-	// all joins the keys, data only those the records joined: two strong values are judged over data (decision 2.4)
-	all, data    *groupSets
+	// all joins the keys
+	all          *groupSets
 	contradicted [][2]string
 	refused      []GroupRefusal
 }
@@ -98,7 +100,7 @@ func newGroupWork(records []GroupRecord, rows []GroupDecision) *groupWork {
 	slices.SortFunc(w.records, func(a, b GroupRecord) int { return strings.Compare(a.ID, b.ID) })
 	w.rows = slices.Clone(rows)
 	slices.SortFunc(w.rows, func(a, b GroupDecision) int { return slices.Compare(pairOf(a)[:], pairOf(b)[:]) })
-	w.all, w.data = newGroupSets(w.keys), newGroupSets(w.keys)
+	w.all = newGroupSets(w.keys)
 	return w
 }
 
@@ -247,43 +249,20 @@ func (w *groupWork) edges() []groupEdge {
 	return edges
 }
 
-// joinRecords joins the keys each record gives, one pair at a time in the order of the keys (decision 2.4).
+// joinRecords joins the keys each record gives, one pair at a time in the order of the keys, the disputed ones having been taken out (decision 2.4).
 func (w *groupWork) joinRecords() {
-	apart, strong := w.apart(), w.strongMethods()
+	apart := w.apart()
 	for _, e := range w.edges() {
 		a, b := w.all.find(e.a.Sig), w.all.find(e.b.Sig)
-		da, db := w.data.find(e.a.Sig), w.data.find(e.b.Sig)
-		if a == b && da == db {
+		if a == b {
 			continue
 		}
-		if apart.meet(a, b) || (da != db && shareMethod(strong[da], strong[db])) {
-			if a != b {
-				w.refused = append(w.refused, GroupRefusal{Record: e.rec, Key: e.b.Sig})
-			}
+		if apart.meet(a, b) {
+			w.refused = append(w.refused, GroupRefusal{Record: e.rec, Key: e.b.Sig})
 			continue
 		}
 		apart.join(a, b, w.all.union(e.a.Sig, e.b.Sig))
-		if da != db {
-			methods := append(slices.Clone(strong[da]), strong[db]...)
-			strong[w.data.union(e.a.Sig, e.b.Sig)] = methods
-		}
 	}
-}
-
-// strongMethods are, for every key, the methods of the strong keys of its group (at the start the key alone).
-func (w *groupWork) strongMethods() map[KeyHash][]string {
-	out := map[KeyHash][]string{}
-	for sig, k := range w.keys {
-		if k.Strong {
-			out[sig] = []string{k.Method}
-		}
-	}
-	return out
-}
-
-// shareMethod says that two groups have strong keys of one method: two groups never hold one key, so they have two values.
-func shareMethod(a, b []string) bool {
-	return slices.ContainsFunc(a, func(m string) bool { return slices.Contains(b, m) })
 }
 
 // groupApart is, for every group, the sides of the decisions of different it holds: a bit of side 0 or 1 of a decision.

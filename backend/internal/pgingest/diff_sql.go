@@ -1,6 +1,10 @@
 package pgingest
 
-import "github.com/ysk6506/praxium/backend/internal/pgschema"
+import (
+	"strconv"
+
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
+)
 
 // The statements of the difference (ADR-0127). A statement of the rows phase reads a range of one source by its key ($1 < key <= $2) and,
 // for each row of it, what the KG has by an index, one row at a time (a scalar subquery or a lateral one with OFFSET 0, as the isolation
@@ -135,6 +139,14 @@ func diffMovedSQL(last bool) string {
 		" AND NOT EXISTS (SELECT 1 FROM {drow} r WHERE r.kind = {KK} AND r.type_no = k.type_no AND r.ref = o.ref AND r.tie = " + h + ")" + diffReturning
 }
 
+// The line of a key that is nobody's is taken away (ADR-0266 decision 2.4).
+func diffDisputedSQL() string {
+	h := pgschema.KeyRowHashExpr("k")
+	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash, ctx_no, sig_hash) SELECT {KK}, k.type_no, o.ref, " + h + ", k.obj_no, {CR}, " + h +
+		", k.ctx_no, k.sig_hash FROM {dropped} g JOIN {okey} k ON k.type_no = g.type_no AND k.ctx_no = g.ctx_no AND k.sig_hash = g.sig_hash " +
+		"JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.round_no = " + strconv.Itoa(disputedRound) + diffReturning
+}
+
 // The lines of the index that a marked object has and no record gives it any more are taken away (identify_gone.go): an object that a record is bound to keeps the lines a
 // record bound in this run gives (xkHeld) and the ones the run binds; an object nothing is bound to keeps its lines, by which its record finds it when it is back.
 func diffUnheldSQL() string {
@@ -143,7 +155,8 @@ func diffUnheldSQL() string {
 		", k.ctx_no, k.sig_hash FROM {xkey} g JOIN {okey} k ON k.obj_no = g.key_no JOIN {obj} o ON o.obj_no = k.obj_no WHERE g.kind = " + expNum(xkStale) +
 		" AND " + isoHas("{cref}", "x.role = {IDENT} AND x.target_no = g.key_no AND x.state = {FOUND}") +
 		" AND NOT " + isoHas("{xkey}", "x.kind = "+expNum(xkHeld)+" AND x.key_no = k.obj_no AND x.key_hash = k.sig_hash") +
-		" AND NOT " + isoHas("{newkey}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash") + diffReturning
+		" AND NOT " + isoHas("{newkey}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash") +
+		" AND NOT " + isoHas("{dropped}", "x.type_no = k.type_no AND x.ctx_no = k.ctx_no AND x.sig_hash = k.sig_hash AND x.round_no = "+strconv.Itoa(disputedRound)) + diffReturning
 }
 
 // The order: the plan is written from the counts, and the rows of a kind and a type ($1, $2) after the place ($3, $4) are numbered in the
