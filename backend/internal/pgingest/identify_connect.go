@@ -81,7 +81,7 @@ func (r *identRun) connect(ctx context.Context, tx *sql.Tx) error {
 	}
 	st.Cur = hi
 	if last {
-		st.Phase, st.Cur = phaseDecide, 0
+		st.Phase, st.Cur = r.afterGroups(), 0
 	}
 	return nil
 }

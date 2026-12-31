@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"math"
+	"slices"
 	"strconv"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -53,20 +55,82 @@ const makeSQL = "numbered AS (SELECT label, row_number() OVER (ORDER BY ref) AS 
 	"JOIN ps s ON s.label = a.label GROUP BY s.rid, s.feed_no, a.obj_no, a.fresh RETURNING 1) " +
 	"INSERT INTO {newobj} (obj_no, ref, type_no, rid, feed_no, round_no) SELECT obj_no, ref, type_no, rid, feed_no, {R} FROM assigned WHERE fresh"
 
-// decide gives an object to every group of a range of labels.
-func (r *identRun) decide(ctx context.Context, tx *sql.Tx) error {
+// hasContexts says that a key of a feed of the run has a parent, so that the ids of some new objects are made by Go.
+func (r *identRun) hasContexts() bool {
+	return slices.ContainsFunc(r.st.Feeds, func(f ingest.IdentifyFeed) bool {
+		return slices.ContainsFunc(f.Keys, func(k ingest.IdentifyKey) bool { return len(k.Contexts) > 0 })
+	})
+}
+
+// afterGroups is the phase that follows the search for the groups of a round: the questions about the parents come before the objects.
+func (r *identRun) afterGroups() string {
+	if r.hasContexts() {
+		return phaseParents
+	}
+	return phaseDecide
+}
+
+// labelRange is the range of labels of the unit at the place (st.Cur, hi], and whether it is the last of the round.
+func (r *identRun) labelRange(ctx context.Context, tx *sql.Tx) (int64, bool, error) {
 	st := r.st
 	var end sql.NullInt64
 	endQuery := r.q("SELECT label FROM {label} WHERE round_no = {R} AND iter = {F} AND label > $1 ORDER BY label OFFSET $2 LIMIT 1")
 	r.saw(tx, "decide end", endQuery, st.Cur, st.Size)
 	err := tx.QueryRowContext(ctx, endQuery, st.Cur, st.Size).Scan(&end)
-	last := isNoRows(err)
-	if err != nil && !last {
-		return dbErr(err, "find the end of the unit")
+	if isNoRows(err) {
+		return math.MaxInt64, true, nil
 	}
-	hi := int64(math.MaxInt64)
+	if err != nil {
+		return 0, false, dbErr(err, "find the end of the unit")
+	}
+	return end.Int64, false, nil
+}
+
+// leaving says that the round leaves some groups, so that their pairs are not among the pairs of a unit.
+func (r *identRun) leaving() bool {
+	return r.st.Unsettled || r.neighbors()
+}
+
+func (r *identRun) neighbors() bool {
+	return r.st.LeftRound > 0 && r.st.LeftRound < r.st.Round
+}
+
+// parents is a unit that asks, for the groups of a range of labels, about the new objects that have a parent. The parent of a key is
+// an object of an earlier round or of the index, so its id is known here, before any group of the round has an object. When no group
+// asks, the objects are given next.
+func (r *identRun) parents(ctx context.Context, tx *sql.Tx) error {
+	st := r.st
+	hi, last, err := r.labelRange(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err := r.leaveGroups(ctx, tx, st.Cur, hi); err != nil {
+		return err
+	}
+	if err := r.run(ctx, tx, r.askSteps(pairsSQL(r.leaving())), st.Cur, hi); err != nil {
+		return err
+	}
 	if !last {
-		hi = end.Int64
+		st.Cur = hi
+		return nil
+	}
+	if st.AskLeft == 0 {
+		st.Phase, st.Cur = phaseDecide, 0
+		return nil
+	}
+	st.Phase, st.Cur = phaseAsk, 0
+	// the questions of the round are all written: the planner is given their number (as it is for the other tables the run fills,
+	// analyze), so that the read of a page of them is not planned on a table it takes for empty, which reads every question and joins
+	// a record to each when the round asks many (ADR-0121)
+	return r.analyze(ctx, tx, pgschema.TableCalcAsk)
+}
+
+// decide gives an object to every group of a range of labels.
+func (r *identRun) decide(ctx context.Context, tx *sql.Tx) error {
+	st := r.st
+	hi, last, err := r.labelRange(ctx, tx)
+	if err != nil {
+		return err
 	}
 	if err := r.decideRange(ctx, tx, st.Cur, hi); err != nil {
 		return err
@@ -74,13 +138,6 @@ func (r *identRun) decide(ctx context.Context, tx *sql.Tx) error {
 	if !last {
 		st.Cur = hi
 		return nil
-	}
-	if st.AskLeft > 0 {
-		st.Phase, st.Cur = phaseAsk, 0
-		// the questions of the round are all written: the planner is given their number (as it is for the other tables the run fills,
-		// analyze), so that the read of a page of them is not planned on a table it takes for empty, which reads every question and joins
-		// a record to each when the round asks many (ADR-0121)
-		return r.analyze(ctx, tx, pgschema.TableCalcAsk)
 	}
 	return r.nextRound(ctx, tx)
 }
@@ -116,27 +173,37 @@ func (r *identRun) run(ctx context.Context, tx *sql.Tx, s unitStep, args ...any)
 	return nil
 }
 
+// leaveGroups leaves the records of the groups of a range that are not known to be whole, once in a round: by the questions about
+// the parents when the run asks them, else by the unit that gives the objects.
+func (r *identRun) leaveGroups(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
+	st := r.st
+	if !r.leaving() {
+		return nil
+	}
+	// the pairs of the groups that are not known to be whole, and of the groups that share a key with a pair an earlier round left,
+	// are left, and are told: the next run finds them whole, together (the count is the report's, a line of a problem for each would
+	// be a line for every record of a chain)
+	c := &st.Counts
+	leave := unitStep{"leave the records of the groups that are not whole", "WITH " + leftSQL(st.Unsettled, r.neighbors()) +
+		"up AS (SELECT DISTINCT sk.rid, sk.feed_no FROM sk JOIN gone ON gone.label = sk.label) " + refUnresolved("up"), []*int{&c.Unsettled}, false}
+	before := c.Unsettled
+	if err := r.run(ctx, tx, leave, lo, hi); err != nil {
+		return err
+	}
+	if c.Unsettled > before && st.LeftRound == 0 {
+		st.LeftRound = st.Round
+	}
+	return nil
+}
+
 // decideRange is the statements that decide the groups whose label is in the range.
 func (r *identRun) decideRange(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
-	st := r.st
-	neighbors := st.LeftRound > 0 && st.LeftRound < st.Round
-	leaving := st.Unsettled || neighbors
-	if leaving {
-		// the pairs of the groups that are not known to be whole, and of the groups that share a key with a pair an earlier round left,
-		// are left, and are told: the next run finds them whole, together (the count is the report's, a line of a problem for each would
-		// be a line for every record of a chain)
-		c := &st.Counts
-		leave := unitStep{"leave the records of the groups that are not whole", "WITH " + leftSQL(st.Unsettled, neighbors) +
-			"up AS (SELECT DISTINCT sk.rid, sk.feed_no FROM sk JOIN gone ON gone.label = sk.label) " + refUnresolved("up"), []*int{&c.Unsettled}, false}
-		before := c.Unsettled
-		if err := r.run(ctx, tx, leave, lo, hi); err != nil {
+	if !r.hasContexts() {
+		if err := r.leaveGroups(ctx, tx, lo, hi); err != nil {
 			return err
 		}
-		if c.Unsettled > before && st.LeftRound == 0 {
-			st.LeftRound = st.Round
-		}
 	}
-	pl := pairsSQL(leaving)
+	pl := pairsSQL(r.leaving())
 	for _, s := range append(r.decideSteps(pl), r.boundStep(pl)) {
 		if err := r.run(ctx, tx, s, lo, hi); err != nil {
 			return err
@@ -149,7 +216,7 @@ func (r *identRun) decideRange(ctx context.Context, tx *sql.Tx, lo, hi int64) er
 func (r *identRun) decideSteps(pl string) []unitStep {
 	c := &r.st.Counts
 	conflict := pgschema.ProblemIdentityConflict
-	return []unitStep{
+	steps := []unitStep{
 		// a record that has a key the index knows is the object of its first such key
 		{"bind the records that are known", "WITH " + pl + " INSERT INTO {bind} (rid, feed_no, key_ord, obj_no, is_new, round_no) " +
 			"SELECT DISTINCT ON (s.pid) s.rid, s.feed_no, s.key_ord, s.found_no, false, {R} FROM ps s WHERE s.found_no IS NOT NULL ORDER BY s.pid, s.key_ord", nil, false},
@@ -159,13 +226,11 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 		// a group the index knows nothing of is a new object whose id is the candidate of its key
 		{"make the new objects", "WITH {feeds}, " + pl + ", " + groupsSQL + ", ex AS (SELECT w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.cand_ref AS ref, o.obj_no AS reg " +
 			"FROM w" + maybe("x.obj_no", "{obj}", "o", "x.ref = w.cand_ref") + " WHERE NOT w.has_ctx), " + makeSQL, []*int{&c.NewObjects}, false},
-		// a group whose new object has a parent waits for Go to make its id
-		// the ids of the parents of the contexts after the first (ADR-0262) follow the id of the first, after commas: Go makes the id of the
-		// object of the ids of all its parents
-		{askStep, "WITH {feeds}, " + pl + ", " + groupsSQL + " INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, parent_no, parent_ref, answer) " +
-			"SELECT {R}, w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, COALESCE(o.ref, n.ref) || COALESCE(',' || " + extraRefsSQL() + ", ''), false FROM w" +
-			maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") +
-			probe("x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = w.rid AND x.feed_no = w.feed_no AND x.key_ord = w.key_ord") + chainSQL(r.branches()) + " WHERE w.has_ctx", []*int{&r.st.AskLeft}, false},
+	}
+	if r.hasContexts() {
+		steps = append(steps, r.answeredSteps(pl)...)
+	}
+	return append(steps, []unitStep{
 		// the other records of a group that has one object are that object
 		{"bind the records of a group of one object", "WITH " + pl + ", gb AS (SELECT s.label, min(b.obj_no) AS obj, count(DISTINCT b.obj_no) AS c FROM ps s" +
 			bindOf("s", "b") + " GROUP BY s.label) " +
@@ -185,6 +250,34 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 			"GROUP BY s.rid, s.feed_no HAVING max(kt.c) = 1 AND count(DISTINCT kt.obj) = 1", nil, false},
 		{"bind the new keys", r.newKeysSQL(pl), []*int{&c.NewKeys, &c.Dropped}, true},
 		{"leave the records that are not bound", r.unboundSQL(pl), nil, false},
+	}...)
+}
+
+// askSteps is the statement that writes the questions of the groups of a range whose new object has a parent.
+func (r *identRun) askSteps(pl string) unitStep {
+	// the ids of the parents of the contexts after the first (ADR-0262) follow the id of the first, after commas: Go makes the id of the
+	// object of the ids of all its parents
+	return unitStep{askStep, "WITH {feeds}, " + pl + ", " + groupsSQL + " INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, parent_no, parent_ref, answer) " +
+		"SELECT {R}, w.label, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, COALESCE(o.ref, n.ref) || COALESCE(',' || " + extraRefsSQL() + ", ''), false FROM w" +
+		maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") +
+		probe("x.anc_types, x.anc_sigs", "{key}", "k", "x.rid = w.rid AND x.feed_no = w.feed_no AND x.key_ord = w.key_ord") + chainSQL(r.branches()) + " WHERE w.has_ctx",
+		[]*int{&r.st.AskLeft}, false}
+}
+
+// answeredSteps make the objects of the groups Go made an id for, and leave the records of the ones it says have no name. The
+// answers of the labels of the range are found by one probe for each label.
+func (r *identRun) answeredSteps(pl string) []unitStep {
+	answered := func(cond string) string {
+		return "answers AS (SELECT a.* FROM (SELECT DISTINCT label FROM ps) q" +
+			probe("x.label, x.rid, x.feed_no, x.key_ord, x.type_no, x.ref", "{ask}", "a", "x.round_no = {R} AND x.label = q.label AND x.answer AND "+cond) + ")"
+	}
+	return []unitStep{
+		{"make the objects under a parent", "WITH " + pl + ", " + answered("NOT x.missing") + ", ex AS (SELECT a.label, a.rid, a.feed_no, a.key_ord, a.type_no, a.ref, o.obj_no AS reg " +
+			"FROM answers a" + maybe("x.obj_no", "{obj}", "o", "x.ref = a.ref") + "), " + makeSQL, []*int{&r.st.Counts.NewObjects}, false},
+		{"leave the records of the objects with no name", "WITH " + pl + ", p AS (SELECT DISTINCT s.rid, s.feed_no FROM ps s" +
+			absent("{ask}", "ha", "x.round_no = {R} AND x.label = s.label AND x.answer AND x.missing") + " WHERE ha.hit IS NOT NULL), " +
+			"r AS (" + refUnresolved("p") + " RETURNING 1) INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemMissingName +
+			"', 'the object this record would make has no name: the attribute name has no value and the key has no part but its context' FROM p", nil, false},
 	}
 }
 

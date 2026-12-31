@@ -33,8 +33,9 @@ const (
 	phaseLabels  = "labels"  // a round: the groups of records that share a key
 	phaseSettle  = "settle"  // a round: Go ends the search for the groups that its turns did not end
 	phaseCopy    = "copy"    // a round: the labels of the groups that were whole go to the turn Go wrote
+	phaseParents = "parents" // a round: the new objects that have a parent are asked about, before any object is given to a group
+	phaseAsk     = "ask"     // a round: the ids of those objects, from Go
 	phaseDecide  = "decide"  // a round: the object of every group
-	phaseAsk     = "ask"     // a round: the ids of the new objects that have a parent, from Go
 	phaseLookup  = "lookup"  // the records that only find an object
 	phaseClaims  = "claims"  // the identifiers the objects are said to have
 	phaseFinish  = "finish"  // what is left, the references and the objects of the run
@@ -95,9 +96,12 @@ type identState struct {
 	Marked bool `json:"marked,omitempty"`
 	Lost   int  `json:"lost,omitempty"`
 	// Wide is the last record the records that share a key have been looked for from (identify_widen.go), and Widened how many were added.
-	Wide    int64                 `json:"wide,omitempty"`
-	Widened int                   `json:"widened,omitempty"`
-	Counts  ingest.IdentifyCounts `json:"counts"`
+	Wide    int64 `json:"wide,omitempty"`
+	Widened int   `json:"widened,omitempty"`
+	// Stored says whether the KG keeps anything a range could reach, and Measured that the marks of the range were measured (identify_scope.go).
+	Stored   int                   `json:"stored,omitempty"`
+	Measured bool                  `json:"measured,omitempty"`
+	Counts   ingest.IdentifyCounts `json:"counts"`
 }
 
 type identDataset struct {
@@ -393,7 +397,7 @@ func (s *Store) IdentifyStep(ctx context.Context, lease ingest.RunLease) error {
 func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
 	units := map[string]func(context.Context, *sql.Tx) error{
 		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseSlot: r.slot, phaseConnect: r.connect, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
-		phaseCopy: r.copyLabels, phaseDecide: r.decide, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
+		phaseCopy: r.copyLabels, phaseParents: r.parents, phaseDecide: r.decide, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
 	}
 	if unit, ok := units[r.st.Phase]; ok {
 		return unit(ctx, tx)

@@ -50,7 +50,7 @@ func (s *Store) AskPage(ctx context.Context, lease ingest.RunLease) ([]ingest.As
 	return out, err
 }
 
-// PutAnswers takes the ids Go made, makes the objects of the groups and binds their records and keys: see ingest.Identifier.
+// PutAnswers takes the ids Go made; when the last is in, the round gives its groups their objects: see ingest.Identifier.
 func (s *Store) PutAnswers(ctx context.Context, lease ingest.RunLease, answers []ingest.Answer) error {
 	return s.tx(ctx, roleBulk, func(tx *sql.Tx) error {
 		r, err := s.loadIdent(ctx, tx, lease)
@@ -77,9 +77,7 @@ func (s *Store) PutAnswers(ctx context.Context, lease ingest.RunLease, answers [
 			st.Cur = top
 		}
 		if st.AskLeft == 0 {
-			if err := r.nextRound(ctx, tx); err != nil {
-				return err
-			}
+			st.Phase, st.Cur = phaseDecide, 0
 		}
 		return writeIdent(ctx, tx, lease, st, false)
 	})
@@ -93,50 +91,24 @@ type answerSet struct {
 	top                   int64
 }
 
-// settleAnswers writes the answers and does for the groups they name what decide does for the groups it makes ids of itself.
+// settleAnswers writes the answers: the objects of the groups they name are made when the round gives its groups their objects.
 func (r *identRun) settleAnswers(ctx context.Context, tx *sql.Tx, a answerSet) error {
-	labels, refs, missing, asked, top := a.labels, a.refs, a.missing, a.asked, a.top
 	const un = "unnest($1::text::bigint[], $2::text::text[], $3::text::boolean[]) AS u(label, ref, missing)"
-	// the pairs of the groups of the page, by one probe of the labels for each of them (that is not a test of each label against the whole
-	// array, which is the square of the page)
-	pl := "pl AS (SELECT l.pid, q.label FROM unnest($1::text::bigint[]) AS q(label)" +
-		scan("x.pid", "{label}", "l", "x.round_no = {R} AND x.iter = {F} AND x.label = q.label") + "), " + psSQL
 	answered := "answers AS (SELECT u.label, a.rid, a.feed_no, a.key_ord, a.type_no, u.ref, u.missing FROM " + un +
 		scan("x.rid, x.feed_no, x.key_ord, x.type_no", "{ask}", "a", "x.round_no = {R} AND x.label = u.label AND x.answer = false") + ")"
-	c := &r.st.Counts
-	steps := []unitStep{
-		{"write the answers", "WITH " + answered + " INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, ref, missing, answer) " +
-			"SELECT {R}, label, rid, feed_no, key_ord, type_no, CASE WHEN missing THEN NULL ELSE ref END, missing, true FROM answers", []*int{&r.st.AskLeft}, false},
-		{"make the objects under a parent", "WITH " + pl + ", " + answered + ", ex AS (SELECT a.label, a.rid, a.feed_no, a.key_ord, a.type_no, a.ref, o.obj_no AS reg " +
-			"FROM answers a" + maybe("x.obj_no", "{obj}", "o", "x.ref = a.ref") + " WHERE NOT a.missing), " + makeSQL, []*int{&c.NewObjects}, false},
-		{"bind the new keys", r.newKeysSQL(pl), []*int{&c.NewKeys, &c.Dropped}, true},
-		{"leave the records of the objects with no name", "WITH " + pl + ", p AS (SELECT DISTINCT s.rid, s.feed_no FROM ps s" +
-			absent("{ask}", "ha", "x.round_no = {R} AND x.label = s.label AND x.answer AND x.missing") + " WHERE ha.hit IS NOT NULL), " +
-			"r AS (" + refUnresolved("p") + " RETURNING 1) INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" + pgschema.ProblemMissingName +
-			"', 'the object this record would make has no name: the attribute name has no value and the key has no part but its context' FROM p", nil, false},
-	}
-	steps = append(steps, r.boundStep(pl))
-	args := [][]any{{labels, refs, missing}, {labels, refs, missing}, {labels}, {labels}, {labels}}
-	if err := r.noOpenQuestions(ctx, tx, top, asked); err != nil {
+	if err := r.noOpenQuestions(ctx, tx, a.top, a.asked); err != nil {
 		return err
 	}
-	for i, s := range steps {
-		if i == 0 {
-			// every answer is for a question that is asked and not answered
-			n, err := r.exec(ctx, tx, s.what, r.q(s.query), args[i]...)
-			if err != nil {
-				return err
-			}
-			if n != asked {
-				return kernel.Errorf(kernel.CodeInvalidValue, "%d of the %d answers are for questions that are not asked", asked-n, asked)
-			}
-			r.st.AskLeft -= n
-			continue
-		}
-		if err := r.run(ctx, tx, s, args[i]...); err != nil {
-			return err
-		}
+	// every answer is for a question that is asked and not answered
+	n, err := r.exec(ctx, tx, "write the answers", r.q("WITH "+answered+" INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, ref, missing, answer) "+
+		"SELECT {R}, label, rid, feed_no, key_ord, type_no, CASE WHEN missing THEN NULL ELSE ref END, missing, true FROM answers"), a.labels, a.refs, a.missing)
+	if err != nil {
+		return err
 	}
+	if n != a.asked {
+		return kernel.Errorf(kernel.CodeInvalidValue, "%d of the %d answers are for questions that are not asked", a.asked-n, a.asked)
+	}
+	r.st.AskLeft -= n
 	return nil
 }
 

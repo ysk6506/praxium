@@ -98,25 +98,19 @@ func (r *identRun) contextTypeSQL() string {
 	})
 }
 
-// gone is a unit of the marking of what stands on keys that no record may hold any more: a range of the records of the run at a time finds the objects they moved away
-// from, and the last unit, when there are some, finds what stands on them and makes its records records of the run, whose keys Go makes next. The places are Cur (the
-// records done) and Cur2 (the last record when the marking began).
+// gone is a unit of the range of the run (identify_scope.go) and of the marking of what stands on keys that no record may hold any more: a range of the records of the run at a
+// time finds the objects they moved away from and what their changed keys reach; units then add the records reached, and the last unit, when records moved away, finds what
+// stands on those objects and makes its records records of the run, whose keys Go makes next. The places are Cur (the records done) and Cur2 (the last record when the
+// marking began).
 func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
 	st := r.st
 	if st.Cur < st.Cur2 {
-		hi := st.Cur + int64(st.Size)
-		n, err := r.exec(ctx, tx, "find the objects the records moved away from", r.goneQuery(movedSQL), st.Cur, hi)
-		if err != nil {
-			return err
-		}
-		st.Lost += n
-		if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
-			return err
-		}
-		st.Cur = hi
-		return nil
+		return r.goneRange(ctx, tx)
 	}
 	if more, err := r.widen(ctx, tx); more || err != nil {
+		return err
+	}
+	if more, err := r.reach(ctx, tx); more || err != nil {
 		return err
 	}
 	st.Marked = true
@@ -137,6 +131,25 @@ func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
 	}
 	st.Phase, st.Cur, st.MaxRid = phaseRebuild, st.Cur2, int64(last)
 	return r.analyze(ctx, tx, pgschema.TableCalcRecord)
+}
+
+// goneRange is the part of gone for the next range of the records of the run.
+func (r *identRun) goneRange(ctx context.Context, tx *sql.Tx) error {
+	st := r.st
+	hi := st.Cur + int64(st.Size)
+	n, err := r.exec(ctx, tx, "find the objects the records moved away from", r.goneQuery(movedSQL), st.Cur, hi)
+	if err != nil {
+		return err
+	}
+	st.Lost += n
+	if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
+		return err
+	}
+	if err := r.shaken(ctx, tx, st.Cur, min(hi, st.Cur2)); err != nil {
+		return err
+	}
+	st.Cur = hi
+	return nil
 }
 
 // seedStanding makes the records of the marked objects and of what stands on them records of the run, and says how many it added.
