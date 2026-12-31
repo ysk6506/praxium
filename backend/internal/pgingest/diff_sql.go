@@ -119,7 +119,20 @@ func diffKeysSQL(last bool) string {
 	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, new_hash, ctx_no, sig_hash) SELECT {KK}, n.type_no, " +
 		"COALESCE((SELECT so.ref FROM {stobj} so WHERE so.obj_no = n.obj_no), (SELECT o.ref FROM {obj} o WHERE o.obj_no = n.obj_no)), " + h + ", n.obj_no, {CA}, " + h + ", n.ctx_no, n.sig_hash " +
 		"FROM {newkey} n WHERE (n.type_no, n.ctx_no, n.sig_hash) > ($1, $2, $3)" + upTo + " AND NOT " +
-		isoHas("{okey}", "x.type_no = n.type_no AND x.ctx_no = n.ctx_no AND x.sig_hash = n.sig_hash") + diffReturning
+		isoHas("{okey}", "x.type_no = n.type_no AND x.ctx_no = n.ctx_no AND x.sig_hash = n.sig_hash AND x.obj_no = n.obj_no") + diffReturning
+}
+
+// The lines of the index of a key the run gives another object (calc_newkey): the line of the old object is taken away, before the new one is written.
+func diffMovedSQL(last bool) string {
+	upTo := " AND (n.type_no, n.ctx_no, n.sig_hash) <= ($4, $5, $6)"
+	if last {
+		upTo = ""
+	}
+	h := pgschema.KeyRowHashExpr("k")
+	return "INSERT INTO {drow} (kind, type_no, ref, tie, entity_no, change_kind, old_hash, ctx_no, sig_hash) SELECT {KK}, k.type_no, o.ref, " + h + ", k.obj_no, {CR}, " + h +
+		", k.ctx_no, k.sig_hash FROM {newkey} n JOIN {okey} k ON k.type_no = n.type_no AND k.ctx_no = n.ctx_no AND k.sig_hash = n.sig_hash AND k.obj_no <> n.obj_no " +
+		"JOIN {obj} o ON o.obj_no = k.obj_no WHERE (n.type_no, n.ctx_no, n.sig_hash) > ($1, $2, $3)" + upTo +
+		" AND NOT EXISTS (SELECT 1 FROM {drow} r WHERE r.kind = {KK} AND r.type_no = k.type_no AND r.ref = o.ref AND r.tie = " + h + ")" + diffReturning
 }
 
 // The lines of the index that a marked object has and no record gives it any more are taken away (identify_gone.go): an object that a record is bound to keeps the lines a

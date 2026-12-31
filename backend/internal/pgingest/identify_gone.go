@@ -114,12 +114,16 @@ func (r *identRun) gone(ctx context.Context, tx *sql.Tx) error {
 		return nil
 	}
 	st.Marked = true
-	if st.Lost == 0 {
-		return r.toSlot(ctx, tx)
-	}
-	added, err := r.seedStanding(ctx, tx)
+	added, err := r.widen(ctx, tx)
 	if err != nil {
 		return err
+	}
+	if st.Lost > 0 {
+		standing, err := r.seedStanding(ctx, tx)
+		if err != nil {
+			return err
+		}
+		added += standing
 	}
 	if added == 0 {
 		return r.toSlot(ctx, tx)

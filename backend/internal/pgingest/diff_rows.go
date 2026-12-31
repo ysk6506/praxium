@@ -165,6 +165,9 @@ func (r *diffRun) keys(ctx context.Context, tx *sql.Tx) error {
 	if err := r.written(ctx, tx, "compare the keys the run binds", diffKeysSQL(last), args...); err != nil {
 		return err
 	}
+	if err := r.written(ctx, tx, "compare the lines that move to another object", diffMovedSQL(last), args...); err != nil {
+		return err
+	}
 	if last {
 		if err := r.written(ctx, tx, "compare the keys no record gives", diffUnheldSQL()); err != nil {
 			return err

@@ -34,6 +34,8 @@ const (
 type IdentifyKey struct {
 	Ord      int
 	ModelOrd int
+	// Strong says that the model holds the key strong: a record that would join two values of it is refused (ADR-0266 decision 2.4).
+	Strong bool `json:",omitempty"`
 	// Contexts name the parents of the contexts of the key in the order it has them (the link type, the type of the parent and the name of the key of the parent that the mapping
 	// gives): no value of a record, so that the problem of a parent that is not found can say which one it is (ADR-0263).
 	Contexts []string

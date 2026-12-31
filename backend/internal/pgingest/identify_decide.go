@@ -137,6 +137,11 @@ func (r *identRun) decideRange(ctx context.Context, tx *sql.Tx, lo, hi int64) er
 		}
 	}
 	pl := pairsSQL(leaving)
+	if st.Refused && lo == 0 {
+		if _, err := r.exec(ctx, tx, "take back the objects of the keys of other groups", r.q(claimedSQL)); err != nil {
+			return err
+		}
+	}
 	for _, s := range append(r.decideSteps(pl), r.boundStep(pl)) {
 		if err := r.run(ctx, tx, s, lo, hi); err != nil {
 			return err

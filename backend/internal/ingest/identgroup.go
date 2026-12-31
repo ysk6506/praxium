@@ -227,6 +227,14 @@ func (w *groupWork) holdsApart(objects []string, keys []KeyHash) bool {
 	return false
 }
 
+// RefuseJoins says which keys of the records are not joined to their first key when no decision is made (ADR-0266 decision 2.4). The records are the sets of keys, each
+// once: the answer depends on the sets alone.
+func RefuseJoins(records []GroupRecord) []GroupRefusal {
+	w := newGroupWork(records, nil)
+	w.joinRecords()
+	return w.refused
+}
+
 // groupEdge is a key of a record to be joined to the first key of the record.
 type groupEdge struct {
 	a, b GroupKey

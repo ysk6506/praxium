@@ -39,7 +39,7 @@ func (p *Plan) schemePropertyKey(fp *feedPlan, im IdentityMap, at string, regist
 	}
 	for ord, k := range registry {
 		if k.Scheme == sch.ID && p.sameProperties(k, names) {
-			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord}, columnsOK
+			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord, strong: k.Strength == model.IdentityStrong}, columnsOK
 		}
 	}
 	p.errs.add(ecMapIdentNotKey, at+ptr("scheme"), Params{"feed": fp.feed.ID, "scheme": im.Scheme, "type": fp.typ.Name},

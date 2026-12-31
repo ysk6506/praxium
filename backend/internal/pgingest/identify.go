@@ -28,6 +28,7 @@ const (
 	phaseKeys    = "keys"    // the keys, ends and claims of the rows received go to the computation
 	phaseRebuild = "rebuild" // Go makes the keys of the records that have none from their cells
 	phaseSlot    = "slot"    // a round: the keys whose parents are found
+	phaseConnect = "connect" // a round: the joins of two things that are refused
 	phaseKLabels = "klabels" // a round: the label of each key at a turn of the search for the groups
 	phaseLabels  = "labels"  // a round: the groups of records that share a key
 	phaseSettle  = "settle"  // a round: Go ends the search for the groups that its turns did not end
@@ -89,6 +90,8 @@ type identState struct {
 	LeftRound int `json:"left_round"`
 	// Skipped says that Go did not end the search for the groups of the round because they were more than it holds.
 	Skipped bool `json:"skipped"`
+	// Refused says that a join was refused in this run, so that the lines of the index may name an object that is another group's.
+	Refused bool `json:"refused,omitempty"`
 	AskLeft int  `json:"ask_left"`
 	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
 	Marked bool                  `json:"marked,omitempty"`
@@ -132,7 +135,7 @@ func (r *identRun) t(table string) string { return r.sp.Ref(table) }
 // the keys of the model, for the feeds of every source whose plan was given (a feed is by the source and its number).
 func (r *identRun) feedSQL() string {
 	var srcs, nos, creates, retires, names, ks, kf, ko, km []string
-	var cs, cf, co, cb, cl []string
+	var cs, cf, co, cb, cl, kg []string
 	feeds := append([]ingest.IdentifyFeed(nil), r.st.Feeds...)
 	sort.Slice(feeds, func(i, j int) bool {
 		if feeds[i].SrcNo != feeds[j].SrcNo {
@@ -145,7 +148,7 @@ func (r *identRun) feedSQL() string {
 		names, retires = append(names, strconv.Itoa(f.NameCol)), append(retires, strconv.FormatBool(f.Retires))
 		for _, k := range f.Keys {
 			ks, kf = append(ks, strconv.FormatInt(f.SrcNo, 10)), append(kf, strconv.Itoa(f.Feed))
-			ko, km = append(ko, strconv.Itoa(k.Ord)), append(km, strconv.Itoa(k.ModelOrd))
+			ko, km, kg = append(ko, strconv.Itoa(k.Ord)), append(km, strconv.Itoa(k.ModelOrd)), append(kg, strconv.FormatBool(k.Strong))
 			for i, label := range k.Contexts {
 				cs, cf, co = append(cs, strconv.FormatInt(f.SrcNo, 10)), append(cf, strconv.Itoa(f.Feed)), append(co, strconv.Itoa(k.Ord))
 				cb, cl = append(cb, strconv.Itoa(i+1)), append(cl, `"`+strings.NewReplacer(`\`, `\\`, `"`, `\"`, `'`, `''`).Replace(label)+`"`)
@@ -155,8 +158,8 @@ func (r *identRun) feedSQL() string {
 	arr := func(items []string, typ string) string { return "'{" + strings.Join(items, ",") + "}'::" + typ + "[]" }
 	return "feeds AS (SELECT src_no, feed_no, creates, name_col, retires FROM unnest(" + arr(srcs, "int") + ", " + arr(nos, "int") + ", " + arr(creates, "boolean") + ", " + arr(names, "int") +
 		", " + arr(retires, "boolean") + ") AS f(src_no, feed_no, creates, name_col, retires)), " +
-		"kord AS (SELECT src_no, feed_no, key_ord, model_ord FROM unnest(" + arr(ks, "int") + ", " + arr(kf, "int") + ", " + arr(ko, "int") + ", " + arr(km, "int") +
-		") AS k(src_no, feed_no, key_ord, model_ord)), " +
+		"kord AS (SELECT src_no, feed_no, key_ord, model_ord, strong FROM unnest(" + arr(ks, "int") + ", " + arr(kf, "int") + ", " + arr(ko, "int") + ", " + arr(km, "int") + ", " + arr(kg, "boolean") +
+		") AS k(src_no, feed_no, key_ord, model_ord, strong)), " +
 		"kc AS (SELECT src_no, feed_no, key_ord, branch, label FROM unnest(" + arr(cs, "int") + ", " + arr(cf, "int") + ", " + arr(co, "int") + ", " + arr(cb, "int") + ", " + arr(cl, "text") +
 		") AS c(src_no, feed_no, key_ord, branch, label))"
 }
@@ -388,7 +391,7 @@ func (s *Store) IdentifyStep(ctx context.Context, lease ingest.RunLease) error {
 // unit does one unit of the phase the place is at and moves the place.
 func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
 	units := map[string]func(context.Context, *sql.Tx) error{
-		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseSlot: r.slot, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
+		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseSlot: r.slot, phaseConnect: r.connect, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
 		phaseCopy: r.copyLabels, phaseDecide: r.decide, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
 	}
 	if unit, ok := units[r.st.Phase]; ok {

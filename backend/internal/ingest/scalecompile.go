@@ -113,7 +113,7 @@ func (p *Plan) contextKey(fp *feedPlan, im IdentityMap, at string, registry []mo
 	label = append(label, names...)
 	for ord, k := range registry {
 		if k.Scheme.IsZero() && p.sameContextKey(k, links, names) {
-			return keyPlan{name: keyName(im, fmt.Sprint(label)), priority: im.Priority, parts: parts, modelOrd: ord, ctx: ctxs[0], more: ctxs[1:]}, true
+			return keyPlan{name: keyName(im, fmt.Sprint(label)), priority: im.Priority, parts: parts, modelOrd: ord, strong: k.Strength == model.IdentityStrong, ctx: ctxs[0], more: ctxs[1:]}, true
 		}
 	}
 	if p.onlySetKeys(registry) {

@@ -31,8 +31,8 @@ func (r *identRun) q(query string) string {
 
 // lookupSQL is the object the index has for a key: the identification index, else a key bound in an earlier round of the run.
 func lookupSQL(typ, ctx, sig string) string {
-	return "COALESCE((SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "), " +
-		"(SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "))"
+	return "COALESCE((SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "), " +
+		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "))"
 }
 
 // standingSQL is the object a key of a parent stands for: lookupSQL, but a line is found only when it would be in a KG built from nothing (ADR-0265). A line of an object
@@ -216,7 +216,7 @@ func (r *identRun) endSlots(ctx context.Context, tx *sql.Tx) error {
 	case st.RoundSlots == 0:
 		return r.toLookup()
 	default:
-		st.Phase, st.Cur, st.Turn, st.Changed = phaseLabels, 0, 0, 0
+		st.Phase, st.Cur, st.Turn, st.Changed = phaseConnect, 0, 0, 0
 		st.Counts.Rounds = st.Round
 		return r.analyze(ctx, tx, pgschema.TableCalcSlot, pgschema.TableCalcBind)
 	}

@@ -77,7 +77,9 @@ type keyPlan struct {
 	// modelOrd is the place of the key in the list the model gives its object type. ctx is set for a key that begins
 	// with a context component; parts are then the components after it. Only the new flow reads them (ADR-0086).
 	modelOrd int
-	ctx      *ctxPlan
+	// strong says that the model holds the key strong: two other values of it are two things (ADR-0266)
+	strong bool
+	ctx    *ctxPlan
 	// more are the contexts after the first of a key that begins with several (ADR-0262); ctx is the first.
 	more []*ctxPlan
 }

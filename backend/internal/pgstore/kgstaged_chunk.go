@@ -309,14 +309,15 @@ func (c *stagedChunk) keys() {
 	if c.total(pgschema.DiffKindKey) == 0 {
 		return
 	}
+	// a line no record of its object gives any more (ADR-0265)
+	c.exec("unbind the keys", c.q(`DELETE FROM {object_key} o USING {ingest_diff} d WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CR}
+		AND o.type_no = d.{type_no} AND o.ctx_no = d.{ctx_no} AND o.sig_hash = d.{sig_hash} AND o.obj_no = d.{entity_no}`), c.from.NextChunk)
+	// after the lines that are taken away: a line that moves to another object is taken away and written anew
 	c.exec("bind the keys", c.q(`INSERT INTO {object_key} (type_no, ctx_no, sig_hash, obj_no, bound_seq, sig)
 		SELECT d.{type_no}, d.{ctx_no}, d.{sig_hash}, d.{entity_no}, $2, NULL FROM {ingest_diff} d
 		WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CA}
 		ORDER BY d.{type_no}, d.{ctx_no}, d.{sig_hash}
 		ON CONFLICT (type_no, ctx_no, sig_hash) DO NOTHING`), c.from.NextChunk, c.seq)
-	// a line no record of its object gives any more (ADR-0265)
-	c.exec("unbind the keys", c.q(`DELETE FROM {object_key} o USING {ingest_diff} d WHERE d.{chunk_no} = $1 AND d.{kind} = {KK} AND d.{change_kind} = {CR}
-		AND o.type_no = d.{type_no} AND o.ctx_no = d.{ctx_no} AND o.sig_hash = d.{sig_hash} AND o.obj_no = d.{entity_no}`), c.from.NextChunk)
 }
 
 // identifiers closes the identifiers the difference withdraws and opens the new ones. A row of the difference names

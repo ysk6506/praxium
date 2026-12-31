@@ -69,7 +69,7 @@ func (p *Plan) componentKey(fp *feedPlan, im IdentityMap, at string, registry []
 	}
 	for ord, k := range registry {
 		if k.Scheme.IsZero() && p.sameProperties(k, names) {
-			return keyPlan{name: keyName(im, fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord}, columnsOK
+			return keyPlan{name: keyName(im, fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord, strong: k.Strength == model.IdentityStrong}, columnsOK
 		}
 	}
 	if p.contexts && p.onlySetKeys(registry) {
@@ -123,7 +123,7 @@ func (p *Plan) schemeKey(fp *feedPlan, im IdentityMap, at string, registry []mod
 	}
 	for ord, k := range registry {
 		if k.Scheme == sch.ID && len(k.Components) == 0 {
-			return keyPlan{name: keyName(im, im.Scheme), priority: im.Priority, scheme: sch.ID, modelOrd: ord,
+			return keyPlan{name: keyName(im, im.Scheme), priority: im.Priority, scheme: sch.ID, modelOrd: ord, strong: k.Strength == model.IdentityStrong,
 				parts: []keyPart{{kind: graph.PartScheme, ref: sch.ID.String(), vt: sch.Normalizer, column: im.Column}}}, columnOK
 		}
 	}
