@@ -22,7 +22,7 @@ func TestKeyDiffFromGeneratorSixteenToSeventeenAddsTheCopyOfTheKeysTheTablesOfAR
 		t.Fatal(err)
 	}
 	want := []string{"record_key", "record_key_sig", "record_key_rec", "record_key_cand", "calc_memory", "calc_move", "calc_event", "calc_group", "calc_gkey", "calc_grec", "calc_ban", "calc_cand", "calc_gmem",
-		"calc_place", "calc_born", "calc_group_ref", "calc_gkey_label", "calc_gkey_ref", "calc_gkey_raw", "calc_grec_label", "calc_cand_ref", "calc_place_key", "identity_event.cause"}
+		"calc_place", "calc_born", "calc_group_ref", "calc_gkey_label", "calc_gkey_ref", "calc_gkey_raw", "calc_grec_label", "calc_cand_ref", "calc_place_key", "identity_event.cause", "identity_event_retired"}
 	var got []string
 	for _, s := range delta.Steps {
 		got = append(got, s.Name)

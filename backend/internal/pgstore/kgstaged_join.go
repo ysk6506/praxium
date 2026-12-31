@@ -7,14 +7,10 @@ import "github.com/ysk6506/praxium/backend/internal/pgschema"
 
 // joins records the merges of the objects the run noted.
 func (c *stagedChunk) joins() {
-	if c.err != nil || len(c.ap.Joins) == 0 || !c.from.Last() {
+	if c.err != nil || !c.from.Last() {
 		return
 	}
-	types := map[int]string{}
-	for _, j := range c.ap.Joins {
-		types[j.TypeNo] = j.TypeID
-	}
-	rows, err := c.tx.QueryContext(c.ctx, c.q(`SELECT ref, into_ref, type_no FROM {calc_born} ORDER BY ref`))
+	rows, err := c.tx.QueryContext(c.ctx, c.q(`SELECT ref, into_ref FROM {calc_born} ORDER BY ref`))
 	if err != nil {
 		c.fail(dbErr(err, "find the objects of decisions that never were"))
 		return
@@ -23,7 +19,7 @@ func (c *stagedChunk) joins() {
 	var born []bornJoin
 	for rows.Next() {
 		var j bornJoin
-		if err := rows.Scan(&j.gone, &j.into, &j.typeNo); err != nil {
+		if err := rows.Scan(&j.gone, &j.into); err != nil {
 			c.fail(dbErr(err, "read the objects of decisions that never were"))
 			return
 		}
@@ -34,12 +30,9 @@ func (c *stagedChunk) joins() {
 		return
 	}
 	for _, j := range born {
-		c.exec("record the merge of a decision of same", pgschema.BornMergeSQL(c.a.rec.Schema()), j.into, j.gone, c.ap.KG.String(), c.seq, types[j.typeNo])
+		c.exec("record the merge of a decision of same", pgschema.BornMergeSQL(c.a.rec.Schema()), j.into, j.gone, c.seq)
 	}
 }
 
 // bornJoin is an object a decision of same made one with another without its ever having been.
-type bornJoin struct {
-	into, gone string
-	typeNo     int
-}
+type bornJoin struct{ into, gone string }

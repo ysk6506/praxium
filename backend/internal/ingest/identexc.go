@@ -31,6 +31,8 @@ type IdentityException struct {
 	Sides []ExceptionSide
 	// Survivor is the object of Sides that stays when the two are one ("" names none).
 	Survivor string
+	// RowHash says what the row says, so that a KG knows which rows it was computed under (ADR-0266 decision 6). An edge without it is not told of in the results.
+	RowHash string
 }
 
 // ExceptionSide is one object of a decision as the row keeps it.
@@ -44,20 +46,6 @@ type ExceptionSide struct {
 type ExceptionRecord struct {
 	Feed string
 	Hash [16]byte
-}
-
-// keyJoins are the decisions of same as the apply of a run reads them.
-func (b *PlanBundle) keyJoins() []graph.KeyJoin {
-	if b == nil {
-		return nil
-	}
-	var out []graph.KeyJoin
-	for _, x := range b.exceptions {
-		if x.Same {
-			out = append(out, graph.KeyJoin{TypeID: x.TypeID, TypeNo: x.TypeNo, A: x.A, B: x.B, Pair: x.Pair})
-		}
-	}
-	return out
 }
 
 // ExceptionKeyHash is the signature of a key a decision of people keeps of an object: the name of the key the model's table of the same things has (an identifier scheme, or
@@ -86,8 +74,9 @@ func ExceptionKeyHash(name, value string) (KeyHash, bool) {
 	return h, err == nil
 }
 
-// WithExceptions gives the bundle the decisions of people the identification reads (IdentifyStart.Exceptions). It gives the bundle.
+// WithExceptions gives the bundle the decisions of people the identification reads (IdentifyStart.Exceptions), all of them: a run of a bundle that was given
+// them takes a decision that is not among them as withdrawn. It gives the bundle.
 func (b *PlanBundle) WithExceptions(rows []IdentityException) *PlanBundle {
-	b.exceptions = rows
+	b.exceptions, b.decisionsKnown = rows, true
 	return b
 }

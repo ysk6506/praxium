@@ -153,7 +153,7 @@ func (s *Service) flow(j *job) *ingest.Flow {
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: j.keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
 		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool,
-		Note: s.noterOf(j), Scope: s.decisionScope(), Set: j.set.No}
+		Note: s.noterOf(j), Set: j.set.No}
 }
 
 // report says how a run came out.

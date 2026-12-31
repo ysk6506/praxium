@@ -49,22 +49,6 @@ type StagedApply struct {
 	// OrderSourceChange.
 	Event    OrderKind
 	EventRef string
-	// Joins are the decisions of same the identification of the run joined keys by. The last chunk writes the record of the merge of each object of them the run noted as
-	// one with another that never was, and says the type of the object by them (KeyJoin).
-	Joins []KeyJoin
-}
-
-// KeyJoin is a decision that two objects are one thing as the identification of a run reads it (ADR-0242 decision 3): a key of each, by the signature the index keeps keys by.
-// The run makes one object of the two without an object that is merged into another when the absorbed one never was, so the apply records the merge it stands for (the
-// absorbed object in the registry, the identity event and the record of the merge), and a decision of different can take it back (ADR-0265, ADR-0266 decision 10).
-type KeyJoin struct {
-	// TypeID and TypeNo are the object type of both.
-	TypeID string
-	TypeNo int
-	// A and B are the signatures of the two keys.
-	A, B [16]byte
-	// Pair are the ids of the two objects of the decision, the one that stays first.
-	Pair [2]string
 }
 
 // The states of a staged apply.

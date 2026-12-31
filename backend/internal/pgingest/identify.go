@@ -75,6 +75,13 @@ type identState struct {
 	// Exceptions are the decisions of people about pairs of objects (ingest.IdentifyStart.Exceptions), the keys of their edges, and Decisions their rows.
 	Exceptions []identException `json:"exceptions,omitempty"`
 	Decisions  []identRow       `json:"decisions,omitempty"`
+	// Told says the run keeps the results of the decisions of its KG (ingest.IdentifyStart.DecisionsKnown), read from the set DecisionSet: Due are the pairs whose
+	// rows the KG was not computed under, Withdrawn the pairs no row decides any more, and Against the pairs of the decisions of same the data contradicts.
+	Told        bool        `json:"told,omitempty"`
+	DecisionSet int64       `json:"decision_set,omitempty"`
+	Due         [][2]string `json:"due,omitempty"`
+	Withdrawn   [][2]string `json:"withdrawn,omitempty"`
+	Against     [][2]string `json:"against,omitempty"`
 	// Places are the rows of calc_place (identify_places.go), and Rank the rank of candidates the round gives ids from.
 	Places   int            `json:"places,omitempty"`
 	Rank     int            `json:"rank,omitempty"`
@@ -255,6 +262,12 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
+		if start.DecisionsKnown {
+			st.Told, st.DecisionSet = true, start.DecisionSet
+			if st.Due, st.Withdrawn, err = dueDecisions(ctx, tx, run.kgID, start.DecisionSet, st.Decisions); err != nil {
+				return err
+			}
+		}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
 		for _, d := range rd.Receive.Datasets {
 			st.Datasets = append(st.Datasets, identDataset{DatasetNo: d.DatasetNo, Pages: d.Pages})

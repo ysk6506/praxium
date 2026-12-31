@@ -149,14 +149,15 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 			"FROM p" + missingParents(r.branches()),
 			nil, false},
 		// the reference of a record to its object is retirable when the feed of the record may retire what it makes (the judge of what
-		// may be retired reads it: expand_retire.go)
+		// may be retired reads it: expand_retire.go). A record a merge brought to the object says nothing of that: the object it goes back to by a split is the one its feed
+		// made, and the object it leaves stays when its own feeds keep it (ADR-0266 decision 8)
 		// a record that is of no group (every key it gives is nobody's, or no object was told for it) keeps what it was under before a merge while it gives a key it gave
 		{what: "keep what the records of no group were under", query: "INSERT INTO {mem} (rid, feed_no, before_no) SELECT DISTINCT p.rid, p.feed_no, p.before_no FROM " +
 			"(SELECT x.rid, x.src_no, x.dataset_no, x.key FROM {rec} x WHERE x.rid > $1 AND x.rid <= $2) r CROSS JOIN LATERAL (SELECT r.rid, z.feed_no, z.before_no FROM {rkey} z " +
 			"WHERE z.src_no = r.src_no AND z.dataset_no = r.dataset_no AND z.key = r.key AND z.before_no IS NOT NULL OFFSET 0) p " +
 			"WHERE (SELECT true FROM {gmem} g WHERE g.rid = p.rid AND g.feed_no = p.feed_no LIMIT 1) IS NULL AND " + keptKeySQL + " ON CONFLICT DO NOTHING"},
 		{"end the identification", "WITH {feeds} INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT b.rid, " + id + ", b.feed_no, 0, NULL, b.obj_no, " +
-			strconv.Itoa(int(pgschema.RefResolved)) + ", COALESCE(f.retires, false) FROM {bind} b" + probe("x.src_no", "{rec}", "rc", "x.rid = b.rid") +
+			strconv.Itoa(int(pgschema.RefResolved)) + ", COALESCE(f.retires, false) AND (SELECT true FROM {mem} mm WHERE mm.rid = b.rid AND mm.feed_no = b.feed_no AND mm.before_no <> b.obj_no LIMIT 1) IS NULL FROM {bind} b" + probe("x.src_no", "{rec}", "rc", "x.rid = b.rid") +
 			" LEFT JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = b.feed_no WHERE b.rid > $1 AND b.rid <= $2", []*int{&st.Counts.Bound}, false},
 		{"end the identification", "INSERT INTO {objrun} (obj_no, why) SELECT DISTINCT obj_no, " + strconv.Itoa(int(pgschema.ObjectWhyIdentified)) +
 			" FROM {bind} WHERE rid > $1 AND rid <= $2 ON CONFLICT DO NOTHING", nil, false},

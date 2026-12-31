@@ -39,6 +39,9 @@ type stlState struct {
 
 // stlRun is what a bucket is done for: the KG and the source of the run, its number, and its record.
 type stlRun struct {
+	// kgID and ident are what the results of the decisions are told of (identify_results.go).
+	kgID         string
+	ident        identState
 	sp           pgschema.Space
 	srcNo, runNo int64
 	defSet       []byte
@@ -102,10 +105,8 @@ type stlCounts struct {
 	Isolate *isoState    `json:"isolate"`
 	Diff    *stlFinished `json:"diff"`
 	Marks   *runMarks    `json:"marks"`
-	// Identify says whether the identification made the problems of the definitions again (ADR-0146).
-	Identify struct {
-		Recheck bool `json:"recheck"`
-	} `json:"identify"`
+	// Identify says whether the identification made the problems of the definitions again (ADR-0146), and what it did with the decisions of people.
+	Identify identState `json:"identify"`
 }
 
 func stlCountsOf(counts []byte) (stlCounts, error) {
@@ -207,6 +208,9 @@ func (s *Store) SettleBucket(ctx context.Context, lease ingest.RunLease, job ing
 		out.Next, out.Counts = next, r.st.Counts
 		if job == ingest.SettleJobEnd {
 			out.Over = true
+			if err := r.results(ctx, tx); err != nil {
+				return err
+			}
 			if err := promoteCursors(ctx, tx, lease); err != nil {
 				return err
 			}
@@ -244,7 +248,7 @@ func (s *Store) loadSettle(ctx context.Context, tx *sql.Tx, lease ingest.RunLeas
 		}
 	}
 	r := &stlRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, defSet: run.defSet, at: in.RawDiff.At, cover: in.RawDiff.Datasets, st: in.Settle, seen: s.stlSeen,
-		recheck: in.Identify.Recheck}
+		recheck: in.Identify.Recheck, kgID: run.kgID, ident: in.Identify}
 	if in.Marks != nil {
 		r.marks = *in.Marks
 	}

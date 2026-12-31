@@ -95,6 +95,10 @@ type IdentifyStart struct {
 	// Exceptions are the decisions of people about pairs of objects (PlanBundle.WithExceptions): a pair that is one thing joins two keys, a pair that is two things
 	// keeps a record from holding both (ADR-0242 decision 3).
 	Exceptions []IdentityException
+	// DecisionsKnown says that Exceptions are all the decisions there are (PlanBundle.WithExceptions): the identification then computes again what the decisions that
+	// changed or were withdrawn are about, and tells what came of each (ADR-0266 decision 6). DecisionSet is the number of the definition set they were read from.
+	DecisionsKnown bool
+	DecisionSet    int64
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
 	BucketRows int

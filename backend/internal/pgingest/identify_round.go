@@ -21,7 +21,7 @@ func (r *identRun) q(query string) string {
 		"{slot}", r.t(pgschema.TableCalcSlot), "{label}", r.t(pgschema.TableCalcLabel), "{klabel}", r.t(pgschema.TableCalcKLabel), "{bind}", r.t(pgschema.TableCalcBind),
 		"{key}", r.t(pgschema.TableCalcKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{dropped}", r.t(pgschema.TableCalcDropped),
 		"{newobj}", r.t(pgschema.TableCalcNewObj), "{ask}", r.t(pgschema.TableCalcAsk), "{ref}", r.t(pgschema.TableCalcRef),
-		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey),
+		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey), "{idev}", r.t(pgschema.TableIdentityEvent),
 		"{rec}", r.t(pgschema.TableCalcRecord), "{claim}", r.t(pgschema.TableCalcClaim), "{ident}", r.t(pgschema.TableObjectIdentifier),
 		"{xkey}", r.t(pgschema.TableCalcXKey), "{rkey}", r.t(pgschema.TableRecordKey), "{rref}", r.t(pgschema.TableRecordRef),
 		"{group}", r.t(pgschema.TableCalcGroup), "{gkey}", r.t(pgschema.TableCalcGKey), "{grec}", r.t(pgschema.TableCalcGRec), "{ban}", r.t(pgschema.TableCalcBan),

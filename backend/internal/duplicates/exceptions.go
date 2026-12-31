@@ -2,6 +2,8 @@ package duplicates
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -89,9 +91,6 @@ type KeyAssignment struct {
 	// Keeps is the id of the object of the pair that holds the line.
 	Keeps string `json:"keeps"`
 }
-
-// MaxKeyAssignments is the most key lines a row gives to a side.
-const MaxKeyAssignments = 64
 
 // ExceptionsDoc is the document of the item of the exceptions of one object type.
 type ExceptionsDoc struct {
@@ -243,36 +242,30 @@ func validRecordHash(s string) bool {
 	return true
 }
 
+// checkAssignments refuses the key lines of a row: the computation from the records follows the decision whatever the keys are, so there is no line to give to a side
+// (ADR-0266). A document of an earlier release keeps them and is read all the same (Usable).
 func (r ExceptionRow) checkAssignments(i int) []Problem {
 	if len(r.KeyAssignments) == 0 {
 		return nil
 	}
-	at := fmt.Sprintf("/rows/%d/key_assignments", i)
-	if r.Verdict != VerdictDifferent || len(r.KeyAssignments) > MaxKeyAssignments {
-		return []Problem{problem(at, CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "key lines are given to a side by a decision of different, and at most "+fmt.Sprint(MaxKeyAssignments)+" of them")}
-	}
-	var out []Problem
-	seen := map[string]bool{}
-	for j, a := range r.KeyAssignments {
-		if !validLineRef(a.Line) || !slices.Contains(r.Pair, a.Keeps) || seen[a.Line] {
-			out = append(out, problem(fmt.Sprintf("%s/%d", at, j), CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "an assignment names a key line (kl-...) once and one of the two objects of the pair"))
-		}
-		seen[a.Line] = true
-	}
-	return out
+	return []Problem{problem(fmt.Sprintf("/rows/%d/key_assignments", i), CodeAssignment, nil,
+		"key_assignments is not taken any more: the records of a decision follow it whatever their keys are; leave the field out")}
 }
 
-// validLineRef says the text is the reference of a key line: kl- and sixteen lowercase hexadecimal characters.
-func validLineRef(s string) bool {
-	if len(s) != 19 || s[:3] != "kl-" {
-		return false
+// Usable are the problems that keep a stored document from being applied: the key lines a document of an earlier release holds are not one of them.
+func Usable(problems []Problem) []Problem {
+	return slices.DeleteFunc(slices.Clone(problems), func(p Problem) bool { return p.Code == CodeAssignment })
+}
+
+// Hash says what the row says that the computation reads: all but why it was decided and what the person looked at.
+func (r ExceptionRow) Hash() string {
+	r.Reason, r.EvidenceRef, r.KeyAssignments = "", "", nil
+	b, err := json.Marshal(r)
+	if err != nil {
+		return "" // a row of strings is always written
 	}
-	for _, c := range s[3:] {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:16])
 }
 
 func (r ExceptionRow) checkKeys(i int) []Problem {

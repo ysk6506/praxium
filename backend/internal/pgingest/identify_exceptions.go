@@ -30,6 +30,9 @@ type identRow struct {
 	Same     bool         `json:"same,omitempty"`
 	Survivor string       `json:"survivor,omitempty"`
 	Sides    [2]identSide `json:"sides"`
+	// TypeID and Hash are what the result of the row is told under (identify_results.go); a row without a hash has none.
+	TypeID string `json:"type_id,omitempty"`
+	Hash   string `json:"hash,omitempty"`
 }
 
 type identSide struct {
@@ -62,7 +65,7 @@ func identRowsOf(edges []ingest.IdentityException) []identRow {
 	var out []identRow
 	seen := map[string]bool{}
 	for _, x := range edges {
-		row := identRow{Type: x.TypeNo, Same: x.Same, Survivor: x.Survivor}
+		row := identRow{Type: x.TypeNo, Same: x.Same, Survivor: x.Survivor, TypeID: x.TypeID, Hash: x.RowHash}
 		if len(x.Sides) == 2 {
 			for i, s := range x.Sides {
 				row.Sides[i] = identSideOf(s)

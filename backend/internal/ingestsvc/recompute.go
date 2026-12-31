@@ -11,24 +11,20 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The run that computes again what a merge or a split touched (ADR-0265): it reads no source. The records it computes are the ones marked as not solved, which every run reads,
-// so it is the run of any source but for its reader, which has no event: no dataset is read whole and nothing is closed as unseen. It is not a collection of the source it is
+// The run that computes again what a changed decision is about (ADR-0266 decision 6): it reads no source. The identification of every run finds the decisions that
+// changed and computes their range, so it is the run of any source but for its reader, which has no event: no dataset is read whole and nothing is closed as unseen. It is not a collection of the source it is
 // opened for: it has no safeguard, no review, no breaker, and the marks and the definition set of the source are left as they are.
 
 // recomputePoll is how often the service looks whether the run that computes again is over.
 const recomputePoll = 100 * time.Millisecond
 
-// SetDecisionScope is given by the one who applies the decisions about duplicates: every run of the service takes the ranges that are not computed again yet (ADR-0265).
-func (s *Service) SetDecisionScope(f ingest.DecisionScope) { s.scope.Store(&f) }
-
-func (s *Service) decisionScope() ingest.DecisionScope {
-	if f := s.scope.Load(); f != nil {
-		return *f
-	}
-	return nil
+// Collected says whether a source the definitions have has been applied to the KG: a KG without one has nothing to compute from.
+func (s *Service) Collected(ctx context.Context, kg graph.KGID) (bool, error) {
+	sources, err := s.recomputeSources(ctx, kg)
+	return len(sources) > 0, err
 }
 
-// Recompute runs a run that computes again the records of the KG that are not solved, and waits for it to end. done is true when it was applied, or when no source of the KG
+// Recompute runs a run that computes again what the changed decisions of the KG are about, and waits for it to end. done is true when it was applied, or when no source of the KG
 // has been applied (there is nothing to compute from); false when it cannot run now (every source has a run that is not over, or it did not succeed): the caller tries again.
 func (s *Service) Recompute(ctx context.Context, kg graph.KGID) (bool, error) {
 	sources, err := s.recomputeSources(ctx, kg)

@@ -66,7 +66,8 @@ func TestIdentityE9AnObjectThatStaysLosesTheValuesOfASplit(t *testing.T) {
 	splWait(t, "the record of the second source is split off", nil, func() bool {
 		return w.s.splGet(t, u).id == u && !w.busy()
 	})
-	w.s.splIs(t, "the object that stays", s, "", "name=1", "system_uuid=", "serial_number=", "manufacturer=", "hostname=")
+	// the name is the one value left, and it came from no record: the answer names no source of it ("<nil>")
+	w.s.splIs(t, "the object that stays", s, "<nil>", "name=1", "system_uuid=", "serial_number=", "manufacturer=", "hostname=")
 }
 
 // E10: one record of an object of many goes: only the values are computed again.

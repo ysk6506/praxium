@@ -124,16 +124,9 @@ type Flow struct {
 	// Note is told where the run stands while it works: each stage the runner finds the run in, and how many rows the receiving has taken so far (ADR-0224). It
 	// runs on the goroutine of the run, so it must be quick; nil is told nothing.
 	Note func(FlowNote)
-	// Scope is what the run does for the ranges of merges and splits that are not computed again yet (nil: nothing).
-	Scope DecisionScope
-	// Set is the number of the definition set the run works by, which Scope is given (0: not told).
+	// Set is the number of the definition set the run works by (0: not told).
 	Set int64
 }
-
-// DecisionScope is what a run does for the merges and splits of people's decisions whose ranges are not computed again from the records yet (ADR-0265): it is called
-// when the run begins to compute, holding the gate of the KG, with the number of the definition set the run works by, and marks their records; what it gives is called
-// when the run has applied them (nil: nothing waits).
-type DecisionScope func(ctx context.Context, kg graph.KGID, set int64) (settle func(context.Context) error, err error)
 
 // FlowNote is what the runner tells of a run while it works: the stage it was found in (From is the stage it was found in before, empty for the first one this
 // call of the runner sees), or, while the receiving goes on, the rows it has taken in so far over all the datasets (Rows, with Progress true).
@@ -308,8 +301,6 @@ type flowRun struct {
 	applied AppliedRange
 	// noted is the stage the runner last told of (Flow.Note).
 	noted RunStage
-	// decided is what Flow.Scope gave, to call once the run has applied what it computed.
-	decided func(context.Context) error
 }
 
 // noteStage tells Flow.Note that the run is at a stage, when it is not the one it last told of.

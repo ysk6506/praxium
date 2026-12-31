@@ -268,13 +268,13 @@ func (w *placeRows) add(kind int, ref, other string, side int, k placeKey) {
 
 // placeRowsOf are what the decisions make of the places: every key of the objects of a tree of same, with the survivor and the number of the tree, and the keys of each
 // side of a different, with the object the groups of the keys are kept from and the number of the decision.
-func placeRowsOf(rows []identRow, p placeSet) placeRows {
+func placeRowsOf(rows []identRow, p placeSet) (placeRows, [][2]string) {
 	decisions := make([]ingest.GroupDecision, len(rows))
 	for i, row := range rows {
 		decisions[i] = ingest.GroupDecision{Same: row.Same, Survivor: row.Survivor,
 			Sides: [2]ingest.GroupSide{{ID: row.Sides[0].Object}, {ID: row.Sides[1].Object}}}
 	}
-	found, apart := ingest.DecisionTreesOf(decisions, p.of)
+	found, apart, against := ingest.DecisionTreesOf(decisions, p.of)
 	var out placeRows
 	trees := map[string]int{}
 	objects := make([]string, 0, len(found))
@@ -296,7 +296,7 @@ func placeRowsOf(rows []identRow, p placeSet) placeRows {
 			out.add(placeBan, a.Banned, "d"+strconv.Itoa(a.Row), a.Side, p.keys[id])
 		}
 	}
-	return out
+	return out, against
 }
 
 const placePutSQL = "INSERT INTO {place} (kind, ref, other, side, type_no, raw, anc_sigs) SELECT u.kind, u.ref, u.other, u.side, u.typ, decode(u.raw, 'hex'), NULLIF(u.anc, '')::bytea[] " +
@@ -312,8 +312,8 @@ func (r *identRun) places(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	rows := placeRowsOf(st.Decisions, placesOf(found))
-	st.Places = len(rows.kinds)
+	rows, against := placeRowsOf(st.Decisions, placesOf(found))
+	st.Places, st.Against = len(rows.kinds), against
 	if st.Places > 0 {
 		if _, err := r.exec(ctx, tx, "write where the objects of the decisions stand", r.q(placePutSQL), textArray(rows.kinds), textArray(rows.refs), textArray(rows.others),
 			textArray(rows.sides), textArray(rows.types), textArray(rows.raws), textArray(rows.ancs)); err != nil {
@@ -372,34 +372,119 @@ func (r *identRun) numbersByRef(ctx context.Context, tx *sql.Tx, refs []string) 
 	return out, dbErr(rows.Err(), "read the numbers of the objects of the decisions")
 }
 
-// markPlaces marks the objects and the keys of the decisions that a record of the run stands at, so that the range takes their records.
+// followSQL are the objects the ids of $1 stand for by the history: themselves and what each went into by its last event, while that is a merge.
+const followSQL = "WITH RECURSIVE f(no, hop) AS (SELECT o.obj_no, 0 FROM {obj} o WHERE o.ref = ANY($1::text::text[]) UNION SELECT e.into_obj_no, f.hop + 1 FROM f " +
+	"CROSS JOIN LATERAL (SELECT x.event_kind, x.into_obj_no FROM {idev} x WHERE x.retired_obj_no = f.no ORDER BY x.change_seq DESC, x.ord DESC LIMIT 1) e " +
+	"WHERE e.event_kind = 'merge' AND f.hop < 64) SELECT DISTINCT no FROM f"
+
+// standingFor are the numbers of the objects the ids stand for.
+func (r *identRun) standingFor(ctx context.Context, tx *sql.Tx, refs []string) ([]int64, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	query := r.q(followSQL)
+	r.saw(tx, "read the objects of the decisions that changed", query, textArray(refs))
+	rows, err := tx.QueryContext(ctx, query, textArray(refs))
+	if err != nil {
+		return nil, dbErr(err, "read the objects of the decisions that changed")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []int64
+	for rows.Next() {
+		var no int64
+		if err := rows.Scan(&no); err != nil {
+			return nil, dbErr(err, "read the number of an object")
+		}
+		out = append(out, no)
+	}
+	return out, dbErr(rows.Err(), "read the objects of the decisions that changed")
+}
+
+// markFound marks the keys the places of an object were found by.
+func markFound(m *marks, hits []placeHit) {
+	for _, h := range hits {
+		if h.ctx >= 0 {
+			m.add(xkKeyAt, h.ctx*scopeCtxStep+int64(h.key.typ), h.key.raw)
+		}
+	}
+}
+
+// decidedGoneSQL marks as objects the records may move away from (identify_gone.go) the ones of $1 that may be parents: a decision moves records without their having
+// changed, and what stands on the object is identified again as it is when a key of the object changed.
+const decidedGoneSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XG}::smallint, o.obj_no, ''::bytea FROM {obj} o WHERE o.obj_no = ANY($1::text::bigint[]) " +
+	"AND (o.type_no = ANY({parents}) OR EXISTS (SELECT 1 FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = o.obj_no) " +
+	"OR EXISTS (SELECT 1 FROM {link} l WHERE l.dst = o.obj_no AND l.type_no = ANY({ctxlinks}))) ON CONFLICT DO NOTHING"
+
+// shakeDecided notes the objects of the decisions that changed, whose dependents are read again.
+func (r *identRun) shakeDecided(ctx context.Context, tx *sql.Tx, standing []int64) error {
+	if len(standing) == 0 {
+		return nil
+	}
+	nos := make([]string, len(standing))
+	for i, n := range standing {
+		nos[i] = strconv.FormatInt(n, 10)
+	}
+	n, err := r.exec(ctx, tx, "note the objects the decisions move records of", r.goneQuery(decidedGoneSQL), textArray(nos))
+	r.st.Lost += n
+	return err
+}
+
+// markPlaces marks what the range takes for the decisions: the objects and the keys of the ones a record of the run stands at, and of the ones that changed or were
+// withdrawn (ADR-0266 decisions 6 and 9), with the keys the changed rows keep of their objects.
 func (r *identRun) markPlaces(ctx context.Context, tx *sql.Tx, found map[string][]placeHit) error {
 	stored, err := r.hasStored(ctx, tx)
 	if !stored || err != nil {
 		return err
 	}
-	rows := touched(r.st.Decisions, found)
-	if len(rows) == 0 {
-		return nil
+	due := map[string]bool{}
+	for _, p := range r.st.Due {
+		due[p[0]+"|"+p[1]] = true
+	}
+	var m marks
+	var changed []string
+	for _, p := range r.st.Withdrawn {
+		changed = append(changed, p[0], p[1])
+	}
+	for _, row := range r.st.Decisions {
+		if !due[pairOfRow(row)[0]+"|"+pairOfRow(row)[1]] {
+			continue
+		}
+		for _, side := range row.Sides {
+			changed = append(changed, side.Object)
+			for _, k := range side.Keys {
+				m.add(xkKeyAt, int64(row.Type), k)
+			}
+		}
 	}
 	var refs []string
-	for _, row := range rows {
+	for _, row := range touched(r.st.Decisions, found) {
 		refs = append(refs, row.Sides[0].Object, row.Sides[1].Object)
 	}
 	numbers, err := r.numbersByRef(ctx, tx, refs)
 	if err != nil {
 		return err
 	}
-	var m marks
 	for _, ref := range refs {
 		if no, ok := numbers[ref]; ok {
 			m.add(xkObjNew, no, "")
 		}
-		for _, h := range found[ref] {
-			if h.ctx >= 0 {
-				m.add(xkKeyAt, h.ctx*scopeCtxStep+int64(h.key.typ), h.key.raw)
-			}
-		}
+		markFound(&m, found[ref])
+	}
+	standing, err := r.standingFor(ctx, tx, changed)
+	if err != nil {
+		return err
+	}
+	for _, no := range standing {
+		m.add(xkObjNew, no, "")
+	}
+	if err := r.shakeDecided(ctx, tx, standing); err != nil {
+		return err
+	}
+	for _, ref := range changed {
+		markFound(&m, found[ref])
+	}
+	if len(m.kinds) == 0 {
+		return nil
 	}
 	_, err = r.exec(ctx, tx, "mark what the decisions reach", r.q("INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT u.kind, u.no, decode(u.hash, 'hex') "+
 		"FROM unnest($1::text::smallint[], $2::text::bigint[], $3::text::text[]) u(kind, no, hash) ON CONFLICT DO NOTHING"),

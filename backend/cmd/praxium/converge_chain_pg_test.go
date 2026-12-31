@@ -26,7 +26,7 @@ func (c *cvgCase) cvgSettled(t *testing.T, kg string) bool {
 		time.Sleep(200 * time.Millisecond)
 		now := count(`SELECT count(*) FROM sync_run WHERE true`)
 		waiting := count(`SELECT count(*) FROM dup_merge WHERE ((state = 'merged' AND moves IS NULL) OR NOT COALESCE(recomputed, false))`) +
-			count(`SELECT count(*) FROM dup_apply WHERE state = 'applying'`)
+			count(`SELECT count(*) FROM dup_apply WHERE state = 'applying'`) + count(`SELECT count(*) FROM dup_result WHERE state = 'applying'`)
 		if now == runs && waiting == 0 {
 			calm++
 		} else {

@@ -136,7 +136,7 @@ func (r *identRun) endRebuild(ctx context.Context, tx *sql.Tx) error {
 		return r.toSlot(ctx, tx)
 	}
 	r.st.Phase, r.st.Cur, r.st.Cur2 = phaseGone, 0, r.st.MaxRid
-	if len(r.st.Decisions) > 0 {
+	if len(r.st.Decisions)+len(r.st.Withdrawn) > 0 {
 		r.st.Phase = phasePlaces
 	}
 	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey)

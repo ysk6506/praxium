@@ -331,6 +331,11 @@ func controlTableDefs() []tableDef {
 
 // fixedIndexDefs are the indexes of the fixed tables, besides the keys. Every one has a reader: the link
 // has the two that a walk needs and one to find a link by its id, and no more (a walk is answered from the
+// identityEventIndexDef is the index the last event of an object is found by: an old id is read as what it was merged into (ADR-0266).
+func identityEventIndexDef() indexDef {
+	return indexDef{Name: "identity_event_retired", Table: TableIdentityEvent, Expr: "retired_obj_no, change_seq, ord"}
+}
+
 // indexes alone when the cleaning keeps up).
 func fixedIndexDefs(common []Column) []indexDef {
 	defs := []indexDef{
@@ -358,6 +363,7 @@ func fixedIndexDefs(common []Column) []indexDef {
 		indexDef{Name: "object_identifier_value", Table: TableObjectIdentifier, Expr: "scheme, value"},
 		indexDef{Name: "object_identifier_from", Table: TableObjectIdentifier, Expr: "seq_from"},
 		indexDef{Name: "object_identifier_to", Table: TableObjectIdentifier, Expr: "seq_to", Where: "seq_to IS NOT NULL"},
+		identityEventIndexDef(),
 		indexDef{Name: "ingest_order_change", Table: TableIngestOrder, Expr: "change_seq"},
 		indexDef{Name: "version_id", Table: TableVersion, Expr: "version_id", Unique: true},
 	)

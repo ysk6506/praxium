@@ -230,7 +230,7 @@ func diffSteps(schema string) []Step { return besideSteps(schema, diffTableDefs(
 func seatOrderSteps(schema string) []Step { return besideSteps(schema, seatOrderTableDefs(), nil) }
 
 // recordKeySteps is what generator version 17 adds (ADR-0266): the copy of the keys of the records, which is kept between runs, the tables of the memory a run
-// computes and of the records it moves between objects, and the cause of an identity event. Each step can be run twice.
+// computes and of the records it moves between objects, and the cause of an identity event and the index its last event of an object is found by. Each step can be run twice.
 func recordKeySteps(schema string) []Step {
 	d := recordKeyDef()
 	steps := []Step{{Phase: InTx, What: WhatTable, Name: d.Name, SQL: strings.Replace(d.sql(schema), "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)}}
@@ -238,8 +238,9 @@ func recordKeySteps(schema string) []Step {
 		steps = append(steps, Step{Phase: InTx, What: WhatIndex, Name: x.Name, SQL: createIfNotExists(x.sql(schema, false))})
 	}
 	steps = append(steps, besideSteps(schema, append(append([]tableDef{calcMemoryDef()}, moveTableDefs()...), rankTableDefs()...), rankIndexDefs())...)
-	return append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + ".cause",
+	steps = append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + ".cause",
 		SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS cause " + typeCause})
+	return append(steps, besideSteps(schema, nil, []indexDef{identityEventIndexDef()})...)
 }
 
 // createIfNotExists is the statement of an index made to be run again.

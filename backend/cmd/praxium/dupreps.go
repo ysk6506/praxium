@@ -66,6 +66,7 @@ func (k kindsDesk) withRecords(ctx context.Context, name string, body json.RawMe
 		return body, nil
 	}
 	doc, problems := duplicates.ParseExceptions(body)
+	problems = duplicates.Usable(problems)
 	if len(problems) > 0 {
 		return body, nil
 	}

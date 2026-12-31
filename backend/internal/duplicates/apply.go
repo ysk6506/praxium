@@ -299,6 +299,13 @@ func pairIDs(row ExceptionRow) (a, b graph.ObjectID, err error) {
 	return a, b, err
 }
 
+// Mirror makes the decided state of the candidates what the rows say and writes nothing to the KG: what a decision does to the KG is computed by its runs (ADR-0266
+// decision 6).
+func (r *Reconciler) Mirror(ctx context.Context, kg graph.KGID, rows []Decision) error {
+	_, err := r.mirror(ctx, kg, newWork(rows, nil))
+	return err
+}
+
 // mirror makes the decided state of the candidates what the rows say: a pair with a row is decided as the row says, and a pair that was decided by a row that is gone is
 // open again. The candidate store holds no decision of its own (ADR-0242 decision 3).
 func (r *Reconciler) mirror(ctx context.Context, kg graph.KGID, w *work) (int, error) {

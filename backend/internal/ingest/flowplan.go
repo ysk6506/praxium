@@ -29,6 +29,8 @@ type PlanBundle struct {
 	uncollectedWhy map[string]string
 	// exceptions are the decisions of people about pairs of objects that the identification reads (WithExceptions).
 	exceptions []IdentityException
+	// decisionsKnown says the bundle was given the decisions, even when there are none.
+	decisionsKnown bool
 }
 
 // ComputationRules is the number of the rules by which the computation of the new flow chooses what wins between the records (ADR-0148
@@ -206,7 +208,7 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 
 // identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
-	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions}
+	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions, DecisionsKnown: b.decisionsKnown}
 	if !full {
 		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
 	}

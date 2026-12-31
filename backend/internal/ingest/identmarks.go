@@ -52,7 +52,7 @@ type DecisionTree struct {
 // DecisionTreesOf is what the decisions make of the keys their objects stand at (ADR-0266 decisions 2 and 4), for a caller that finds the places itself (the database,
 // pgingest/identify_places.go): the tree of every object of a decision of same in force, and the sides of the decisions of different. A decision of same
 // that would bring two sides of a different together is not in force, as in ComputeGroups.
-func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (trees map[string]DecisionTree, apart []DecisionApart) {
+func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (trees map[string]DecisionTree, apart []DecisionApart, against [][2]string) {
 	w := &groupWork{keys: map[KeyHash]GroupKey{}, places: places, rows: slices.Clone(rows)}
 	for _, keys := range places {
 		for _, k := range keys {
@@ -69,7 +69,7 @@ func DecisionTreesOf(rows []GroupDecision, places map[string][]KeyHash) (trees m
 			apart = append(apart, DecisionApart{Banned: s.objects[1-side], Keys: keys, Row: n, Side: side})
 		}
 	}
-	return trees, apart
+	return trees, apart, w.contradicted
 }
 
 // trees are the objects the decisions of same in force join, each with the tree it is of and the survivor over it.

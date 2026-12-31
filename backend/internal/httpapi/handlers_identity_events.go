@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"unicode/utf8"
@@ -117,8 +118,9 @@ func (c *call) getIdentityEvent() {
 }
 
 type revertBody struct {
-	Reason         string                          `json:"reason"`
-	KeyAssignments []kgread.DuplicateKeyAssignment `json:"key_assignments,omitempty"`
+	Reason string `json:"reason"`
+	// KeyAssignments is not taken any more (ADR-0266): a body that has it is refused.
+	KeyAssignments json.RawMessage `json:"key_assignments,omitempty"`
 }
 
 // revertIdentityEvent serves POST /v1/kgs/{kg}/identity-events/{event_id}:revert: the proposal that turns the pair of a merge into different. The merge is split when it is
@@ -132,7 +134,11 @@ func (c *call) revertIdentityEvent() {
 	if !c.readIdempotent(&body) {
 		return
 	}
-	res, p := c.v().read.IdentityRevertDraft(c.r.Context(), c.request(), id, body.Reason, body.KeyAssignments)
+	if body.KeyAssignments != nil {
+		c.fail("invalid_input.field", map[string]any{"field": "key_assignments", "reason": "removed"})
+		return
+	}
+	res, p := c.v().read.IdentityRevertDraft(c.r.Context(), c.request(), id, body.Reason)
 	if p != nil {
 		c.failProblem(p)
 		return
@@ -146,23 +152,17 @@ func (c *call) revertIdentityEvent() {
 	if !ok {
 		return
 	}
-	out, ok := c.proposeRevert(id, body, draft, w)
+	out, ok := c.proposeRevert(id, draft, w)
 	if !ok {
 		return
 	}
 	c.answerDuplicateDecision(out, w, draft)
 }
 
-// proposeRevert proposes the change of a revert. A revert that changes nothing is refused again when the lines it was refused for are not assigned (ADR-0255 decision 5).
-func (c *call) proposeRevert(id string, body revertBody, draft kgread.DuplicateDraft, w *duplicateWrite) (proposedChange, bool) {
+// proposeRevert proposes the change of a revert; a revert of what is held already changes nothing.
+func (c *call) proposeRevert(id string, draft kgread.DuplicateDraft, w *duplicateWrite) (proposedChange, bool) {
 	out := proposedChange{state: changeUnchanged}
 	if w.same {
-		if len(body.KeyAssignments) == 0 {
-			if p := c.v().read.RevertRetryRefused(c.r.Context(), c.request(), draft.Item.Candidate); p != nil {
-				c.failProblem(p)
-				return out, false
-			}
-		}
 		return out, true
 	}
 	out, err := c.proposeChange(w.ch, branchTitle("duplicates/", draft.TypeName), "Revert a merge of "+draft.TypeName, w.plan.Changes)

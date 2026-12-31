@@ -72,7 +72,7 @@ func computeFrom(st RunState) (int, error) {
 
 // compute does the computing from where the run is, counts its problems, lets the guard judge it and moves it on to applying.
 func (r *flowRun) compute(st RunState) error {
-	from, err := r.beginCompute(st)
+	from, err := computeFrom(st)
 	if err != nil {
 		return err
 	}
@@ -80,6 +80,7 @@ func (r *flowRun) compute(st RunState) error {
 	b := r.f.Plans
 	rec := b.recomputeStart(r.at, z)
 	ident := b.identifyStart(z, st.Marks.Full())
+	ident.DecisionSet = r.f.Set
 	if !st.Marks.Full() {
 		// the references that wait for a source that is not collected, and that this run cannot resolve, are not read again (ADR-0218)
 		ident.Dormant = b.DormantRefs(r.src)
@@ -121,16 +122,6 @@ func (r *flowRun) compute(st RunState) error {
 		return err
 	}
 	return s.AdvanceRun(ctx, l, RunComputing, RunApplying)
-}
-
-// beginCompute gives the step the computing goes on from and, when it begins, marks the records of the ranges of the decisions that are not computed again yet
-// (Flow.Scope). A run that goes on from a later step marks nothing: what it marked before stays marked, and the ranges wait for another run.
-func (r *flowRun) beginCompute(st RunState) (int, error) {
-	from, err := computeFrom(st)
-	if err == nil && from == 0 && r.f.Scope != nil {
-		r.decided, err = r.f.Scope(r.work, r.kg, r.f.Set)
-	}
-	return from, err
 }
 
 // setAsideWaiting takes the problems of what waits for a source that is not collected out of the problems of the run (REQ-478, ADR-0205); a
@@ -203,7 +194,7 @@ func (r *flowRun) keepGuard(reasons []GuardReason) error {
 // applyOf is the staged apply of the run, under the lease of the KG the runner holds. A run whose source has no plan any more (it is being
 // ended) names no source: only its progress is read and its apply abandoned.
 func (r *flowRun) applyOf() graph.StagedApply {
-	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync, Joins: r.f.Plans.keyJoins()}
+	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync}
 	if r.plan != nil {
 		ap.SourceID = r.plan.Source.ID
 	}
@@ -313,13 +304,6 @@ type flowSettler struct {
 }
 
 func (s *flowSettler) SettleBucket(ctx context.Context, lease RunLease, job SettleJob, part int) (SettleStep, error) {
-	// the records the run computed are written as bound and the gate is held still, so no other run is computing: the merges it computed are done with (Flow.Scope)
-	if job == SettleJobEnd && s.r.decided != nil {
-		if err := s.r.decided(ctx); err != nil {
-			return SettleStep{}, err
-		}
-		s.r.decided = nil
-	}
 	step, err := s.Settler.SettleBucket(ctx, lease, job, part)
 	if err == nil && job == SettleJobConfirm {
 		s.r.letKGGo()
