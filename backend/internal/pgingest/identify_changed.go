@@ -47,9 +47,10 @@ func markFound(m *marks, hits []placeHit) {
 }
 
 // decidedGoneSQL marks as objects the records may move away from (identify_gone.go) the ones of $1 that may be parents: a decision moves records without their having
-// changed, and what stands on the object is identified again as it is when a key of the object changed.
-const decidedGoneSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XG}::smallint, o.obj_no, ''::bytea FROM {obj} o WHERE o.obj_no = ANY($1::text::bigint[]) " +
-	"AND (o.type_no = ANY({parents}) OR EXISTS (SELECT 1 FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = o.obj_no) " +
+// changed, and what stands on the object is identified again as it is when a key of the object changed. They are marked xkDecided too: the object of a decision itself
+// does not stand on anything, so the mark does not close it when it is left with no record (ADR-0266 decision 8).
+const decidedGoneSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT m.kind::smallint, o.obj_no, ''::bytea FROM {obj} o CROSS JOIN (VALUES ({XG}), ({XD})) m(kind) " +
+	"WHERE o.obj_no = ANY($1::text::bigint[]) AND (o.type_no = ANY({parents}) OR EXISTS (SELECT 1 FROM {okey} k WHERE k.type_no = ANY({ctxtypes}) AND k.ctx_no = o.obj_no) " +
 	"OR EXISTS (SELECT 1 FROM {link} l WHERE l.dst = o.obj_no AND l.type_no = ANY({ctxlinks}))) ON CONFLICT DO NOTHING"
 
 // shakeDecided notes the objects of the decisions that changed, whose dependents are read again.

@@ -58,7 +58,7 @@ const staleSQL = "INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XS}::small
 
 func (r *identRun) goneQuery(query string) string {
 	closed := expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased)
-	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{NOTFOUND}", expNum(pgschema.RefUnresolved), "{XG}", expNum(xkGone), "{XS}", expNum(xkStale),
+	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{NOTFOUND}", expNum(pgschema.RefUnresolved), "{XG}", expNum(xkGone), "{XS}", expNum(xkStale), "{XD}", expNum(xkDecided),
 		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(),
 		"{ctxtypes}", r.contextTypeSQL(), "{parents}", r.parentTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord),
 		"{ds}", pgschema.TableSourceDataset, "{sources}", r.planSources()).Replace(query))

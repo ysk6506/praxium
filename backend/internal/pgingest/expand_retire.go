@@ -63,7 +63,8 @@ func expRetirable(obj string) string {
 		" AND NOT EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = " + obj + " AND s.role = " + roleIdent + " AND s.state = " + stateFound + " AND NOT " + replaced + " AND NOT " + valueOnly("s", "s.src_no") + ")" +
 		" AND (EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = " + obj + ")" +
 		// what stands on an object goes with it when nothing is bound to it, whether or not its own feed retires (identify_gone.go)
-		" OR EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = " + obj + ")" +
+		" OR (EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = " + obj + ")" +
+		" AND (SELECT true FROM {xkey} q WHERE q.kind = " + expNum(xkDecided) + " AND q.key_no = " + obj + " LIMIT 1) IS NULL)" +
 		" OR EXISTS (SELECT 1 FROM {rref} t WHERE t.target_no = " + obj + " AND t.role = " + roleIdent + " AND t.retirable)" +
 		// an object that another took the records and the keys of is closed whether or not its feed retires: it is that object now
 		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND v.keyed AND v.native LIMIT 1)))"
