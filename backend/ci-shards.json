@@ -64,6 +64,6 @@
     "internal/xlsx": { "shard": "s4", "seconds": 11.5 }
   },
   "splits": {
-    "cmd/praxium": { "tests": "^Test(Spl|Cvg|Mpr|Mrb|Mnm|Ide|Dec|Tw)", "shard": "s6", "seconds": 480 }
+    "cmd/praxium": { "tests": "^Test(Spl|Cvg|M[prn]|Id|Dec|Tw)", "shard": "s6", "seconds": 480 }
   }
 }
