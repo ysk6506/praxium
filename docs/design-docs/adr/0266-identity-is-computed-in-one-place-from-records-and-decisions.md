@@ -39,7 +39,95 @@ amends_tests:
   - go:backend/cmd/praxium::TestCvgTheUpgradeBringsBackTheValuesThatWereLost
   - go:backend/cmd/praxium::TestCvgASplitAfterAKeyChanged
   - go:backend/cmd/praxium::TestIdentityChainUnderDecisionsSettlesInOneTurn
-test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다. 결정 2-4(나)(강한 키의 값이 다른 두 묶음은 잇지 않는다)에 따라, 시리얼이나 방 안의 이름이 서로 다른 레코드를 한 객체로 기대하던 pgingest 식별 시험은 연쇄를 약한 키로 만들고, 두 객체에 걸친 레코드는 자기 강한 키의 객체에 붙고 identity_conflict가 남는 것으로 기대값을 고친다. 옛 방식과 견주는 시험은 시리얼이 둘인 묶음이 객체 둘이 되는 만큼만 다르게 둔다. 결정 2~4의 순위별 ID 배정은 실행의 배정 표(calc_group 등)와 결정의 자리 표를 저장에 더하고, 결정 4의 대표 레코드를 찾는 색인을 키 사본에 더하므로, 생성기 17이 더하는 단계의 목록을 고정한 시험에 그 표와 색인을 더한다(이미 있는 표의 변경은 identity_event.cause 열 추가 하나뿐이다). 결정 3의 배정이 연결되면서 시험 보조를 맞춘 것이 있다. 키 줄이 따라가지 않는 경우를 만드는 이동 시험은 실행의 새 키 줄을 비우고, 배정 비교 시험의 임시 표에 unnamed 열을 더한다(단언은 그대로다). 결정 1(객체와 색인은 출력이고 매번 레코드와 결정에서 계산한다)에 따라, 옛 릴리스가 값을 잃은 상태를 만든 시험은 다음 실행에서 값이 그대로 있다고 확인하고(옛 확인은 값이 사라졌다는 것), 병합 중 키가 바뀐 뒤 옛 uuid를 적은 자식은 부모가 없다(context_parent_missing)는 보고를 허용한다. 연쇄 시험은 결정 4(이 KG가 읽지 않은 남는 쪽의 ID는 만들지 않는다)에 따라 남는 쪽 원천을 먼저 읽고, 나중에 읽는 순서는 새 시험이 확인한다.
+  - go:backend/cmd/praxium::TestSplAKeyLineThatCannotBeToldIsGivenToASideByTheDecision
+  - go:backend/cmd/praxium::TestSplAWrongKeyAssignmentIsCorrectedByMergingAndSplittingAgainWithNothingChangedInTheSource
+  - go:backend/cmd/praxium::TestSplAKeyThatCannotBeAttributedStopsTheSplit
+  - go:backend/cmd/praxium::TestCvgAKGFirstReadUnderChainedDecisionsTakesTheFirstOfThemBack
+  - go:backend/cmd/praxium::TestIdentityE9AnObjectThatStaysLosesTheValuesOfASplit
+  - go:backend/internal/pgduplicates::TestTheLookupOfOldIDsUsesTheKeyOfTheLedgerAndNeverScansIt
+test_change_reason: 이 결정이 직접 요구하는 저장 표(키 사본 record_key, 실행의 병합 전 ID calc_memory)로 KG 스키마 생성기 판이 16에서 17이 된다. 생성기 판 번호를 고정한 확인 한 줄만 17로 바꾸고 나머지 단언은 그대로다. 결정 2-4(나)(강한 키의 값이 다른 두 묶음은 잇지 않는다)에 따라, 시리얼이나 방 안의 이름이 서로 다른 레코드를 한 객체로 기대하던 pgingest 식별 시험은 연쇄를 약한 키로 만들고, 두 객체에 걸친 레코드는 자기 강한 키의 객체에 붙고 identity_conflict가 남는 것으로 기대값을 고친다. 옛 방식과 견주는 시험은 시리얼이 둘인 묶음이 객체 둘이 되는 만큼만 다르게 둔다. 결정 2~4의 순위별 ID 배정은 실행의 배정 표(calc_group 등)와 결정의 자리 표를 저장에 더하고, 결정 4의 대표 레코드를 찾는 색인을 키 사본에 더하므로, 생성기 17이 더하는 단계의 목록을 고정한 시험에 그 표와 색인을 더한다(이미 있는 표의 변경은 identity_event.cause 열 추가 하나뿐이다). 결정 3의 배정이 연결되면서 시험 보조를 맞춘 것이 있다. 키 줄이 따라가지 않는 경우를 만드는 이동 시험은 실행의 새 키 줄을 비우고, 배정 비교 시험의 임시 표에 unnamed 열을 더한다(단언은 그대로다). 결정 1(객체와 색인은 출력이고 매번 레코드와 결정에서 계산한다)에 따라, 옛 릴리스가 값을 잃은 상태를 만든 시험은 다음 실행에서 값이 그대로 있다고 확인하고(옛 확인은 값이 사라졌다는 것), 병합 중 키가 바뀐 뒤 옛 uuid를 적은 자식은 부모가 없다(context_parent_missing)는 보고를 허용한다. 연쇄 시험은 결정 4(이 KG가 읽지 않은 남는 쪽의 ID는 만들지 않는다)에 따라 남는 쪽 원천을 먼저 읽고, 나중에 읽는 순서는 새 시험이 확인한다. 결정 6(결정이 바뀌면 다시 계산하고 분리 배치·키 줄 배정·병합 장부를 없앤다)에 따라, 키 줄을 물어 분리를 멈추거나 배정하던 시험은 분리가 바로 적용되고 레코드마다 자기 키를 갖는지(key_assignments를 담은 요청은 422) 확인하고, 옛 ID 조회의 실행 계획 시험은 식별 이력의 색인을 보며, 결정이 끝났는지 기다리는 시험 보조는 dup_result를 읽는다. 결정 8에 따라 E9의 남는 객체는 이름만 남고 그 값의 출처는 없다.
+breaks_contract:
+  - GET /v1/identity-exceptions/{type_name}#200 /data/document/rows[]/key_assignments[]
+  - GET /v1/identity-exceptions/{type_name}#200 /data/document/rows[]/key_assignments[]/keeps
+  - GET /v1/identity-exceptions/{type_name}#200 /data/document/rows[]/key_assignments[]/line
+  - GET /v1/identity-exceptions/{type_name}#200 /data/document/rows[]/key_assignments
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/key
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/line
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/owner
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/sides
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines[]/sources
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/key_lines
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/key
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/line
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/owner
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/sides
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines[]/sources
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/problems[]/key_lines
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/key
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/line
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/owner
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/sides
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines[]/sources
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/key_lines
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/key
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/line
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/owner
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/sides
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines[]/sources
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/problems[]/key_lines
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/key
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/line
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/owner
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/sides
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines[]/sources
+  - GET /v1/kgs/{kg}/identity-events/{event_id}#200 /data/key_lines
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/key_reason
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/key
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/line
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/owner
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/sides[]
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/sides
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/sources[]
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines[]/sources
+  - GET /v1/kgs/{kg}/identity-events#200 /data[]/key_lines
+  - POST /v1/identity-exceptions body application/json /rows[]/key_assignments[]
+  - POST /v1/identity-exceptions body application/json /rows[]/key_assignments[]/keeps
+  - POST /v1/identity-exceptions body application/json /rows[]/key_assignments[]/line
+  - POST /v1/identity-exceptions body application/json /rows[]/key_assignments
+  - POST /v1/identity-exceptions:validate body application/json /rows[]/key_assignments[]
+  - POST /v1/identity-exceptions:validate body application/json /rows[]/key_assignments[]/keeps
+  - POST /v1/identity-exceptions:validate body application/json /rows[]/key_assignments[]/line
+  - POST /v1/identity-exceptions:validate body application/json /rows[]/key_assignments
+  - POST /v1/kgs/{kg}/identity-events/{event_id}:revert body application/json /key_assignments[]
+  - POST /v1/kgs/{kg}/identity-events/{event_id}:revert body application/json /key_assignments[]/keeps
+  - POST /v1/kgs/{kg}/identity-events/{event_id}:revert body application/json /key_assignments[]/line
+  - POST /v1/kgs/{kg}/identity-events/{event_id}:revert body application/json /key_assignments
+  - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments[]
+  - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments[]/keeps
+  - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments[]/line
+  - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments
+contract_break_reason: 분리를 레코드에서 다시 계산하므로 키 줄을 나눌 일이 없다. 후보·식별 이력·문제의 키 줄 목록 key_lines와 그 안의 line, key, key_reason, sides, sources, owner, 그리고 결정 행과 되돌리기 요청의 키 줄 배정 key_assignments(그 안의 line, keeps)는 뜻이 없어져 계약에서 빠진다. key_assignments를 담은 요청은 422로 거절한다(결정 6과 깨지는 변경). 웹 화면은 이 필드들을 쓰지 않는다.
 updates_docs:
   - docs/design-docs/ingestion-at-scale-identity.md
   - docs/design-docs/definitions.md
@@ -61,7 +149,7 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
-decision_hash: 66821bdadae19d50
+decision_hash: 2dde75862e84846a
 ---
 # ADR-0266 정체 계산을 한 곳에서
 

@@ -498,11 +498,11 @@ func (s *splServer) splAppliedOf(t *testing.T, objectType, kind string, n int) {
 	})
 }
 
-// splComputed says whether the range of every merge and split was computed again: a decision is applied when it was (ADR-0265).
+// splComputed says whether every decision that changed was computed: a pair is marked as applying until the run that computes it has ended (ADR-0266).
 func (s *splServer) splComputed(t *testing.T) bool {
 	t.Helper()
 	var left int
-	if err := s.db.QueryRow(`SELECT count(*) FROM dup_merge WHERE NOT COALESCE(recomputed, false)`).Scan(&left); err != nil {
+	if err := s.db.QueryRow(`SELECT count(*) FROM dup_result WHERE state = 'applying'`).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
 	return left == 0

@@ -262,11 +262,8 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
-		if start.DecisionsKnown {
-			st.Told, st.DecisionSet = true, start.DecisionSet
-			if st.Due, st.Withdrawn, err = dueDecisions(ctx, tx, run.kgID, start.DecisionSet, st.Decisions); err != nil {
-				return err
-			}
+		if err := st.askDue(ctx, tx, run.kgID, start); err != nil {
+			return err
 		}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
 		for _, d := range rd.Receive.Datasets {
@@ -275,6 +272,17 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st.Cur, st.Cur2 = -1, -1
 		return writeIdent(ctx, tx, lease, &st, true)
 	})
+}
+
+// askDue notes, for a run that is given the decisions, the pairs whose computation is due (identify_results.go).
+func (st *identState) askDue(ctx context.Context, tx *sql.Tx, kg string, start ingest.IdentifyStart) error {
+	if !start.DecisionsKnown {
+		return nil
+	}
+	st.Told, st.DecisionSet = true, start.DecisionSet
+	var err error
+	st.Due, st.Withdrawn, err = dueDecisions(ctx, tx, kg, start.DecisionSet, st.Decisions)
+	return err
 }
 
 func orInt(v, def int) int {

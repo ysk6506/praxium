@@ -160,8 +160,16 @@
           },
           "apply_state": {
             "type": "string",
-            "description": "How far the application of the decision is, in the list and in the read of one candidate. applying: the decision changed and the run that computes the objects it is about from the records has not ended; a read in between may show the ones from before. applied: the computation keeps the decision. blocked: it cannot be computed (see problems). decision_contradicted: the records or a merge of the parents say otherwise than the decision. Empty when no decision asks anything.",
-            "enum": ["", "applying", "applied", "blocked", "decision_contradicted"]
+            "description": "How far the application of the decision is, in the list and in the read of one candidate. applying: the decision changed and the run that computes the objects it is about from the records has not ended; a read in between may show the ones from before. applied: the computation keeps the decision. blocked: it cannot be computed (see problems). decision_contradicted: the records or a merge of the parents say otherwise than the decision. waiting_for_lease and too_large are not told any more. Empty when no decision asks anything.",
+            "enum": [
+              "",
+              "waiting_for_lease",
+              "applying",
+              "applied",
+              "too_large",
+              "blocked",
+              "decision_contradicted"
+            ]
           },
           "problems": {
             "type": "array",

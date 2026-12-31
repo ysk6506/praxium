@@ -25,28 +25,35 @@ func pairOfRow(row identRow) [2]string {
 	return [2]string{min(a, b), max(a, b)}
 }
 
-// dueDecisions are the pairs of the rows that the KG was not computed under, and the pairs it was computed under that no row decides.
-func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []identRow) (due, withdrawn [][2]string, err error) {
+// keptResult is what the KG keeps of a pair: the row it was computed under, and the definition set of it.
+type keptResult struct {
+	hash string
+	set  int64
+}
+
+func keptResults(ctx context.Context, tx *sql.Tx, kg string) (map[[2]string]keptResult, error) {
 	kept, err := tx.QueryContext(ctx, "SELECT obj_a, obj_b, row_hash, set_no FROM dup_result WHERE kg_id = $1", kg)
 	if err != nil {
-		return nil, nil, dbErr(err, "read the results of the decisions")
+		return nil, dbErr(err, "read the results of the decisions")
 	}
 	defer func() { _ = kept.Close() }()
-	type result struct {
-		hash string
-		set  int64
-	}
-	results := map[[2]string]result{}
+	results := map[[2]string]keptResult{}
 	for kept.Next() {
 		var pair [2]string
-		var r result
+		var r keptResult
 		if err := kept.Scan(&pair[0], &pair[1], &r.hash, &r.set); err != nil {
-			return nil, nil, dbErr(err, "read the result of a decision")
+			return nil, dbErr(err, "read the result of a decision")
 		}
 		results[pair] = r
 	}
-	if err := kept.Err(); err != nil {
-		return nil, nil, dbErr(err, "read the results of the decisions")
+	return results, dbErr(kept.Err(), "read the results of the decisions")
+}
+
+// dueDecisions are the pairs of the rows that the KG was not computed under, and the pairs it was computed under that no row decides.
+func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []identRow) (due, withdrawn [][2]string, err error) {
+	results, err := keptResults(ctx, tx, kg)
+	if err != nil {
+		return nil, nil, err
 	}
 	seen := map[[2]string]bool{}
 	for _, row := range rows {
@@ -82,8 +89,9 @@ const parentOneSQL = "SELECT DISTINCT u.a, u.b FROM unnest($1::text::text[], $2:
 	"CROSS JOIN LATERAL (VALUES (x.obj_no, y.obj_no), (y.obj_no, x.obj_no)) v(gone, into_no) CROSS JOIN LATERAL (SELECT e.event_kind, e.into_obj_no, e.cause FROM {idev} e " +
 	"WHERE e.retired_obj_no = v.gone ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) l WHERE l.event_kind = 'merge' AND l.cause = 'parent_merge' AND l.into_obj_no = v.into_no"
 
-// putResults writes what came of the decisions of the run, once what it computed is applied; q writes the names of the tables of the KG.
-func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q func(string) string) error {
+// contradicted are the pairs of the decisions that the computation could not keep: those the records say otherwise of, and the pairs of different that are one because
+// their parents are.
+func contradicted(ctx context.Context, tx *sql.Tx, st identState, q func(string) string) (map[[2]string]bool, error) {
 	against := map[[2]string]bool{}
 	for _, p := range st.Against {
 		against[[2]string{min(p[0], p[1]), max(p[0], p[1])}] = true
@@ -95,22 +103,29 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 			as, bs = append(as, pair[0]), append(bs, pair[1])
 		}
 	}
-	if len(as) > 0 {
-		rows, err := tx.QueryContext(ctx, q(parentOneSQL), textArray(as), textArray(bs))
-		if err != nil {
-			return dbErr(err, "find the decisions the parents contradict")
+	if len(as) == 0 {
+		return against, nil
+	}
+	rows, err := tx.QueryContext(ctx, q(parentOneSQL), textArray(as), textArray(bs))
+	if err != nil {
+		return nil, dbErr(err, "find the decisions the parents contradict")
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var pair [2]string
+		if err := rows.Scan(&pair[0], &pair[1]); err != nil {
+			return nil, dbErr(err, "read a decision the parents contradict")
 		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var pair [2]string
-			if err := rows.Scan(&pair[0], &pair[1]); err != nil {
-				return dbErr(err, "read a decision the parents contradict")
-			}
-			against[pair] = true
-		}
-		if err := rows.Err(); err != nil {
-			return dbErr(err, "find the decisions the parents contradict")
-		}
+		against[pair] = true
+	}
+	return against, dbErr(rows.Err(), "find the decisions the parents contradict")
+}
+
+// putResults writes what came of the decisions of the run, once what it computed is applied; q writes the names of the tables of the KG.
+func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q func(string) string) error {
+	against, err := contradicted(ctx, tx, st, q)
+	if err != nil {
+		return err
 	}
 	var types, a, b, hashes, states []string
 	seen := map[[2]string]bool{}
@@ -131,16 +146,20 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 			return dbErr(err, "write the results of the decisions")
 		}
 	}
-	if len(st.Withdrawn) > 0 {
-		var wa, wb []string
-		for _, p := range st.Withdrawn {
-			wa, wb = append(wa, p[0]), append(wb, p[1])
-		}
-		if _, err := tx.ExecContext(ctx, dropResultsSQL, kg, st.DecisionSet, textArray(wa), textArray(wb)); err != nil {
-			return dbErr(err, "forget the results of the decisions that were withdrawn")
-		}
+	return dropResults(ctx, tx, kg, st)
+}
+
+// dropResults forgets the results of the pairs no row decides any more.
+func dropResults(ctx context.Context, tx *sql.Tx, kg string, st identState) error {
+	if len(st.Withdrawn) == 0 {
+		return nil
 	}
-	return nil
+	var a, b []string
+	for _, p := range st.Withdrawn {
+		a, b = append(a, p[0]), append(b, p[1])
+	}
+	_, err := tx.ExecContext(ctx, dropResultsSQL, kg, st.DecisionSet, textArray(a), textArray(b))
+	return dbErr(err, "forget the results of the decisions that were withdrawn")
 }
 
 // results writes what came of the decisions of the run that ends, when it was given them.

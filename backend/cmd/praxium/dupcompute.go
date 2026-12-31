@@ -49,32 +49,42 @@ func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
 		o.log.Debug("the decisions about duplicates are not applied: the server has no definitions or does not ingest from sources", slog.String("kg", kg.String()))
 		return
 	}
-	set, rows, err := o.head.Rows(ctx)
-	if err == nil {
-		err = (&duplicates.Reconciler{Cands: o.Store}).Mirror(ctx, kg, rows)
-	}
-	var due []pgduplicates.DecidedPair
-	if err == nil {
-		due, err = o.markDue(ctx, kg, set, rows)
-	}
-	if err == nil && len(due) > 0 && o.mayAsk(kg, due) {
-		recompute, _ := o.runsOf()
-		var done bool
-		if done, err = recompute(ctx, kg); err == nil {
-			if done {
-				due, err = o.markDue(ctx, kg, set, rows)
-			}
-			if !done || len(due) > 0 {
-				o.askLater(kg) // the run waits its turn, or did not succeed
-			}
-		}
-	}
+	err := o.computeDecisions(ctx, kg)
 	if err == nil {
 		err = o.tellApplied(ctx, kg)
 	}
 	if err != nil {
 		o.fail(kg, err)
 	}
+}
+
+// computeDecisions makes the candidates follow the rows and asks for the run that computes the pairs that are due.
+func (o *dupDesk) computeDecisions(ctx context.Context, kg graph.KGID) error {
+	set, rows, err := o.head.Rows(ctx)
+	if err != nil {
+		return err
+	}
+	if err := (&duplicates.Reconciler{Cands: o.Store}).Mirror(ctx, kg, rows); err != nil {
+		return err
+	}
+	due, err := o.markDue(ctx, kg, set, rows)
+	if err != nil || len(due) == 0 || !o.mayAsk(kg, due) {
+		return err
+	}
+	recompute, _ := o.runsOf()
+	done, err := recompute(ctx, kg)
+	if err != nil {
+		return err
+	}
+	if done {
+		if due, err = o.markDue(ctx, kg, set, rows); err != nil {
+			return err
+		}
+	}
+	if !done || len(due) > 0 {
+		o.askLater(kg) // the run waits its turn, or did not succeed
+	}
+	return nil
 }
 
 // markDue marks as applying the pairs the KG was not computed under, and gives what a run has to compute. A KG with nothing collected has nothing to compute from.
