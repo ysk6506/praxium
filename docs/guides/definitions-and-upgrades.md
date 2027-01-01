@@ -200,7 +200,7 @@ back to 0.1.0-beta.2: needs the backup from before the upgrade (generator 15 -> 
    - **합쳐지는 것.** 레코드의 키로 같은 것이라고 이어지고 강한 값(예: 일련번호)이 서로 어긋나지 않는 객체들이 합쳐져요. 예전에 `identity_conflict`로 알리고 따로 둔 것이 여기에 들 수 있어요. 부모가 합쳐지면 같은 키의 자식도 합쳐져요. 값이 어긋나면 따로 둬요.
    - **확인.** 서버 로그에 `praxium computed a KG anew after the upgrade`와 합친 수(`objects_merged`, 자식은 `children_merged`)가 한 줄 남아요(명령줄 실행은 `upgrade objects_merged=… children_merged=…` 줄). 실행 기록의 `counts.upgrade`에도 남아요. 합쳐진 객체는 식별 이력(`GET /v1/kgs/{kg}/identity-events`)에서 확인해요. 옛 객체 ID로 읽으면 살아남은 객체를 따라가요.
    - **잘못 합쳐졌으면** 그 두 객체를 `different`로 정해요([서버 운영하기](operate-the-server.md)의 중복 결정). 다만 한쪽에 남는 레코드가 두 객체의 키를 함께 주는 레코드뿐이면 그 레코드는 한쪽에만 붙어요. 그때는 두 객체로 다시 나뉘지 않을 수 있으니 소스의 레코드를 먼저 바로잡아요.
-5. ****이력 정리가 시작돼요(이 기능이 들어간 버전으로 올릴 때).** 새 버전의 서버는 시작하고 10분 뒤부터 기본 기간(과거 이력과 변경 기록 365일, 가벼운 변경 기록 7일)보다 오래된 이력과 변경 기록을 지워요. 업그레이드 직후 첫 순회에서 지워지고 되돌릴 수 없어요. 지우기 전에 백업을 받았는지 확인하고, 더 오래 두려면 `-history-retention-days`와 `-light-change-retention-days`를 크게 주거나 `0`(지우지 않음)으로 줘요([서버 운영하기](operate-the-server.md)의 "오래된 이력 지우기"). 지운 시점보다 앞의 `change_seq`나 버전으로 읽으면 410 `stale.history_expired`로 바뀌고(전에는 `stale.min_seq_not_reached`나 `stale.since_too_old`), `GET /v1/server-info`의 `history_retention`에서 상태를 봐요.
+5. **이력 정리가 시작돼요(이 기능이 들어간 버전으로 올릴 때).** 새 버전의 서버는 시작하고 10분 뒤부터 기본 기간(과거 이력과 변경 기록 365일, 가벼운 변경 기록 7일)보다 오래된 이력과 변경 기록을 지워요. 업그레이드 직후 첫 순회에서 지워지고 되돌릴 수 없어요. 지우기 전에 백업을 받았는지 확인하고, 더 오래 두려면 `-history-retention-days`와 `-light-change-retention-days`를 크게 주거나 `0`(지우지 않음)으로 줘요([서버 운영하기](operate-the-server.md)의 "오래된 이력 지우기"). 지운 시점보다 앞의 `change_seq`나 버전으로 읽으면 410 `stale.history_expired`로 바뀌고(전에는 `stale.min_seq_not_reached`나 `stale.since_too_old`), `GET /v1/server-info`의 `history_retention`에서 상태를 봐요.
 6. **새 기능은 그 뒤에 켜요.** 예를 들어 오버레이에서 속성의 `scope_key`를 켜면 객체 조건으로 권한을 가르는 호출자용 스키마가 만들어져요.
 7. **KG의 해시 키를 옮겨요(ADR-0244).** 업그레이드해도 이미 데이터가 든 KG는 기밀 값의 해시에 공개된 고정 키(1판)를 계속 써요. 그래서 아무 값도 바뀌지 않고 실행도 변경을 보지 않지만, 프로그램을 가진 사람이면 해시만 보고 값을 짐작해 맞춰 볼 수 있는 상태가 옮기기 전까지 남아요. 서버는 시작할 때 이런 KG가 있으면 경고를 한 줄 남기고(KG 이름과 할 일이 들어 있어요), `GET /v1/server-info`의 `ingest_hash_key.legacy_kgs`에 목록을 보여 줘요. 옮기는 순서는 이래요.
    1. 그 KG에 붙은 소스의 실행을 멈춰요(예약 실행, 웹훅, 스트림 포함). 열린 실행이 있으면 명령이 거절해요.
@@ -263,7 +263,7 @@ praxium definitions status
 
 서버를 재시작하지 않아도 `-definitions-poll`(10초) 안에 반영돼요. 업그레이드 순서는 설치 안내서 7절과 이 문서의 4절에 있어요.
 
-KG의 해시 키를 옮기는 4.2의 6번은 서버 파드에서 서버와 같은 키 파일(init 컨테이너가 Secret `praxium-hash-key`를 옮겨 놓은 `/run/praxium/key/hash.key`)로 해요. 그 KG의 실행을 멈춘 뒤에 해요.
+KG의 해시 키를 옮기는 4.2의 7번은 서버 파드에서 서버와 같은 키 파일(init 컨테이너가 Secret `praxium-hash-key`를 옮겨 놓은 `/run/praxium/key/hash.key`)로 해요. 그 KG의 실행을 멈춘 뒤에 해요.
 
 ```
 kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/praxium/db/dsn -kg main \
