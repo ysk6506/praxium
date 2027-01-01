@@ -73,6 +73,31 @@ describe("the traceability gaps that fail the check [REQ-023] [REQ-025] (ADR-026
     expect(text).not.toContain("NOTE ");
   });
 
+  test.each([
+    [
+      "TRACE002",
+      () =>
+        repo("later", { ...ADR, ...PKG, "tests/spec/b.test.ts": SPEC("b [REQ-002] [REQ-009]") }),
+    ],
+    ["TRACE003", () => repo(PLANNED, { ...ADR, ...PKG, "tests/spec/b.test.ts": SPEC("b") })],
+    [
+      "TRACE004",
+      () =>
+        repo(PLANNED, {
+          ...ADR,
+          ...PKG,
+          "docs/product-specs/requirements-more.md": "| REQ-001 | again |\n",
+        }),
+    ],
+    ["TRACE005", () => repo(PLANNED, PKG)],
+  ])("%s is a failure of the run, not a NOTE", (id, make) => {
+    const { code, text } = verdict(make());
+    expect(code).toBe(1);
+    expect(text).toContain("FAIL traceability: 1 violation(s)");
+    expect(text).toContain(id);
+    expect(text).not.toContain("NOTE ");
+  });
+
   test("a planned requirement without a test still passes", () => {
     const { code, text } = verdict(repo(PLANNED, { ...ADR, ...PKG }));
     expect(code).toBe(0);

@@ -6,14 +6,15 @@ const v = (code: string): Violation => ({ code, path: "x.md", line: 1, message: 
 
 describe("notices instead of failures [REQ-020] (ADR-0169)", () => {
   test("the listed codes and families are notices; the rest still fail", () => {
-    for (const code of ["COV001", "COV006", "GOCOV003", "TRACE004", "DOC010", "DOC090", "PROT002"])
+    for (const code of ["COV001", "COV006", "GOCOV003", "DOC010", "DOC090", "PROT002"])
       expect(isAdvisory(code)).toBe(true);
     for (const code of ["DOC031", "DOC094", "DOC095", "DOC099", "PROT001", "TEST001", "GOTEST004"])
       expect(isAdvisory(code)).toBe(false);
   });
 
-  test("a requirement with no test, a stale 예정 and a tag that links nothing fail the run [REQ-023] (ADR-0268)", () => {
-    for (const code of ["TRACE001", "TRACE006", "TRACE007"]) {
+  test("every traceability code fails the run, not a notice [REQ-023] (ADR-0268)", () => {
+    const codes = [1, 2, 3, 4, 5, 6, 7].map((n) => `TRACE00${n}`);
+    for (const code of codes) {
       expect(isAdvisory(code)).toBe(false);
       const lines: string[] = [];
       expect(finish("traceability", [v(code)], (l) => lines.push(l))).toBe(1);

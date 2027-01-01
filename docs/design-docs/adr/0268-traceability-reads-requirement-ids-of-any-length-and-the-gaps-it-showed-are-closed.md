@@ -35,8 +35,8 @@ updates_docs:
   - docs/product-specs/requirements-query-api.md
 amends:
   - adr: "0169"
-    what: 결정 4 가운데 TRACE001, TRACE006, TRACE007을 다시 실패로 올림(나머지 TRACE는 알림 그대로)
-decision_hash: d10bc0fa0f6fdec7
+    what: 결정 4를 되돌려 요구사항 추적(TRACE*)을 모두 다시 실패로 올림
+decision_hash: 59ee991a587ff154
 ---
 # ADR-0268 요구-시험 추적 검사는 네 자리 번호도 읽고, 그래서 드러난 빈 곳과 겹친 번호와 결함을 고친다
 
@@ -84,10 +84,10 @@ decision_hash: d10bc0fa0f6fdec7
    - 시험이 없던 2개(`TRACE001`): REQ-232는 "일부 구현"이다. 변경 알림의 `volatile_written`과 링크의 `volatile` 거절은 있는 시험에 표시를 달았고, 충족 표시는 코드가 없어 남았다. REQ-484는 있는 시험 두 개에 표시를 달고, "지금 값은 `full_read`뿐"이라는 낡은 말을 지금의 네 값으로 고쳤다.
    - 시험에 이어지지 않던 주석 표시(`TRACE007`): 그 단언이 있는 시험 함수의 설명 주석으로 옮겼다. 다른 시험이 이미 잇는 번호(REQ-173, 1940)는 대괄호만 뺐다.
 
-8. `TRACE001`(시험 없는 요구), `TRACE006`(시험이 가리키는 `예정`), `TRACE007`(아무것도 잇지 않는 표시)은 알림이 아니라 실패다(ADR-0169 결정 4를 이만큼 되돌린다). `advisory.ts`에서 `TRACE` 묶음을 빼고 알림으로 남기는 `TRACE002`~`TRACE005`만 하나씩 적는다.
+8. 요구사항 추적(`TRACE*`)은 모두 알림이 아니라 실패다(ADR-0169 결정 4를 되돌린다). 시험 없는 요구(`TRACE001`), 없는 요구를 가리키는 시험(`TRACE002`), 요구를 잇지 않은 명세 시험(`TRACE003`), 겹친 번호(`TRACE004`), 없는 ADR을 가리키는 `예정`(`TRACE005`), 시험이 가리키는 `예정`(`TRACE006`), 아무것도 잇지 않는 표시(`TRACE007`)이다. `advisory.ts`에서 `TRACE` 묶음을 통째로 뺀다.
    - 이유: 알림은 CI를 막지 않아서 그대로 두면 다시 쌓인다. 알림이 0개인 지금 올리면 한꺼번에 치울 것이 없다.
    - 규칙: 새 요구와 그 요구를 확인하는 시험은 같은 변경에 넣는다. 아직 만들지 않은 요구는 `예정` 표시를 달면 지금처럼 시험 없이 통과하고, 일부라도 만들어 시험이 가리키면 "일부 구현"이나 "구현"으로 바꾼다.
-   - `advisory.test.ts`와 `traceability.test.ts`가 세 가지가 `NOTE`가 아니라 실패이고 `예정` 행은 통과함을 확인한다.
+   - `advisory.test.ts`와 `traceability.test.ts`가 이 코드들이 `NOTE`가 아니라 실패이고 `예정` 행은 통과함을 확인한다. `advisory.test.ts`의 알림 예에 있던 `TRACE004`는 실패 쪽으로 옮겼다.
 
 ## 이유
 

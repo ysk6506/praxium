@@ -24,7 +24,7 @@ amends:
 decision_hash: 653aa1245be03f72
 amended_by:
   - adr: "0268"
-    what: 결정 4 가운데 TRACE001, TRACE006, TRACE007을 다시 실패로 올림(나머지 TRACE는 알림 그대로)
+    what: 결정 4를 되돌려 요구사항 추적(TRACE*)을 모두 다시 실패로 올림
 ---
 # ADR-0169 개발 속도를 위해 문서·추적·커버리지·결정 기록 절차의 검사를 알림으로 내리고 테스트 잠금을 끈다
 

@@ -20,7 +20,7 @@ covers:
 | 검사 무시 금지 (무시 주석·건너뛴 테스트·CI `continue-on-error`는 이유와 근거 번호가 있어야 하고 수는 늘 수 없다) | `harness/src/checks/ignores.ts` | `IGN*` |
 | 테스트 변조 방지 (REQ-023) | `harness/src/checks/testguard.ts` | `TEST*` `TCFG*` (Go 테스트 함수도). `TLOCK*`는 끄고 있다(ADR-0169) |
 | 커버리지 (REQ-023) | `harness/src/checks/coverage.ts` | `COV*` (알림) |
-| 요구사항 추적 (`**예정(ADR-NNNN)**` 요구는 따로 나열, Go 테스트는 `Test` 함수 위 `// [REQ-NNN]` 주석을 읽는다) | `harness/src/checks/traceability.ts` | `TRACE001`, `TRACE006`, `TRACE007`은 실패, 나머지 `TRACE*`는 알림 (ADR-0268) |
+| 요구사항 추적 (`**예정(ADR-NNNN)**` 요구는 따로 나열, Go 테스트는 `Test` 함수 위 `// [REQ-NNN]` 주석을 읽는다) | `harness/src/checks/traceability.ts` | `TRACE*` |
 | 화면의 용어와 문서의 표준 용어 (한 가지 의미에 한 가지 용어, 옛 표기 금지) | `harness/src/checks/ui-words.ts`, `doc-terms.ts` | `WORD*` |
 | 품질 등급표 (REQ-024, 단위별 등급 A~D, 하네스가 만드는 생성물) | `harness/src/checks/quality.ts` | `QUAL*` |
 | 가드레일 보호 | `harness/src/checks/protected.ts` | `PROT*` |
@@ -35,7 +35,8 @@ covers:
 개발 속도와 토큰을 아끼려고 아래를 실패가 아닌 알림으로 내렸다. 검사는 그대로 돌고 `NOTE` 줄로 알리며 종료 코드에 영향이 없다. 목록은 `harness/src/advisory.ts` 하나이고, 코드를 거기서 빼면 다시 실패가 된다. 오픈 베타 준비를 시작하면 되돌린다.
 
 - 커버리지 하한 `COV*`, `GOCOV*`
-- 요구사항 추적 `TRACE002`~`TRACE005`. `TRACE001`, `TRACE006`, `TRACE007`은 실패로 되돌렸다(ADR-0268): 새 요구와 그 시험은 같은 변경에 넣는다
+
+요구사항 추적 `TRACE*`는 여기서 알림으로 내렸다가 다시 실패로 되돌렸다(ADR-0268). 새 요구와 그 시험은 같은 변경에 넣는다.
 - 문서 절차: `DOC010`, `DOC011`, `DOC020`, `DOC050`, `DOC080`, `DOC090`, `DOC110`(ARCHITECTURE.md의 단위 표가 `architecture.yaml`과 다름), `UPS001`~`UPS002`(다른 저장소와 나누는 복사본의 변경과 원장)
 - 결정 기록 절차: `DOC070`(확정한 본문 수정), `DOC071`(봉인 없음), `PROT002`(봉인 안 된 ADR로 보호 경로 변경)
 - 문서의 옛 표기 `WORD003`(`ui-words.yaml`의 `documents.mode: report`)

@@ -75,7 +75,7 @@ CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필�
 | 하지 말 것 | 강제 장치 |
 |---|---|
 | 테스트가 실패하는데 테스트를 수정하기 | 실패하는 테스트는 그대로 실패한다. 먼저 코드를 의심한다. 요구사항이 변경된 것이 확실할 때만 테스트를 고친다(테스트 잠금은 [ADR-0169](docs/design-docs/adr/0169-fast-mode-notices-instead-of-failures-and-the-test-lock-off.md)로 껐다) |
-| skip/only/삭제/약화, 커버리지 제외. Go는 상수로 결정되는 단언, 에러를 무시하는 테스트, 다른 테스트를 숨기는 `TestMain` | `TEST*`, `TCFG*`, Go는 `GOTEST004`~`GOTEST006`. 커버리지 하한(`COV*`, `GOCOV*`)은 알림이다. 요구사항 추적은 시험 없는 요구(`TRACE001`), 시험이 가리키는 `예정`(`TRACE006`), 잇지 못하는 표시(`TRACE007`)가 실패이고 나머지 `TRACE*`는 알림이다 |
+| skip/only/삭제/약화, 커버리지 제외. Go는 상수로 결정되는 단언, 에러를 무시하는 테스트, 다른 테스트를 숨기는 `TestMain` | `TEST*`, `TCFG*`, Go는 `GOTEST004`~`GOTEST006`. 커버리지 하한(`COV*`, `GOCOV*`)은 알림이다. 요구사항 추적(`TRACE*`)은 실패다 |
 | 유닛 의존 방향 위반, 다른 유닛 내부 import. 테스트 파일에만 허용된 유닛(`test_may_import`)을 제품 코드에서 import | `ARCH010`, `ARCH011`, Go는 `GOARCH010`, `GOARCH011` |
 | Go import 경로를 이스케이프로 작성하기, 테스트 파일에 빌드 제약(`//go:build`, `_linux_test.go`) 지정하기, 실행 파일·테스트 바이너리 커밋 | `GOARCH054`, `GOARCH055`, `GOARCH056` |
 | 선언되지 않은 패키지·Go 모듈 추가 | `ARCH020`, Go는 `GOARCH020`, `GODEP010` — ADR + 계약 등록 + ARCHITECTURE.md의 모듈 표 |
@@ -104,7 +104,7 @@ CI가 병합 관문이다: main에는 풀 리퀘스트로만 반영되고, 필�
 
 - **`DOC010`** → 문서를 코드와 대조해 수정하고 `pnpm tsx harness/src/checks/docs.ts reverify <문서> --note "확인한 내용"`. 확인 상태는 `docs/verified/`의 (문서, 대상) 기록에 있다.
 - **웹 UI(`apps/web`)** → 한 번에 빌드해 실행 파일에 담으려면 `pnpm web:build`(또는 `scripts/build-with-web.sh [출력 파일]`). 자기 데이터는 `praxium local`, 개발은 `praxium api serve -mode development -dev-token-file <파일> -dev-truth <정답 파일>`이고 브라우저로 그 주소(기본 `127.0.0.1:8080`)를 연다. 계약이 바뀌면 `pnpm web:gen-api`로 호출 코드를 다시 생성한다(`WEB010`~`WEB013`). 색은 `apps/web/src/ui/tokens.css`에만 쓴다(`WEB020`, `WEB021`). 화면(`src/screens`)의 테스트는 요구사항 추적에서 빠진다(ADR-0035).
-- **새 테스트 추가** → 제목에 `[REQ-NNN]`을 넣는다(Go는 `Test` 함수 바로 위 주석 `// [REQ-NNN] [REQ-MMM]`). 새 요구와 그 시험은 같은 변경에 넣는다. 시험 없는 요구(`예정` 제외)는 실패한다(`TRACE001`, ADR-0268).
+- **새 테스트 추가** → 제목에 `[REQ-NNN]`을 넣는다(Go는 `Test` 함수 바로 위 주석 `// [REQ-NNN] [REQ-MMM]`). 새 요구와 그 시험은 같은 변경에 넣는다. 시험 없는 요구(`예정` 제외)와 잘못 적은 표시는 실패한다(`TRACE*`, ADR-0268).
 - **새 유닛(디렉터리) 추가** → 같은 변경에서 `harness/config/architecture.yaml`에 등록하고(Go는 `go:` 절, 디렉터리는 `backend/internal/<유닛>`) ARCHITECTURE.md의 단위 표에 한 줄을 더한다(경로와 `may_import`, `test_may_import`가 yaml과 다르면 `DOC110`으로 실패한다. `harness/`를 고치므로 ADR이 필요하다). 테스트에서만 쓰는 유닛은 `may_import`가 아니라 `test_may_import`에 적는다.
 - **새 결정** → [ADR 작성 절차](docs/design-docs/adr-process.md). `enforced_by`로 강제 장치에 연결하고, `updates_docs`에 변경하는 문서를 적어 같은 변경에서 수정한다. 앞선 결정의 일부를 변경하면 `amends`를 적고 `docs.ts link-amends <ADR>`를 돌린다.
 - **하네스(`harness/src`)나 kernel(`packages/core/src/kernel`)을 고침** → 다른 저장소가 복사본을 쓰므로(ADR-0002) 같은 변경에서 [원장](docs/exec-plans/upstream-ledger.yaml)에 항목을 더한다(`to_port` 옮길 것, `ported`, `local` 이 저장소만). 안 더하면 `UPS001`이다. 옮기는 일은 정비 작업이 한다.
