@@ -43,9 +43,57 @@ func (o *dupDesk) runsOf() (recompute, collected func(context.Context, graph.KGI
 	return o.recompute, o.collected
 }
 
+// setUpgrade is given by the service of the runs: whether a KG has still to be computed whole because it was upgraded.
+func (o *dupDesk) setUpgrade(pending func(context.Context, graph.KGID) (bool, error)) {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.upgrade = pending
+}
+
+// computeUpgrade asks for the run that computes whole a KG that was upgraded and has not been computed since (ADR-0266 decision 6), with or without decisions.
+// pending says that the KG is still to be computed: the job looks at it again later.
+func (o *dupDesk) computeUpgrade(ctx context.Context, kg graph.KGID) (pending bool, err error) {
+	o.mu.Lock()
+	upgrade, recompute := o.upgrade, o.recompute
+	o.mu.Unlock()
+	if upgrade == nil {
+		return false, nil
+	}
+	if pending, err = upgrade(ctx, kg); err != nil || !pending {
+		return false, err
+	}
+	if !o.mayAsk(kg, []pgduplicates.DecidedPair{{A: "upgrade"}}) {
+		return true, nil
+	}
+	done, err := recompute(ctx, kg)
+	if err != nil {
+		return true, err
+	}
+	if done {
+		if pending, err = upgrade(ctx, kg); err != nil || !pending {
+			return false, err
+		}
+	}
+	o.askLater(kg)
+	return true, nil
+}
+
 // applyDecisions is the job for one KG. It runs beside the scan: a candidate the scan keeps after its pair was decided keeps the decided state.
 func (o *dupDesk) applyDecisions(ctx context.Context, kg graph.KGID) {
-	if recompute, _ := o.runsOf(); o.head == nil || recompute == nil {
+	recompute, _ := o.runsOf()
+	if recompute != nil {
+		// the computation after an upgrade computes the decisions as well
+		if pending, err := o.computeUpgrade(ctx, kg); err != nil {
+			o.fail(kg, err)
+			return
+		} else if pending {
+			return
+		}
+	}
+	if o.head == nil || recompute == nil {
 		o.log.Debug("the decisions about duplicates are not applied: the server has no definitions or does not ingest from sources", slog.String("kg", kg.String()))
 		return
 	}

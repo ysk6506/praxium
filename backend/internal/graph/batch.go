@@ -127,7 +127,7 @@ type IdentityEvent struct {
 	Retired ObjectID
 	Into    ObjectID
 	LinkMap []LinkMapping
-	// Cause says why a merge was made (ADR-0266 decision 10): MergeCauseRecord, MergeCauseDecision, MergeCauseParent or MergeCauseRedirect; empty for the other kinds and
+	// Cause says why a merge was made (ADR-0266 decision 10): MergeCauseRecord, MergeCauseDecision, MergeCauseParent, MergeCauseRedirect or MergeCauseUpgrade; empty for the other kinds and
 	// for the merges a decision wrote itself.
 	Cause string
 }
@@ -138,6 +138,7 @@ const (
 	MergeCauseDecision = "decision"     // a decision of same joins them
 	MergeCauseParent   = "parent_merge" // two children with one key whose parents merged
 	MergeCauseRedirect = "redirect"     // an old id is told as the object its records stand under now; it cannot be reverted
+	MergeCauseUpgrade  = "upgrade"      // the first computation after an upgrade found that the records of two objects are one thing
 )
 
 // Batch is one change batch as the applier receives it. Retirements of a

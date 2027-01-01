@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -166,39 +165,28 @@ func (s *splServer) mrbAbsorbed(t *testing.T, survivor string) string {
 	return id
 }
 
-// A merge of an earlier release has records that still stand under the absorbed object and no mark that the work was done. The server follows them to the survivor once, as it
-// does the children of the parents it merged (ADR-0263), and a run of one source after that keeps what the other gave.
+// Two records an earlier release kept apart (beta.3, upgrade_beta3_pg_test.go) are merged by the upgrade, which gives the records of the absorbed object to the
+// survivor, and a run of one source after that keeps what the other gave.
 //
 // [REQ-1996]
 func TestMrbAMergeOfAnEarlierReleaseHasItsRecordsGivenToTheSurvivor(t *testing.T) {
-	s, idB := mrbMerged(t, "b")
-	idA := s.mrbAbsorbed(t, idB)
-	rref, aNo := s.mrbAge(t, idA, idB)
-	ask := func() {
-		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	s := upbRig(t)
+	upbBeta3(t, s, nil)
+	before := upbNames(t, s.dsn)
+	idA, idB := before["b-1"], before["a-1"]
+	upbUpgrade(t, s)
+	s.splIsMerged(t, "upgraded", idA, idB)
+	rref := pgschema.Qualified(s.mprSchema(t), pgschema.TableRecordRef)
+	obj := pgschema.Qualified(s.mprSchema(t), pgschema.TableObject)
+	if left := upbText(t, s, `SELECT count(*)::text FROM `+rref+` WHERE role IN (1, 4) AND target_no = (SELECT obj_no FROM `+obj+` WHERE ref = '`+idA+`')`); left != "0" {
+		t.Errorf("%s references still name the absorbed object", left)
 	}
-	splWait(t, "the records are given to the survivor", ask, func() bool {
-		var done bool
-		if err := s.db.QueryRow(`SELECT COALESCE(recomputed, false) FROM dup_merge WHERE absorbed = $1`, idA).Scan(&done); err != nil {
-			t.Fatal(err)
-		}
-		return done
-	})
-	var left int
-	if err := s.db.QueryRow(`SELECT count(*) FROM `+rref+` WHERE role IN (1, 4) AND target_no = $1`, aNo).Scan(&left); err != nil {
-		t.Fatal(err)
-	}
-	if left != 0 {
-		t.Errorf("%d references still name the absorbed object", left)
-	}
-	s.b.set("/servers", splServerB("srvB1", "uuid-b1", "192.0.2.10", "gpu-b1x.example.test"))
-	s.splRunClean(t, "src_b", "source_conflict")
-	want := "shown=srvA1 name=srvA1 manufacturer=Acme serial=SNA-1 uuid=uuid-b1 host=gpu-b1x.example.test address=192.0.2.10"
+	s.b.set("/servers", strings.Replace(upbServerB("b-1", "uuid-1", "192.0.2.10", "SN-1"), "h-b-1.", "h-b-1x.", 1), upbServerB("b-2", "uuid-2", "192.0.2.21", "SN-3"),
+		upbServerB("b-5", "uuid-5", "192.0.2.40", "SN-4"), upbServerB("b-4", "uuid-2", "192.0.2.22", "SN-2"))
+	s.splRunClean(t, "src_b", "source_conflict", "identity_conflict")
+	want := "shown=a-1 name=a-1 manufacturer=Acme serial=SN-1 uuid=uuid-1 host=h-b-1x.example.test address=192.0.2.10"
 	if got := s.mrbValues(t, idB); got != want {
-		t.Errorf("a run of the second source after the mend: the server holds\n  %s\nwant\n  %s", got, want)
-	}
-	if strings.Contains(s.mrbValues(t, idB), "<nil>") {
-		t.Error("a value is nil")
+		t.Errorf("a run of the second source after the upgrade: the server holds\n  %s\nwant\n  %s", got, want)
 	}
 }
 

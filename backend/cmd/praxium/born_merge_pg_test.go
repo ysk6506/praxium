@@ -114,46 +114,41 @@ func TestBrnAJoinMadeByACollectionIsSplitByADecisionOfDifferent(t *testing.T) {
 }
 
 // [REQ-2030]
-// An earlier release joined the two objects without a record. The upgrade writes the record, so that a decision of different splits them.
+// An earlier release kept two records of one thing apart (beta.3, upgrade_beta3_pg_test.go). The upgrade joins them and writes the merge, so that a decision of
+// different splits them; a decision of different that is there before the upgrade keeps them two. The record b-1, which gives the keys of both, goes with the side of
+// the key that comes first in the model (the serial number of a-1), and the object of the system uuid keeps the record of its own, b-3.
 func TestBrnAJoinAnEarlierReleaseMadeGetsItsRecord(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		t.Run(fmt.Sprintf("the decision changed before the upgrade=%v", changed), func(t *testing.T) {
-			s := brnDecided(t)
-			dsn := pgstore.NewTestDatabase(t)
-			path := dsnFile(t, dsn)
-			brnCollect(t, s, path)
-			db := cvgSQL(t, dsn)
-			var absorbed string
-			if err := db.QueryRow(`SELECT absorbed FROM dup_merge`).Scan(&absorbed); err != nil {
-				t.Fatal(err)
-			}
-			// an earlier release left the keys on one object and nothing else
-			for _, stmt := range []string{`DELETE FROM s_1.identity_event`, `DELETE FROM s_1.object WHERE retired_seq IS NOT NULL`, `DELETE FROM dup_merge`} {
-				if _, err := db.Exec(stmt); err != nil {
-					t.Fatal(err)
+			s := upbRig(t)
+			upbBeta3(t, s, func() {
+				if changed {
+					ids := s.splServers(t)
+					s.splDecide(t, s.splCandidate(t, ids["a-1"], ids["b-1"]), "different", "")
+				}
+				s.b.set("/servers", upbServerB("b-1", "uuid-1", "192.0.2.10", "SN-1"), upbServerB("b-2", "uuid-2", "192.0.2.21", "SN-3"), upbServerB("b-3", "uuid-1", "192.0.2.11", ""),
+					upbServerB("b-5", "uuid-5", "192.0.2.40", "SN-4"), upbServerB("b-4", "uuid-2", "192.0.2.22", "SN-2"))
+				s.splRun(t, "src_b")
+			})
+			before := upbNames(t, s.dsn)
+			var second string // the object of the system uuid, which shows the name of one of its two records
+			for _, name := range []string{"b-1", "b-3"} {
+				if before[name] != "" {
+					second = before[name]
 				}
 			}
-			if changed {
-				brnDecideDifferent(t, s, absorbed)
-			}
-			brnServe(t, s, dsn, path)
+			upbUpgrade(t, s)
 			if !changed {
-				splWait(t, "the record is written", nil, func() bool {
-					var n int
-					if err := s.db.QueryRow(`SELECT count(*) FROM dup_merge WHERE state = 'merged'`).Scan(&n); err != nil {
-						t.Fatal(err)
-					}
-					return n == 1
-				})
-				s.splRevert(t, absorbed)
+				s.splIsMerged(t, "upgraded", second, before["a-1"])
+				s.splRevert(t, second)
+				s.splApplied(t, "split", 1)
 			}
-			s.splApplied(t, "split", 1)
 			ids := s.splServers(t)
-			if len(ids) != 2 {
-				t.Fatalf("the servers: %v", ids)
+			if ids["a-1"] != before["a-1"] || ids["b-3"] != second {
+				t.Fatalf("the servers: %v, before the upgrade %v", ids, before)
 			}
-			s.splIs(t, "split", ids["a-1"], "src_a", "name=a-1", "system_uuid=", "hostname=")
-			s.splIs(t, "split", ids["b-1"], "src_b", "name=b-1", "serial_number=")
+			s.splIs(t, "two", ids["a-1"], "src_a,src_b", "name=a-1", "serial_number=SN-1")
+			s.splIs(t, "two", second, "src_b", "name=b-3", "system_uuid=uuid-1", "hostname=h-b-3.example.test", "serial_number=")
 		})
 	}
 }

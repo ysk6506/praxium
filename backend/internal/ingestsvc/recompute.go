@@ -103,3 +103,8 @@ func plansFor(setup Setup, source string) []*ingest.Plan {
 	}
 	return append(slices.Clip(plans), ingest.DecisionPlan(plans[0]))
 }
+
+// UpgradePending says whether the KG has still to be computed whole because it was upgraded (ADR-0266 decision 6): the turn of the decisions does it.
+func (s *Service) UpgradePending(ctx context.Context, kg graph.KGID) (bool, error) {
+	return s.cfg.Store.UpgradePending(ctx, kg)
+}

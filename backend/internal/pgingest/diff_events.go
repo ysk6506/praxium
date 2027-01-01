@@ -17,7 +17,10 @@ import (
 //   - revive: a closed object that comes back and has no such other, when records moved to it or the history says it went into another: the old id is not followed
 //     any more.
 // The cause of a merge is parent_merge for two children that are one because their parents are, decision when a decision of same joins a key of one and a key of the
-// other, and record otherwise.
+// other, and record otherwise. In the first computation of an upgraded KG (identity_upgrade) what would be record is upgrade: a release before this one kept the two
+// apart (ADR-0266 decision 6).
+
+const eventUpgradeSQL = "UPDATE {cevent} SET cause = 'upgrade' WHERE event_kind = 'merge' AND cause = 'record'"
 
 // eventMergeSQL: the one of several objects an object went into is one that took its own records, the first by id.
 const eventMergeSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.obj_no) m.obj_no, m.to_no, 'merge', " +
@@ -98,6 +101,11 @@ func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
 	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, samePairs(r.exceptions)...); err != nil {
 		return err
 	}
+	if r.upgrade {
+		if _, err := r.exec(ctx, tx, "tell the merges of the upgrade", eventUpgradeSQL); err != nil {
+			return err
+		}
+	}
 	if r.decided {
 		if _, err := r.exec(ctx, tx, "tell the objects of decisions that never were", eventBornSQL); err != nil {
 			return err
@@ -111,6 +119,13 @@ func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
 			"{CLOSED}", strconv.Itoa(int(pgschema.CalcWhyClosed))).Replace(eventRepSQL())},
 	} {
 		if _, err := r.exec(ctx, tx, s.what, s.query); err != nil {
+			return err
+		}
+	}
+	if r.upgrade {
+		query := strings.NewReplacer("{rref}", r.sp.Ref(pgschema.TableRecordRef), "{rkey}", r.sp.Ref(pgschema.TableRecordKey),
+			"{CLOSED}", strconv.Itoa(int(pgschema.CalcWhyClosed))).Replace(eventUpgradeRepSQL())
+		if _, err := r.exec(ctx, tx, "keep the representative records of the merges of the upgrade", query); err != nil {
 			return err
 		}
 	}

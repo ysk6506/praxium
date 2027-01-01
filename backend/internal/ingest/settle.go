@@ -101,6 +101,15 @@ type SettleCounts struct {
 	DatasetsMarked int `json:"datasets_marked"`
 	// Fates is what became of the records the run staged, by dataset (the census of ADR-0196): the fate of the record each staged row stands for.
 	Fates []SettleFates `json:"fates,omitempty"`
+	// Upgrade is what the first computation of an upgraded KG did (ADR-0266 decision 6); nil for every other run.
+	Upgrade *SettleUpgrade `json:"upgrade,omitempty"`
+}
+
+// SettleUpgrade is the summary of the first computation of an upgraded KG: the objects that went into another because the records of the two are one thing (cause
+// upgrade), and the children that did because their parents did (parent_merge).
+type SettleUpgrade struct {
+	Merged   int `json:"merged"`
+	Children int `json:"children"`
 }
 
 // SettleFates is the census of one dataset: how many of the rows the run staged stand for a record that ended as used, filtered, a problem or unused. Every row

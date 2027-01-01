@@ -85,6 +85,8 @@ type diffRun struct {
 	exceptions []identException
 	// decided says that the run had rows of decisions, whose objects that never were are told of
 	decided bool
+	// upgrade says that the run is the first computation of an upgraded KG, whose merges by records are told with the cause upgrade
+	upgrade bool
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -268,7 +270,13 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if err != nil {
 		return nil, false, err
 	}
-	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions, decided: len(id.Decisions) > 0}, true, nil
+	var kept struct {
+		Marks runMarks `json:"marks"`
+	}
+	if err := json.Unmarshal(run.counts, &kept); err != nil {
+		return nil, false, kernel.Wrap(kernel.CodeInternal, err, "read the marks of the run")
+	}
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions, decided: len(id.Decisions) > 0, upgrade: kept.Marks.Upgrade}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

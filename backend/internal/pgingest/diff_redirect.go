@@ -34,6 +34,17 @@ func eventRepSQL() string {
 		"WHERE e.retired_obj_no = c.retired_obj_no AND c.event_kind = 'merge'"
 }
 
+// eventUpgradeRepSQL is eventRepSQL for the first computation of an upgraded KG, which has no copy of the keys yet: the record is one of the references of the absorbed
+// object, and what names it is made here as the copy of the keys makes it.
+func eventUpgradeRepSQL() string {
+	return "UPDATE {cevent} e SET rep_hash = x.hash, rep_feed = x.def_no FROM {cevent} c CROSS JOIN LATERAL (SELECT " +
+		"substring(sha256(convert_to(s.source_id || chr(31) || d.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16) AS hash, r.def_no FROM {obj} o " +
+		"JOIN {rref} r ON r.target_no = o.obj_no AND r.role = {IDENT} AND r.state = {FOUND} JOIN {ds} d ON d.dataset_no = r.dataset_no " +
+		"JOIN {srcst} s ON s.src_no = r.src_no WHERE o.obj_no = c.retired_obj_no " +
+		"ORDER BY (" + recordNow("r", "r.def_no") + " = c.into_obj_no) IS NOT TRUE, 1, 2 LIMIT 1) x " +
+		"WHERE e.retired_obj_no = c.retired_obj_no AND c.event_kind = 'merge' AND e.rep_hash IS NULL"
+}
+
 // maxRedirectHops bounds the walk of the merges from an old id, so that a history with a cycle cannot hold a run.
 const maxRedirectHops = 64
 

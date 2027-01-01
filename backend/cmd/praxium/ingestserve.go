@@ -141,6 +141,7 @@ func serveSources(ctx context.Context, p serverPlan, d wiring, addr net.Addr, on
 		return func() {}, err
 	}
 	on.dups.setRepresentatives(service.Representatives)
+	on.dups.setUpgrade(service.UpgradePending)
 	on.dups.setRecompute(service.Recompute, service.Collected)
 	if on.follow != nil {
 		on.follow.guardRuns(func(ctx context.Context, kg graph.KGID, set kernel.Hash, setNo int64) (int64, error) {

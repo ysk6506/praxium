@@ -48,6 +48,8 @@ type dupDesk struct {
 	// recompute runs the run that computes again what changed decisions are about, and collected says whether a KG has anything to compute from (setRecompute); nil
 	// without the service of the runs.
 	recompute func(context.Context, graph.KGID) (bool, error)
+	// upgrade says whether a KG has still to be computed whole after an upgrade (setUpgrade)
+	upgrade   func(context.Context, graph.KGID) (bool, error)
 	collected func(context.Context, graph.KGID) (bool, error)
 	// asked is what the job last asked a run for, and marked the rows it marked as applying, whose audit line waits for their run; both by KG.
 	asked  map[string]*dupAsked

@@ -152,6 +152,8 @@ type FlowResult struct {
 	Times []ReportTime
 	// Applied is where the change numbers of the KG went while this call of the runner applied the run (REQ-144).
 	Applied AppliedRange
+	// Upgrade is what the run did when it was the first computation of an upgraded KG (SettleCounts.Upgrade).
+	Upgrade *SettleUpgrade
 }
 
 // AppliedRange is the change numbers of the KG a call of the runner moved it through. FromSeq is the head the first chunk it applied was planned
@@ -299,6 +301,7 @@ type flowRun struct {
 	ended   RunEnd
 	cause   string
 	applied AppliedRange
+	upgrade *SettleUpgrade
 	// noted is the stage the runner last told of (Flow.Note).
 	noted RunStage
 }
@@ -392,7 +395,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return FlowResult{}, err
 	}
-	out := FlowResult{End: r.ended, Cause: r.cause, Applied: r.applied}
+	out := FlowResult{End: r.ended, Cause: r.cause, Applied: r.applied, Upgrade: r.upgrade}
 	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
 	if err != nil {
 		return out, err

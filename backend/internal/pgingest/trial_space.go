@@ -22,6 +22,7 @@ import (
 var ledgerTables = []string{
 	pgschema.TableSourceState, pgschema.TableSourceDataset, pgschema.TableSyncRun, pgschema.TableSyncRunRequest, "sync_run_input",
 	pgschema.TableSyncRunDefinitions, catalogTable, "kg_deleting", "kg_making",
+	tableIdentityUpgrade, // empty: a trial computes no KG whole for an upgrade
 }
 
 // ForTrial is the store a trial drives the flow of a run with: the same store, with the work tables, the KG's other tables and the record of runs of the

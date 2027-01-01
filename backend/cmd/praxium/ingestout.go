@@ -64,6 +64,13 @@ func printWaiting(out io.Writer, r ingest.RunReport) {
 	}
 }
 
+// printUpgrade tells what a run did when it was the first computation of an upgraded KG.
+func printUpgrade(out io.Writer, u *ingest.SettleUpgrade) {
+	if u != nil {
+		writeLine(out, "  upgrade objects_merged=%d children_merged=%d", u.Merged, u.Children)
+	}
+}
+
 // printRun prints a run for a person.
 func printRun(out io.Writer, s cliShown) {
 	r := s.res.Report
@@ -89,6 +96,7 @@ func printRun(out io.Writer, s cliShown) {
 	o := r.Recompute
 	writeLine(out, "  recompute objects=%d recompute_retiring_all=%d empty=%d left=%d too_many=%d unreadable=%d isolated=%d multi_source_attributes=%d decided_by_source_id=%d",
 		o.Objects, o.RetiringAll, o.Empty, o.Left, o.TooMany, o.Unreadable, o.Isolated, o.MultiSource, o.BySourceID)
+	printUpgrade(out, s.res.Upgrade)
 	writeLine(out, "  links links=%d missing=%d ambiguous=%d conflicts=%d lost=%d", r.Links.Links, r.Links.Missing, r.Links.Ambiguous, r.Links.Conflicts, r.Links.Lost)
 	writeLine(out, "  isolate idents=%d missing=%d retiring=%d cardinality=%d", r.Isolate.Idents, r.Isolate.Missing, r.Isolate.Retiring, r.Isolate.Cardinality)
 	writeLine(out, "  diff rows=%d chunks=%d fingerprint=%s retired_objects=%d", r.Diff.Rows, r.Diff.Chunks, r.Diff.Fingerprint, r.Diff.RetiredObjects)

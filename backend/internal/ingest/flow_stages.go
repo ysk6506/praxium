@@ -280,9 +280,11 @@ func (r *flowRun) volatile() error {
 // the confirmation needs it and let go once it is written as done. It is not canceled.
 func (r *flowRun) settle() error {
 	d := &flowSettler{Settler: r.f.Store, r: r}
-	if _, err := RunSettle(r.base, d, r.lease, r.f.Plans.settleStart(r.src, r.f.Sizes), flowConfirm{r}); err != nil {
+	counts, err := RunSettle(r.base, d, r.lease, r.f.Plans.settleStart(r.src, r.f.Sizes), flowConfirm{r})
+	if err != nil {
 		return err
 	}
+	r.upgrade = counts.Upgrade
 	r.ended = RunEnd{Stage: RunSucceeded}
 	return nil
 }

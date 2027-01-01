@@ -71,9 +71,6 @@ func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []
 		if !ok || (r.hash != row.Hash && r.set <= set) {
 			due = append(due, pair)
 		}
-		if ok && r.state == resultContradicted {
-			stuck = append(stuck, pair)
-		}
 	}
 	for pair, r := range results {
 		if !seen[pair] && r.set <= set {
@@ -81,7 +78,19 @@ func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []
 		}
 	}
 	slices.SortFunc(withdrawn, func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
-	return due, withdrawn, stuck, nil
+	return due, withdrawn, contradictedOf(results, seen), nil
+}
+
+// contradictedOf are the pairs of the rows whose kept result is contradicted.
+func contradictedOf(results map[[2]string]keptResult, seen map[[2]string]bool) [][2]string {
+	var out [][2]string
+	for pair, r := range results {
+		if seen[pair] && r.state == resultContradicted {
+			out = append(out, pair)
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
+	return out
 }
 
 // keptDiffersSQL is what stays of the problems of a result that is computed again under the same row: the values that differed when the two became one.
