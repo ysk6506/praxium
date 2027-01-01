@@ -37,3 +37,22 @@ func TestTheGuideSaysWhereTheReasonsOfUnreadableLinesAreAndHowToReadACause(t *te
 		}
 	}
 }
+
+// [REQ-1957]
+// The guide that `ingest init` writes says that the numbers of the report from identify to isolate are of what the run looked at again and
+// not totals of the KG, and where the numbers of the whole KG are read.
+func TestTheGuideSaysTheNumbersOfAReportAreNotTotalsOfTheKG(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "ex")
+	if code, _, stderr := cmdRun(t, "ingest", "init", "-out", out); code != exitOK {
+		t.Fatalf("init failed (%d): %s", code, stderr)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "ingest-definitions.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"KG 전체의 합이 아니라 이 실행이 다시 본 범위의 수다", "record-problems", "queries:quality", "/health"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the guide does not say %q", want)
+		}
+	}
+}
