@@ -97,7 +97,8 @@ type IdentifyStart struct {
 	Exceptions []IdentityException
 	// DecisionsKnown says that Exceptions are all the decisions there are (PlanBundle.WithExceptions): the identification then computes again what the decisions that
 	// changed or were withdrawn are about, and tells what came of each (ADR-0266 decision 6). DecisionSet is the number of the definition set they were read from.
-	// PropertyNames names the values of the types the decisions are about, by "typeNo.attrNo": what a merge tells of the values that differ.
+	// PropertyNames names the values of the types the decisions are about, by "typeNo.attrNo", and their identity keys, by "typeNo.k" and the place of the key in the
+	// model: what a merge tells of the values that differ.
 	PropertyNames  map[string]string
 	DecisionsKnown bool
 	DecisionSet    int64

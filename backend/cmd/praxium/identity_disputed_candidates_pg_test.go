@@ -138,6 +138,18 @@ func TestIdentityASameDecisionOfADisputedPairSettlesIt(t *testing.T) {
 	}
 	w.idwCandidateIs("read again", candidate, "decided same")
 
+	// a KG that never had them as two objects: the decision makes the records one object from its first run, and the two serial numbers are still told
+	if a := w.s.splCall(t, http.MethodPost, "/v1/kgs", splKeyOf("kg"), `{"name":"copy","role":"test"}`); a.status != http.StatusCreated {
+		t.Fatalf("make the KG: %d %s", a.status, a.text)
+	}
+	w.read1("copy", "src_b")
+	w.read1("copy", "src_a")
+	w.read1("copy", "src_b")
+	got := w.s.splCall(t, http.MethodGet, "/v1/kgs/copy/duplicate-candidates/"+candidate, "", "")
+	if !strings.Contains(got.text, `"location":"manufacturer+serial_number"`) {
+		t.Errorf("the two serial numbers of the one object of the new KG are not told: %s", got.text)
+	}
+
 	w.s.splRevert(t, other)
 	w.s.splApplied(t, "split", 1)
 	w.idwCandidateIs("the merge is reverted", candidate, "decided different")

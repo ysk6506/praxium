@@ -153,6 +153,11 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 	if err != nil {
 		return err
 	}
+	held, err := heldDiffers(ctx, tx, kg, st, q)
+	if err != nil {
+		return err
+	}
+	st.Differs = append(st.Differs, held...)
 	var types, a, b, hashes, states, problems []string
 	seen := map[[2]string]bool{}
 	for _, row := range st.Decisions {
@@ -194,6 +199,6 @@ func (r *stlRun) results(ctx context.Context, tx *sql.Tx) error {
 	if !r.ident.Told {
 		return nil
 	}
-	names := strings.NewReplacer("{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{rref}", r.t(pgschema.TableRecordRef), "{IDENT}", strconv.Itoa(int(pgschema.RefRoleIdentity)))
+	names := strings.NewReplacer(append(r.heldNames(), "{obj}", r.t(pgschema.TableObject), "{idev}", r.t(pgschema.TableIdentityEvent), "{rref}", r.t(pgschema.TableRecordRef), "{IDENT}", strconv.Itoa(int(pgschema.RefRoleIdentity)))...)
 	return putResults(ctx, tx, r.kgID, r.ident, names.Replace)
 }

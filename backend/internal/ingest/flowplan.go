@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The plan of a run of the new ingestion flow (ADR-0129). A run receives one source, but its computation reads the records of every source
@@ -233,8 +235,25 @@ func (b *PlanBundle) decidedProperties() map[string]string {
 		for _, p := range reg.EffectiveProperties(t.ID) {
 			out[strconv.Itoa(t.TypeNo)+"."+strconv.Itoa(p.AttrNo)] = p.Name
 		}
+		for ord, k := range reg.IdentityKeys(t.ID) {
+			out[strconv.Itoa(t.TypeNo)+".k"+strconv.Itoa(ord)] = identityKeyName(reg, k)
+		}
 	}
 	return out
+}
+
+// identityKeyName names an identity key of the model: its identifier scheme, or its properties.
+func identityKeyName(reg *model.Registry, k model.IdentityKey) string {
+	if s, ok := reg.IdentifierScheme(k.Scheme); ok {
+		return s.Name
+	}
+	var parts []string
+	for _, c := range k.Components {
+		if p, ok := reg.Property(c.Property); ok {
+			parts = append(parts, p.Property.Name)
+		}
+	}
+	return strings.Join(parts, "+")
 }
 
 // keyLinksOf is the link definitions of the plans that find their end by a key of the To side, by source (IdentifyStart.KeyLinks): the ones of
