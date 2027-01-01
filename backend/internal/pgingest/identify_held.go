@@ -51,8 +51,7 @@ type heldKey struct{ ref, name string }
 
 // heldDiffers are the strong keys with two values on the objects that the decisions of same are about, each once for its object and under one of the rows that reach it.
 // A key of which a property is told already to have differed, by the comparison of two objects of one of those rows, is not told again.
-func heldDiffers(ctx context.Context, tx *sql.Tx, kg string, st identState, against, frozen map[[2]string]bool, q func(string) string) ([]identDiffer, error) {
-	rows := heldRows(st, against, frozen)
+func heldDiffers(ctx context.Context, tx *sql.Tx, kg string, st identState, rows []identRow, q func(string) string) ([]identDiffer, error) {
 	strong := st.strongKeys()
 	if len(rows) == 0 || len(strong[0]) == 0 {
 		return nil, nil
