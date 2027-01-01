@@ -46,8 +46,6 @@ const (
 type DiffStart struct {
 	Rows      int
 	ChunkRows int
-	// Turn says that the run is the turn of the decisions: what splits in it splits because a decision changed, not because a record did.
-	Turn bool
 	// Keys are the identity keys of the types, by type number, whose values a merge keeps of the object it takes in, and Placeholders are the values that are none
 	// (ADR-0266 decision 10).
 	Keys         map[int][]KeptKey

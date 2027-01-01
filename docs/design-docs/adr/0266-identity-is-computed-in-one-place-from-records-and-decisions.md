@@ -159,7 +159,7 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
-decision_hash: 3d4f7025beebde72
+decision_hash: 39b62a4031c30133
 ---
 # ADR-0266 정체 계산을 한 곳에서
 
@@ -344,8 +344,9 @@ decision_hash: 3d4f7025beebde72
 
 - 병합·분리 사건은 앞 상태와의 차이에서 만든다. 닫히는 객체의 옛 키가 Y에 있으면 병합, 새로 열리거나 되살아나는 객체가 X의 옛 키를 가지면 분리다. 닫혔던 ID를 되살리면 다른 객체와 상관이 없어도 되살림 사건을 남긴다(그래야 그 ID의 앞선 병합을 더는 따라가지 않고, 따라가기가 고리를 만들지 않는다). 부모를 따라 합쳐진 자식은 `cause: parent_merge`다. 링크의 옛 ID와 새 ID의 대응(`link_map`)도 차이에서 만든다.
 - **원인(보충).** 병합·분리 사건은 `cause`를 갖고 API가 그대로 내보낸다. `filter[cause]`(`equals`, `in`)로 거른다.
-  - `record`: 레코드가 합치거나 갈랐다.
-  - `decision`: 결정이 합치거나 갈라 두었다. 결정을 바꾸거나 거둬 갈라진 것도 여기다. 분리는, 쌍을 `different`가 갈라 두었거나 결정의 차례(원문을 읽지 않는 실행)에서 났으면 `decision`이다. 결정을 바꾼 뒤 결정의 차례보다 수집 실행이 먼저 계산하면 그 분리는 `record`로 남을 수 있다.
+  - 원인은 **어느 실행이 계산했는지가 아니라 무엇이 바뀌었는지**로 정한다.
+  - `decision`: 그 KG를 지난번에 계산한 뒤 바뀐 결정(새 결정, 고친 결정, 거둔 결정)이 닿는 객체(결정의 두 객체와, 병합 사건을 따라 그것이 들어간 객체)에서 합쳐지거나 갈라졌다. 병합은 `same` 결정이 두 객체의 키를 잇거나 한 나무로 묶는 경우도 `decision`이다. 수집 실행이 결정의 차례보다 먼저 계산해도 같다. 같은 실행에서 레코드도 바뀌었으면 `decision`을 앞세운다.
+  - `record`: 그 밖에 레코드가 바뀌어 합쳐지거나 갈라졌다.
   - `parent_merge`: 부모를 따라 자식이 합쳐지거나 갈라졌다. 분리에도 같은 이름을 쓴다.
   - `redirect`: 안내 사건.
   - `upgrade`: 업그레이드 차례에서 레코드 때문에 합쳐지거나 갈라졌다.
@@ -592,7 +593,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 | E22~E26 | 순서 그대로의 시험 |
 | 옛 ID 안내 | 전에 데이터로 병합된 객체를 `same` 뒤 철회, 병합 동안 무관한 레코드 변경, 안내 뒤 그 ID의 되살림: 옛 ID 읽기가 지금 객체를 답한다 |
 | 후보의 옛 상태 | `TestLdgNoCandidateIsMergedWithoutADecisionAnyMore` |
-| 식별 이력의 원인과 흡수된 키 | `TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject`, `TestIdentityTheCauseOfADecisionAboutChildrenIsTheDecision`, 업그레이드는 `TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether` |
+| 식별 이력의 원인과 흡수된 키 | `TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject`, `TestIdentityTheCauseOfADecisionAboutChildrenIsTheDecision`, `TestIdentityARunOfASourceThatComputesAChangedDecisionSaysTheDecision`, 업그레이드는 `TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether` |
 
 ### 결함 넣기
 

@@ -16,19 +16,21 @@ import (
 //   - split: an object that opens or comes back and has lines or records of another was split off it;
 //   - revive: a closed object that comes back and has no such other, when records moved to it or the history says it went into another: the old id is not followed
 //     any more.
-// The cause of a merge or a split is parent_merge for children that go together or apart because their parents do. A merge is decision when a decision of same joins
-// a key of one and a key of the other, or holds the two in one tree. A split is decision when a decision of different says the two are not one thing, or when the
-// run is the turn of the decisions, which reads no record. Both are record otherwise. In the first computation of an upgraded KG (identity_upgrade) what would be
-// record is upgrade: a release before this one kept the two apart, or together (ADR-0266 decision 6). A merge also keeps the identity keys of the absorbed object
+// The cause of a merge or a split is what changed, not which run computed it. It is parent_merge for children that go together or apart because their parents do.
+// Else it is decision when a decision that changed or was withdrawn since the KG was computed under it reaches one of the two objects (through the merges the history
+// has), and, for a merge, when a decision of same joins a key of one and a key of the other or holds the two in one tree. Else it is record. In the first computation
+// of an upgraded KG (identity_upgrade) what would be record is upgrade: a release before this one kept the two apart, or together (ADR-0266 decision 6). A merge also
+// keeps the identity keys of the absorbed object
 // (diff_eventkeys.go).
 
 const eventUpgradeSQL = "UPDATE {cevent} SET cause = 'upgrade' WHERE event_kind IN ('merge', 'split') AND cause = 'record'"
 
-// eventMergeSQL: the one of several objects an object went into is one that took its own records, the first by id.
+// eventMergeSQL: the one of several objects an object went into is one that took its own records, the first by id. $4 are the numbers of the objects the changed
+// decisions reach and $5 their ids.
 var eventMergeSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.obj_no) m.obj_no, m.to_no, 'merge', " +
-	"CASE WHEN m.via = 2 THEN 'parent_merge' WHEN (SELECT true FROM unnest($1::text::smallint[], $2::text::bytea[], $3::text::bytea[]) AS d(type_no, a, b) " +
+	"CASE WHEN m.via = 2 THEN 'parent_merge' WHEN m.obj_no = ANY($4::text::bigint[]) OR m.to_no = ANY($4::text::bigint[]) OR n.ref = ANY($5::text::text[]) OR (SELECT true FROM unnest($1::text::smallint[], $2::text::bytea[], $3::text::bytea[]) AS d(type_no, a, b) " +
 	"WHERE ({XA} AND {YB}) OR ({XB} AND {YA}) LIMIT 1) " +
-	"OR " + eventPlaced(placeSame, "q.side = p.side", "o.ref", "COALESCE(t.ref, n.ref)") + " THEN 'decision' ELSE 'record' END " +
+	"OR " + eventPlaced("o.ref", "COALESCE(t.ref, n.ref)") + " THEN 'decision' ELSE 'record' END " +
 	"FROM {move} m JOIN {objrun} c ON c.obj_no = m.obj_no AND c.why = {RETIRE} JOIN {obj} o ON o.obj_no = m.obj_no AND o.retired_seq IS NULL " +
 	"LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
 	"WHERE m.keyed AND (SELECT true FROM {stobj} so WHERE so.obj_no = m.obj_no LIMIT 1) IS NULL " +
@@ -36,21 +38,22 @@ var eventMergeSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_ki
 	"AND (m.native OR (SELECT e.event_kind = 'merge' AND e.into_obj_no = m.obj_no FROM {idev} e WHERE e.retired_obj_no = m.to_no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) IS NOT TRUE) " +
 	"ORDER BY m.obj_no, m.native DESC, COALESCE(t.ref, n.ref) COLLATE \"C\""
 
-// eventSplitSQL: an object that was not open and has a line of another, or records that a merge had brought to another, was split off it. $1 says that the run is the
-// turn of the decisions.
-var eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.to_no) m.to_no, m.obj_no, 'split', " +
-	"CASE WHEN bool_or(m.via = 2) OVER (PARTITION BY m.to_no) THEN 'parent_merge' WHEN $1::boolean OR " +
-	eventPlaced(placeBan, "q.other = p.other AND q.side <> p.side", "f.ref", "COALESCE(t.ref, n.ref)") + " THEN 'decision' ELSE 'record' END " +
+// eventSplitSQL: an object that was not open and has a line of another, or records that a merge had brought to another, was split off it. $1 are the numbers of the
+// objects the changed decisions reach and $2 their ids.
+const eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.to_no) m.to_no, m.obj_no, 'split', " +
+	"CASE WHEN bool_or(m.via = 2) OVER (PARTITION BY m.to_no) THEN 'parent_merge' " +
+	"WHEN bool_or(m.obj_no = ANY($1::text::bigint[]) OR m.to_no = ANY($1::text::bigint[]) OR COALESCE(n.ref = ANY($2::text::text[]), false)) OVER (PARTITION BY m.to_no) " +
+	"THEN 'decision' ELSE 'record' END " +
 	"FROM {move} m JOIN {stobj} so ON so.obj_no = m.to_no LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
 	"LEFT JOIN {obj} f ON f.obj_no = m.obj_no " +
 	"WHERE (m.keyed OR NOT m.native) AND (t.obj_no IS NULL OR t.retired_seq IS NOT NULL) " +
 	"AND (SELECT true FROM {cevent} g WHERE g.retired_obj_no = m.obj_no AND g.into_obj_no = m.to_no LIMIT 1) IS NULL " +
 	"ORDER BY m.to_no, m.native, f.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
 
-// eventPlaced says that the decisions of the run place the two objects the expressions name so that the rows of them of the kind hold the condition.
-func eventPlaced(kind int, cond, x, y string) string {
-	k := strconv.Itoa(kind)
-	return "(SELECT true FROM {place} p JOIN {place} q ON q.kind = " + k + " AND " + cond + " WHERE p.kind = " + k + " AND p.ref = " + x + " AND q.ref = " + y + " LIMIT 1)"
+// eventPlaced says that a tree of the decisions of same of the run holds both objects the expressions name.
+func eventPlaced(x, y string) string {
+	k := strconv.Itoa(placeSame)
+	return "(SELECT true FROM {place} p JOIN {place} q ON q.kind = " + k + " AND q.side = p.side WHERE p.kind = " + k + " AND p.ref = " + x + " AND q.ref = " + y + " LIMIT 1)"
 }
 
 const eventReviveSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind) SELECT o.obj_no, o.obj_no, 'revive' " +
@@ -109,26 +112,8 @@ func samePairs(exceptions []identException) []any {
 
 // events writes the identity events of the run, after the rows of the difference: the closed links and the objects that open are known.
 func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
-	merge := strings.NewReplacer("{XA}", eventHasKey("m.obj_no", "a"), "{XB}", eventHasKey("m.obj_no", "b"),
-		"{YA}", eventHasKey("m.to_no", "a"), "{YB}", eventHasKey("m.to_no", "b")).Replace(eventMergeSQL)
-	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, samePairs(r.exceptions)...); err != nil {
+	if err := r.mergesAndSplits(ctx, tx); err != nil {
 		return err
-	}
-	if err := r.eventKeys(ctx, tx); err != nil {
-		return err
-	}
-	if r.decided {
-		if _, err := r.exec(ctx, tx, "tell the objects of decisions that never were", eventBornSQL); err != nil {
-			return err
-		}
-	}
-	if _, err := r.exec(ctx, tx, "tell the objects that are split off", eventSplitSQL, r.st.Turn); err != nil {
-		return err
-	}
-	if r.upgrade {
-		if _, err := r.exec(ctx, tx, "tell the merges and splits of the upgrade", eventUpgradeSQL); err != nil {
-			return err
-		}
 	}
 	for _, s := range []struct{ what, query string }{
 		{"tell the objects that come back", eventReviveSQL},
@@ -148,4 +133,52 @@ func (r *diffRun) events(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return r.redirects(ctx, tx)
+}
+
+// mergesAndSplits tells the merges, with the keys of the absorbed objects, and the splits, each with its cause.
+func (r *diffRun) mergesAndSplits(ctx context.Context, tx *sql.Tx) error {
+	reached, err := r.reached(ctx, tx)
+	if err != nil {
+		return err
+	}
+	changed := textArray(r.changed)
+	merge := strings.NewReplacer("{XA}", eventHasKey("m.obj_no", "a"), "{XB}", eventHasKey("m.obj_no", "b"),
+		"{YA}", eventHasKey("m.to_no", "a"), "{YB}", eventHasKey("m.to_no", "b")).Replace(eventMergeSQL)
+	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, append(samePairs(r.exceptions), reached, changed)...); err != nil {
+		return err
+	}
+	if err := r.eventKeys(ctx, tx); err != nil {
+		return err
+	}
+	if r.decided {
+		if _, err := r.exec(ctx, tx, "tell the objects of decisions that never were", eventBornSQL); err != nil {
+			return err
+		}
+	}
+	if _, err := r.exec(ctx, tx, "tell the objects that are split off", eventSplitSQL, reached, changed); err != nil {
+		return err
+	}
+	if !r.upgrade {
+		return nil
+	}
+	_, err = r.exec(ctx, tx, "tell the merges and splits of the upgrade", eventUpgradeSQL)
+	return err
+}
+
+// reached are the numbers of the objects the changed decisions reach: the objects of their ids and what each went into by the history, as the array the statements of
+// the merges and the splits read.
+func (r *diffRun) reached(ctx context.Context, tx *sql.Tx) (string, error) {
+	var nos []string
+	if len(r.changed) > 0 {
+		err := r.query(ctx, tx, "read the objects the changed decisions reach", followSQL, func(rows *sql.Rows) error {
+			var no int64
+			err := rows.Scan(&no)
+			nos = append(nos, strconv.FormatInt(no, 10))
+			return err
+		}, textArray(r.changed))
+		if err != nil {
+			return "", err
+		}
+	}
+	return "{" + strings.Join(nos, ",") + "}", nil
 }

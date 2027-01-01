@@ -142,8 +142,8 @@ type IdentityKeyValue struct {
 
 // The causes of a merge or a split the identification of a run makes.
 const (
-	MergeCauseRecord   = "record"       // records gave the keys of two objects together, or apart
-	MergeCauseDecision = "decision"     // a decision of same joins them, or the decision that did so was turned or taken back
+	MergeCauseRecord   = "record"       // records changed and gave the keys of two objects together, or apart
+	MergeCauseDecision = "decision"     // a decision of same joins them, or a decision that changed since the last computation reaches them
 	MergeCauseParent   = "parent_merge" // children that go together or apart because their parents did
 	MergeCauseRedirect = "redirect"     // an old id is told as the object its records stand under now; it cannot be reverted
 	MergeCauseUpgrade  = "upgrade"      // the first computation after an upgrade found that the records of two objects are one thing

@@ -281,11 +281,10 @@ func (b *PlanBundle) isolateStart(z FlowSizes) IsolateStart {
 	return IsolateStart{Lines: z.IsolateLines, Cards: IsolateCardsOf(b.plans)}
 }
 
-// diffStart is the start of the difference of a run of the plan.
-func (b *PlanBundle) diffStart(z FlowSizes, run *Plan) DiffStart {
+// diffStart is the start of the difference.
+func (b *PlanBundle) diffStart(z FlowSizes) DiffStart {
 	reg := b.first().reg
-	return DiffStart{Rows: z.DiffRows, ChunkRows: z.ChunkRows, Turn: run != nil && run.Source.ID == DecisionSourceID, Keys: keptKeys(reg),
-		Placeholders: reg.Placeholders()}
+	return DiffStart{Rows: z.DiffRows, ChunkRows: z.ChunkRows, Keys: keptKeys(reg), Placeholders: reg.Placeholders()}
 }
 
 // settleStart is the start of the cleaning of the run's source.

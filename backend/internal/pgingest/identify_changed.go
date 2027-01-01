@@ -74,22 +74,31 @@ func (r *identRun) markChanged(m *marks) []string {
 	for _, p := range r.st.Due {
 		due[p] = true
 	}
-	var changed []string
-	for _, p := range r.st.Withdrawn {
-		changed = append(changed, p[0], p[1])
-	}
+	changed := r.st.changedObjects()
 	for _, row := range r.st.Decisions {
 		if !due[pairOfRow(row)] {
 			continue
 		}
 		for _, side := range row.Sides {
-			changed = append(changed, side.Object)
 			for _, k := range side.Keys {
 				m.add(xkKeyAt, int64(row.Type), k)
 			}
 		}
 	}
 	return changed
+}
+
+// changedObjects are the ids of the objects of the decisions that changed or were withdrawn since the KG was computed under them: those of the pairs the KG has no
+// result of the row for, and those of the pairs no row decides any more.
+func (st *identState) changedObjects() []string {
+	var out []string
+	for _, p := range st.Withdrawn {
+		out = append(out, p[0], p[1])
+	}
+	for _, p := range st.Due {
+		out = append(out, p[0], p[1])
+	}
+	return out
 }
 
 // markTouched marks the objects and the keys of the rows a record of the run stands at, and of the ones the KG last told as contradicted.

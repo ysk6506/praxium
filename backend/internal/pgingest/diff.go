@@ -73,8 +73,7 @@ type diffState struct {
 	Rows     int            `json:"rows"`
 	Chunks   int            `json:"chunks"`
 	Tally    map[string]int `json:"tally"`
-	// Turn, Keys and Placeholders are what the step was begun with (ingest.DiffStart).
-	Turn         bool                     `json:"turn,omitempty"`
+	// Keys and Placeholders are what the step was begun with (ingest.DiffStart).
 	Keys         map[int][]ingest.KeptKey `json:"keys,omitempty"`
 	Placeholders []string                 `json:"placeholders,omitempty"`
 }
@@ -87,6 +86,8 @@ type diffRun struct {
 	fullSrc int64
 	// exceptions are the decisions the run was computed with, which say the cause of a merge (diff_events.go)
 	exceptions []identException
+	// changed are the ids of the objects of the decisions that changed or were withdrawn, which say the cause of what merges and splits (diff_events.go)
+	changed []string
 	// decided says that the run had rows of decisions, whose objects that never were are told of
 	decided bool
 	// upgrade says that the run is the first computation of an upgraded KG, whose merges by records are told with the cause upgrade
@@ -211,7 +212,7 @@ func (s *Store) BeginDiff(ctx context.Context, lease ingest.RunLease, start inge
 		}
 		st := diffState{Size: orInt(start.Rows, ingest.DefaultDiffRows), Chunk: orInt(start.ChunkRows, ingest.DefaultDiffChunkRows),
 			Phase: ingest.DiffPhaseRows, Part: diffPartObjects, Key: diffKeyCur{TypeNo: -1}, Kind: -1, Tally: map[string]int{},
-			Turn: start.Turn, Keys: start.Keys, Placeholders: start.Placeholders}
+			Keys: start.Keys, Placeholders: start.Placeholders}
 		return writeDiff(ctx, tx, lease, &st, true)
 	})
 }
@@ -281,7 +282,7 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if err := json.Unmarshal(run.counts, &kept); err != nil {
 		return nil, false, kernel.Wrap(kernel.CodeInternal, err, "read the marks of the run")
 	}
-	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions, decided: len(id.Decisions) > 0, upgrade: kept.Marks.Upgrade}, true, nil
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions, changed: id.changedObjects(), decided: len(id.Decisions) > 0, upgrade: kept.Marks.Upgrade}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

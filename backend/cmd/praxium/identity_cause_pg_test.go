@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ysk6506/praxium/backend/internal/ingest"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
@@ -160,6 +161,12 @@ func TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject(t *testing.T) 
 		t.Errorf("no audit line of the revert: %s", w.s.errs())
 	}
 
+	// the decision is taken out again: the records join the two once more, because the decision changed
+	total = len(w.idwHistory(""))
+	idwTaken(t, w.write("PhysicalServer", nil))
+	w.idwGrown(total + 2)
+	w.idwNewest("the decision of the revert is taken out", total, "merge decision, merge parent_merge")
+
 	// several causes are asked with in, and a cause nothing has gives nothing
 	all := w.idwHistory("")
 	two := w.idwHistory("&filter[cause][in]=decision,parent_merge")
@@ -207,4 +214,33 @@ func TestIdentityTheCauseOfADecisionAboutChildrenIsTheDecision(t *testing.T) {
 	w.computeModel()
 	w.settle("the processors apart again")
 	w.idwNewest("the decision is taken back", total, "split decision")
+}
+
+// The cause is what changed, not which run computed it: a run of a source that computes a decision taken back before the turn of the decisions does says the
+// decision for the splits.
+//
+// [REQ-2070]
+func TestIdentityARunOfASourceThatComputesAChangedDecisionSaysTheDecision(t *testing.T) {
+	w := idwPair(t)
+	w.cpu("c/1", "S1", "0")
+	w.cpu("c/2", "U1", "0")
+	w.decide("same", w.nat("S1"), w.nat("U1"))
+	w.settle("decided to be one")
+	// no run of the decisions can be made until the test lets it, so that the run of the source is the first to compute the change
+	for _, stmt := range []string{
+		`CREATE FUNCTION idw_no_turn() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF (SELECT source_id FROM source_state WHERE src_no = NEW.src_no) = '` +
+			ingest.DecisionSourceID + `' THEN RAISE EXCEPTION 'held by the test'; END IF; RETURN NEW; END $$`,
+		`CREATE TRIGGER idw_no_turn BEFORE INSERT ON ` + pgschema.TableSyncRun + ` FOR EACH ROW EXECUTE FUNCTION idw_no_turn()`,
+	} {
+		if _, err := w.s.db.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	total := len(w.idwHistory(""))
+	idwTaken(t, w.write("PhysicalServer", nil))
+	if got := len(w.idwHistory("")); got != total {
+		t.Fatalf("something computed the change before the run of the source: %d events, %d before", got, total)
+	}
+	w.run("src_a")
+	w.idwNewest("the run of a source computes the decision taken back", total, "split decision, split parent_merge")
 }
