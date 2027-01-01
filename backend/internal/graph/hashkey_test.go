@@ -212,3 +212,31 @@ func TestRekeyThatWasCutOffBetweenTwoChunksIsTakenUpAgain(t *testing.T) {
 		t.Errorf("a rekey run once more moves nothing: %+v %v", again, err)
 	}
 }
+
+// [REQ-1604]
+// The known limit of ADR-0244: rows that were hashed with the old key, as a backup taken before the rekey holds them, cannot be taken
+// back with the new one. The restore stops on the hash.
+func TestARestoreOfRowsHashedWithTheOldKeyStopsUnderTheNewOne(t *testing.T) {
+	u := newUnit(t, rekeyRegistry(t), Options{ChunkRows: 2})
+	first, err := NewApplier(u.store, u.fx.Reg, NewLegacyKeyProvider(), u.a.clock, u.a.ids, Options{Semantic: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := first.Acquire(u.ctx, u.kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Apply(u.ctx, u.kg.ID, lease, secretServers(u, []string{"S1"}, []string{"P1"})); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := NewApplier(u.store, u.fx.Reg, NewTestKeyProvider("installation key"), u.a.clock, u.a.ids, Options{Semantic: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := u.store.head.ReadableThrough
+	_, err = moved.Restore(u.ctx, u.kg.ID, head)
+	wantCode(t, "a restore of rows of the old key", err, CodeHashMismatch)
+	if err := first.Verify(u.ctx, u.kg.ID); err != nil {
+		t.Errorf("the rows are whole under the key that hashed them: %v", err)
+	}
+}
