@@ -183,6 +183,7 @@ func TestMrbAMergeOfAnEarlierReleaseHasItsRecordsGivenToTheSurvivor(t *testing.T
 	}
 	s.b.set("/servers", strings.Replace(upbServerB("b-1", "uuid-1", "192.0.2.10", "SN-1"), "h-b-1.", "h-b-1x.", 1), upbServerB("b-2", "uuid-2", "192.0.2.21", "SN-3"),
 		upbServerB("b-5", "uuid-5", "192.0.2.40", "SN-4"), upbServerB("b-4", "uuid-2", "192.0.2.22", "SN-2"))
+	// identity_conflict: b-2 and b-4 give one uuid (uuid-2) with two serial numbers, so they stay two things and the run says so.
 	s.splRunClean(t, "src_b", "source_conflict", "identity_conflict")
 	want := "shown=a-1 name=a-1 manufacturer=Acme serial=SN-1 uuid=uuid-1 host=h-b-1x.example.test address=192.0.2.10"
 	if got := s.mrbValues(t, idB); got != want {
