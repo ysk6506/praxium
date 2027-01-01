@@ -5,10 +5,10 @@
  * name still runs, in the default shard: a new package is never skipped, and the file is regenerated (not hand-edited) to
  * balance it.
  *
- * A package that alone takes too much of a shard is split by the names of its tests (ADR-0265): the tests whose name matches the
- * expression of `splits` run in the shard the entry names (`go test -run`), and every other test of the package in the shard of the
- * package (`go test -skip`), so each test runs exactly once, a new one too. A shard runs its `go test` runs one after another,
- * under the one time limit of a shard.
+ * A package that alone takes too much of a shard is split by the names of its tests (ADR-0265, ADR-0267): the tests whose name
+ * matches an expression of `splits` run in the shard its entry names (`go test -run`), and every other test of the package in the
+ * shard of the package (`go test -skip`), so each test runs exactly once, a new one too (go-split.ts). A shard runs its `go test`
+ * runs one after another, under the one time limit of a shard.
  *
  *   go-shards.ts shards                         the shard names, as JSON (the matrix of the CI job reads them)
  *   go-shards.ts list <shard>                   the packages of a shard
@@ -26,23 +26,26 @@ import { type GoConfig, loadGoConfig } from "./go-config";
 import { PACKAGE_TIME_LIMIT_MS, testFailureMessage } from "./go-cover";
 import { mergeProfiles, type ShardMeta, type ShardPart } from "./go-results";
 import { type GoResult, runTool, TOOL_TIME_LIMIT_MS } from "./go-run";
+import {
+  checkSplit,
+  entryText,
+  filterOf,
+  type PlanEntry,
+  partKey,
+  replanSplits,
+  runParts,
+  type ShardRun,
+  type Splits,
+  splitEntries,
+  splitText,
+  splitUnits,
+} from "./go-split";
 import { readEvents, type TestEvent, timesNote } from "./go-test-json";
 
 /** The file of the plan, relative to the folder of the Go module. */
 export const PLAN_FILE = "ci-shards.json";
 
-export interface PlanEntry {
-  /** The shard that runs the package. */
-  readonly shard: string;
-  /** The time of the package in the measured run, in seconds. */
-  readonly seconds: number;
-}
-
-/** The part of a package that runs apart from the rest of it: the tests whose name matches, in another run. */
-export interface SplitEntry extends PlanEntry {
-  /** The `-run` expression of the part, and the `-skip` expression of the rest of the package. */
-  readonly tests: string;
-}
+export type { PlanEntry, ShardRun, SplitEntry } from "./go-split";
 
 export interface ShardPlan {
   /** The shards, in order. */
@@ -52,21 +55,15 @@ export interface ShardPlan {
   /** Packages by their import path without the module, e.g. `internal/pgstore`. */
   readonly packages: Readonly<Record<string, PlanEntry>>;
   /** The packages split by the names of their tests; `packages` says where the rest of such a package runs. */
-  readonly splits?: Readonly<Record<string, SplitEntry>>;
+  readonly splits?: Splits;
 }
-
-const entryText = (e: PlanEntry): string =>
-  `"shard": ${JSON.stringify(e.shard)}, "seconds": ${e.seconds}`;
 
 /** The plan as the file keeps it: the shards on one line, a package on one line (the formatter of the repository leaves it so). */
 export function formatPlan(plan: ShardPlan): string {
   const rows = Object.entries(plan.packages).map(
     ([name, e]) => `    ${JSON.stringify(name)}: { ${entryText(e)} }`,
   );
-  const parts = Object.entries(plan.splits ?? {}).map(
-    ([name, e]) =>
-      `    ${JSON.stringify(name)}: { "tests": ${JSON.stringify(e.tests)}, ${entryText(e)} }`,
-  );
+  const parts = Object.entries(plan.splits ?? {}).map(([name, e]) => splitText(name, e));
   const splits = parts.length > 0 ? `,\n  "splits": {\n${parts.join(",\n")}\n  }` : "";
   return `{\n  "shards": ${JSON.stringify(plan.shards).replace(/","/g, '", "').replace(/^\[/, "[").replace(/\]$/, "]")},\n  "default": ${JSON.stringify(plan.default)},\n  "packages": {\n${rows.join(",\n")}\n  }${splits}\n}\n`;
 }
@@ -95,35 +92,15 @@ export function parsePlan(text: string): ShardPlan {
   return withSplits({ shards, default: raw.default, packages }, raw.splits);
 }
 
-/** The plan with the splits of the file, each held to be one that cuts a package in two. */
+/** The plan with the splits of the file, each held to be one that cuts a package apart. */
 function withSplits(plan: ShardPlan, splits: ShardPlan["splits"]): ShardPlan {
   const entries = Object.entries(splits ?? {});
-  for (const [name, entry] of entries) checkSplit(name, entry, plan.shards, plan.packages);
+  for (const [name, entry] of entries) {
+    if (!plan.packages[name])
+      throw new Error(`${PLAN_FILE}: the split package ${name} is not among the packages`);
+    checkSplit(`${PLAN_FILE}: the split of ${name}`, entry, plan.shards);
+  }
   return splits && entries.length > 0 ? { ...plan, splits } : plan;
-}
-
-/**
- * A split is refused when its rest has no place, or when its expression has a `/`: `-run` and `-skip` then match the levels of
- * subtests apart and are no longer the two halves of the tests.
- */
-function checkSplit(
-  name: string,
-  entry: SplitEntry,
-  shards: readonly string[],
-  packages: ShardPlan["packages"],
-): void {
-  if (!packages[name])
-    throw new Error(`${PLAN_FILE}: the split package ${name} is not among the packages`);
-  if (!shards.includes(entry.shard))
-    throw new Error(
-      `${PLAN_FILE}: the split of ${name} is in the shard ${entry.shard}, which is not one of the shards`,
-    );
-  if (typeof entry.tests !== "string" || entry.tests === "" || entry.tests.includes("/"))
-    throw new Error(
-      `${PLAN_FILE}: the split of ${name} needs "tests", an expression over test names with no "/"`,
-    );
-  if (typeof entry.seconds !== "number" || !(entry.seconds >= 0))
-    throw new Error(`${PLAN_FILE}: the split of ${name} has no time in seconds`);
 }
 
 export function loadPlan(root: string, config: GoConfig): ShardPlan {
@@ -184,7 +161,7 @@ export function balance(times: ReadonlyMap<string, number>, shards: readonly str
 /** How much time each shard has in a plan, in seconds. */
 export function loads(plan: ShardPlan): Map<string, number> {
   const out = new Map(plan.shards.map((s) => [s, 0]));
-  for (const entry of [...Object.values(plan.packages), ...Object.values(plan.splits ?? {})])
+  for (const entry of [...Object.values(plan.packages), ...splitEntries(plan.splits)])
     out.set(entry.shard, (out.get(entry.shard) ?? 0) + entry.seconds);
   return out;
 }
@@ -212,12 +189,6 @@ export function shardArgs(
   ];
 }
 
-/** One `go test` of a shard: whole packages, or one part of a split package. */
-export interface ShardRun {
-  readonly packages: readonly string[];
-  readonly part?: Omit<ShardPart, "seconds">;
-}
-
 /** The `go test` runs of `shard`: the parts of split packages, each alone, and then the whole packages together. */
 export function shardRuns(
   plan: ShardPlan,
@@ -225,17 +196,10 @@ export function shardRuns(
   all: readonly string[],
   module: string,
 ): ShardRun[] {
-  const split = (pkg: string): SplitEntry | undefined =>
-    plan.splits?.[pkg.slice(module.length + 1)];
-  const part = (pkg: string, mode: "run" | "skip"): ShardRun => ({
-    packages: [pkg],
-    part: { package: pkg, mode, tests: (split(pkg) as SplitEntry).tests },
-  });
   const here = shardPackages(plan, shard, all, module);
-  const whole = here.filter((pkg) => !split(pkg));
+  const whole = here.filter((pkg) => !plan.splits?.[pkg.slice(module.length + 1)]);
   return [
-    ...all.filter((pkg) => split(pkg)?.shard === shard).map((pkg) => part(pkg, "run")),
-    ...here.filter((pkg) => split(pkg)).map((pkg) => part(pkg, "skip")),
+    ...runParts(plan.splits, shard, all, here, module),
     ...(whole.length > 0 ? [{ packages: whole }] : []),
   ];
 }
@@ -255,7 +219,7 @@ function runOne(
   left: number,
 ): RunOutcome {
   const started = performance.now();
-  const filter = run.part ? [`-${run.part.mode}`, run.part.tests] : [];
+  const filter = filterOf(run.part);
   const result = runTool(
     path.join(root, config.root),
     "go",
@@ -329,8 +293,8 @@ export function runShard(
 }
 
 /**
- * The times of the runs a plan is made from: of each package, and of each part of a split package. A part is told by the record
- * beside the events file of its shard; its package event is left out of the package times.
+ * The times of the runs a plan is made from: of each package, and of each part of a split package (under `partKey`). A part is
+ * told by the record beside the events file of its shard; its package event is left out of the package times.
  */
 export function planTimes(
   files: readonly string[],
@@ -348,7 +312,7 @@ export function planTimes(
     for (const part of partsBeside(file))
       longest(
         part.mode === "run" ? parts : packages,
-        part.package.slice(module.length + 1),
+        partKey(part.package.slice(module.length + 1), part),
         part.seconds,
       );
   }
@@ -371,25 +335,13 @@ export function replan(
   parts: ReadonlyMap<string, number>,
   shards: readonly string[],
 ): ShardPlan {
-  const splits = old.splits ?? {};
+  const names = Object.keys(old.splits ?? {});
   const units = new Map(packages);
-  for (const [name, entry] of Object.entries(splits)) {
-    units.set(`${name}#`, parts.get(name) ?? entry.seconds);
-    units.set(name, packages.get(name) ?? old.packages[name]?.seconds ?? 0);
-  }
+  for (const name of names) units.set(name, packages.get(name) ?? old.packages[name]?.seconds ?? 0);
+  for (const [unit, seconds] of splitUnits(old.splits, parts)) units.set(unit, seconds);
   const balanced = balance(units, shards);
-  if (Object.keys(splits).length === 0) return balanced;
-  const placed = Object.entries(balanced.packages).filter(([name]) => !name.endsWith("#"));
-  return {
-    ...balanced,
-    packages: Object.fromEntries(placed),
-    splits: Object.fromEntries(
-      Object.entries(splits).map(([name, entry]) => [
-        name,
-        { ...(balanced.packages[`${name}#`] as PlanEntry), tests: entry.tests },
-      ]),
-    ),
-  };
+  if (names.length === 0) return balanced;
+  return { ...balanced, ...replanSplits(old.splits as Splits, balanced.packages) };
 }
 
 const USAGE =
@@ -434,8 +386,7 @@ function runCommand(
 function listCommand(root: string, config: GoConfig, shard: string): number {
   const all = goList(root, config);
   for (const run of shardRuns(loadPlan(root, config), shard, all, config.module))
-    for (const pkg of run.packages)
-      console.log(run.part ? `${pkg} -${run.part.mode} ${run.part.tests}` : pkg);
+    for (const pkg of run.packages) console.log([pkg, ...filterOf(run.part)].join(" "));
   return 0;
 }
 

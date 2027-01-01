@@ -2,7 +2,7 @@
   "shards": ["s1", "s2", "s3", "s4", "s5", "s6"],
   "default": "s2",
   "packages": {
-    "cmd/praxium": { "shard": "s2", "seconds": 480 },
+    "cmd/praxium": { "shard": "s2", "seconds": 412 },
     "internal/access": { "shard": "s2", "seconds": 0 },
     "internal/alert": { "shard": "s3", "seconds": 0 },
     "internal/cli": { "shard": "s4", "seconds": 0.1 },
@@ -64,7 +64,10 @@
     "internal/xlsx": { "shard": "s4", "seconds": 11.5 }
   },
   "splits": {
-    "cmd/praxium": { "tests": "^Test(Cvg[^A]|Id|Dec)", "shard": "s6", "seconds": 616 },
+    "cmd/praxium": [
+      { "tests": "^TestCvg", "shard": "s6", "seconds": 365 },
+      { "tests": "^TestIdentity", "shard": "s5", "seconds": 323 }
+    ],
     "internal/pgingest": { "tests": "^Test(Idn|Exp|Grd|Dfi|Rpc|Mv)", "shard": "s4", "seconds": 347 }
   }
 }

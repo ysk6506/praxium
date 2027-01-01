@@ -10,9 +10,9 @@
  * a developer does (go-cover.ts). This file only reads and merges; it runs nothing but `go list`.
  *
  * A result that cannot be trusted is a problem, never a pass: no shard, a shard of another commit, a shard that failed, a
- * package that no shard ran, a package two shards ran. A package split by the names of its tests (ADR-0265) is run once it has
- * both its parts, each once and with one expression. A package that the plan does not know still runs, in the default
- * shard (go-shards.ts), and so it is found here like any other.
+ * package that no shard ran, a package two shards ran. A package split by the names of its tests (ADR-0265, ADR-0267) is run
+ * once it has its rest and every part the rest leaves out, each once. A package that the plan does not know still runs, in the
+ * default shard (go-shards.ts), and so it is found here like any other.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -27,6 +27,8 @@ export interface ShardPart {
   readonly package: string;
   readonly mode: "run" | "skip";
   readonly tests: string;
+  /** Of a `-run` part: the expressions of the parts cut out before it, which it skips (ADR-0267). */
+  readonly before?: string;
   readonly seconds: number;
 }
 
@@ -175,20 +177,47 @@ function gather(into: Gathered, dir: string, name: string, head: string | undefi
   }
 }
 
-/** What is wrong with the parts of a split package: it must have run each of its two parts once, with one expression. */
+/** What is wrong with the parts of a split package: its rest and each part cut out of it must have run once, cut alike. */
 function partProblems(pkg: string, parts: readonly (ShardPart & { shard: string })[]): string[] {
   const out: string[] = [];
-  for (const mode of ["run", "skip"] as const) {
-    const of = parts.filter((p) => p.mode === mode);
-    if (of.length === 0) out.push(`package ${pkg} is split, and no shard ran its -${mode} part`);
+  const twice = (mode: string, of: readonly { shard: string }[]): void => {
     if (of.length > 1)
       out.push(
         `package ${pkg} ran its -${mode} part in the shards ${of.map((p) => p.shard).join(" and ")}`,
       );
+  };
+  const rests = parts.filter((p) => p.mode === "skip");
+  const cuts = new Map<string, (ShardPart & { shard: string })[]>();
+  for (const p of parts.filter((p) => p.mode === "run")) {
+    const key = JSON.stringify([p.tests, p.before ?? ""]);
+    cuts.set(key, [...(cuts.get(key) ?? []), p]);
   }
-  if (new Set(parts.map((p) => p.tests)).size > 1)
-    out.push(`package ${pkg} was split by different expressions, so a test may not have run`);
+  for (const [mode, ran] of [
+    ["run", cuts.size],
+    ["skip", rests.length],
+  ] as const)
+    if (ran === 0) out.push(`package ${pkg} is split, and no shard ran its -${mode} part`);
+  for (const of of cuts.values()) twice("run", of);
+  twice("skip", rests);
+  const runs = [...cuts.values()].map((of) => of[0] as ShardPart);
+  if (runs.length > 0 && rests.length > 0 && !cutAlike(runs, rests))
+    out.push(
+      `package ${pkg} was split by different expressions, or a -run part of it did not run, so a test may not have run`,
+    );
   return out;
+}
+
+/**
+ * The `-run` parts make a chain, each skipping the expressions of those before it, and the rest skips them all: then each test of
+ * the package ran in exactly one of these runs.
+ */
+function cutAlike(runs: readonly ShardPart[], rests: readonly ShardPart[]): boolean {
+  let before = "";
+  for (const run of [...runs].sort((a, b) => (a.before ?? "").length - (b.before ?? "").length)) {
+    if ((run.before ?? "") !== before) return false;
+    before = before === "" ? run.tests : `${before}|${run.tests}`;
+  }
+  return rests.every((rest) => rest.tests === before);
 }
 
 /** What is wrong with the split packages of the gathered results. */
