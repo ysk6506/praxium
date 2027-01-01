@@ -15182,7 +15182,7 @@
             "type": "object"
           },
           "revertible": {
-            "description": "True for a merge nobody has split: the revert of it can be proposed.",
+            "description": "True for a merge nobody has split whose revert can be proposed. False for a merge of the cause parent_merge (revert the merge of the parents instead: a revert of it answers 409 parent_merged_first) and of the cause redirect.",
             "type": "boolean"
           }
         },
@@ -26074,6 +26074,32 @@
             "format": "date-time",
             "type": "string"
           },
+          "upgrade": {
+            "description": "What the run did when it was the first computation of an upgraded KG, which computes the identity of every object again; null for every other run.",
+            "properties": {
+              "children": {
+                "description": "The children that went into another because their parents did (identity events of the cause parent_merge).",
+                "type": "integer"
+              },
+              "merged": {
+                "description": "The objects that went into another object because the records of the two are one thing (identity events of the cause upgrade).",
+                "type": "integer"
+              },
+              "split": {
+                "description": "The objects that were split off an object because its records are two things (identity events of the cause upgrade).",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "merged",
+              "split",
+              "children"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "waiting_for": {
             "$ref": "#/components/schemas/SyncRunWaiting"
           },
@@ -26106,7 +26132,8 @@
           "guard",
           "warnings",
           "waiting_for",
-          "review"
+          "review",
+          "upgrade"
         ],
         "type": "object"
       },
@@ -45994,6 +46021,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -60860,6 +60888,7 @@
                       "trigger": "manual",
                       "trigger_ref": null,
                       "updated_at": "2030-01-02T03:04:05Z",
+                      "upgrade": null,
                       "waiting_for": null,
                       "warnings": []
                     }
@@ -61051,6 +61080,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -61280,6 +61310,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:06:10Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -61454,6 +61485,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -61641,6 +61673,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -61832,6 +61865,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:07Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },
@@ -62050,6 +62084,7 @@
                     "trigger": "manual",
                     "trigger_ref": null,
                     "updated_at": "2030-01-02T03:04:05Z",
+                    "upgrade": null,
                     "waiting_for": null,
                     "warnings": []
                   },

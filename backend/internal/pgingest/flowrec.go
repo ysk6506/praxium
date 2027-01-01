@@ -257,6 +257,9 @@ func totalsOf(counts []byte) (ingest.RunTotals, error) {
 	if in.Review != nil {
 		out.Review = in.Review.state()
 	}
+	if in.Settle != nil {
+		out.Upgrade = in.Settle.Counts.Upgrade
+	}
 	if in.Stream != nil {
 		out.Window = in.Stream.Report
 	}

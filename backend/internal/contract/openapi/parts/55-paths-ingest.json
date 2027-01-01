@@ -700,6 +700,7 @@
                       },
                       "guard": [],
                       "warnings": [],
+                      "upgrade": null,
                       "waiting_for": null,
                       "review": {
                         "round": 0,
@@ -890,6 +891,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 0,
@@ -1106,6 +1108,7 @@
                       }
                     ],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 0,
@@ -1281,6 +1284,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 0,
@@ -1634,6 +1638,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 1,
@@ -1819,6 +1824,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 1,
@@ -2275,6 +2281,7 @@
                     },
                     "guard": [],
                     "warnings": [],
+                    "upgrade": null,
                     "waiting_for": null,
                     "review": {
                       "round": 0,

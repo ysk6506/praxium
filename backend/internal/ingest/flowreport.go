@@ -79,6 +79,8 @@ type RunTotals struct {
 	Window *RunReport
 	// Warnings are what went wrong after the run ended and did not change how it ended, as they were kept with the run (RunWarningKeeper); the oldest first.
 	Warnings []RunWarning
+	// Upgrade is what the run did when it was the first computation of an upgraded KG (SettleCounts.Upgrade); nil for every other run.
+	Upgrade *SettleUpgrade
 }
 
 // RunWarning is a warning kept with a run in its record (ADR-0250): the code of the warning, the dataset it is about (empty for the run), and the code and the

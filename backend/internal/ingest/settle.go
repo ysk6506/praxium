@@ -106,9 +106,11 @@ type SettleCounts struct {
 }
 
 // SettleUpgrade is the summary of the first computation of an upgraded KG: the objects that went into another because the records of the two are one thing (cause
-// upgrade), and the children that did because their parents did (parent_merge).
+// upgrade), the objects that were split off another because the records of one object are two things (cause upgrade), and the children that went into another because
+// their parents did (parent_merge).
 type SettleUpgrade struct {
 	Merged   int `json:"merged"`
+	Split    int `json:"split"`
 	Children int `json:"children"`
 }
 

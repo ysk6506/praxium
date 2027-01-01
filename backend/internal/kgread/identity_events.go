@@ -301,7 +301,7 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 	}
 	retired, into := duplicateObject(it.Event.Retired.String(), it.Objects[0], ""), duplicateObject(it.Event.Into.String(), it.Objects[1], "")
 	out := map[string]any{"event_id": it.ID, "kind": string(it.Event.Kind), "change_seq": it.Event.Seq, "object_type": it.TypeName, "retired": retired, "into": into,
-		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted}
+		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted && it.Event.Cause != graph.MergeCauseParent}
 	// an event stored before the causes were told has none
 	if it.Event.Cause != "" {
 		out["cause"] = it.Event.Cause

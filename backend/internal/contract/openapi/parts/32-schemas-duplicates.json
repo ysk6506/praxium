@@ -746,7 +746,7 @@
           },
           "revertible": {
             "type": "boolean",
-            "description": "True for a merge nobody has split: the revert of it can be proposed."
+            "description": "True for a merge nobody has split whose revert can be proposed. False for a merge of the cause parent_merge (revert the merge of the parents instead: a revert of it answers 409 parent_merged_first) and of the cause redirect."
           },
           "cause": {
             "type": "string",

@@ -172,7 +172,7 @@ func TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether(t *testing.T) {
 	if list, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(list) != 2 || irwAt(list[0], "absorbed_keys") == nil || irwAt(list[1], "absorbed_keys") == nil {
 		t.Errorf("the merges of the upgrade as the API gives them: %d %s", a.status, a.text)
 	}
-	if got := upbText(t, s, `SELECT jsonb_path_query_first(jsonb_agg(counts), '$[*].**.upgrade ? (@.merged >= 0)')::text FROM sync_run`); got != `{"merged": 2, "children": 1}` {
+	if got := upbText(t, s, `SELECT jsonb_path_query_first(jsonb_agg(counts), '$[*].**.upgrade ? (@.merged >= 0)')::text FROM sync_run`); got != `{"split": 0, "merged": 2, "children": 1}` {
 		t.Errorf("the summary of the upgrade: %s", got)
 	}
 	runs := upbText(t, s, `SELECT count(*)::text FROM sync_run`)

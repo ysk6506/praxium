@@ -178,7 +178,7 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
 	if u := res.Upgrade; u != nil {
 		// the merges are in the identity history of the KG with the cause upgrade (ADR-0266 decision 6): a person checks them and decides different where they are not one
-		s.cfg.Log.Info("praxium computed a KG anew after the upgrade", slog.Int64("run", no), slog.Int("objects_merged", u.Merged), slog.Int("children_merged", u.Children))
+		s.cfg.Log.Info("praxium computed a KG anew after the upgrade", slog.Int64("run", no), slog.Int("objects_merged", u.Merged), slog.Int("objects_split", u.Split), slog.Int("children_merged", u.Children))
 	}
 	s.signals.kick() // what refused the run of a signal may be gone with this run (it was open, or it was waiting for its review)
 	s.tellLines(no, res)

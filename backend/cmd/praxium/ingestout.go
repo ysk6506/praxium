@@ -67,7 +67,7 @@ func printWaiting(out io.Writer, r ingest.RunReport) {
 // printUpgrade tells what a run did when it was the first computation of an upgraded KG.
 func printUpgrade(out io.Writer, u *ingest.SettleUpgrade) {
 	if u != nil {
-		writeLine(out, "  upgrade objects_merged=%d children_merged=%d", u.Merged, u.Children)
+		writeLine(out, "  upgrade objects_merged=%d objects_split=%d children_merged=%d", u.Merged, u.Split, u.Children)
 	}
 }
 

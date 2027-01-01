@@ -1052,6 +1052,25 @@
           },
           "review": {
             "$ref": "#/components/schemas/SyncRunReview"
+          },
+          "upgrade": {
+            "type": ["object", "null"],
+            "description": "What the run did when it was the first computation of an upgraded KG, which computes the identity of every object again; null for every other run.",
+            "properties": {
+              "merged": {
+                "type": "integer",
+                "description": "The objects that went into another object because the records of the two are one thing (identity events of the cause upgrade)."
+              },
+              "split": {
+                "type": "integer",
+                "description": "The objects that were split off an object because its records are two things (identity events of the cause upgrade)."
+              },
+              "children": {
+                "type": "integer",
+                "description": "The children that went into another because their parents did (identity events of the cause parent_merge)."
+              }
+            },
+            "required": ["merged", "split", "children"]
           }
         },
         "required": [
@@ -1075,7 +1094,8 @@
           "guard",
           "warnings",
           "waiting_for",
-          "review"
+          "review",
+          "upgrade"
         ]
       },
       "SyncRunTime": {

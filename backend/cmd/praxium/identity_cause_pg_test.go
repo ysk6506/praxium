@@ -113,6 +113,12 @@ func TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject(t *testing.T) 
 	total = len(w.idwHistory(""))
 	w.server("b/1", "S1 U1")
 	made = w.idwNewest("a record joins the two", total, "merge parent_merge, merge record")
+	// a merge of children is not reverted by itself (the merge of their parents is), and says so
+	for _, e := range made {
+		if e["revertible"] != (e["cause"] != "parent_merge") {
+			t.Errorf("the merge of the cause %v is revertible=%v", e["cause"], e["revertible"])
+		}
+	}
 	absorbed := idwAbsorbed(made, "PhysicalServer")
 	if len(absorbed) != 1 || absorbed[0] != idwKeyText("U1") && absorbed[0] != idwKeyText("S1") {
 		t.Errorf("the keys of the absorbed server: %q", absorbed)
