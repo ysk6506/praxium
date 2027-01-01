@@ -35,6 +35,8 @@ type GroupRecord struct {
 	// Current is the object the record was under, Before the one it was under before a merge moved it, and Kept says that it gives one of the keys it gave then.
 	Current, Before string
 	Kept            bool
+	// Trees are the trees of the decisions of same that hold a key of the record (ADR-0266 decision 2.4): what one tree holds is one thing.
+	Trees []int
 }
 
 // GroupSide is one object of a decision as the row keeps it.

@@ -140,8 +140,11 @@ type idmWork struct {
 	recs map[string]idmRec
 }
 
-func (m *idmModel) work() *idmWork {
-	w := &idmWork{m: m, given: map[string]idmKey{}, places: map[string]map[string]bool{}, uf: idmUF{}, recs: m.usable()}
+func (m *idmModel) work() *idmWork { return m.workOf(m.usable()) }
+
+// workOf is the work of a computing over the records given.
+func (m *idmModel) workOf(recs map[string]idmRec) *idmWork {
+	w := &idmWork{m: m, given: map[string]idmKey{}, places: map[string]map[string]bool{}, uf: idmUF{}, recs: recs}
 	for name, r := range w.recs {
 		if len(r.keys) == 0 {
 			continue
@@ -210,7 +213,7 @@ func (w *idmWork) placesOf(obj string) map[string]bool {
 }
 
 // join joins the keys of each tree of the decisions of same first, but not one that would bring two sides of a decision of different together (decision 2.2).
-func (w *idmWork) joinDecisions() {
+func (w *idmWork) joinDecisions() idmUF {
 	tree := idmUF{}
 	w.m.contradicted = nil
 	for _, d := range w.m.dec {
@@ -237,6 +240,7 @@ func (w *idmWork) joinDecisions() {
 		}
 		tree, w.uf = t2, k2
 	}
+	return tree
 }
 
 func (w *idmWork) breaks(tree, keys idmUF) bool {

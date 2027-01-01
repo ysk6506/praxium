@@ -63,6 +63,7 @@ func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[stri
 
 // joinGroups is the part of the computing before the ids: the disputed keys taken out, then the keys of the decisions and of the records joined.
 func joinGroups(records []GroupRecord, rows []GroupDecision) (disputes, *groupWork, []GroupRecord, []GroupRefusal) {
+	records = inTrees(records, rows)
 	found := findDisputes(records)
 	kept, bare, refused := found.strip(records)
 	w := newGroupWork(kept, rows)
@@ -70,6 +71,32 @@ func joinGroups(records []GroupRecord, rows []GroupDecision) (disputes, *groupWo
 	w.joinSame()
 	w.joinRecords()
 	return found, w, bare, refused
+}
+
+// inTrees gives each record the trees of the decisions of same that hold one of its keys, as the database finds them (DecisionTreesOf, identify_places.go).
+func inTrees(records []GroupRecord, rows []GroupDecision) []GroupRecord {
+	if !slices.ContainsFunc(rows, func(d GroupDecision) bool { return d.Same }) {
+		return records
+	}
+	w := newGroupWork(records, rows)
+	w.place()
+	w.joinSame()
+	number, on := map[string]int{}, map[KeyHash][]int{}
+	for object, at := range w.trees() {
+		if _, ok := number[at.Tree]; !ok {
+			number[at.Tree] = len(number)
+		}
+		for _, sig := range w.places[object] {
+			on[sig] = append(on[sig], number[at.Tree])
+		}
+	}
+	out := slices.Clone(records)
+	for i := range out {
+		for _, k := range out[i].Keys {
+			out[i].Trees = append(out[i].Trees, on[k.Sig]...)
+		}
+	}
+	return out
 }
 
 type groupAssign struct {

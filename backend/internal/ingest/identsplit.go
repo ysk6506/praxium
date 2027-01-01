@@ -12,7 +12,7 @@ import (
 
 // JoinKey is one key of one pair (a record and a feed) of a group. Key is what names the key (the same text for the same key), Order the place of the key in the order of
 // the model, and Added says that a decision gave the key to the pair, not its record. Apart are the sides of the decisions of different the key is on, each as the number
-// of the decision times two plus the side.
+// of the decision times two plus the side, and Trees the numbers of the trees of the decisions of same it is on.
 type JoinKey struct {
 	Pair   int64
 	Key    string
@@ -20,6 +20,7 @@ type JoinKey struct {
 	Strong bool
 	Added  bool
 	Apart  []int
+	Trees  []int
 }
 
 // JoinGroup is the keys of the pairs of one group.
@@ -215,7 +216,7 @@ func joinRecordsOf(g JoinGroup, keys map[joinSig]GroupKey, names map[KeyHash]str
 	for _, k := range sorted {
 		byName[names[k.Sig]] = k
 	}
-	of := map[int64][]GroupKey{}
+	of, trees := map[int64][]GroupKey{}, map[int64][]int{}
 	var added []joinAdded
 	var pairs []int64
 	for _, k := range g.Keys {
@@ -227,11 +228,12 @@ func joinRecordsOf(g JoinGroup, keys map[joinSig]GroupKey, names map[KeyHash]str
 			pairs = append(pairs, k.Pair)
 		}
 		of[k.Pair] = append(of[k.Pair], byName[k.Key])
+		trees[k.Pair] = append(trees[k.Pair], k.Trees...)
 	}
 	var out []GroupRecord
 	for _, p := range pairs {
 		// the pairs are told apart by the number: the order of two that ask for the same join does not matter
-		out = append(out, GroupRecord{ID: strconv.FormatInt(p, 10), Keys: of[p]})
+		out = append(out, GroupRecord{ID: strconv.FormatInt(p, 10), Keys: of[p], Trees: trees[p]})
 	}
 	return out, added
 }

@@ -97,17 +97,76 @@ func TestIdentityADisputedKeyMakesACandidateOfItsObjects(t *testing.T) {
 	w.s.splIs(t, "after different", other, "src_b")
 }
 
-// A person who says same is computed: the two are one object and the candidate is decided. The disputed value itself is still nobody's, since what is disputed is said by
-// the records alone (ADR-0266 decision 2.4).
+// idwDisputeTold says whether the records of the server sources are told of an identity conflict now.
+func (w *idwWorld) idwDisputeTold() bool {
+	w.t.Helper()
+	told := false
+	for _, source := range []string{"src_a", "src_b"} {
+		a := w.s.splCall(w.t, http.MethodGet, "/v1/kgs/main/sources/"+source+"/record-problems", "", "")
+		if a.status != http.StatusOK {
+			w.t.Fatalf("the record problems of %s: %d %s", source, a.status, a.text)
+		}
+		told = told || strings.Contains(a.text, `"identity_conflict"`)
+	}
+	return told
+}
+
+// A person who says same settles the dispute: the two are one object, which takes the disputed value and the record that only gives it, nothing is told of a conflict and
+// the two serial numbers are told as a value that differs. Reverting the merge brings the dispute back.
 //
 // [REQ-2057]
-func TestIdentityASameDecisionOfADisputedPairIsComputed(t *testing.T) {
+func TestIdentityASameDecisionOfADisputedPairSettlesIt(t *testing.T) {
 	w, one, other, candidate := idwDisputed(t)
+	w.with("b/2", "M1")
+	w.run("src_b")
+	if !w.idwDisputeTold() {
+		t.Fatal("the records of a disputed key are not told")
+	}
 	w.s.splDecide(t, candidate, "same", one)
 	w.s.splApplied(t, "merge", 1)
 	w.s.splIsMerged(t, "same", other, one)
 	w.idwCandidateIs("a person said same", candidate, "decided same")
-	w.runSays("src_b", "identity_conflict")
+	if got := w.s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+candidate, "", ""); !strings.Contains(got.text, "merge_value_differs") {
+		t.Errorf("the two serial numbers of the one object are not told: %s", got.text)
+	}
+	if w.idwDisputeTold() {
+		t.Error("a conflict is told of records that a person said are one thing")
+	}
+	w.run("src_b")
+	if w.idwDisputeTold() {
+		t.Error("a conflict is told after the sources are read again")
+	}
 	w.idwCandidateIs("read again", candidate, "decided same")
-	w.s.splIsMerged(t, "read again", other, one)
+
+	w.s.splRevert(t, other)
+	w.s.splApplied(t, "split", 1)
+	w.idwCandidateIs("the merge is reverted", candidate, "decided different")
+	if !w.idwDisputeTold() {
+		t.Error("the dispute is not told again after the merge is reverted")
+	}
+	w.s.splIs(t, "reverted", one, "src_a")
+	w.s.splIs(t, "reverted", other, "src_b")
+}
+
+// A row of same that is written and then withdrawn: what the server computes is what the reference model computes, and when the row is gone the two are disputed again and
+// the candidate is open.
+//
+// [REQ-2057]
+func TestIdentityAWithdrawnSameOfADisputedPairIsDisputedAgain(t *testing.T) {
+	w, _, _, candidate := idwDisputed(t)
+	w.with("b/2", "M1")
+	w.run("src_b")
+	w.decide("same", w.nat("S1"), w.nat("S2"))
+	w.settle("the two are one")
+	w.are("the one object has the record that gives the address alone", "S1: a/1 b/1 b/2")
+	if w.idwDisputeTold() {
+		t.Error("a conflict is told of records that a person said are one thing")
+	}
+	w.withdraw(w.nat("S1"), w.nat("S2"))
+	w.settle("the row is withdrawn")
+	w.are("two objects", "S1: a/1", "S2: b/1")
+	w.idwCandidateIs("the row is withdrawn", candidate, "open ")
+	if !w.idwDisputeTold() {
+		t.Error("the dispute is not told again")
+	}
 }

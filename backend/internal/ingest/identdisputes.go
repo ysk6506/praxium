@@ -2,13 +2,18 @@ package ingest
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
 // The values that are nobody's (ADR-0266 decision 2.4). The keys are taken a step of their priority at a time, over the groups the steps before made. A value of the
 // step that reaches two groups with other values of one strong method is disputed: no record has it, and every record of the groups it reaches is told. What is left
 // joins; a part that still has two such groups (they were joined through groups without that strong key) loses every value of the step that reached two of its groups.
-// The answer depends on the set of the records and their keys alone, not on an order of records or signatures.
+// The answer depends on the set of the records, their keys and the trees of the decisions of same alone, not on an order of records or signatures.
+//
+// A decision of same says that what its tree holds is one thing (identsame.go). The values are first judged by the records alone. A value that is disputed so stays
+// disputed only when it still is with the strong values of one tree counted as one, and when a record outside that tree gives it. So a decision takes disputes away and
+// makes none: nothing the records hold together is split by it.
 
 // disputes is the outcome: the keys that are nobody's and the records (by their ids) that are told of it.
 type disputes struct {
@@ -35,23 +40,19 @@ func (v strongValues) add(k GroupKey) {
 	v[k.Method][k.Sig] = true
 }
 
-// clash says that two of the groups have other values of one strong method.
-func clash(groups []stepGroup, values map[stepGroup]strongValues) bool {
+// clash says that two of the groups have other values of one strong method, the values one gives being read through same.
+func clash(groups []stepGroup, values map[stepGroup]strongValues, same oneValues) bool {
 	first := map[string]map[KeyHash]bool{}
 	for _, g := range groups {
-		for method, set := range values[g] {
+		for method, given := range values[g] {
+			set := same.of(given)
 			have, ok := first[method]
 			if !ok {
 				first[method] = set
 				continue
 			}
-			if len(have) != len(set) {
+			if !maps.Equal(have, set) {
 				return true
-			}
-			for sig := range set {
-				if !have[sig] {
-					return true
-				}
 			}
 		}
 	}
@@ -65,10 +66,12 @@ type disputeStep struct {
 	values  []([]KeyHash)
 	holders map[KeyHash][]stepGroup
 	own     map[stepGroup]strongValues
+	// same makes one value of the strong values of one tree of the decisions of same
+	same oneValues
 }
 
-func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool) *disputeStep {
-	s := &disputeStep{up: up, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
+func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool, same oneValues) *disputeStep {
+	s := &disputeStep{up: up, same: same, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
 		holders: map[KeyHash][]stepGroup{}, own: map[stepGroup]strongValues{}}
 	held := map[stepNode]bool{}
 	for i, r := range records {
@@ -140,7 +143,7 @@ func (s *disputeStep) full(records []GroupRecord, stage int, first map[KeyHash]b
 func (s *disputeStep) disputed(records []GroupRecord, stage int) map[KeyHash]bool {
 	out := map[KeyHash]bool{}
 	for v, groups := range s.holders {
-		if len(groups) > 1 && clash(groups, s.own) {
+		if len(groups) > 1 && clash(groups, s.own, s.same) {
 			out[v] = true
 		}
 	}
@@ -166,7 +169,7 @@ func (s *disputeStep) partsThatStillClash(records []GroupRecord, stage int, out 
 	full := s.full(records, stage, out)
 	bad := map[stepNode]bool{}
 	for root, groups := range members {
-		bad[root] = len(groups) > 1 && clash(groups, full)
+		bad[root] = len(groups) > 1 && clash(groups, full, s.same)
 	}
 	for v, groups := range s.holders {
 		if len(groups) > 1 && !out[v] && bad[part.find(stepNode{value: v, isValue: true})] {
@@ -197,8 +200,26 @@ func (s partSets) union(a, b stepNode) {
 	}
 }
 
-// findDisputes runs the steps over the records.
+// findDisputes are the values that are nobody's among the records, with the decisions of same the records say they are in (GroupRecord.Trees).
 func findDisputes(records []GroupRecord) disputes {
+	alone := disputeSteps(records, nil, nil)
+	trees := treesOfRecords(records, alone.keys)
+	if trees == nil || len(alone.keys) == 0 {
+		return alone
+	}
+	joined := disputeSteps(records, trees.values(records), nil)
+	kept := map[KeyHash]bool{}
+	for v := range alone.keys {
+		if joined.keys[v] && !trees.holdsAlone(records, v) {
+			kept[v] = true
+		}
+	}
+	// the groups are those of the records alone; only the values that stay disputed are told of
+	return disputes{keys: kept, told: disputeSteps(records, nil, kept).told}
+}
+
+// disputeSteps runs the steps over the records. The records that a value of tellOf reaches are told, or of every disputed value when tellOf is nil.
+func disputeSteps(records []GroupRecord, same oneValues, tellOf map[KeyHash]bool) disputes {
 	out := disputes{keys: map[KeyHash]bool{}, told: map[string]bool{}}
 	keys := map[KeyHash]GroupKey{}
 	var stages []int
@@ -211,9 +232,9 @@ func findDisputes(records []GroupRecord) disputes {
 	slices.SortFunc(stages, cmp.Compare[int])
 	up := newGroupSets(keys)
 	for _, stage := range slices.Compact(stages) {
-		s := newDisputeStep(up, records, stage, out.keys)
+		s := newDisputeStep(up, records, stage, out.keys, same)
 		found := s.disputed(records, stage)
-		out.tell(records, s, found)
+		out.tell(records, s, found, tellOf)
 		for v := range found {
 			out.keys[v] = true
 		}
@@ -234,10 +255,13 @@ func findDisputes(records []GroupRecord) disputes {
 	return out
 }
 
-// tell marks the records of every group a disputed value of the step reaches.
-func (d disputes) tell(records []GroupRecord, s *disputeStep, found map[KeyHash]bool) {
+// tell marks the records of every group a disputed value of the step reaches, of the values of tellOf only when it is given.
+func (d disputes) tell(records []GroupRecord, s *disputeStep, found, tellOf map[KeyHash]bool) {
 	reached := map[stepGroup]bool{}
 	for v := range found {
+		if tellOf != nil && !tellOf[v] {
+			continue
+		}
 		for _, g := range s.holders[v] {
 			reached[g] = true
 		}

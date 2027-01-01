@@ -18,16 +18,20 @@ import (
 // badKeysSQL are the keys of the pairs of the groups of a range of labels that have two values of a strong key, or keys of both sides of a decision of different: added
 // says that a decision gave the key to the pair (its place is the one of the key of the pair it stands for), and apart the sides of the decisions of different it is on.
 const badKeysSQL = "pl AS (SELECT l.pid, l.label FROM {label} l WHERE l.round_no = {R} AND l.iter = {F} AND l.label > $1 AND l.label <= $2{whole}), " +
-	"ks AS (SELECT pl.label, s.pid, s.rid, s.feed_no, s.type_no, s.ctx_no, s.sig_hash, o.model_ord, o.strong, s.key_ord < 0 AS added, {apart} AS apart " +
+	"ks AS (SELECT pl.label, s.pid, s.rid, s.feed_no, s.type_no, s.ctx_no, s.sig_hash, o.model_ord, o.strong, s.key_ord < 0 AS added, {apart} AS apart, {trees} AS trees " +
 	"FROM pl CROSS JOIN LATERAL (SELECT x.* FROM {slot} x WHERE x.round_no = {R} AND x.pid = pl.pid OFFSET 0) s " +
 	"JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = CASE WHEN s.key_ord < 0 THEN -1 - s.key_ord ELSE s.key_ord END), " +
 	"two AS (SELECT label FROM ks WHERE strong AND NOT added GROUP BY label, type_no, model_ord HAVING count(DISTINCT (ctx_no, sig_hash)) > 1 " +
 	"UNION SELECT ks.label FROM ks CROSS JOIN LATERAL unnest(ks.apart) a(side) GROUP BY ks.label, a.side / 2 HAVING bool_or(a.side % 2 = 0) AND bool_or(a.side % 2 = 1)) " +
-	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added, ks.apart::text FROM ks JOIN two ON two.label = ks.label " +
+	"SELECT ks.label, ks.pid, ks.type_no || ':' || ks.ctx_no || ':' || encode(ks.sig_hash, 'hex'), ks.model_ord, ks.strong, ks.added, ks.apart::text, ks.trees::text FROM ks JOIN two ON two.label = ks.label " +
 	"ORDER BY ks.label, ks.pid, ks.model_ord, ks.sig_hash"
 
 // apartSQL are the sides of the decisions of different the key of the slot s is on, by what its record gives.
 var apartSQL = "ARRAY(SELECT substr(x.other, 2)::int * 2 + x.side FROM {key} k JOIN {place} x ON x.kind = " + strconv.Itoa(placeBan) + " AND x.type_no = s.type_no " +
+	"AND x.raw = k.sig_hash AND x.anc_sigs IS NOT DISTINCT FROM k.anc_sigs WHERE k.rid = s.rid AND k.feed_no = s.feed_no AND k.key_ord = s.key_ord)"
+
+// treesSQL are the trees of the decisions of same the key of the slot s is on, by what its record gives: a slot a decision added is on none, and its pair has another.
+var treesSQL = "ARRAY(SELECT x.side::int FROM {key} k JOIN {place} x ON x.kind = " + strconv.Itoa(placeSame) + " AND x.type_no = s.type_no " +
 	"AND x.raw = k.sig_hash AND x.anc_sigs IS NOT DISTINCT FROM k.anc_sigs WHERE k.rid = s.rid AND k.feed_no = s.feed_no AND k.key_ord = s.key_ord)"
 
 // atSlotsSQL are the slots of the pairs $1 whose key is $2 (type, context and signature). The pairs are read one by one by their number: a key that many pairs have would
@@ -163,11 +167,11 @@ func (r *identRun) badQuery() string {
 	if r.st.Unsettled || neighbors {
 		ctes, whole = leftSQL(r.st.Unsettled, neighbors), " AND l.label NOT IN (SELECT label FROM gone)"
 	}
-	apart := "'{}'::int[]"
+	apart, trees := "'{}'::int[]", "'{}'::int[]"
 	if r.st.Places > 0 {
-		apart = apartSQL
+		apart, trees = apartSQL, treesSQL
 	}
-	return r.q("WITH {feeds}, " + ctes + strings.NewReplacer("{whole}", whole, "{apart}", apart).Replace(badKeysSQL))
+	return r.q("WITH {feeds}, " + ctes + strings.NewReplacer("{whole}", whole, "{apart}", apart, "{trees}", trees).Replace(badKeysSQL))
 }
 
 func (r *identRun) readBad(ctx context.Context, tx *sql.Tx, lo, hi int64) ([]ingest.JoinGroup, error) {
@@ -196,20 +200,31 @@ func (r *identRun) readBad(ctx context.Context, tx *sql.Tx, lo, hi int64) ([]ing
 func scanJoinKey(rows *sql.Rows) (int64, ingest.JoinKey, error) {
 	var label int64
 	var k ingest.JoinKey
-	var apart string
-	if err := rows.Scan(&label, &k.Pair, &k.Key, &k.Order, &k.Strong, &k.Added, &apart); err != nil {
+	var apart, trees string
+	err := rows.Scan(&label, &k.Pair, &k.Key, &k.Order, &k.Strong, &k.Added, &apart, &trees)
+	if err != nil {
 		return 0, k, dbErr(err, "read a key of a group")
 	}
-	sides, err := parseTextArray(apart)
-	if err != nil {
+	if k.Apart, err = numbersOf(apart, "read a side of a decision"); err != nil {
 		return 0, k, err
 	}
-	for _, side := range sides {
-		n, err := strconv.Atoi(side)
-		if err != nil {
-			return 0, k, kernel.Wrap(kernel.CodeInternal, err, "read a side of a decision")
-		}
-		k.Apart = append(k.Apart, n)
+	k.Trees, err = numbersOf(trees, "read a tree of the decisions")
+	return label, k, err
+}
+
+// numbersOf are the numbers of the text of an array of the database.
+func numbersOf(text, what string) ([]int, error) {
+	parts, err := parseTextArray(text)
+	if err != nil {
+		return nil, err
 	}
-	return label, k, nil
+	var out []int
+	for _, part := range parts {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, kernel.Wrap(kernel.CodeInternal, err, what)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }

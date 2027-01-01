@@ -5,6 +5,9 @@ import "slices"
 // The values that are nobody's in the reference model (ADR-0266 decision 2.4), written a second time from the rule: a step of the key priority at a time, a value that
 // reaches two groups with other values of one strong scheme is nobody's, and so is, in a part that still has two such groups after the joins, every value of the step
 // that reached two of its groups.
+//
+// With decisions of same (the supplement of decision 2.4) that is judged twice: by the records alone, and with the strong values of the records of one tree counted as one.
+// A value is nobody's when both say so and a record outside one tree gives it.
 
 // idmStrongOf are the strong values of a group, by scheme.
 type idmStrongOf map[string]map[string]bool
@@ -19,11 +22,18 @@ func (v idmStrongOf) add(k idmKey) {
 	v[k.scheme][k.value] = true
 }
 
-func idmClash(groups map[string]bool, values map[string]idmStrongOf) bool {
+func idmClash(groups map[string]bool, values map[string]idmStrongOf, one idmUF) bool {
+	read := func(set map[string]bool, scheme string) map[string]bool {
+		out := map[string]bool{}
+		for v := range set {
+			out[one.find(scheme+":"+v)] = true
+		}
+		return out
+	}
 	for a := range groups {
 		for b := range groups {
 			for _, scheme := range []string{"S", "U"} {
-				x, y := values[a][scheme], values[b][scheme]
+				x, y := read(values[a][scheme], scheme), read(values[b][scheme], scheme)
 				if a != b && len(x) > 0 && len(y) > 0 && !idmSame(x, y) {
 					return true
 				}
@@ -37,6 +47,88 @@ func idmSame(a, b map[string]bool) bool { return len(a) == len(b) && len(idmMinu
 
 // disputed are the keys that are nobody's.
 func (m *idmModel) disputed() map[string]bool {
+	alone := m.disputedWith(idmUF{})
+	trees := m.treesOfRecords(alone)
+	if len(trees) == 0 {
+		return alone
+	}
+	one, first := idmUF{}, map[string]string{}
+	for name, tree := range trees {
+		for _, k := range m.recs[name].keys {
+			if k.scheme != "S" && k.scheme != "U" {
+				continue
+			}
+			if have, ok := first[tree+" "+k.scheme]; ok {
+				one.union(have, k.String())
+			} else {
+				first[tree+" "+k.scheme] = k.String()
+			}
+		}
+	}
+	joined := m.disputedWith(one)
+	out := map[string]bool{}
+	for v := range alone {
+		holders := map[string]bool{}
+		for name, r := range m.recs {
+			if slices.ContainsFunc(r.keys, func(k idmKey) bool { return k.String() == v }) {
+				holders[trees[name]] = true
+			}
+		}
+		// a record of no tree is of the tree "", so the value is of one tree only when every record that gives it is of that one
+		if joined[v] && (len(holders) != 1 || holders[""]) {
+			out[v] = true
+		}
+	}
+	return out
+}
+
+// treesOfRecords is the tree of the decisions of same each record is of. A record gives a key an object of a tree stands at, or is in one group with such a record by the
+// keys that are left when the ones given are gone; trees that a group holds are one. A record of no tree is not in it.
+func (m *idmModel) treesOfRecords(gone map[string]bool) map[string]string {
+	if m.asProgram || !slices.ContainsFunc(m.dec, func(d idmDecision) bool { return d.verdict == "same" }) {
+		return nil
+	}
+	w := m.workOf(m.recs)
+	tree := w.joinDecisions()
+	group := idmUF{}
+	for name, r := range m.recs {
+		for _, k := range r.keys {
+			if !gone[k.String()] {
+				group.union("key "+k.String(), "record "+name)
+			}
+		}
+	}
+	one, of := idmUF{}, map[string]string{}
+	for _, d := range m.dec {
+		// a row that is not in force joins nothing
+		if d.verdict != "same" || tree.find(d.pair[0]) != tree.find(d.pair[1]) {
+			continue
+		}
+		for _, obj := range d.pair {
+			for name, r := range m.recs {
+				if !slices.ContainsFunc(r.keys, func(k idmKey) bool { return w.places[obj][k.String()] }) {
+					continue
+				}
+				at := group.find("record " + name)
+				if have, ok := of[at]; ok {
+					one.union(have, tree.find(obj))
+				} else {
+					of[at] = tree.find(obj)
+				}
+			}
+		}
+	}
+	out := map[string]string{}
+	for name := range m.recs {
+		if t, ok := of[group.find("record "+name)]; ok {
+			out[name] = one.find(t)
+		}
+	}
+	return out
+}
+
+// disputedWith are the keys that are nobody's when the strong values are read through one.
+func (m *idmModel) disputedWith(values idmUF) map[string]bool {
 	gone, up := map[string]bool{}, idmUF{}
 	for step := 0; step <= 2; step++ {
 		group, own := map[string]string{}, map[string]idmStrongOf{}
@@ -66,7 +158,7 @@ func (m *idmModel) disputed() map[string]bool {
 				}
 			}
 		}
-		for v := range m.disputedAt(step, group, own, holders) {
+		for v := range m.disputedAt(step, group, own, holders, values) {
 			gone[v] = true
 		}
 		for _, r := range m.recs {
@@ -84,10 +176,10 @@ func (m *idmModel) disputed() map[string]bool {
 	return gone
 }
 
-func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]idmStrongOf, holders map[string]map[string]bool) map[string]bool {
+func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]idmStrongOf, holders map[string]map[string]bool, one idmUF) map[string]bool {
 	out := map[string]bool{}
 	for v, groups := range holders {
-		if idmClash(groups, own) {
+		if idmClash(groups, own, one) {
 			out[v] = true
 		}
 	}
@@ -119,7 +211,7 @@ func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]
 	}
 	var more []string
 	for v, groups := range holders {
-		if len(groups) > 1 && !out[v] && idmClash(members[part.find("value "+v)], full) {
+		if len(groups) > 1 && !out[v] && idmClash(members[part.find("value "+v)], full, one) {
 			more = append(more, v)
 		}
 	}
