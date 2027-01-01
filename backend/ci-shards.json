@@ -68,7 +68,8 @@
       { "tests": "^TestCvg(AK|AM)", "shard": "s3", "seconds": 115 },
       { "tests": "^TestCvgA", "shard": "s4", "seconds": 145 },
       { "tests": "^Test(Cvg|Spl)", "shard": "s6", "seconds": 360 },
-      { "tests": "^TestIdentity", "shard": "s5", "seconds": 360 }
+      { "tests": "^TestIdentityA", "shard": "s1", "seconds": 180 },
+      { "tests": "^TestIdentity", "shard": "s5", "seconds": 420 }
     ],
     "internal/pgingest": { "tests": "^Test(Idn|Exp|Grd|Dfi|Rpc|Mv)", "shard": "s4", "seconds": 283 }
   }
