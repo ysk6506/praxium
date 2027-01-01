@@ -64,7 +64,7 @@ func (o *dupDesk) computeDecisions(ctx context.Context, kg graph.KGID) error {
 	if err != nil {
 		return err
 	}
-	if err := (&duplicates.Reconciler{Cands: o.Store}).Mirror(ctx, kg, rows); err != nil {
+	if err := duplicates.Mirror(ctx, o.Store, kg, rows); err != nil {
 		return err
 	}
 	due, err := o.markDue(ctx, kg, set, rows)

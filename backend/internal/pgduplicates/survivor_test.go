@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/pgduplicates"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -20,37 +19,26 @@ func TestTheSurvivorOfAnOldIDComesFromTheLedgerAndASplitEndsIt(t *testing.T) {
 	r.apply(a, b)
 	aid, _ := graph.NewObjectID(a.Type, a.Key)
 	bid, _ := graph.NewObjectID(b.Type, b.Key)
-	if err := r.app.Release(r.ctx, r.lease); err != nil {
+	store := pgduplicates.NewStore(r.pool)
+	// the merge and the split are written as the computation of a KG writes them: the object that goes is retired and the history says where it went, and later it is back
+	merge, err := r.app.Apply(r.ctx, r.kg.ID, r.lease, graph.Batch{RetireObjects: []graph.ObjectID{bid},
+		Events: []graph.IdentityEvent{{Kind: graph.EventMerge, Retired: bid, Into: aid, Cause: graph.MergeCauseDecision}}})
+	if err != nil {
 		t.Fatal(err)
-	}
-	rows, store := &duplicates.StaticDecisions{}, newDupStore(r)
-	job := r.job(rows, store)
-	server, _ := r.fx.Reg.ObjectTypeByName("PhysicalServer")
-	x, y := duplicates.Pair(aid, bid)
-	row := func(verdict string) duplicates.Decision {
-		return duplicates.Decision{TypeID: server.ID.String(), TypeName: "PhysicalServer", Row: duplicates.ExceptionRow{Pair: []string{x.String(), y.String()}, Verdict: verdict, Survivor: aid.String(), Reason: "one chassis"}}
-	}
-	rows.Set(row("same"))
-	if sum, err := job.Pass(r.ctx, r.kg.ID); err != nil || sum.Merged != 1 {
-		t.Fatalf("merge: %+v %v", sum, err)
-	}
-	recs, _ := store.Records(r.ctx, r.kg.ID)
-	if len(recs) != 1 {
-		t.Fatalf("the ledger: %+v", recs)
 	}
 	got, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String(), aid.String()}, 0)
 	if err != nil || len(got) != 1 || got[bid.String()] != aid.String() {
 		t.Fatalf("the old id of the absorbed object stands for the survivor, the survivor for nothing: %v %v", got, err)
 	}
-	if early, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String()}, recs[0].MergeSeq-1); err != nil || len(early) != 0 {
+	if early, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String()}, merge.ToSeq-1); err != nil || len(early) != 0 {
 		t.Fatalf("a read before the merge does not know it: %v %v", early, err)
 	}
-	if now, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String()}, recs[0].MergeSeq); err != nil || len(now) != 1 {
+	if now, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String()}, merge.ToSeq); err != nil || len(now) != 1 {
 		t.Fatalf("a read at the merge knows it: %v %v", now, err)
 	}
-	rows.Set(row("different"))
-	if sum, err := job.Pass(r.ctx, r.kg.ID); err != nil || sum.Split != 1 {
-		t.Fatalf("split: %+v %v", sum, err)
+	if _, err := r.app.Apply(r.ctx, r.kg.ID, r.lease, graph.Batch{Objects: []graph.ObjectUpsert{b},
+		Events: []graph.IdentityEvent{{Kind: graph.EventSplit, Retired: bid, Into: aid}}}); err != nil {
+		t.Fatal(err)
 	}
 	if split, err := store.SurvivorsOf(r.ctx, r.kg.ID, []string{bid.String()}, 0); err != nil || len(split) != 0 {
 		t.Fatalf("a split pair no longer resolves: %v %v", split, err)

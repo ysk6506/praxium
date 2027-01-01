@@ -9,8 +9,8 @@ import (
 
 // The decisions of people about pairs of objects (ADR-0242 decision 3) reach the identification as edges between two keys: a pair that was decided to be one thing
 // joins a key of each of the two objects, as two keys of one row do, and a pair that was decided to be two things never lets a record hold a key of each. A KG that
-// is built again from the sources thus makes the same objects as the one the people decided on. The apply of a run records the merge an edge stands for (graph.KeyJoin),
-// so that a decision of different can take it back (ADR-0265).
+// is built again from the sources thus makes the same objects as the one the people decided on. The identity history of the KG says the merge an edge
+// stands for, so that a decision of different can take it back (ADR-0266).
 
 // IdentityException is one edge: two identifier keys of one type, by the signature the identification keeps keys by.
 type IdentityException struct {

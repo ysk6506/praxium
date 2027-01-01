@@ -10,6 +10,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
@@ -105,8 +106,7 @@ func (s *Store) MarkDue(ctx context.Context, kg graph.KGID, set int64, rows []De
 	return due, pgconn.DBErr(err, "mark the decisions that are to be computed again")
 }
 
-// ApplyOf reads how far the application of the pairs is, by the id of the candidate of each. The result of the computation of a pair a decision is about says it; a pair
-// that has none has what an earlier release kept of it.
+// ApplyOf reads how far the application of the pairs is, by the id of the candidate of each: the result of the computation of a pair a decision is about says it.
 func (s *Store) ApplyOf(ctx context.Context, kg graph.KGID, ids ...string) (map[string]duplicates.ApplyView, error) {
 	out := map[string]duplicates.ApplyView{}
 	if len(ids) == 0 {
@@ -114,10 +114,7 @@ func (s *Store) ApplyOf(ctx context.Context, kg graph.KGID, ids ...string) (map[
 	}
 	err := s.pool.Tx(ctx, pgconn.RoleAPIRead, true, func(tx *sql.Tx) error {
 		rows, e := tx.QueryContext(ctx, `SELECT c.candidate_id, r.state, r.problems FROM dup_candidate c JOIN dup_result r ON r.kg_id = c.kg_id AND r.obj_a = c.obj_a AND r.obj_b = c.obj_b
-			WHERE c.kg_id = $1 AND c.candidate_id = ANY($2::text[]) AND c.decision <> ''
-			UNION ALL SELECT c.candidate_id, CASE WHEN a.state IN ('waiting_for_lease', 'too_large') THEN 'applying' ELSE a.state END, a.problems FROM dup_candidate c JOIN dup_apply a ON a.kg_id = c.kg_id AND a.obj_a = c.obj_a AND a.obj_b = c.obj_b
-			LEFT JOIN dup_result r ON r.kg_id = c.kg_id AND r.obj_a = c.obj_a AND r.obj_b = c.obj_b
-			WHERE c.kg_id = $1 AND c.candidate_id = ANY($2::text[]) AND r.kg_id IS NULL`, kg.String(), textArray(ids))
+			WHERE c.kg_id = $1 AND c.candidate_id = ANY($2::text[]) AND c.decision <> ''`, kg.String(), textArray(ids))
 		if e != nil {
 			return e
 		}
@@ -137,6 +134,28 @@ func (s *Store) ApplyOf(ctx context.Context, kg graph.KGID, ids ...string) (map[
 		return rows.Err()
 	})
 	return out, pgconn.DBErr(err, "read how far the application of the decisions is")
+}
+
+// schemaOf is the storage schema of the KG.
+func schemaOf(ctx context.Context, tx *sql.Tx, kg graph.KGID) (string, error) {
+	var no int64
+	err := tx.QueryRowContext(ctx, `SELECT kg_no FROM kg_catalog WHERE kg_id = $1`, kg.String()).Scan(&no)
+	if err == sql.ErrNoRows {
+		return "", kernel.Errorf(graph.CodeKGNotFound, "no KG %q", kg)
+	}
+	if err != nil {
+		return "", err
+	}
+	return pgschema.SchemaName(no), nil
+}
+
+// textArray is the text of an array of strings as a statement takes it with a cast (::text[]), each element quoted.
+func textArray(ids []string) string {
+	q := make([]string, len(ids))
+	for i, id := range ids {
+		q[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(id) + `"`
+	}
+	return "{" + strings.Join(q, ",") + "}"
 }
 
 // lastEvent is the lateral join of the last event of the identity history of the object the expression names.

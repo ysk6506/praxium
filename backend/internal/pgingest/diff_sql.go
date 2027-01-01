@@ -25,8 +25,10 @@ const (
 	diffStagedTypesSQL = "SELECT DISTINCT type_no FROM {stobj} WHERE obj_no > $1 AND obj_no <= $2 ORDER BY type_no"
 	diffObjectsSQL     = "INSERT INTO {drow} (kind, type_no, ref, entity_no, change_kind, old_hash, new_hash) " +
 		"SELECT {KO}, $3, d.ref, d.obj_no, CASE WHEN d.old IS NULL THEN {CA} ELSE {CC} END, d.old, d.content_hash FROM (" +
-		"SELECT so.obj_no, so.ref, so.content_hash, (SELECT t.content_hash FROM {T} t WHERE t.obj_no = so.obj_no) AS old FROM {stobj} so " +
-		"WHERE so.obj_no > $1 AND so.obj_no <= $2 AND so.type_no = $3) d WHERE d.old IS NULL OR d.old <> d.content_hash" + diffReturning
+		"SELECT so.obj_no, so.ref, so.content_hash, (SELECT t.content_hash FROM {T} t WHERE t.obj_no = so.obj_no) AS old, " +
+		// an object that records move into or out of changes when the records it stands on do, though every value stays
+		"CASE WHEN so.obj_no IN (SELECT m.obj_no FROM {move} m UNION SELECT m.to_no FROM {move} m) THEN (SELECT t.source_refs <> so.source_refs FROM {T} t WHERE t.obj_no = so.obj_no) END AS refs " +
+		"FROM {stobj} so WHERE so.obj_no > $1 AND so.obj_no <= $2 AND so.type_no = $3) d WHERE d.old IS NULL OR d.old <> d.content_hash OR d.refs" + diffReturning
 )
 
 // diffIdentsSQL is the identifiers of the objects of a range the run staged: one the staged identifiers have and the KG has not open is

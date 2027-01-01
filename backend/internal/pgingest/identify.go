@@ -152,6 +152,8 @@ type identRun struct {
 	runNo int64
 	st    *identState
 	seen  identObserver
+	// followed is Store.identFollowed.
+	followed identFollowed
 	// legacy reads every reference that is not solved (expHook.Legacy).
 	legacy bool
 }
@@ -339,7 +341,7 @@ func (s *Store) loadIdent(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
-	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
+	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, followed: s.identFollowed, legacy: s.expTest != nil && s.expTest.Legacy}, nil
 }
 
 // ownsCalc says that the tables of the computation are the run's: the comparison of the step before wrote its number there, and a

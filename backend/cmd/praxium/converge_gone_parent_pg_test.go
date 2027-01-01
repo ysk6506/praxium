@@ -122,7 +122,10 @@ func TestCvgTheUpgradeClosesWhatAnEarlierReleaseKeptOnAClosedServer(t *testing.T
 	if _, err := c.s.db.Exec(old); err != nil {
 		t.Fatal(err)
 	}
-	// the part of the upgrade that mends it, as the migration runs it
+	// the part of the upgrade that mends it, as the migration runs it, with the ledger of the merges it read, which a later step drops (0041)
+	if _, err := c.s.db.Exec(`CREATE TABLE dup_merge (kg_id text, absorbed text, state text)`); err != nil {
+		t.Fatal(err)
+	}
 	script, err := os.ReadFile("../../internal/pgconn/migrations/0039_dup_merge_recompute.sql")
 	if err != nil {
 		t.Fatal(err)

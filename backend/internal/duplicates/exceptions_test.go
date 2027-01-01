@@ -129,21 +129,38 @@ func TestRebaseBodyPutsTwoProposalsTogether(t *testing.T) {
 	}
 }
 
-// [REQ-1704] The survivor is the object the row names, else the one made first, else the smaller id.
-func TestSurvivorOfARow(t *testing.T) {
-	row := sameRow(objA, objB, "r")
-	if s, r := row.SurvivorOf(nil); s != objA || r != objB {
-		t.Errorf("the smaller id: %s %s", s, r)
-	}
-	made := func(id string) int64 { return map[string]int64{objA: 9, objB: 3}[id] }
-	if s, r := row.SurvivorOf(made); s != objB || r != objA {
-		t.Errorf("the one made first: %s %s", s, r)
-	}
-	row.Survivor = objA
-	if s, _ := row.SurvivorOf(made); s != objA {
-		t.Errorf("the one the row names: %s", s)
-	}
+// [REQ-1704]
+func TestAnItemWithNoRowsHasAnEmptyList(t *testing.T) {
 	if strings.Count(string(body(t, duplicates.ExceptionsDoc{Type: "T"})), "[]") != 1 {
 		t.Error("an item with no rows has an empty list, not null")
+	}
+}
+
+// [REQ-1934]
+// A row that has key lines is refused whatever it says: the records of a decision follow it whatever their keys are (ADR-0266). The row of an earlier release can still be read,
+// and its lines stay in order.
+func TestTheKeyAssignmentsOfARowAreJudgedAndKeptInOrder(t *testing.T) {
+	a, b := "obj_0123456789abcdef0123456789abcdef", "obj_ffffffffffffffffffffffffffffffff"
+	given := []duplicates.KeyAssignment{{Line: "kl-bbbbbbbbbbbbbbbb", Keeps: b}, {Line: "kl-aaaaaaaaaaaaaaaa", Keeps: a}}
+	stored := duplicates.ExceptionRow{Pair: []string{a, b}, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: given}
+	doc := duplicates.ExceptionsDoc{Type: "T", Rows: []duplicates.ExceptionRow{stored}}
+	if p := duplicates.Usable(doc.Check()); len(p) != 0 {
+		t.Fatalf("a stored row cannot be used: %+v", p)
+	}
+	n := doc.Normalize().Rows[0].KeyAssignments
+	if n[0].Line != "kl-aaaaaaaaaaaaaaaa" || n[1].Line != "kl-bbbbbbbbbbbbbbbb" {
+		t.Errorf("the order: %+v", n)
+	}
+	rows := map[string]duplicates.ExceptionRow{
+		"different":  stored,
+		"same":       {Pair: stored.Pair, Verdict: duplicates.VerdictSame, Reason: "r", KeyAssignments: given[:1]},
+		"not a ref":  {Pair: stored.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "SN-1", Keeps: a}}},
+		"third side": {Pair: stored.Pair, Verdict: duplicates.VerdictDifferent, Reason: "r", KeyAssignments: []duplicates.KeyAssignment{{Line: "kl-aaaaaaaaaaaaaaaa", Keeps: "obj_3"}}},
+	}
+	for what, r := range rows {
+		p := duplicates.ExceptionsDoc{Type: "T", Rows: []duplicates.ExceptionRow{r}}.Check()
+		if len(p) != 1 || p[0].Code != duplicates.CodeAssignment {
+			t.Errorf("%s: %+v", what, p)
+		}
 	}
 }

@@ -3,7 +3,7 @@ package graph
 import "strings"
 
 // The order in which the values of one attribute of an object are chosen from, whoever chooses: a run that computes the object from its records (ingest.ObjectComputer) and a merge
-// of two objects that were decided to be one (duplicates.MergeJob) both ask OrderValues, so that the same values given in the same places are chosen in the same way (ADR-0148
+// of two objects that were decided to be one (the same run, ADR-0266) both ask OrderValues, so that the same values given in the same places are chosen in the same way (ADR-0148
 // decision 3, ADR-0264). The first value of the order is the one the object keeps.
 
 // ValueStep is the step of the order at which two values are told apart, in the order the steps are looked at.

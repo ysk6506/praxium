@@ -205,11 +205,6 @@ func (s *Store) Decide(ctx context.Context, kg graph.KGID, typeID string, a, b g
 	a, b = duplicates.Pair(a, b)
 	id := duplicates.CandidateID(typeID, a, b)
 	err := s.pool.Tx(ctx, pgconn.RoleApplier, false, func(tx *sql.Tx) error {
-		// how far the apply of the decision before was says nothing of this one: it goes with the change of the decision, so no read sees the new decision as applied
-		if _, e := tx.ExecContext(ctx, `DELETE FROM dup_apply a WHERE a.kg_id = $1 AND a.obj_a = $2 AND a.obj_b = $3
-			AND EXISTS (SELECT 1 FROM dup_candidate c WHERE c.kg_id = a.kg_id AND c.candidate_id = $4 AND c.decision <> $5)`, kg.String(), a.String(), b.String(), id, decision); e != nil {
-			return e
-		}
 		if decision == "" {
 			if _, e := tx.ExecContext(ctx, `DELETE FROM dup_candidate WHERE kg_id = $1 AND candidate_id = $2 AND verdict = 'none'`, kg.String(), id); e != nil {
 				return e

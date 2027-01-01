@@ -362,27 +362,3 @@ func (d ExceptionsDoc) Without(a, b string) ExceptionsDoc {
 	}
 	return out.Normalize()
 }
-
-// SurvivorOf is the object of the pair that stays when the two are merged: the one the row names, else the one that was made first (made, a function that says
-// the change number an object was first seen at), else the smaller id. R is the other one.
-func (r ExceptionRow) SurvivorOf(made func(id string) int64) (survivor, absorbed string) {
-	if len(r.Pair) != 2 {
-		return "", ""
-	}
-	a, b := r.Pair[0], r.Pair[1]
-	switch {
-	case r.Survivor == a:
-		return a, b
-	case r.Survivor == b:
-		return b, a
-	}
-	if made != nil {
-		if ma, mb := made(a), made(b); ma != mb && ma != 0 && mb != 0 {
-			if mb < ma {
-				return b, a
-			}
-			return a, b
-		}
-	}
-	return a, b
-}

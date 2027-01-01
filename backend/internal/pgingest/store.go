@@ -42,6 +42,9 @@ type Store struct {
 	pool *pgconn.Pool
 	// identSeen is the hook the tests of the identification watch its statements by (see identObserver); it is nil in the code that runs.
 	identSeen identObserver
+	// identFollowed is the check of the tests on the records a range leaves out of the marking and the widening (identify_quiet.go): it is told, in the transaction of
+	// the unit, the range and the records that were followed. It is nil in the code that runs.
+	identFollowed identFollowed
 	// expTest is the hook the tests of the expansion use (expand.go); it is nil in the code that runs.
 	expTest *expHook
 	// rcpSeen is the hook the tests of the computation of the objects watch its statements by; it is nil in the code that runs.

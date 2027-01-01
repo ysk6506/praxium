@@ -149,17 +149,27 @@ func (r *identRun) goneRange(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// followRange marks what the changed keys of the records of the range (lo, hi] reach and adds the records that share a key with them, for the ones that reach anything
-// (identify_quiet.go).
+// identFollowed is a hook of the tests (Store.identFollowed).
+type identFollowed func(ctx context.Context, r *identRun, tx *sql.Tx, lo, hi int64, rids string) error
+
+// followRange follows the records of the range (lo, hi] that may reach something (identify_quiet.go).
 func (r *identRun) followRange(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	// a KG that keeps nothing has nothing to reach
 	if stored, err := r.hasStored(ctx, tx); !stored || err != nil {
 		return err
 	}
 	rids, err := r.loud(ctx, tx, lo, hi)
-	if err != nil || rids == "{}" {
+	if err == nil && rids != "{}" {
+		err = r.follow(ctx, tx, rids)
+	}
+	if err != nil || r.followed == nil {
 		return err
 	}
+	return r.followed(ctx, r, tx, lo, hi, rids)
+}
+
+// follow marks what the changed keys of the records (an array of their numbers) reach and adds the records that share a key with them.
+func (r *identRun) follow(ctx context.Context, tx *sql.Tx, rids string) error {
 	// the marks come first: the widening leaves out the pairs they say join nothing
 	if err := r.shaken(ctx, tx, rids); err != nil {
 		return err
