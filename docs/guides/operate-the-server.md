@@ -637,7 +637,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 결정을 저장할 때 서로 모순되면 `422`로 거절해요. 응답의 문제에 코드와 고치는 법이 있어요. `identity_exceptions.row.already_same`은 다른 결정으로 이미 한 객체라 정할 것이 없다는 뜻, `identity_exceptions.row.merged_twice`는 이미 다른 객체에 흡수된 객체를 또 흡수시킨다는 뜻, `identity_exceptions.row.contradiction`은 `same` 결정들로 한 객체가 된 둘을 `different`로 정한다는 뜻이에요.
 
-**무엇이 어디에 남나.** 감사 기록은 사람의 결정을 남겨요. 결정이나 되돌리기를 제출하면 `duplicate_decision_proposed`, 서버가 그 결정을 적용하면 `duplicate_decision_applied`예요. 객체가 실제로 합쳐지고 나뉜 일은 식별 이력에 남아요. 레코드 때문에 합쳐진 것은 사람이 한 일이 아니라서 감사 기록에 없고 식별 이력에서 찾아요.
+**무엇이 어디에 남나.** 감사 로그는 사람의 결정을 남겨요. 결정이나 리버트를 제출하면 `duplicate_decision_proposed`, 서버가 그 결정을 적용하면 `duplicate_decision_applied`예요. 객체가 실제로 합쳐지고 나뉜 일은 식별 이력에 남아요. 레코드 때문에 합쳐진 것은 사람이 한 일이 아니라서 감사 로그에 없고 식별 이력에서 찾아요.
 
 식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
 
@@ -646,7 +646,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 | `cause` | 뜻 |
 |---|---|
 | `record` | 레코드가 두 객체의 키를 함께 주어 합쳐졌거나, 더는 주지 않아 나뉘었어요 |
-| `decision` | 사람의 결정(같다, 다르다)으로 합쳐지거나 나뉘었어요. 결정을 만들거나 바꾸거나 거둔 것이 닿은 일이면 레코드도 함께 바뀌었어도 이 값이에요 |
+| `decision` | 사람의 결정(같다, 다르다)으로 합쳐지거나 나뉘었어요. 결정을 만들거나 바꾸거나 회수한 것이 닿은 일이면 레코드도 함께 바뀌었어도 이 값이에요 |
 | `parent_merge` | 부모가 합쳐지거나 나뉘어서 키가 같은 자식도 따라 합쳐지거나 나뉘었어요 |
 | `redirect` | 분리한 뒤 흡수됐던 ID 대신 다른 ID를 쓰게 되어, 옛 ID로 읽어도 지금 객체로 답하도록 남긴 안내예요. 되돌릴 수 없어요(`revertible: false`) |
 | `upgrade` | 업그레이드 뒤의 첫 계산이 앞 릴리스와 다르게 합치거나 나눴어요 |
@@ -672,7 +672,7 @@ curl -sS -g -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/k
   "absorbed_keys": [ { "scheme": "is.bmc_mac", "value": "02:00:5e:10:00:01" } ] }
 ```
 
-**되돌리기.** 잘못 합쳐진 것은 그 `merge` 사건에 `POST .../identity-events/{event_id}:revert`를 보내요. 두 객체를 `different`로 정하는 제안이 생기고, 승인하면 레코드에서 다시 계산해요. 식별 이력은 되감지 않고 분리 사건이 새로 남아요.
+**리버트.** 잘못 합쳐진 것은 그 `merge` 사건에 `POST .../identity-events/{event_id}:revert`를 보내요. 두 객체를 `different`로 정하는 제안이 생기고, 승인하면 레코드에서 다시 계산해요. 식별 이력은 되감지 않고 분리 사건이 새로 남아요.
 
 **되돌려도 한쪽이 돌아오지 않는 경우.** 두 객체를 이어 주던 레코드는 분리한 뒤 한쪽에만 남아요. 다른 쪽에 남길 레코드가 그 이어 주던 레코드뿐이었다면 그쪽 객체는 되살아나지 않아요. 그쪽의 키만 주는 레코드가 들어오면(이어 주던 레코드가 그렇게 바뀌어 다시 오거나, 다른 레코드가 오면) 되살아나요.
 

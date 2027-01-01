@@ -97,7 +97,7 @@ POST /v1/kgs/main/queries:paths
 | `/kgs/{kg}/pending-values` | GET | 연결할 대상이 없어 기한 안에 대기 중인 값(`feed_id`, `natural_key`, `attribute`, `received_at`, `expires_at`). 필터링: `feed_id`, `object_type` | 읽기(피드의 소속) | - | pipeline 3 |
 | `/kgs/{kg}/completeness-declarations` | GET | 피드의 완전성 선언과 현재 상태(`declared_scope`, `expected_count`, `received_count`, `state`: `active`, `suspended`, `suspended_reason`). 불일치가 임계값을 넘으면 자동으로 중단돼요. 선언을 수정하는 경로는 피드의 정의 항목이에요 | 읽기 | - | pipeline 3 |
 
-감사 기록은 사람의 결정(결정과 되돌리기의 제출, 적용)을 남기고, 객체가 합쳐지고 나뉜 일은 식별 이력이 남겨요. `cause`의 뜻과 거르는 예, 되돌리기의 한계는 [서버 운영하기](../guides/operate-the-server.md)의 "식별 이력 읽기"에 있어요.
+감사 로그는 사람의 결정(결정과 리버트의 제출, 적용)을 남기고, 객체가 합쳐지고 나뉜 일은 식별 이력이 남겨요. `cause`의 뜻과 거르는 예, 리버트의 한계는 [서버 운영하기](../guides/operate-the-server.md)의 "식별 이력 읽기"에 있어요.
 
 재수집은 삭제를 생성하지 않아요. 기대와 대조는 기대 조건(`/v1/expectations`, 정의의 항목)과 다른 자원이에요. 이웃으로 전파되는 것의 확인은 같은 변경 번호를 `min_seq`로 지정해 조회해요.
 
