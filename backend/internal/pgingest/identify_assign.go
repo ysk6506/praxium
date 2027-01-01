@@ -45,11 +45,12 @@ func unbanned(label, ref string) string {
 	return "(SELECT true FROM {ban} b WHERE b.round_no = {R} AND b.label = " + label + " AND b.ref = " + ref + " LIMIT 1) IS NULL"
 }
 
-// bansSQL and rootsSQL put in what the decisions say (ingest.DecisionMarks): the labels $1 and the ids $2, pair by pair. The bans come first.
-const (
+// bansSQL and rootsSQL put in what the decisions say (ingest.DecisionMarks): the labels $1 and the ids $2, pair by pair. The bans come first: a candidate of the first
+// rank is not an object its group is kept from either, as the identification has it (decisionMarkSteps).
+var (
 	bansSQL  = "INSERT INTO {ban} (round_no, label, ref) SELECT DISTINCT {R}, t.label, t.ref FROM unnest($1::text::bigint[], $2::text::text[]) t(label, ref)"
 	rootsSQL = "INSERT INTO {cand} (round_no, rank, label, ref, from_seq) SELECT DISTINCT {R}, 1, t.label, t.ref, o.seq_from FROM unnest($1::text::bigint[], $2::text::text[]) t(label, ref) " +
-		"JOIN {obj} o ON o.ref = t.ref"
+		"JOIN {obj} o ON o.ref = t.ref WHERE " + unbanned("t.label", "t.ref")
 )
 
 // candidateSQL are the candidates of the ranks after the first of the groups of a page.
