@@ -69,7 +69,7 @@ func TestAudAnApplyTellsWhoChangedWhichItemsAndWhichFields(t *testing.T) {
 	}
 }
 
-// [REQ-164] [REQ-1680]
+// [REQ-164] [REQ-1680] [REQ-1682]
 func TestAudNoValueIsTold(t *testing.T) {
 	r := newRig(t)
 	tp := &tape{}
@@ -150,5 +150,13 @@ func TestAudALongChangeNamesAtMostTheLimitAndCountsTheRest(t *testing.T) {
 	}
 	if keys := changedKeys(json.RawMessage(`[1]`), json.RawMessage(`[2]`)); !reflect.DeepEqual(keys, []string{"(document)"}) {
 		t.Errorf("a document that is not an object: %v", keys)
+	}
+}
+
+// [REQ-1682]
+func TestAudAChangedFieldIsNamedAtMostThreeLevelsDeep(t *testing.T) {
+	got := changedKeys(json.RawMessage(`{"a":{"b":{"c":{"d":1}}}}`), json.RawMessage(`{"a":{"b":{"c":{"d":2}}}}`))
+	if want := []string{"a.b.c"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the fields that changed: %v, want %v", got, want)
 	}
 }
