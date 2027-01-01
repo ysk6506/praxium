@@ -110,13 +110,12 @@ func ipsServers(e *ipcEnv) []string {
 	return out
 }
 
-// The known limit: the server that one source knows by its address and one by its maker and serial are two objects when each run came
-// alone; a later row that has both says they are one, and only a merge could make them one. In one run the three files make one object.
-// The later row does not merge them, and the run does not fail: this test is the record of that, so a change that merges (or that breaks
-// the rest) is seen.
+// The server that one source knows by its address and one by its maker and serial are two objects when each run came alone; a later row that has both gives the two
+// keys together, no strong key of one method has two values, and so the records make them one (ADR-0266 decision 2), as one run of the three files does. The history
+// tells the merge, which a decision of different takes back.
 //
 // [REQ-636]
-func TestIpsAKnownLimitARowThatConnectsTwoObjectsTheEarlierRunsMadeApartDoesNotMergeThemWhileOneRunOfTheSameFilesMakesOne(t *testing.T) {
+func TestIpsARowThatConnectsTwoObjectsTheEarlierRunsMadeApartMergesThemAsOneRunOfTheSameFilesDoes(t *testing.T) {
 	whole := ipcOpen(t)
 	ipcSucceeded(whole, ipsKnown(whole, "all", []string{ipsDsX, ipsDsY, ipsDsZ}, []string{ipsFeedX, ipsFeedY, ipsFeedZ}), ipsKnownFiles)
 	if got := ipsServers(whole); len(got) != 1 {
@@ -127,16 +126,59 @@ func TestIpsAKnownLimitARowThatConnectsTwoObjectsTheEarlierRunsMadeApartDoesNotM
 	x := ipsKnown(split, "x", []string{ipsDsX}, []string{ipsFeedX})
 	y := ipsKnown(split, "y", []string{ipsDsY}, []string{ipsFeedY})
 	z := ipsKnown(split, "z", []string{ipsDsZ}, []string{ipsFeedZ})
+	// a run reads by the definitions of every source of the KG, as the server gives them to it
+	ipsTogether(split, x, y, z)
 	ipcSucceeded(split, x, ipcFiles{"ds_x": ipsKnownFiles["ds_x"]})
 	ipcSucceeded(split, y, ipcFiles{"ds_y": ipsKnownFiles["ds_y"]}, ingest.GuardFirstApply)
 	if got := ipsServers(split); len(got) != 2 {
 		t.Fatalf("the two files that share nothing made the servers %v, wanted two", got)
 	}
 	res := ipcRun(split, z, ipcFiles{"ds_z": ipsKnownFiles["ds_z"]}, ingest.GuardFirstApply)
-	if res.End.Stage != ingest.RunSucceeded || ipcProblems(res.Report) != "identity_conflict=1" {
-		t.Errorf("the third run ended as %s with the problems %s, wanted a success that tells one identity conflict", res.End.Stage, ipcProblems(res.Report))
+	// the two sources name the server differently, which the values tell
+	if res.End.Stage != ingest.RunSucceeded || ipcProblems(res.Report) != "source_conflict=1" {
+		t.Errorf("the third run ended as %s with the problems %s, wanted a success that tells one source conflict", res.End.Stage, ipcProblems(res.Report))
 	}
-	if got := ipsServers(split); len(got) != 2 {
-		t.Errorf("after the row that has both keys the servers are %v: the known limit is that they are still two", got)
+	if got := ipsServers(split); len(got) != 1 {
+		t.Errorf("after the row that has both keys the servers are %v, wanted one", got)
 	}
+	if got := ipsMergeCauses(split); got != "record" {
+		t.Errorf("the merges of the history have the causes %q, wanted the one the records made", got)
+	}
+}
+
+// ipsTogether gives each of the sources the bundle of the plans of all of them.
+func ipsTogether(e *ipcEnv, sources ...*ipcSource) {
+	e.t.Helper()
+	plans := map[int64]*ingest.Plan{}
+	for _, s := range sources {
+		plans[s.ref.SrcNo] = s.plan
+	}
+	bundle, err := ingest.NewPlanBundle(plans)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, s := range sources {
+		s.bundle = bundle
+	}
+}
+
+// ipsMergeCauses are the causes of the merges of the history of the KG, sorted.
+func ipsMergeCauses(e *ipcEnv) string {
+	e.t.Helper()
+	snap, err := e.pst.Snapshot(e.ctx, graph.ReadPoint{KG: e.kg.ID, Kind: graph.ReadLatest})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	events, err := snap.IdentityEvents(e.ctx)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var out []string
+	for _, ev := range events {
+		if ev.Kind == graph.EventMerge {
+			out = append(out, ev.Cause)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
