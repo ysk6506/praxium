@@ -303,7 +303,7 @@ func TestMvAnObjectThatIsSplitOffComesBackWithItsKeysAndTheOneThatStaysLosesTheV
 	mvWant(t, "the values of the one that stays", k.attrs(t, "A"), "A A")
 	mvWant(t, "the values of the one split off", k.attrs(t, "B"), "B B tb")
 	events := strings.Join(k.events(t), "; ")
-	if !strings.Contains(events, "split B>A  2") {
+	if !strings.Contains(events, "split B>A record 2") {
 		t.Errorf("the events: %s", events)
 	}
 }
