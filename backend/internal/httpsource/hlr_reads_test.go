@@ -38,7 +38,9 @@ func hlrEnds(t *testing.T, g *hsRig) []ingest.Completeness {
 	return ends
 }
 
-// The limit of a read counts the requests of all its steps, and what is missed at a deep step leaves the dataset of an earlier step complete.
+// [REQ-1458]
+// The limit of a read counts the requests of all its steps, and the judgement of a dataset carries on from the steps before it: what is missed at a
+// deep step leaves the dataset of an earlier step complete, and what is missed at an early step makes both what was seen.
 func TestHlrTheLimitAndTheJudgementOfAReadGoByItsSteps(t *testing.T) {
 	both := hlrSystemDS + `,` + hlrControllerDS
 	skip := func(doc string) string {
@@ -59,6 +61,13 @@ func TestHlrTheLimitAndTheJudgementOfAReadGoByItsSteps(t *testing.T) {
 	}
 	if deep[1].Complete {
 		t.Errorf("the dataset of the step that missed a resource: %+v", deep[1])
+	}
+
+	early := hlrEnds(t, hsNew(t, skip(hlrReadDoc("", both)), hlrWithout("/Systems/S2")))
+	for i, end := range early {
+		if end.Complete {
+			t.Errorf("dataset %d after a resource missed at the second step: %+v", i, end)
+		}
 	}
 }
 

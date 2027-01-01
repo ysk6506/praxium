@@ -239,21 +239,46 @@ func (rn *run) eachRecordOf(ctx context.Context, ds ingest.Dataset, sc *scan, ne
 		return nil
 	}
 	rn.inScan = true
-	for _, chunk := range rn.chunks(ds, sub.vals, size) {
-		if stop, err := rn.eachUnit(ctx, ds, sc, chunk, sub, add); err != nil || stop {
-			return err
+	return rn.eachUnitOf(ctx, ds, sc, sub, rn.chunks(ds, sub.vals, size), add)
+}
+
+// eachUnitOf reads a step for all the values of the step before. What the step itself did not see goes into the notes of the scan as it does for the step
+// of a dataset: a value of a batch with no record, and answers that are all without a record for more than three values (ADR-0117, for each step).
+func (rn *run) eachUnitOf(ctx context.Context, ds ingest.Dataset, sc, sub *scan, chunks [][]string, add func(it item, ctxOf map[string]any) bool) error {
+	k, records := newKid(ds), 0
+	counted := func(it item, ctxOf map[string]any) bool {
+		records++
+		k.matched(it)
+		return add(it, ctxOf)
+	}
+	for _, chunk := range chunks {
+		k.u = rn.stepUnit(ds, chunk, sub)
+		if stop, err := rn.eachUnit(ctx, ds, sc, k.u, counted); err != nil || stop {
+			return err // a unit that was cut is not judged: its other values may be in what was not read
 		}
+		k.unitEnded()
+	}
+	if k.unmatched > 0 {
+		sc.notes = append(sc.notes, strconv.Itoa(k.unmatched)+" values of a batch of the step "+stepName(ds)+" had no record in the answer, so what they have was not seen")
+	}
+	if values := sub.missed() + len(sub.vals); values > 3 && records == 0 {
+		sc.notes = append(sc.notes, "the answers of the step "+stepName(ds)+" to all "+strconv.Itoa(len(sub.vals))+" values were empty: check the rights or the path of the request")
 	}
 	return nil
 }
 
-// eachUnit reads ds for one chunk of the values of the step before, and gives its records to add. It says true when the records stop.
-func (rn *run) eachUnit(ctx context.Context, ds ingest.Dataset, sc *scan, chunk []string, sub *scan, add func(it item, ctxOf map[string]any) bool) (bool, error) {
+// stepUnit is the unit of one chunk of the values of the step before.
+func (rn *run) stepUnit(ds ingest.Dataset, chunk []string, sub *scan) *unit {
 	_, sep := rn.batchOf(ds)
 	u := &unit{names: sortedValueNames(ds), rows: decodeRows(chunk), batch: ds.Parent.Batch != nil, sep: sep, seen: map[string]bool{}}
 	if !u.batch {
 		u.ctx = unitCtx(u, sub.upOf[chunk[0]])
 	}
+	return u
+}
+
+// eachUnit reads ds for one unit, and gives its records to add. It says true when the records stop.
+func (rn *run) eachUnit(ctx context.Context, ds ingest.Dataset, sc *scan, u *unit, add func(it item, ctxOf map[string]any) bool) (bool, error) {
 	rn.unit = u
 	rn.usePager(ds)
 	unitScan := &scan{seen: map[string]struct{}{}}
@@ -277,8 +302,8 @@ func (rn *run) eachUnit(ctx context.Context, ds ingest.Dataset, sc *scan, chunk 
 // noteUpstream takes what the step before did not read into what the dataset that reads it says of its own completeness: values passed over
 // are what was not seen, and many of them make the read not complete (ADR-0117, for each step).
 func (rn *run) noteUpstream(sc *scan, ds ingest.Dataset, sub *scan) {
-	over := sub.invalid + sub.over
-	total := sub.invalid + len(sub.vals) + sub.total
+	over := sub.missed() + sub.over
+	total := sub.missed() + len(sub.vals) + sub.total
 	sc.notes = append(sc.notes, sub.notes...)
 	sc.over += over
 	sc.total += total
