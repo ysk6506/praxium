@@ -253,7 +253,8 @@ func (r *identRun) candidates(ctx context.Context, tx *sql.Tx) error {
 	steps = append(steps,
 		unitStep{what: "see which objects the run reads the whole of", query: "WITH {feeds}, " + pl + ", " + checkObjectsSQL()},
 		unitStep{what: "leave the candidates that are not read whole", query: dropPartialSQL},
-		unitStep{what: "give the groups of the objects that are not computed their ids", query: "WITH " + pl + fixedSQL()})
+		unitStep{what: "give the groups of the objects that are not computed their ids", query: "WITH " + pl + fixedSQL()},
+		unitStep{what: "give the groups the ids an earlier round made with the same key", query: boundBeforeSQL})
 	if err := r.runAll(ctx, tx, steps, st.Cur, hi); err != nil {
 		return err
 	}

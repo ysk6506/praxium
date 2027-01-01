@@ -214,3 +214,21 @@ func TestIdentityChildNameTieIsTheSameRule(t *testing.T) {
 	w.eventsStay("one processor")
 	w.rebuilt("fresh", "src_a", "src_b", "src_c")
 }
+
+// A record that comes later gives the keys of two servers that have a processor each in one socket: the servers are one, and so are the processors, as a KG built from
+// nothing makes them. Either side may be the one whose record changed.
+//
+// [REQ-2048] [REQ-2058]
+func TestIdentityARecordThatMergesTwoServersMergesTheirProcessors(t *testing.T) {
+	for _, changed := range []struct{ record, keys string }{{"b/1", "S1 U1"}, {"a/1", "S1 U1"}} {
+		t.Run(changed.record, func(t *testing.T) {
+			w := idwPair(t)
+			w.cpu("c/1", "S1", "0")
+			w.cpu("c/2", "U1", "0")
+			w.cpusAre("a processor on each", "S1#0: c/1", "U1#0: c/2")
+			w.server(changed.record, changed.keys)
+			w.are("one server", "S1: a/1 b/1")
+			w.cpusAre("one processor", "S1#0: c/1 c/2")
+		})
+	}
+}

@@ -32,6 +32,13 @@ const movedSQL = "WITH {feeds} INSERT INTO {xkey} (kind, key_no, key_hash) SELEC
 	"OR EXISTS (SELECT 1 FROM {link} l WHERE l.dst = x.target_no AND l.type_no = ANY({ctxlinks}))) " +
 	"ON CONFLICT DO NOTHING"
 
+// linkedSQL writes under xkGone the objects that a record of a range gives keys of two or more of: the two may be one with this run, and what stands on the one that goes
+// is then identified with what stands on the other, as a KG built from nothing identifies them. Only objects of a type that may be a parent are written.
+const linkedSQL = "WITH l AS (SELECT DISTINCT c.rid, k.feed_no, o.obj_no FROM {rec} c JOIN {key} k ON k.rid = c.rid JOIN {okey} x ON x.type_no = k.type_no AND x.ctx_no = 0 " +
+	"AND x.sig_hash = k.sig_hash JOIN {obj} o ON o.obj_no = x.obj_no AND o.retired_seq IS NULL WHERE c.rid > $1 AND c.rid <= $2 AND k.anc_types IS NULL AND o.type_no = ANY({parents})), " +
+	"two AS (SELECT rid, feed_no FROM l GROUP BY rid, feed_no HAVING count(*) > 1) " +
+	"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT DISTINCT {XG}::smallint, l.obj_no, ''::bytea FROM l JOIN two ON two.rid = l.rid AND two.feed_no = l.feed_no ON CONFLICT DO NOTHING"
+
 // downSQL writes under xkGone what has an object of xkGone for a parent, and so on: by the keys of the index (the first context) and by the links the contexts make
 // (every context).
 const downSQL = "WITH RECURSIVE down(obj_no) AS (SELECT key_no FROM {xkey} WHERE kind = {XG} UNION SELECT s.obj_no FROM down d CROSS JOIN LATERAL (" +
@@ -139,6 +146,10 @@ func (r *identRun) goneRange(ctx context.Context, tx *sql.Tx) error {
 	hi := st.Cur + int64(st.Size)
 	n, err := r.exec(ctx, tx, "find the objects the records moved away from", r.goneQuery(movedSQL), st.Cur, hi)
 	if err != nil {
+		return err
+	}
+	st.Lost += n
+	if n, err = r.exec(ctx, tx, "find the objects that one record gives keys of", r.goneQuery(linkedSQL), st.Cur, hi); err != nil {
 		return err
 	}
 	st.Lost += n

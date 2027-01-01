@@ -70,6 +70,12 @@ func candidateSQL() []string {
 	}
 }
 
+// boundBeforeSQL gives a group of a page the id of a key that a group of an earlier round of the run took with the same key: a record whose parent is found only after
+// its parent's records were computed is the object the key made, not another one (ADR-0266 decision 2). A child of a parent that another went into comes to this.
+var boundBeforeSQL = "WITH f AS (SELECT DISTINCT ON (k.label) k.label, k.ref FROM {gkey} k WHERE " + pageOf("k") + " AND k.ref IS NOT NULL AND k.ctx AND " +
+	"(SELECT true FROM {group} t JOIN {gkey} e ON e.round_no = t.round_no AND e.label = t.label AND e.ref = t.ref WHERE t.ref = k.ref AND t.round_no < {R} LIMIT 1) IS NOT NULL " +
+	"AND " + unbanned("k.label", "k.ref") + " ORDER BY k.label, k.ord, k.sig) UPDATE {group} g SET ref = f.ref FROM f WHERE " + pageOf("g") + " AND g.label = f.label AND g.ref IS NULL"
+
 // groupOfCand joins a candidate (alias c) with its group (alias g), by the index of the groups.
 const groupOfCand = " CROSS JOIN LATERAL (SELECT x.ord, x.sig, x.ref FROM {group} x WHERE x.round_no = c.round_no AND x.label = c.label LIMIT 1) g "
 
