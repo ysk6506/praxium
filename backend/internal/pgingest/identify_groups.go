@@ -234,12 +234,16 @@ func anyRank(alias string) string {
 }
 
 // fixedSQL gives a group whose key finds an object that is not for the ranks to give it: one the run does not read the whole of (the records that keep it are not
-// computed), one that no record may make (the index alone says what it is) and one this run made in a round before.
+// computed), one that no record may make (the index alone says what it is), one this run made in a round before and one a round before gave to a group with that key (a
+// key through a parent is ready rounds after the other keys of its object, and no rank gives an id twice).
 func fixedSQL() string {
 	return ", f AS (SELECT DISTINCT ON (s.label) s.label, o.ref FROM ps s CROSS JOIN LATERAL (" +
 		"SELECT n.ref, 0::bigint AS seq FROM {newobj} n WHERE n.obj_no = s.found_no " +
 		"UNION ALL SELECT x.ref, x.seq_from FROM {obj} x WHERE x.obj_no = s.found_no AND x.retired_seq IS NULL AND (SELECT true FROM {xkey} z WHERE z.kind = ANY('{" +
-		expNum(kindPartial) + "," + expNum(kindBare) + "}'::smallint[]) AND z.key_no = x.obj_no LIMIT 1) IS NOT NULL LIMIT 1) o " +
+		expNum(kindPartial) + "," + expNum(kindBare) + "}'::smallint[]) AND z.key_no = x.obj_no LIMIT 1) IS NOT NULL " +
+		"UNION ALL SELECT x.ref, x.seq_from FROM {obj} x WHERE x.obj_no = s.found_no AND (SELECT true FROM {group} t CROSS JOIN LATERAL (SELECT 1 FROM {gkey} e " +
+		"WHERE e.round_no = t.round_no AND e.label = t.label AND e.type_no = s.type_no AND e.ctx_no = s.ctx_no AND e.sig = s.sig_hash LIMIT 1) e " +
+		"WHERE t.ref = x.ref AND t.round_no < {R} LIMIT 1) IS NOT NULL LIMIT 1) o " +
 		"WHERE s.found_no IS NOT NULL AND " + unbanned("s.label", "o.ref") + " ORDER BY s.label, o.seq, o.ref) " +
 		"UPDATE {group} g SET ref = f.ref FROM f WHERE " + pageOf("g") + " AND g.label = f.label"
 }
