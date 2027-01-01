@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { findRoot } from "../common";
 import { miniRepo } from "../test-support/mini-repo";
-import { plannedRequirements, report, run } from "./traceability";
+import { main, plannedRequirements, report, run } from "./traceability";
 
 const REAL = findRoot();
 const read = (file: string) => readFileSync(path.join(REAL, file), "utf8");
@@ -47,6 +47,36 @@ describe("planned requirements in the traceability check [REQ-023] [REQ-025]", (
     const root = repo(PLANNED, { ...ADR, "tests/spec/b.test.ts": SPEC("b [REQ-002]") });
     expect(run(root).map((v) => v.code)).toEqual(["TRACE006"]);
     expect(report(root).planned).toEqual([]);
+  });
+});
+
+describe("the traceability gaps that fail the check [REQ-023] [REQ-025] (ADR-0268)", () => {
+  // main() looks for the root of a repository, which has a package.json.
+  const PKG = { "package.json": "{}\n" };
+  const verdict = (root: string) => {
+    const lines: string[] = [];
+    const code = main(["--root", root], (l) => lines.push(l));
+    return { code, text: lines.join("\n") };
+  };
+
+  test.each([
+    ["TRACE001", () => repo("later", { ...ADR, ...PKG })],
+    [
+      "TRACE006",
+      () => repo(PLANNED, { ...ADR, ...PKG, "tests/spec/b.test.ts": SPEC("b [REQ-002]") }),
+    ],
+  ])("%s is a failure of the run, not a NOTE", (id, make) => {
+    const { code, text } = verdict(make());
+    expect(code).toBe(1);
+    expect(text).toContain("FAIL traceability: 1 violation(s)");
+    expect(text).toContain(id);
+    expect(text).not.toContain("NOTE ");
+  });
+
+  test("a planned requirement without a test still passes", () => {
+    const { code, text } = verdict(repo(PLANNED, { ...ADR, ...PKG }));
+    expect(code).toBe(0);
+    expect(text).toContain("OK   traceability");
   });
 });
 

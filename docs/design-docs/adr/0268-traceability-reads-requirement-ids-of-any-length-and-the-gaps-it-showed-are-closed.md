@@ -3,12 +3,16 @@ title: ADR-0268 요구-시험 추적 검사는 네 자리 번호도 읽고, 그�
 kind: decision
 status: active
 enforced_by:
+  - harness/src/advisory.test.ts
   - harness/src/checks/traceability.test.ts
   - harness/src/checks/go-traceability.test.ts
   - harness/src/checks/doc-claims.test.ts
   - backend/internal/httpsource/hlr_missed_test.go
   - backend/cmd/praxium/restoutside_test.go
 touches_protected:
+  - harness/src/advisory.ts
+  - harness/src/advisory.test.ts
+  - docs/design-docs/adr/0169-fast-mode-notices-instead-of-failures-and-the-test-lock-off.md
   - harness/src/checks/traceability.ts
   - harness/src/checks/go-test-units.ts
   - harness/src/checks/doc-claims.ts
@@ -23,11 +27,16 @@ touches_protected:
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-query-api.md
 updates_docs:
+  - AGENTS.md
+  - docs/design-docs/harness-guide.md
   - docs/product-specs/requirements-ingestion.md
   - docs/product-specs/requirements-model-storage.md
   - docs/product-specs/requirements-operations.md
   - docs/product-specs/requirements-query-api.md
-decision_hash: aaead2d56b362dee
+amends:
+  - adr: "0169"
+    what: 결정 4 가운데 TRACE001, TRACE006, TRACE007을 다시 실패로 올림(나머지 TRACE는 알림 그대로)
+decision_hash: d10bc0fa0f6fdec7
 ---
 # ADR-0268 요구-시험 추적 검사는 네 자리 번호도 읽고, 그래서 드러난 빈 곳과 겹친 번호와 결함을 고친다
 
@@ -75,6 +84,11 @@ decision_hash: aaead2d56b362dee
    - 시험이 없던 2개(`TRACE001`): REQ-232는 "일부 구현"이다. 변경 알림의 `volatile_written`과 링크의 `volatile` 거절은 있는 시험에 표시를 달았고, 충족 표시는 코드가 없어 남았다. REQ-484는 있는 시험 두 개에 표시를 달고, "지금 값은 `full_read`뿐"이라는 낡은 말을 지금의 네 값으로 고쳤다.
    - 시험에 이어지지 않던 주석 표시(`TRACE007`): 그 단언이 있는 시험 함수의 설명 주석으로 옮겼다. 다른 시험이 이미 잇는 번호(REQ-173, 1940)는 대괄호만 뺐다.
 
+8. `TRACE001`(시험 없는 요구), `TRACE006`(시험이 가리키는 `예정`), `TRACE007`(아무것도 잇지 않는 표시)은 알림이 아니라 실패다(ADR-0169 결정 4를 이만큼 되돌린다). `advisory.ts`에서 `TRACE` 묶음을 빼고 알림으로 남기는 `TRACE002`~`TRACE005`만 하나씩 적는다.
+   - 이유: 알림은 CI를 막지 않아서 그대로 두면 다시 쌓인다. 알림이 0개인 지금 올리면 한꺼번에 치울 것이 없다.
+   - 규칙: 새 요구와 그 요구를 확인하는 시험은 같은 변경에 넣는다. 아직 만들지 않은 요구는 `예정` 표시를 달면 지금처럼 시험 없이 통과하고, 일부라도 만들어 시험이 가리키면 "일부 구현"이나 "구현"으로 바꾼다.
+   - `advisory.test.ts`와 `traceability.test.ts`가 세 가지가 `NOTE`가 아니라 실패이고 `예정` 행은 통과함을 확인한다.
+
 ## 이유
 
 - 번호의 자릿수를 정하지 않으면 다음에 자릿수가 늘어도 같은 일이 생기지 않는다.
@@ -88,6 +102,6 @@ decision_hash: aaead2d56b362dee
 
 ## 결과
 
-- 네 자리 요구에 시험이 없으면 이제 알린다(빠른 모드에서는 ADR-0169에 따라 알림이다).
+- 네 자리 요구에도 시험이 없으면 실패한다(결정 8). 시험 없이 요구만 먼저 적는 변경은 `예정` 표시를 달아야 CI를 지난다.
 - 이 결정 뒤의 추적 검사에는 알림이 없다.
 - 남은 것(요구 행에 적혀 있다): 충족 표시(REQ-232, ADR-0015), 표준 모델에 점대점과 인자 값 적기(REQ-423, 424, 436), 별칭마다의 버전과 거절(REQ-262), 규모 검증의 질의 지연(REQ-618).

@@ -4,7 +4,7 @@
  */
 
 /** Every code of these families is a notice. */
-const ADVISORY_FAMILIES: readonly string[] = ["COV", "GOCOV", "TRACE"];
+const ADVISORY_FAMILIES: readonly string[] = ["COV", "GOCOV"];
 
 /** Single codes that are notices. */
 const ADVISORY_CODES: ReadonlySet<string> = new Set([
@@ -17,6 +17,11 @@ const ADVISORY_CODES: ReadonlySet<string> = new Set([
   "DOC080", // an ADR without a working enforced_by
   "DOC090", // a new ADR's updates_docs not edited in the same change
   "PROT002", // the ADR that authorizes a protected change is not sealed
+  // Traceability. TRACE001 (no test), TRACE006 (예정 but cited) and TRACE007 (a tag that links nothing) fail (ADR-0268).
+  "TRACE002", // a test cites an unknown requirement
+  "TRACE003", // a spec test without a requirement
+  "TRACE004", // a requirement id defined twice
+  "TRACE005", // a 예정 requirement cites an ADR that does not exist
 ]);
 
 export function isAdvisory(code: string): boolean {

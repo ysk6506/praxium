@@ -12,6 +12,16 @@ describe("notices instead of failures [REQ-020] (ADR-0169)", () => {
       expect(isAdvisory(code)).toBe(false);
   });
 
+  test("a requirement with no test, a stale 예정 and a tag that links nothing fail the run [REQ-023] (ADR-0268)", () => {
+    for (const code of ["TRACE001", "TRACE006", "TRACE007"]) {
+      expect(isAdvisory(code)).toBe(false);
+      const lines: string[] = [];
+      expect(finish("traceability", [v(code)], (l) => lines.push(l))).toBe(1);
+      expect(lines[0]).toBe("FAIL traceability: 1 violation(s)\n");
+      expect(lines.some((l) => l.startsWith("NOTE "))).toBe(false);
+    }
+  });
+
   test("a run with only notices passes and prints NOTE lines", () => {
     const lines: string[] = [];
     expect(finish("docs", [v("DOC010"), v("COV001")], (l) => lines.push(l))).toBe(0);
