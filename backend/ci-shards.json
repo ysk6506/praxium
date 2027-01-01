@@ -2,7 +2,7 @@
   "shards": ["s1", "s2", "s3", "s4", "s5", "s6"],
   "default": "s2",
   "packages": {
-    "cmd/praxium": { "shard": "s2", "seconds": 370 },
+    "cmd/praxium": { "shard": "s2", "seconds": 450 },
     "internal/access": { "shard": "s2", "seconds": 0 },
     "internal/alert": { "shard": "s3", "seconds": 0 },
     "internal/cli": { "shard": "s4", "seconds": 0.1 },
@@ -46,7 +46,7 @@
     "internal/pgcheck": { "shard": "s2", "seconds": 18.8 },
     "internal/pgconn": { "shard": "s3", "seconds": 20.8 },
     "internal/pgduplicates": { "shard": "s5", "seconds": 6.3 },
-    "internal/pgingest": { "shard": "s1", "seconds": 331 },
+    "internal/pgingest": { "shard": "s1", "seconds": 190 },
     "internal/pgobserve": { "shard": "s3", "seconds": 6.4 },
     "internal/pgschema": { "shard": "s2", "seconds": 3.3 },
     "internal/pgsource": { "shard": "s3", "seconds": 13.5 },
@@ -64,7 +64,7 @@
     "internal/xlsx": { "shard": "s4", "seconds": 11.5 }
   },
   "splits": {
-    "cmd/praxium": { "tests": "^Test(Spl|Cvg|M[prn]|Id|Dec|Tw)", "shard": "s6", "seconds": 480 },
-    "internal/pgingest": { "tests": "^Test(Idn|Exp|Grd|Dfi|Rpc|Mv)", "shard": "s4", "seconds": 378 }
+    "cmd/praxium": { "tests": "^Test(Spl|Cvg[^A]|M[prn]|Id|Dec)", "shard": "s6", "seconds": 520 },
+    "internal/pgingest": { "tests": "^Test(Idn|Exp|Grd|Dfi|Rpc|Mv)", "shard": "s4", "seconds": 341 }
   }
 }
