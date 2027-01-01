@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import YAML from "yaml";
 import { findRoot } from "../common";
-import { PACKAGE_TIME_LIMIT_MS } from "./go-cover";
+import { PACKAGE_TIME_LIMIT_MS, SHARD_EARLY_LIMIT_MS } from "./go-cover";
 import { TOOL_TIME_LIMIT_MS } from "./go-run";
 
 const real = (file: string): string => readFileSync(path.join(findRoot(), file), "utf8");
@@ -17,6 +17,10 @@ describe("what keeps the Go tests of the CI `go-test` shard jobs cheap (ADR-0249
   test("the limits are the ones of ADR-0165 and ADR-0166, for each shard now: 900 s for a shard, 840 s for a package [REQ-1685]", () => {
     expect(TOOL_TIME_LIMIT_MS).toBe(900 * 1000);
     expect(PACKAGE_TIME_LIMIT_MS).toBe(840 * 1000);
+  });
+
+  test("a shard fails before it reaches its limit, at 630 s [REQ-1685]", () => {
+    expect(SHARD_EARLY_LIMIT_MS).toBe(630 * 1000);
   });
 
   test("the job collects Go garbage at 4 times the live heap", () => {
