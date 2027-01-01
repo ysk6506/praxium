@@ -156,7 +156,7 @@ func TestAnUpgradeChangesNoHashOfAKGThatHasRows(t *testing.T) {
 	}
 }
 
-// [REQ-1601]
+// [REQ-1601] [REQ-1604]
 func TestAKGOfTheNewGenerationWithoutItsKeyFileIsRefusedAndNoNewKeyIsMade(t *testing.T) {
 	r := newHKRig(t, 40)
 	r.keeper.state[r.kg] = graph.HashKeyState{Gen: graph.HashKeyInstall}
@@ -231,7 +231,7 @@ func (l hkLister) ListKGs(context.Context) ([]graph.KG, error) { return l.kgs, n
 // A server that starts says in one line which KGs that have rows are still hashed with the fixed key and what to do; a KG that was moved, and a KG
 // with no row, are not in it, and nothing is said when there is none.
 //
-// [REQ-1601]
+// [REQ-1601] [REQ-1605]
 func TestAServerThatStartsNamesTheKGsStillHashedWithTheFixedKey(t *testing.T) {
 	r := newHKRig(t, 5)
 	r.keys.kgs = hkLister{kgs: []graph.KG{{ID: r.kg, Name: "main"}}}

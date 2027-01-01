@@ -15,7 +15,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
-// The audit of the entrance of a stream is one line for each caller, source and dataset for each minute (REQ-1303, ADR-0228). Every name starts with saud.
+// The audit of the entrance of a stream is one line for each caller, source and dataset for each minute (REQ-2084, ADR-0228). Every name starts with saud.
 
 type saudEnv struct {
 	*irEnv
@@ -51,7 +51,7 @@ func (e *saudEnv) lines() []access.AuditEntry {
 	return out
 }
 
-// [REQ-1303]
+// [REQ-2084]
 // A sender that posts every second leaves one audit line for each minute (the first is at the second 5 of its minute, so 55 requests), with how many requests it made and how many events they kept and passed over; the line is
 // written when the minute is over, by the next request of the sender or by the flush the server makes when it goes down, and a request that was refused leaves none.
 func TestSaudAMinuteOfPushesIsOneAuditLine(t *testing.T) {
@@ -89,7 +89,7 @@ func TestSaudAMinuteOfPushesIsOneAuditLine(t *testing.T) {
 	}
 }
 
-// [REQ-1303] [REQ-1304]
+// [REQ-2084] [REQ-2085]
 // A sender that posts once a second for ten minutes (600 requests) leaves one line for each minute it was in, not one for each request.
 func TestSaudTenMinutesOfPushesAreElevenLinesNotSixHundred(t *testing.T) {
 	_, e := saudServer(t)

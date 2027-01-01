@@ -65,7 +65,7 @@ func TestQscADescriptionWithQuotesBackslashesAndStatementsComesBackAsTheTextItWa
 
 // What PostgreSQL says of the functions and of the roles, asked of PostgreSQL and not read from the text of a statement.
 //
-// [REQ-573]
+// [REQ-573] [REQ-580]
 func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePublicAndNoRoleCanLogInOrMakeRoles(t *testing.T) {
 	w := qscOpen(t)
 	functions := `FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname ~ '^q_[0-9]+_'`
@@ -73,7 +73,7 @@ func TestQscEveryFunctionOfTheQuerySchemaHasAFixedSearchPathAndNoRightForThePubl
 		t.Fatalf("the query schemas have %d functions", n)
 	}
 	// The two graph functions are the exception, and they are held to the opposite: they run as their caller, with the search path of
-	// the caller, and they set none ([REQ-580]).
+	// the caller, and they set none (REQ-580).
 	graph := `p.proname IN ('reachable', 'shortest_path')`
 	for _, c := range []struct{ what, cond string }{
 		{"has no fixed search path", `NOT ` + graph + ` AND NOT COALESCE(p.proconfig @> ARRAY['search_path=pg_catalog, pg_temp'], false)`},

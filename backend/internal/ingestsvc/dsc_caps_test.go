@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
-// [REQ-485] [REQ-486] The capabilities of a dataset are worked out from the adapter and the settings of the dataset: it is read whole; after a cursor when it is
+// [REQ-485] [REQ-486] [REQ-484] The capabilities of a dataset are worked out from the adapter and the settings of the dataset: it is read whole; after a cursor when it is
 // incremental; with POST when it says post_reads. A file dataset has no cursor, and the capabilities no adapter has are named and not given.
 func TestDscCapabilitiesAreWorkedOutFromTheAdapterAndTheSettingsOfTheDataset(t *testing.T) {
 	inc := ingest.Dataset{ReceiveMode: "incremental", Incremental: &ingest.Incremental{Cursor: "updated_at"}}

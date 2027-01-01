@@ -17,7 +17,7 @@ func fpcMissing(d map[string]any) []string {
 	return ids
 }
 
-// [REQ-1841] A proposal of grade R3 says what it asks of the approvals and what is still missing, and an admin who is not an approver is refused with the reason and
+// [REQ-1841] [REQ-1855] A proposal of grade R3 says what it asks of the approvals and what is still missing, and an admin who is not an approver is refused with the reason and
 // told what to ask for.
 func TestFpcTheMissingApprovalsAreSaidInTheAnswerAndInTheRefusal(t *testing.T) {
 	e := fpcEnv(t)
@@ -51,7 +51,7 @@ func TestFpcTheMissingApprovalsAreSaidInTheAnswerAndInTheRefusal(t *testing.T) {
 	if st != 200 || !strings.Contains(miss["message"].(string), "admin") || !strings.Contains(miss["message"].(string), "approver") {
 		t.Fatalf("the sentence says what to do: %d %v", st, miss)
 	}
-	// [REQ-1855] the sentence says the rule the table has, in which the admin may approve as the third (as it is done below) and not one of the two only
+	// REQ-1855: the sentence says the rule the table has, in which the admin may approve as the third (as it is done below) and not one of the two only
 	if m := miss["message"].(string); !strings.Contains(m, "any one of the approvals (a later one too)") || strings.Contains(m, "one of the two") {
 		t.Fatalf("the sentence does not say the rule of the table: %s", m)
 	}

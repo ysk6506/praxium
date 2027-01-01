@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// [REQ-1863] The documents describe the routes there are. A route that ADR-0253 took away is named only where its history is told (the decision records and the release
+// The documents describe the routes there are. A route that ADR-0253 took away is named only where its history is told (the decision records and the release
 // notes); the guides, the design documents and the requirements say the route that does the job now. The words a client of an earlier release would still send are
 // answered with a fix by the server (movedRoutes), so a document has no need of them.
 var removedRouteWords = []struct {
@@ -22,6 +22,7 @@ var removedRouteWords = []struct {
 	{"a run or a trial named by its number", regexp.MustCompile(`(?:trial-ingests|sync-runs)/[0-9]+`)},
 }
 
+// [REQ-1863]
 func TestTheDocumentsNameNoRouteThatWasTakenAway(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	var checked int

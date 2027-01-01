@@ -253,6 +253,15 @@ describe("[REQ-1808] why a run ended and the lines it could not read", () => {
   });
 });
 
+describe("[REQ-1957] the numbers of a run report", () => {
+  it("says that they are of what this run looked at again and not totals of the KG", async () => {
+    api(["viewer", "editor"], run("succeeded", { report: report([dataset()]) }));
+    await show(<RunScreen id={"R-000007"} />);
+    expect(text()).toContain("이 실행이 다시 본 범위의 수이고 KG 전체의 합이 아닙니다");
+    expect(text()).toContain("레코드 문제 목록");
+  });
+});
+
 describe("[REQ-1812] the warnings of a run, as the server gives them", () => {
   const copyFailed = (cause: Record<string, unknown> | null, dataset: string | null = null) => ({
     code: "graph_copy_failed",

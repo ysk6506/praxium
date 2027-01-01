@@ -24,10 +24,11 @@ import { REQUIREMENTS, requirementLines } from "./requirement-files";
 import { lockedTestFiles, testApi } from "./test-units";
 import { loadTestsConfig } from "./testguard";
 
-const ROW_RE = /^\|\s*(REQ-\d{3})\s*\|/;
-const PLANNED_RE = /^\|\s*(REQ-\d{3})\s*\|\s*\*\*예정\((ADR-\d{4})\)\*\*/;
+// An id has three digits or more (REQ-001, REQ-1002) and is always read as a whole (ADR-0268).
+const ROW_RE = /^\|\s*(REQ-\d{3,})\s*\|/;
+const PLANNED_RE = /^\|\s*(REQ-\d{3,})\s*\|\s*\*\*예정\((ADR-\d{4})\)\*\*/;
 const ADR_DIR = "docs/design-docs/adr";
-const REF_RE = /REQ-\d{3}/g;
+const REF_RE = /\bREQ-\d{3,}\b/g;
 const LINKED_DIRS = ["tests/spec/"];
 
 export function requirementIds(root: string): { ids: string[]; violations: Violation[] } {

@@ -18,7 +18,7 @@ const (
 const smfWhy = "the standard model changed: a new version needs a decision record, an entry in model_changelog.json and only additions " +
 	"to the version before (ADR-0243, REQ-1550). Update smfModelVersion, smfHash and smfNumbering with it"
 
-// [REQ-1550]
+// [REQ-1550] [REQ-2080]
 // The embedded standard model has the frozen model_version, model hash and hash of its numbers.
 func TestSmfTheStandardModelKeepsTheVersionHashAndNumbersItHadForTheBeta(t *testing.T) {
 	reg, err := model.LoadStandard()

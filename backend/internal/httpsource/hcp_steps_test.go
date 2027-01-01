@@ -193,7 +193,7 @@ func TestHcpTheIdOfALinkGoesIntoThePathTheQueryAndTheBodyOfTheNextRequest(t *tes
 	}
 }
 
-// [REQ-1821] [REQ-1826]
+// [REQ-1821] [REQ-1826] [REQ-1829]
 // A value that has no transform and has a slash is not sent, as before, and the read says why in words that name the way out and never
 // hold the value; with the transform every value is read and the read is complete.
 func TestHcpALinkWithASlashIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {
@@ -216,7 +216,7 @@ func TestHcpALinkWithASlashIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {
 	}
 }
 
-// [REQ-1821]
+// [REQ-1821] [REQ-1829]
 // A value that still has an encoded slash, dot or backslash after its transform is not sent either, and the reason says how to mend it (decode it,
 // or take the part that is needed) without the value in it.
 func TestHcpAnEncodedSeparatorLeftAfterTheTransformIsNotSentAndTheReasonSaysWhatToDo(t *testing.T) {

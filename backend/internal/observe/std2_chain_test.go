@@ -9,6 +9,8 @@ import (
 // The questions of ADR-0243 C4 to C6, read by walking the links on a small synthetic world (all names are made up): the GPU from the
 // server to the model version, the software chain from the service to the source, and what an agent may do where.
 
+// [REQ-1555]
+// The AI model and the endpoint are walked from a GPU, with the job and its owner.
 func TestV2GpuEndToEndFromTheGpuToTheModelVersion(t *testing.T) {
 	s := newSynth(t)
 	srv := s.obj("PhysicalServer", "e2e-srv-01", nil, nil)
@@ -53,6 +55,8 @@ func TestV2GpuEndToEndFromTheGpuToTheModelVersion(t *testing.T) {
 	}
 }
 
+// [REQ-1554]
+// From a service to the repository, the packages and the place it runs.
 func TestV2SoftwareChainFromTheServiceToTheSource(t *testing.T) {
 	s := newSynth(t)
 	svc := s.obj("ApplicationService", "pay-svc", nil, nil)
@@ -89,6 +93,8 @@ func TestV2SoftwareChainFromTheServiceToTheSource(t *testing.T) {
 	s.want("the services that run an image", s.walk(img, "<DEPLOYS", "<REALIZED_BY"), "pay-svc")
 }
 
+// [REQ-1555]
+// An agent, its scope, its tools and the MCP server of a tool.
 func TestV2AgentScopesTellWhatAnAgentMayDoWhere(t *testing.T) {
 	s := newSynth(t)
 	srv := s.obj("PhysicalServer", "agent-srv-01", nil, nil)
@@ -115,6 +121,7 @@ func TestV2AgentScopesTellWhatAnAgentMayDoWhere(t *testing.T) {
 	}
 }
 
+// [REQ-1556]
 // The planning flow of ADR-0243 C7 from the request to the allocation, in one walk: request, investment, allotment, order, arrived
 // server, its GPU, the allocation and the job.
 func TestV2PlanningFromTheDemandRequestToTheAllocation(t *testing.T) {

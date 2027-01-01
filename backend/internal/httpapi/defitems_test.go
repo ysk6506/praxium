@@ -284,7 +284,7 @@ func TestDefinitionItemsTheConnectionNeedsBothAbilities(t *testing.T) {
 	}
 }
 
-// [REQ-1506] [REQ-440]
+// [REQ-1506] [REQ-440] [REQ-1855] [REQ-1864]
 // What the service refuses is answered with the code of the contract and the item it is about: the problems of a document with their place in the body, the
 // code and the params; a change of the connection by a caller without run_sources (403); an item that has a newer revision (412 with the tag it has); a name
 // that is taken (409); an item that is none (404); a store another praxium holds (503).
@@ -332,7 +332,7 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	if r.header.Get("ETag") != `"r5"` || r.json(t)["params"].(map[string]any)["current_etag"] != `"r5"` || r.json(t)["params"].(map[string]any)["item"] != 0.0 {
 		t.Errorf("the tag of a stale item: %v %s", r.header, r.body)
 	}
-	// [REQ-1864] changed_fields is what the service found between the revision the caller read and the current one, and it is left out when the service cannot
+	// REQ-1864: changed_fields is what the service found between the revision the caller read and the current one, and it is left out when the service cannot
 	// tell: an empty list would say that nothing changed
 	if _, told := r.json(t)["changed_fields"]; told {
 		t.Errorf("a stale item whose earlier revision is unknown has no changed_fields: %s", r.body)
@@ -347,7 +347,7 @@ func TestDefinitionItemsTheRefusalsNameTheItem(t *testing.T) {
 	if p := r.json(t)["params"].(map[string]any); p["ability"] != "run_sources" || p["item"] != 2.0 || p["required"].([]any)[0] != "operator" {
 		t.Errorf("the refusal of a connection change: %s", r.body)
 	}
-	// [REQ-1855] the refusal says what the caller holds and what to do, as every refusal for who the caller is does
+	// REQ-1855: the refusal says what the caller holds and what to do, as every refusal for who the caller is does
 	p := r.json(t)["params"].(map[string]any)
 	if held, _ := p["held_roles"].([]any); len(held) != 1 || held[0] != "editor" || !strings.Contains(p["message"].(string), "run_sources") || !strings.Contains(p["message"].(string), "auth") {
 		t.Errorf("the refusal of a connection change does not say what the caller holds and what is asked: %s", r.body)

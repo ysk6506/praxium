@@ -169,6 +169,8 @@ func (w *secWorld) allowing(a, b graph.ObjectID) []string {
 	return out
 }
 
+// [REQ-1561]
+// Device rules, a cloud security group and a Kubernetes network policy are asked the same way.
 func TestV2SecurityRuleThatLetsServiceAReachServiceB(t *testing.T) {
 	w := newSecWorld(t)
 	w.want("the rule from A to B on the device and in the cloud", w.allowing(w.svcA, w.svcB), "rule-allow-ab", "sg-b-r1")
@@ -195,6 +197,8 @@ func (w *secWorld) expand(rule graph.ObjectID) []string {
 	return union(out)
 }
 
+// [REQ-1561]
+// The rules that lose their target with a server.
 func TestV2SecurityRulesThatLoseTheirTargetWhenAServerIsTakenAway(t *testing.T) {
 	w := newSecWorld(t)
 	addrOf := func(vm graph.ObjectID) map[string]bool { return set(w.walk(vm, "<PART_OF", "<ASSIGNED_TO")) }
@@ -234,6 +238,8 @@ func (w *secWorld) reverse(id graph.ObjectID) string {
 	return ""
 }
 
+// [REQ-1562]
+// The content of rules and objects.
 func TestV2SecurityObjectsAreConfidentialAndNamedWithoutTheirContent(t *testing.T) {
 	s := newSynth(t)
 	for _, c := range []struct {

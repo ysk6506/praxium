@@ -321,8 +321,8 @@ function checkRefs(ctx: ClaimContext, file: string, line: number, text: string):
       );
   }
   if (ctx.reqText() !== "") {
-    for (const m of text.matchAll(/\bREQ-(\d{3})\b/g)) {
-      if (!ctx.reqText().includes(m[0]))
+    for (const m of text.matchAll(/\bREQ-\d{3,}\b/g)) {
+      if (!new RegExp(`\\b${m[0]}\\b`).test(ctx.reqText()))
         out.push(
           bad(file, line, `${m[0]} is not in the requirements`, "Use an existing REQ number."),
         );

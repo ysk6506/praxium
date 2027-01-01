@@ -9,7 +9,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The open run of a stream (REQ-1300, ADR-0228). The events of a source that keeps coming are applied in many small runs (ADR-0227); the record of runs,
+// The open run of a stream (REQ-2081, ADR-0228). The events of a source that keeps coming are applied in many small runs (ADR-0227); the record of runs,
 // the signals, the events and the judgements of the alerts were made for a run that is read and looked at, so a run every few seconds would bury what
 // they hold. A run of events that succeeded and was never held is a chunk: it is taken into the open run of its source in the transaction that removes it
 // (the events of the chunk are applied in the same one), and the open run is closed into one run of the record after a time or a number of chunks.

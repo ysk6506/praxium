@@ -338,6 +338,21 @@ describe("contract lint [REQ-143]", () => {
     expect(found[0]?.fix).toContain("x-list-exempt.fields");
   });
 
+  test("total and total_relation are declared as a pair, and x-list-exempt.total excuses both [REQ-1503]", () => {
+    for (const kept of ["total", "total_relation"]) {
+      const doc = structuredClone(healthyContract());
+      const complete = asObject(asObject(props(doc, "ListMeta").result_complete));
+      put(complete, "properties", { [kept]: { type: "string", description: "Half of it." } });
+      expect(lint(doc).map((v) => v.message)).toContainEqual(
+        expect.stringContaining("one of total and total_relation but not both"),
+      );
+    }
+    const doc = structuredClone(healthyContract());
+    put(asObject(asObject(props(doc, "ListMeta").result_complete)), "properties", {});
+    put(op(doc, GETS, "get"), "x-list-exempt", { total: "the list is not counted" });
+    expect(lint(doc)).toEqual([]);
+  });
+
   test("a message names the place and the way out", () => {
     const doc = structuredClone(healthyContract());
     unset(op(doc, GETS, "get"), "operationId");

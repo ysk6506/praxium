@@ -298,7 +298,7 @@ func TestAllowedActionsFollowTheRoleTable(t *testing.T) {
 	}
 }
 
-// [REQ-229]
+// [REQ-229] [REQ-1323]
 func TestCatalogsServeTheClosedLists(t *testing.T) {
 	h := newHarness(t)
 	count := func(target string) int {
@@ -321,9 +321,9 @@ func TestCatalogsServeTheClosedLists(t *testing.T) {
 	if len(access.Roles()) != 8 {
 		t.Fatalf("the role table has %d roles, want the eight of access-control.md", len(access.Roles()))
 	}
-	// [REQ-1323] the codes of the checks of a definition are in the same catalogue, with no status and the keys of their params
+	// the codes of the checks of a definition are in the same catalogue, with their group, no status and the keys of their params
 	r := h.get("/v1/catalog/error-codes?filter[kind][equals]=definition_check&filter[code][prefix]=source.connection.port")
-	if items := r.json(t)["data"].([]any); len(items) != 1 || items[0].(map[string]any)["status"] != nil || fmt.Sprint(items[0].(map[string]any)["params"]) != "[source port]" {
+	if items := r.json(t)["data"].([]any); len(items) != 1 || items[0].(map[string]any)["group"] != "source" || items[0].(map[string]any)["status"] != nil || fmt.Sprint(items[0].(map[string]any)["params"]) != "[source port]" {
 		t.Fatalf("a code of a check: %s", r.body)
 	}
 	r = h.get("/v1/catalog/error-codes?filter[status][range]=500..599")
