@@ -142,15 +142,29 @@ func (r *identRun) goneRange(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.Lost += n
-	// the marks come first: the widening leaves out the pairs they say join nothing
-	if err := r.shaken(ctx, tx, st.Cur, min(hi, st.Cur2)); err != nil {
-		return err
-	}
-	if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
+	if err := r.followRange(ctx, tx, st.Cur, min(hi, st.Cur2)); err != nil {
 		return err
 	}
 	st.Cur = hi
 	return nil
+}
+
+// followRange marks what the changed keys of the records of the range (lo, hi] reach and adds the records that share a key with them, for the ones that reach anything
+// (identify_quiet.go).
+func (r *identRun) followRange(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
+	// a KG that keeps nothing has nothing to reach
+	if stored, err := r.hasStored(ctx, tx); !stored || err != nil {
+		return err
+	}
+	rids, err := r.loud(ctx, tx, lo, hi)
+	if err != nil || rids == "{}" {
+		return err
+	}
+	// the marks come first: the widening leaves out the pairs they say join nothing
+	if err := r.shaken(ctx, tx, rids); err != nil {
+		return err
+	}
+	return r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, rids)
 }
 
 // seedStanding makes the records of the marked objects and of what stands on them records of the run, and says how many it added.

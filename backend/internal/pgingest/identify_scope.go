@@ -65,10 +65,10 @@ func keyHeld(typ, ctx, sig string) string {
 	return "((SELECT true FROM {rkey} x WHERE x.type_no = " + typ + " AND x.ctx_no = " + ctx + " AND x.sig_hash = " + sig + " LIMIT 1) IS NOT NULL)"
 }
 
-// shakenSQL marks what the pairs of the records of a range ($4, $5] that change their keys reach.
+// shakenSQL marks what the pairs of the records ($4) that change their keys reach.
 func shakenSQL() string {
 	return "WITH {feeds}, " + decisionsSQL + ", " +
-		"r AS MATERIALIZED (SELECT c.rid, c.src_no, c.dataset_no, c.key, c.why FROM {rec} c WHERE c.rid > $4 AND c.rid <= $5), " +
+		"r AS MATERIALIZED (SELECT c.rid, c.src_no, c.dataset_no, c.key, c.why FROM {rec} c WHERE c.rid = ANY($4::text::bigint[])), " +
 		// the keys the pairs give now (nk) and the keys kept (ok)
 		"nk AS MATERIALIZED (SELECT r.rid, r.src_no, k.* FROM r CROSS JOIN LATERAL (SELECT y.feed_no, y.key_ord, y.type_no, y.sig_hash, y.cand_ref, y.anc_types, y.anc_sigs " +
 		"FROM {key} y WHERE y.rid = r.rid AND NOT y.held OFFSET 0) k JOIN feeds f ON f.src_no = r.src_no AND f.feed_no = k.feed_no AND f.creates WHERE r.why NOT IN ({CLOSED})), " +
@@ -221,12 +221,9 @@ func (r *identRun) hasStored(ctx context.Context, tx *sql.Tx) (bool, error) {
 	return st.Stored == storedSome, nil
 }
 
-// shaken marks what the pairs of the records of the range (lo, hi] that change their keys reach.
-func (r *identRun) shaken(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
-	if stored, err := r.hasStored(ctx, tx); !stored || err != nil {
-		return err
-	}
-	_, err := r.exec(ctx, tx, "mark what the changed keys reach", r.scopeQuery(shakenSQL()), append(r.decisionArrays(), lo, hi)...)
+// shaken marks what the pairs of the records (an array of their numbers) that change their keys reach.
+func (r *identRun) shaken(ctx context.Context, tx *sql.Tx, rids string) error {
+	_, err := r.exec(ctx, tx, "mark what the changed keys reach", r.scopeQuery(shakenSQL()), append(r.decisionArrays(), rids)...)
 	return err
 }
 
