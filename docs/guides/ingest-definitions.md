@@ -359,7 +359,10 @@ CSV와 JSON Lines의 `max_rows_per_dataset`(기본 200000)은 이전 `ingest run
 
 - 행은 칸이 모두 찬 규칙의 키를 만든다. 만들 수 있는 키가 없으면 `missing_identity`이다. 이미 아는 키가 있으면 그 객체이고, 없고 피드가 객체를 만들면 첫 키로 새 객체를 만든다.
 - **`key_name`은 라벨일 뿐이다.** 메시지에 키를 가리킬 때만 쓰고 어느 객체인지 알아보는 데는 끼지 않는다. 객체가 같은지는 타입과 키를 이룬 속성(또는 식별자 방식)의 순서와 값으로만 정해진다. 같은 객체를 가리키는 두 피드 가운데 한쪽에만 `key_name`을 주거나 서로 다른 이름을 줘도 같은 객체이다.
-- 키가 둘이 서로 다른 객체를 가리키면 `identity_conflict`이다. 식별자 하나가 이미 다른 객체의 것이어도 같다.
+- **키를 하나라도 함께 가진 행은 한 객체이다(ADR-0266).** 한 행의 키가 이미 있는 객체 둘을 가리키면 두 객체를 하나로 합친다. 합친 것은 식별 이력에 남고 사람이 되돌릴 수 있다. 다음 두 경우에는 합치지 않는다.
+  - 두 객체가 같은 방식의 강한 키(제조사와 일련번호처럼)를 서로 다른 값으로 가진다. 둘이 함께 주장하는 키는 어느 쪽에도 주지 않고 `identity_conflict`로 알린다. 모든 키가 그런 행은 객체를 얻지 못한다.
+  - 사람이 두 객체를 다르다(`different`)고 정했다. 양쪽의 키를 함께 가진 행은 뒤쪽 키를 쓰지 않고 `identity_conflict`로 알린다.
+- 식별 키가 아닌 식별자(`identifiers`)가 이미 다른 객체의 것이면 `identity_conflict`이다.
 - **문맥 구성 요소(새 수집 흐름 전용).** `components`는 `{ "context": "LOCATED_IN", "parent": { "object_type": "Building", "identity": { ... } } }`처럼 부모를 가리키는 문맥으로 시작할 수 있다. 문맥은 부모 객체가 같은 것을 키의 일부로 삼는다(예: 같은 이름의 방도 다른 층에 있으면 다른 객체). `parent.identity`는 부모 타입의 키를 같은 규칙으로 쓴다(키 하나를 담은 객체이고 목록이 아니다). 부모의 키에 다시 문맥이 있으면 깊이 4단계까지 중첩하고, 부모의 키에는 문맥을 하나만 쓴다. **문맥은 한 키에 세 개까지** 쓴다. 모델이 그 키에 적은 순서대로 속성보다 앞에 놓는다(`UsageLimit`의 키는 `MANAGED_BY`의 스케줄러, `APPLIES_TO`의 대상, `limit_kind` 순이다). 링크 타입은 자식과 부모 타입을 연결해야 하고, 집합 키(`MlagDomain`, `Tunnel`, `OverlaySegment`, `OnCallSchedule`, `Contract`의 유일한 키)는 쓸 수 없으며, 같은 피드에 같은 링크 타입의 링크 정의를 함께 적을 수 없다(문맥이 그 링크도 만든다). 지금의 `ingest` 명령은 문맥 구성 요소를 받지 않고 거절한다. 새 흐름의 컴파일(`CompileScale`)만 받으며 그 오류 코드는 `mapping.identity.context_*`, `mapping.identity.set_key_unsupported`, `mapping.link.duplicates_context`이다. 새 흐름은 문맥이 부모를 찾은 행마다 그 객체에서 그 부모로 그 링크 타입의 링크를 만든다(근거는 피드의 것). 부모가 없는 행은 객체를 만들지 않고 `context_parent_missing`이다.
 - **부모의 타입이 여럿인 문맥은 타입마다 피드를 쓴다.** `UsageSummary`의 `APPLIES_TO`는 `Queue`, `Person`, `Team`, `Project`, `ApplicationService`를 가리킬 수 있다. 피드 하나의 부모 타입은 하나이므로 대상 타입마다 피드를 하나씩 쓰고, 행이 대상의 키 칸(`project_code`나 `service_code`)을 직접 가지면 한 행으로 된다. 대상이 어느 타입인지 모르는 하나의 데이터셋은 타입별로 나눈 데이터셋(정제)으로 읽는다. 대상 객체는 다른 데이터셋이나 다른 소스가 만들어도 된다. 아직 없으면 그 행은 `context_parent_missing`이거나 그 소스를 기다린다(3.4).
 - **스킴과 속성을 함께 가진 키(새 수집 흐름 전용).** 모델의 키가 속성이면서 스킴도 이름 지으면(`Bmc`의 `mac_address`와 `bmc_mac`) `{ "scheme": "bmc_mac", "components": [ { "property": "mac_address", "column": "mac" } ] }`처럼 함께 쓴다. 자기 `column`은 없고, 키는 속성으로 만들며, 식별자는 `identifiers`로 따로 준다. 지금의 `ingest` 명령은 거절한다.
@@ -456,7 +459,7 @@ The result is in the KG main of the PostgreSQL database. Look at it with: praxiu
 | `missing_identity` | 어떤 식별 키도 만들 수 없다. 키의 일부인 칸이 비었거나 값이 틀려서 이 행의 객체를 만들지 못했다 | 칸을 고치거나 채우거나 `identity`에 다른 키를 더한다 |
 | `value_without_object` | 값만 더하는 피드의 행인데 같은 식별 키의 객체가 없다 | 만드는 피드의 키(속성과 순서)와 값을 맞춘다 |
 | `source_conflict` | 같은 속성의 값이 피드마다 다르다. 선택되지 않은 값이 있던 데이터셋과 행(엑셀이면 셀 범위), 객체의 이름과 ID, 선택된 값의 행을 말하고, 끝에 무엇으로 결정됐는지(`decided by the rank of the attribute`, `the rank of the source`, `the ids of the sources, whose ranks are the same`, `the later record of the same source`)를 말한다 | 믿을 피드의 속성 `rank`나 소스 `rank`를 낮춘다(3.2) |
-| `identity_conflict` | 한 행의 키나 식별자가 서로 다른 객체를 가리킨다. 메시지는 식별자 방식을 매핑에 쓰는 이름(`bmc_mac`)으로 말한다 | 원본의 중복이나 오타를 고친다 |
+| `identity_conflict` | 한 행의 키가 합치면 안 되는 객체들을 가리키거나(4.1), 식별자가 이미 다른 객체의 것이다. 메시지는 식별자 방식을 매핑에 쓰는 이름(`bmc_mac`)으로 말한다 | 원본의 중복이나 오타를 고친다. 실제로 같은 객체인데 사람의 결정 때문이면 그 결정을 바꾼다 |
 | `link_target_missing` | 링크의 키와 같은 행이 `to`에 없다(소스가 어긋남). 메시지가 찾지 못한 값(`"R-Z99"`)과 이쪽 컬럼, 저쪽 컬럼을 말한다 | 값의 오타인지 저쪽 파일에 행이 없는지 보고, 원본의 값을 고치거나 링크 정의의 컬럼을 확인한다 |
 | `link_target_ambiguous` | 같은 키의 행이 서로 다른 객체 둘 이상이다 | `to` 컬럼을 유일한 값으로 바꾼다 |
 | `link_conflict` | 같은 링크를 다른 행이나 다른 정의가 속성을 달리해 다시 만들었다. 뒤의 것을 썼고 속성은 합치지 않았다. 앞의 것과 뒤의 것의 정의, 행, 속성을 말한다 | 같은 두 객체를 연결하는 행을 하나로 하거나 속성을 맞춘다 |
