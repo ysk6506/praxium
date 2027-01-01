@@ -71,6 +71,9 @@ type identState struct {
 	Waiting []ingest.WaitingRef   `json:"waiting_refs,omitempty"`
 	Reread  map[string]int        `json:"reread,omitempty"`
 	Feeds   []ingest.IdentifyFeed `json:"feeds"`
+	// KeptSources are the sources of Feeds whose plan was not given, and Kept counts the records of the run that take part with the copy of their keys (identify_kept.go).
+	KeptSources []int64 `json:"kept_sources,omitempty"`
+	Kept        int     `json:"kept,omitempty"`
 	// Exceptions are the decisions of people about pairs of objects (ingest.IdentifyStart.Exceptions), the keys of their edges, and Decisions their rows.
 	Exceptions []identException `json:"exceptions,omitempty"`
 	Decisions  []identRow       `json:"decisions,omitempty"`
@@ -197,20 +200,6 @@ func (r *identRun) feedSQL() string {
 		") AS c(src_no, feed_no, key_ord, branch, label))"
 }
 
-// planSources is the sources whose plan was given, as the literal of an array of their numbers.
-func (r *identRun) planSources() string {
-	seen := map[int64]bool{}
-	var nos []string
-	for _, f := range r.st.Feeds {
-		if !seen[f.SrcNo] {
-			seen[f.SrcNo] = true
-			nos = append(nos, strconv.FormatInt(f.SrcNo, 10))
-		}
-	}
-	sort.Strings(nos)
-	return "'{" + strings.Join(nos, ",") + "}'::int[]"
-}
-
 // dormantRef is the condition on a row of the references (the alias is given) that says the reference waits for a source that is not collected and that the
 // run cannot resolve (ingest.IdentifyStart.Dormant): it is unresolved, of the identity of a feed or of an end of a link definition the run was told of. It is
 // empty when the run was told of none.
@@ -272,7 +261,7 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), PropertyNames: start.PropertyNames, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
-		if err := st.askDue(ctx, tx, run.kgID, start); err != nil {
+		if err := st.readKG(ctx, tx, run.kgID, start); err != nil {
 			return err
 		}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
@@ -282,6 +271,14 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st.Cur, st.Cur2 = -1, -1
 		return writeIdent(ctx, tx, lease, &st, true)
 	})
+}
+
+// readKG reads what the place keeps of the KG: the pairs of the decisions whose computation is due, and the feeds of the sources whose plan is not given.
+func (st *identState) readKG(ctx context.Context, tx *sql.Tx, kg string, start ingest.IdentifyStart) error {
+	if err := st.askDue(ctx, tx, kg, start); err != nil {
+		return err
+	}
+	return st.keptFeeds(ctx, tx, kg)
 }
 
 // askDue notes, for a run that is given the decisions, the pairs whose computation is due (identify_results.go).

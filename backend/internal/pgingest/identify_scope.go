@@ -140,8 +140,12 @@ const takeMarksSQL = "UPDATE {xkey} SET kind = kind + 1 WHERE ctid = ANY(ARRAY(S
 // doneMarksSQL ends the marks a unit took.
 const doneMarksSQL = "UPDATE {xkey} SET kind = kind + 1 WHERE kind = ANY('{{XOBJT},{XKEYT}}'::smallint[])"
 
-// reachSQL adds the records the taken marks reach, and marks what those reach in turn. It gives how many records it added.
-func reachSQL() string {
+// reachFromSQL are the raw records of the pairs the taken marks reach.
+const reachFromSQL = "(SELECT DISTINCT src_no, dataset_no, key FROM u) d CROSS JOIN LATERAL (SELECT z.* FROM {raw} z WHERE z.src_no = d.src_no AND z.dataset_no = d.dataset_no " +
+	"AND z.key = d.key OFFSET 0) w"
+
+// reachSQL adds the records the taken marks reach (add, identify_kept.go addRecords of reachFromSQL), and marks what those reach in turn. It gives how many records it added.
+func reachSQL(add string) string {
 	return "WITH {feeds}, " + decisionsSQL + ", " +
 		"ob AS (SELECT key_no AS obj FROM {xkey} WHERE kind = {XOBJT}), " +
 		"kt AS (SELECT (key_no % {STEP})::smallint AS type_no, key_no / {STEP} AS ctx_no, key_hash AS sig_hash FROM {xkey} WHERE kind = {XKEYT}), " +
@@ -153,11 +157,7 @@ func reachSQL() string {
 		"UNION SELECT h.src_no, h.dataset_no, h.key, h.feed_no FROM kt CROSS JOIN LATERAL (SELECT x.src_no, x.dataset_no, x.key, x.feed_no " +
 		"FROM {rkey} x WHERE x.type_no = kt.type_no AND x.ctx_no = kt.ctx_no AND x.sig_hash = kt.sig_hash OFFSET 0) h), " +
 		"u AS MATERIALIZED (SELECT q.* FROM hits q JOIN feeds f ON f.src_no = q.src_no AND f.feed_no = q.feed_no), " +
-		"ins AS (INSERT INTO {rec} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) " +
-		"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} " +
-		"FROM (SELECT DISTINCT src_no, dataset_no, key FROM u) d " +
-		"CROSS JOIN LATERAL (SELECT z.* FROM {raw} z WHERE z.src_no = d.src_no AND z.dataset_no = d.dataset_no AND z.key = d.key OFFSET 0) w " +
-		"JOIN {ds} s ON s.dataset_no = w.dataset_no AND s.decl_rev = w.decl_rev ON CONFLICT (src_no, dataset_no, key) DO NOTHING RETURNING 1), " +
+		add + ", " +
 		// what the pairs of the feeds that make objects stand on and give: a row is followed by the feed it was reached by, and by no other
 		"cu AS (SELECT u.* FROM u JOIN feeds f ON f.src_no = u.src_no AND f.feed_no = u.feed_no AND f.creates), " +
 		"pk AS MATERIALIZED (SELECT k.* FROM cu CROSS JOIN LATERAL (SELECT y.type_no, y.ctx_no, y.sig_hash, y.cand_ref, y.anc_types, y.anc_sigs, y.before_no " +
@@ -175,8 +175,7 @@ func reachSQL() string {
 		"JOIN dec e ON e.type_no = q.type_no AND e.own = q.sig_hash WHERE q.ctx_no = 0), " +
 		// a mark that a unit has taken is not pending again
 		"mk AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT m.kind, m.no, m.hash FROM m WHERE (SELECT true FROM {xkey} z WHERE z.kind = ANY(ARRAY[m.kind + 1, m.kind + 2]::smallint[]) " +
-		"AND z.key_no = m.no AND z.key_hash = m.hash LIMIT 1) IS NULL ON CONFLICT DO NOTHING RETURNING 1) " +
-		"SELECT count(*) FROM ins"
+		"AND z.key_no = m.no AND z.key_hash = m.hash LIMIT 1) IS NULL ON CONFLICT DO NOTHING RETURNING 1)" + addedSQL
 }
 
 // scopeQuery writes the names and the numbers of the statements of the range.
@@ -189,7 +188,7 @@ func (r *identRun) scopeQuery(query string) string {
 	}
 	query = strings.NewReplacer("{CHAIN}", chain, "{PARENT}", parent, "{SIG}", sig).Replace(query)
 	return r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{rref}", r.t(pgschema.TableRecordRef), "{raw}", r.t(pgschema.TableRawRecord), "{link}", r.t(pgschema.TableLink),
-		"{ds}", pgschema.TableSourceDataset, "{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{CLOSED}", closed, "{IDENT}", roleIdent,
+		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{CLOSED}", closed, "{IDENT}", roleIdent,
 		"{FOUND}", stateFound, "{ctxtypes}", r.contextTypeSQL(), "{ctxlinks}", r.contextLinkSQL(), "{STEP}", strconv.Itoa(scopeCtxStep),
 		"{XSET}", expNum(xkSettled), "{XOBJ}", expNum(xkObjNew), "{XOBJT}", expNum(xkObjNew+1), "{XKEY}", expNum(xkKeyAt), "{XKEYT}", expNum(xkKeyAt+1)).Replace(query))
 }
@@ -244,7 +243,7 @@ func (r *identRun) reach(ctx context.Context, tx *sql.Tx) (bool, error) {
 	if err != nil || taken == 0 {
 		return false, err
 	}
-	added, err := r.scanInt(ctx, tx, "add the records the range reaches", r.scopeQuery(reachSQL()), r.decisionArrays()...)
+	added, err := r.added(ctx, tx, "add the records the range reaches", r.scopeQuery(reachSQL(r.addRecords(reachFromSQL, "true"))), r.decisionArrays()...)
 	if err != nil {
 		return false, err
 	}
@@ -254,8 +253,8 @@ func (r *identRun) reach(ctx context.Context, tx *sql.Tx) (bool, error) {
 	if added == 0 {
 		return true, nil
 	}
-	st.Widened += int(added)
-	st.Counts.Seeded += int(added)
+	st.Widened += added
+	st.Counts.Seeded += added
 	// what shares a key with these records is reached by their marks, so the widening by keys does not look at them again
 	last, err := r.scanInt(ctx, tx, "read the last record", "SELECT max(rid) FROM "+r.t(pgschema.TableCalcRecord))
 	st.Wide = last

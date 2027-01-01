@@ -39,7 +39,8 @@ import (
 
 // expReplaced is the condition that the record of the reference named by the alias (a row of the references with the key of a record)
 // is a record that the run read again and wrote the references of anew (or ended): what it had does not stand now. The computation of
-// the objects (step 4) reads the references that stand by the same judgement.
+// the objects (step 4) reads the references that stand by the same judgement. Of a record that takes part with the copy of its keys
+// (identify_kept.go) only the reference to its object is written anew, and only that one does not stand.
 func expReplaced(alias string) string {
 	changed := strconv.Itoa(int(pgschema.CalcWhyChanged))
 	isNew := strconv.Itoa(int(pgschema.CalcWhyNew))
@@ -48,7 +49,9 @@ func expReplaced(alias string) string {
 	expanded := strconv.Itoa(int(pgschema.CalcWhyExpanded))
 	a := alias + "."
 	return "EXISTS (SELECT 1 FROM {rec} c JOIN {ds} d ON d.dataset_no = c.dataset_no WHERE c.src_no = " + a + "src_no AND c.dataset_no = " + a + "dataset_no AND c.key = " + a + "key " +
-		"AND c.why <> " + expanded + " AND (c.why IN (" + changed + ", " + isNew + ", " + closed + ", " + released + ") OR c.decl_rev = d.decl_rev))"
+		"AND c.why <> " + expanded + " AND (c.why IN (" + changed + ", " + isNew + ", " + closed + ", " + released + ") OR c.decl_rev = d.decl_rev OR " +
+		"(c.decl_rev = " + keptRev + " AND " + a + "role = " + roleIdent + " AND (SELECT true FROM {cref} y WHERE y.rid = c.rid AND y.role = " + roleIdent +
+		" AND y.def_no = " + a + "def_no LIMIT 1))))"
 }
 
 // expRetirable is the condition that the object named by the column obj (an expression of the statement) is a candidate for retirement.

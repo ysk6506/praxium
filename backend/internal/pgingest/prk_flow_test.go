@@ -309,20 +309,13 @@ func TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUn
 	if grdCounts(k.a, t, l.No, "identify,full") != "true" {
 		t.Errorf("the run without the second source did not compute everything")
 	}
-	// what the run makes of what the second source's records stand under is written down here as it is now (ADR-0148, the known limit, which
-	// taking a source off decides): a record of a source that has no plan cannot be read, so the objects it stands under (the server both
-	// sources give and the one only the second gives) are left as they are and counted as unreadable, and the link only the second source's
-	// record made (M9 in the rack) is not made again and is closed
-	if got := grdCounts(k.a, t, l.No, "recompute,counts,unreadable"); got != "2" || grdCounts(k.a, t, l.No, "recompute,counts,left") != "2" {
+	// a record of a source that has no plan cannot be read: it takes part with the copy of its keys (ADR-0266 decision 8), so the objects its records stand under
+	// (the rack and the server both sources give, and the server only the second gives) are left as they are and counted as unreadable, and the link only the
+	// second source's record made (M9 in the rack) stays
+	if got := grdCounts(k.a, t, l.No, "recompute,counts,unreadable"); got != "3" || grdCounts(k.a, t, l.No, "recompute,counts,left") != "3" {
 		t.Errorf("the objects of the second source's records were counted as %s", grdCounts(k.a, t, l.No, "recompute,counts"))
 	}
-	var kept []string
-	for _, line := range strings.Split(before, "\n") {
-		if !strings.HasPrefix(line, "l ") || strings.Contains(line, prkRef(k.a, t, "SV7")) {
-			kept = append(kept, line)
-		}
-	}
-	if got := prkObjects(k.a, t); got != objects || grdContent(k.a, t) != strings.Join(kept, "\n") || prkServers(k.a, t) != "M9 SV7" {
+	if got := prkObjects(k.a, t); got != objects || grdContent(k.a, t) != before || prkServers(k.a, t) != "M9 SV7" {
 		t.Errorf("the run without the second source left\n%s\nof\n%s", grdContent(k.a, t), before)
 	}
 	// what the second source last gave still identifies (ADR-0266 decision 1): a record of the first source with the serial that only the second

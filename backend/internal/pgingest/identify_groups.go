@@ -19,8 +19,9 @@ const (
 		"JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = s.key_ord WHERE s.key_ord >= 0 ORDER BY s.label, o.model_ord, s.sig_hash"
 	gkeysInsertSQL = ", reps AS (SELECT DISTINCT ON (s.label, s.type_no, s.ctx_no, s.sig_hash) s.label, s.type_no, s.ctx_no, s.sig_hash, s.rid, s.feed_no, s.key_ord, s.pid, o.model_ord " +
 		"FROM ps s JOIN kord o ON o.src_no = s.src_no AND o.feed_no = s.feed_no AND o.key_ord = s.key_ord JOIN feeds f ON f.src_no = s.src_no AND f.feed_no = s.feed_no " +
-		"CROSS JOIN LATERAL (SELECT x.dataset_no, x.key, x.fields FROM {rec} x WHERE x.rid = s.rid LIMIT 1) w WHERE s.key_ord >= 0 " +
-		"ORDER BY s.label, s.type_no, s.ctx_no, s.sig_hash, (f.name_col >= 0 AND btrim(COALESCE(w.fields[f.name_col + 1], '')) = ''), w.dataset_no, w.key COLLATE \"C\", s.feed_no, s.key_ord) " +
+		"CROSS JOIN LATERAL (SELECT x.dataset_no, x.key, x.fields, x.decl_rev FROM {rec} x WHERE x.rid = s.rid LIMIT 1) w WHERE s.key_ord >= 0 " +
+		// a record whose cells cannot be read is asked about only when no other gives the key
+		"ORDER BY s.label, s.type_no, s.ctx_no, s.sig_hash, w.decl_rev = " + keptRev + ", (f.name_col >= 0 AND btrim(COALESCE(w.fields[f.name_col + 1], '')) = ''), w.dataset_no, w.key COLLATE \"C\", s.feed_no, s.key_ord) " +
 		"INSERT INTO {gkey} (round_no, label, type_no, ctx_no, sig, raw, anc_sigs, ord, ref, qno, rid, feed_no, key_ord, ctx) " +
 		"SELECT {R}, r.label, r.type_no, r.ctx_no, r.sig_hash, k.sig_hash, k.anc_sigs, r.model_ord, k.cand_ref, r.pid * 32768 + r.key_ord, r.rid, r.feed_no, r.key_ord, k.anc_types IS NOT NULL " +
 		"FROM reps r CROSS JOIN LATERAL (SELECT x.sig_hash, x.anc_types, x.anc_sigs, x.cand_ref FROM {key} x WHERE x.rid = r.rid AND x.feed_no = r.feed_no AND x.key_ord = r.key_ord LIMIT 1) k"
@@ -65,7 +66,12 @@ const askStep = "ask for the ids of the keys that have a parent"
 // earlier round or of the index, so they are known here. The question has the number of the key (qno). The ids of the parents of the contexts after the first
 // (ADR-0262) follow the id of the first, after commas.
 func (r *identRun) askSQL() string {
-	return "WITH q AS (SELECT g.qno, g.rid, g.feed_no, g.key_ord, g.type_no, g.ctx_no AS ctx_no FROM {gkey} g WHERE " + pageOf("g") + " AND g.ctx) " +
+	// a key that only records whose cells cannot be read give is not asked about: it makes the id their copy has (identify_kept.go)
+	read := ""
+	if r.st.Kept > 0 {
+		read = " AND (SELECT true FROM {rec} c WHERE c.rid = g.rid AND " + keptOut("c") + " LIMIT 1)"
+	}
+	return "WITH q AS (SELECT g.qno, g.rid, g.feed_no, g.key_ord, g.type_no, g.ctx_no AS ctx_no FROM {gkey} g WHERE " + pageOf("g") + " AND g.ctx" + read + ") " +
 		"INSERT INTO {ask} (round_no, label, rid, feed_no, key_ord, type_no, parent_no, parent_ref, answer) SELECT {R}, w.qno, w.rid, w.feed_no, w.key_ord, w.type_no, w.ctx_no, " +
 		"COALESCE(o.ref, n.ref) || COALESCE(',' || " + extraRefsSQL() + ", ''), false FROM q w" +
 		maybe("x.ref", "{obj}", "o", "x.obj_no = w.ctx_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = w.ctx_no") +

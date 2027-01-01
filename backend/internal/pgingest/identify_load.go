@@ -148,7 +148,7 @@ func (r *identRun) toSlot(ctx context.Context, tx *sql.Tx) error {
 	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim)
 }
 
-// seedAll adds every open record of the sources whose plan was given, kept under the declaration its dataset has now, to the records of the
+// seedAll adds every open record that can be computed (identify_kept.go addRecords) to the records of the
 // run, a range of the raw records at a time (the identification of everything, ADR-0130): they are identified again from their cells as the
 // records whose references are not solved are, and a record that is in the run already stays as the comparison made it. The end of a unit is
 // found by the key of the raw records (Size of them on from the place), so a unit reads its range and the whole step reads the raw records
@@ -172,10 +172,7 @@ func (r *identRun) seedAll(ctx context.Context, tx *sql.Tx) error {
 		cond += " AND (w.src_no, w.dataset_no, w.key) <= ($4, $5, $6)"
 		args = append(args, end.src.Int64, end.ds.Int64, end.key.String)
 	}
-	n, err := r.exec(ctx, tx, "add every open record", "INSERT INTO "+r.t(pgschema.TableCalcRecord)+" (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) "+
-		"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, "+strconv.Itoa(int(whyUnresolved))+" FROM "+raw+" w JOIN "+
-		pgschema.TableSourceDataset+" d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev WHERE w.src_no = ANY("+r.planSources()+") AND "+cond+
-		" ON CONFLICT (src_no, dataset_no, key) DO NOTHING", args...)
+	n, err := r.added(ctx, tx, "add every open record", "WITH "+r.addRecords(raw+" w", "w.src_no = ANY("+r.keySources()+") AND "+cond)+addedSQL, args...)
 	if err != nil {
 		return err
 	}
@@ -301,7 +298,7 @@ func (s *Store) PutRebuilt(ctx context.Context, lease ingest.RunLease, unit int,
 			return err
 		}
 		skipped, err := r.scanInt(ctx, tx, "count the records left out", "SELECT count(*) FROM "+r.t(pgschema.TableCalcRecord)+" c JOIN "+pgschema.TableSourceDataset+
-			" d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2 AND c.fields IS NOT NULL AND ("+notIdentified("c")+" OR (d.decl_rev <> c.decl_rev AND c.why <> "+
+			" d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2 AND c.fields IS NOT NULL AND ("+notIdentified("c")+" OR (d.decl_rev <> c.decl_rev AND "+keptOut("c")+" AND c.why <> "+
 			strconv.Itoa(int(pgschema.CalcWhyNew))+" AND c.why <> "+strconv.Itoa(int(pgschema.CalcWhyChanged))+"))", st.Cur, st.Cur+int64(st.Size))
 		if err != nil {
 			return err

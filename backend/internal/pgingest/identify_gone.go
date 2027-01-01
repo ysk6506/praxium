@@ -46,14 +46,15 @@ const downSQL = "WITH RECURSIVE down(obj_no) AS (SELECT key_no FROM {xkey} WHERE
 	"UNION ALL SELECT l.src FROM {link} l WHERE l.dst = d.obj_no AND l.type_no = ANY({ctxlinks})) s) " +
 	"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT {XG}::smallint, obj_no, ''::bytea FROM down ON CONFLICT DO NOTHING"
 
-// goneRecordsSQL makes the open records bound to an object of xkGone records of the run, as the records that are not solved are.
-const goneRecordsSQL = "WITH u AS (SELECT DISTINCT s.src_no, s.dataset_no, s.key FROM {xkey} g JOIN {rref} s ON s.target_no = g.key_no AND s.role = {IDENT} AND s.state = {FOUND} " +
-	"WHERE g.kind = {XG}) INSERT INTO {rec} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) " +
-	"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} FROM u JOIN {raw} w ON w.src_no = u.src_no AND w.dataset_no = u.dataset_no AND w.key = u.key " +
-	"JOIN {ds} d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev WHERE w.src_no = ANY({sources}) ON CONFLICT (src_no, dataset_no, key) DO NOTHING"
+// goneRecordsSQL are the open records bound to an object of xkGone, which are made records of the run (goneFromSQL), as the records that are not solved are.
+const (
+	goneRecordsSQL = "WITH u AS (SELECT DISTINCT s.src_no, s.dataset_no, s.key FROM {xkey} g JOIN {rref} s ON s.target_no = g.key_no AND s.role = {IDENT} AND s.state = {FOUND} " +
+		"WHERE g.kind = {XG}), "
+	goneFromSQL = "u JOIN {raw} w ON w.src_no = u.src_no AND w.dataset_no = u.dataset_no AND w.key = u.key"
+)
 
-// unreadSQL takes the mark from an object that has a record the run cannot read again (another declaration of its dataset, a source with no plan): what that record
-// gives is not known, so the object is left as it is.
+// unreadSQL takes the mark from an object that has a record the run cannot compute (its cells cannot be read and no copy of its keys is kept, identify_kept.go): what
+// that record gives is not known, so the object is left as it is.
 const unreadSQL = "WITH {feeds} DELETE FROM {xkey} g WHERE g.kind = {XG} AND EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = g.key_no AND s.role = {IDENT} AND s.state = {FOUND} " +
 	"AND NOT EXISTS (SELECT 1 FROM feeds f WHERE f.src_no = s.src_no AND f.feed_no = s.def_no AND NOT f.creates) " +
 	"AND NOT EXISTS (SELECT 1 FROM {rec} c WHERE c.src_no = s.src_no AND c.dataset_no = s.dataset_no AND c.key = s.key))"
@@ -68,7 +69,7 @@ func (r *identRun) goneQuery(query string) string {
 	return r.q(strings.NewReplacer("{CLOSED}", closed, "{CHANGED}", expNum(pgschema.CalcWhyChanged), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{NOTFOUND}", expNum(pgschema.RefUnresolved), "{XG}", expNum(xkGone), "{XS}", expNum(xkStale), "{XD}", expNum(xkDecided),
 		"{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{rref}", r.t(pgschema.TableRecordRef), "{link}", r.t(pgschema.TableLink), "{ctxlinks}", r.contextLinkSQL(),
 		"{ctxtypes}", r.contextTypeSQL(), "{parents}", r.parentTypeSQL(), "{retire}", r.t(pgschema.TableObjectRetire), "{raw}", r.t(pgschema.TableRawRecord),
-		"{ds}", pgschema.TableSourceDataset, "{sources}", r.planSources()).Replace(query))
+		"{sources}", r.keySources()).Replace(query))
 }
 
 // numbersSQL is the array of the numbers that of gives for the feeds, each once.
@@ -200,7 +201,7 @@ func (r *identRun) seedStanding(ctx context.Context, tx *sql.Tx) (int, error) {
 	if err := r.analyze(ctx, tx, pgschema.TableCalcXKey); err != nil {
 		return 0, err
 	}
-	added, err := r.exec(ctx, tx, "add the records of the marked objects", r.goneQuery(goneRecordsSQL))
+	added, err := r.added(ctx, tx, "add the records of the marked objects", r.goneQuery(goneRecordsSQL+r.addRecords(goneFromSQL, "w.src_no = ANY({sources})")+addedSQL))
 	if err != nil {
 		return 0, err
 	}

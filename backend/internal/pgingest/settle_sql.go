@@ -29,7 +29,7 @@ func (r *stlRun) q(query string) string {
 		"{UNSEEN}", stlNum(pgschema.WaitUnseen), "{ISLINK}", isLink, "{ISFEED}", isFeed, "{ENDDEF}", pgschema.ProblemDefLinkSQL("e.def_no"),
 		"{FEEDDEF}", pgschema.ProblemDefFeedSQL("f.feed_no"), "{REPLACEDKINDS}", stlReplacedKinds, "{OBJKINDS}", stlObjectKinds,
 		"{DUPKIND}", pgschema.ProblemDuplicateKey, "{VALUEKIND}", pgschema.ProblemInvalidValue,
-		"{UNR}", stlNum(pgschema.CalcWhyUnresolved), "{RECHECKKINDS}", stlRecheckKinds,
+		"{UNR}", stlNum(pgschema.CalcWhyUnresolved), "{RECHECKKINDS}", stlRecheckKinds, "{KEPTKINDS}", stlKeptKinds,
 	).Replace(query)
 }
 
@@ -47,6 +47,8 @@ var (
 	// again (the identification, the fourth step's conflicts of the values and what it says of an object it left, the fifth step's claims).
 	stlReplacedKinds = stlKinds(pgschema.ProblemSourceConflict, pgschema.ProblemIdentityConflict, pgschema.ProblemOrphanValue, pgschema.ProblemMissingName,
 		pgschema.ProblemContextParent, pgschema.ProblemShapeChanged)
+	// stlKeptKinds are the kinds of problem of a feed that a run gives again to a record that takes part with the copy of its keys (identify_kept.go).
+	stlKeptKinds = stlKinds(pgschema.ProblemIdentityConflict, pgschema.ProblemContextParent, pgschema.ProblemOrphanValue, pgschema.ProblemShapeChanged)
 	// stlObjectKinds are the kinds of problem of a feed that the fourth step (the conflicts of the values) and the fifth (the claims) give
 	// again for a record only because it stands under an object the run computed.
 	stlObjectKinds = stlKinds(pgschema.ProblemSourceConflict, pgschema.ProblemIdentityConflict)
@@ -57,9 +59,11 @@ var (
 )
 
 // stlRecs is the records of a bucket: whether the run read the record again and wrote its references anew (replaced: what the expansion
-// calls so, expReplaced, with the records that are closed), and whether it was received now (new or changed).
+// calls so, expReplaced, with the records that are closed), whether it was received now (new or changed), and whether it takes part with the copy of its keys
+// (identify_kept.go).
 const stlRecs = "r AS MATERIALIZED (SELECT c.rid, c.src_no, c.dataset_no, c.key, c.why, c.page, c.row_no, c.fate, " +
-	"(c.why <> {EXP} AND (c.why IN ({CHG}, {NEW}, {CLOSED}, {REL}) OR c.decl_rev = d.decl_rev)) AS replaced, c.why IN ({CHG}, {NEW}) AS received " +
+	"(c.why <> {EXP} AND (c.why IN ({CHG}, {NEW}, {CLOSED}, {REL}) OR c.decl_rev = d.decl_rev)) AS replaced, c.why IN ({CHG}, {NEW}) AS received, " +
+	"c.decl_rev = " + keptRev + " AS kept " +
 	"FROM {rec} c JOIN {ds} d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2)"
 
 // stlLinesOf is the lines of a permanent table (alias x) of the record r, read by the index of the record.
@@ -74,7 +78,8 @@ func stlLinesOf(table, cols string) string {
 //   - a line of a link definition of a record the run read again whole (replaced), or of a link definition the record has an end of in
 //     the run (the computation of the links reads every end of the records of the run);
 //   - a line of a feed: of the kinds the later steps give for every feed of a record they read again whole (replaced); a cell of a feed
-//     that only adds values of a record shown again; and a conflict of a value or a claim of a feed whose object the run computed;
+//     that only adds values of a record shown again; a conflict of a value or a claim of a feed whose object the run computed; and of a
+//     record that takes part with the copy of its keys, the kinds the identification and the computation of its object give again;
 //   - in a run that made the problems of the definitions again ($5, ADR-0146), a line of a feed of the kinds the definitions give the cells
 //     (missing_identity, invalid_value) of a record of the run's source ($6) that Go read again from its cells (not received, shown again,
 //     repeating changed; kept under the declaration of now): the run computed them again.
@@ -88,6 +93,7 @@ var (
 		" OR (p.def_no IS NULL AND p.kind = '{DUPKIND}' AND r.why IN ({RET}, {REL}, {DUP}))" +
 		" OR ({ISLINK} AND (r.replaced OR " + stlHas("{cend} e", "e.rid = r.rid AND "+"{ENDDEF} = p.def_no") + "))" +
 		" OR ({ISFEED} AND ((r.replaced AND p.kind IN ({REPLACEDKINDS}))" +
+		" OR (r.kept AND p.kind IN ({KEPTKINDS}))" +
 		" OR (p.kind = '{VALUEKIND}' AND r.why = {RET} AND NOT " + stlHas("unnest($3::text::int[], $4::text::bool[]) AS f(feed_no, creates)", "f.feed_no = p.def_no AND f.creates") + ")" +
 		" OR (p.kind IN ({OBJKINDS}) AND " + stlHas("{rref} y JOIN {stobj} o ON o.obj_no = y.target_no", "y.src_no = r.src_no AND y.dataset_no = r.dataset_no "+
 		"AND y.key = r.key AND y.role = {IDENT} AND y.def_no = p.def_no AND y.state = {RES}") + ")))))"
@@ -119,8 +125,9 @@ var (
 	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, ctx_no, rec_hash, before_no) " +
 		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, " +
 		// the id a key with a parent makes is made in the identification, which keeps it with the keys of the groups
-		"CASE WHEN k.anc_types IS NULL THEN k.cand_ref ELSE (SELECT g.ref FROM {cgkey} g WHERE g.type_no = k.type_no AND g.raw = k.sig_hash AND g.anc_sigs IS NOT DISTINCT FROM k.anc_sigs " +
-		"AND g.ctx AND g.ref IS NOT NULL LIMIT 1) END, k.anc_types, k.anc_sigs, {PARENT}, " +
+		"CASE WHEN k.anc_types IS NULL THEN k.cand_ref ELSE COALESCE((SELECT g.ref FROM {cgkey} g WHERE g.type_no = k.type_no AND g.raw = k.sig_hash AND g.anc_sigs IS NOT DISTINCT FROM k.anc_sigs " +
+		// a record whose keys are the kept ones keeps the id of a key the run did not ask for
+		"AND g.ctx AND g.ref IS NOT NULL LIMIT 1), CASE WHEN r.kept THEN k.cand_ref END) END, k.anc_types, k.anc_sigs, {PARENT}, " +
 		"substring(sha256(convert_to(s.source_id || chr(31) || ds.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
 		"JOIN {ds} ds ON ds.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
 		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +

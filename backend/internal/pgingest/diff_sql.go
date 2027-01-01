@@ -92,7 +92,7 @@ func diffGoneRef(ref, link string) string {
 	why := expNum(pgschema.CalcWhyChanged) + ", " + expNum(pgschema.CalcWhyClosed) + ", " + expNum(pgschema.CalcWhyReleased) + ", " + expNum(pgschema.CalcWhyUnresolved)
 	return "EXISTS (SELECT 1 FROM {srcst} s CROSS JOIN LATERAL (SELECT c.rid FROM {ds} d CROSS JOIN LATERAL (SELECT c.rid FROM {rec} c WHERE c.src_no = s.src_no " +
 		"AND c.dataset_no = d.dataset_no AND c.key = replace(substr(" + ref + ", length(split_part(" + ref + ", '/', 1)) + length(split_part(" + ref + ", '/', 2)) + 3), '|', chr(31)) " +
-		"AND c.why IN (" + why + ") OFFSET 0) c WHERE d.dataset_id = split_part(" + ref + ", '/', 2) OFFSET 0) c WHERE s.source_id = split_part(" + ref + ", '/', 1) " +
+		"AND c.why IN (" + why + ") AND " + keptOut("c") + " OFFSET 0) c WHERE d.dataset_id = split_part(" + ref + ", '/', 2) OFFSET 0) c WHERE s.source_id = split_part(" + ref + ", '/', 1) " +
 		"AND NOT EXISTS (SELECT 1 FROM {cref} x WHERE x.rid = c.rid AND x.role = {FROM} AND x.target_no = " + link + "))"
 }
 

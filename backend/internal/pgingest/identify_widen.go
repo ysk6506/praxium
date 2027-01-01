@@ -3,7 +3,6 @@ package pgingest
 import (
 	"context"
 	"database/sql"
-	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -41,14 +40,13 @@ const widenOnSQL = "SELECT DISTINCT k.type_no, k.ctx_no, k.sig_hash FROM {rec} c
 	"WHERE y.src_no = c.src_no AND y.dataset_no = c.dataset_no AND y.key = c.key OFFSET 0) k WHERE c.rid > $1 AND c.rid <= $2 " +
 	"AND (SELECT true FROM {rkey} o WHERE o.src_no = c.src_no AND o.dataset_no = c.dataset_no AND o.key = c.key AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash LIMIT 1)"
 
-// widenSQL adds the records that hold a key of seed.
-const widenSQL = "WITH seed AS MATERIALIZED ({seed}), u AS (SELECT DISTINCT x.src_no, x.dataset_no, x.key FROM seed s CROSS JOIN LATERAL (SELECT y.src_no, y.dataset_no, y.key " +
-	"FROM {rkey} y WHERE y.type_no = s.type_no AND y.ctx_no = s.ctx_no AND y.sig_hash = s.sig_hash AND y.src_no = ANY({sources}) OFFSET 0) x) " +
-	"INSERT INTO {rec} (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) " +
-	"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, {UNSOLVED} FROM u " +
-	"CROSS JOIN LATERAL (SELECT z.* FROM {raw} z WHERE z.src_no = u.src_no AND z.dataset_no = u.dataset_no AND z.key = u.key OFFSET 0) w " +
-	"JOIN {ds} d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev " +
-	"WHERE NOT EXISTS (SELECT 1 FROM {rec} c WHERE c.src_no = u.src_no AND c.dataset_no = u.dataset_no AND c.key = u.key) ON CONFLICT (src_no, dataset_no, key) DO NOTHING"
+// widenSQL are the records that hold a key of seed, and widenFromUSQL their raw records that are not in the run yet.
+const (
+	widenSQL = "WITH seed AS MATERIALIZED ({seed}), u AS (SELECT DISTINCT x.src_no, x.dataset_no, x.key FROM seed s CROSS JOIN LATERAL (SELECT y.src_no, y.dataset_no, y.key " +
+		"FROM {rkey} y WHERE y.type_no = s.type_no AND y.ctx_no = s.ctx_no AND y.sig_hash = s.sig_hash AND y.src_no = ANY({sources}) OFFSET 0) x), "
+	widenFromUSQL = "u CROSS JOIN LATERAL (SELECT z.* FROM {raw} z WHERE z.src_no = u.src_no AND z.dataset_no = u.dataset_no AND z.key = u.key OFFSET 0) w"
+	widenNewSQL   = "NOT EXISTS (SELECT 1 FROM {rec} c WHERE c.src_no = u.src_no AND c.dataset_no = u.dataset_no AND c.key = u.key)"
+)
 
 // widenRange adds the records that share a key with a record of the run, starting from the keys of seed; args say which records the seed reads.
 func (r *identRun) widenRange(ctx context.Context, tx *sql.Tx, seed string, args ...any) error {
@@ -61,9 +59,10 @@ func (r *identRun) widenRange(ctx context.Context, tx *sql.Tx, seed string, args
 		chain, parent = chainBy(indexedSQL, 1), keyParentSQL()
 	}
 	seed = strings.NewReplacer("{PARENT}", parent, "{CHAIN}", chain).Replace(seed)
-	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
-		"{xkey}", r.t(pgschema.TableCalcXKey), "{XSET}", expNum(xkSettled), "{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(strings.Replace(widenSQL, "{seed}", seed, 1)))
-	added, err := r.exec(ctx, tx, "add the records that share a key with a changed one", query, args...)
+	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord),
+		"{xkey}", r.t(pgschema.TableCalcXKey), "{XSET}", expNum(xkSettled), "{sources}", r.keySources()).Replace(strings.Replace(widenSQL, "{seed}", seed, 1) +
+		r.addRecords(widenFromUSQL, widenNewSQL) + addedSQL))
+	added, err := r.added(ctx, tx, "add the records that share a key with a changed one", query, args...)
 	r.st.Widened += added
 	r.st.Counts.Seeded += added
 	return err

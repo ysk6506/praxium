@@ -122,9 +122,10 @@ func (r *identRun) claimsSQL(cond string) string {
 }
 
 // absentRec is a join that says, with one probe of the index of the records of the run, whether the record of the row alias (a row of the references)
-// is one of them: the alias given to the join has the column hit, NULL when it is not.
+// is one the run reads: the alias given to the join has the column hit, NULL when it is not. A record that takes part with the copy of its keys claims
+// nothing in the run, so what it said before stands.
 func absentRec(row, alias string) string {
-	return " LEFT JOIN LATERAL (SELECT 1 AS hit FROM {rec} y WHERE y.src_no = " + row + ".src_no AND y.dataset_no = " + row + ".dataset_no AND y.key = " + row + ".key LIMIT 1) " + alias + " ON true"
+	return " LEFT JOIN LATERAL (SELECT 1 AS hit FROM {rec} y WHERE y.src_no = " + row + ".src_no AND y.dataset_no = " + row + ".dataset_no AND y.key = " + row + ".key AND " + keptOut("y") + " LIMIT 1) " + alias + " ON true"
 }
 
 // finish ends the identification, a range of the records at a time: the records that no key could bind are references that are not
