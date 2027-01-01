@@ -123,7 +123,7 @@ func wfbUser(t *testing.T, endpoint, admin, name string, roles ...string) string
 	return issued.at("data", "token").(string)
 }
 
-// [REQ-1910] [REQ-1911] [REQ-1912] [REQ-1913] [REQ-1915] [REQ-1927]
+// [REQ-1910] [REQ-1911] [REQ-1912] [REQ-1913] [REQ-1915] [REQ-1927] [REQ-1929]
 // From a new installation, over REST only: a user is read and its roles changed by the tag read, a disabled user is turned on again and the tokens it held
 // do not come back, a token of a service account is rotated with the old one good for the grace and the new secret shown once and never logged, and the
 // numbers of compatibility are in the server numbers. Each step is also tried by a caller who may not do it.

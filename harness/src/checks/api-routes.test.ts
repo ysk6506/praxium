@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { findRoot } from "../common";
@@ -159,5 +159,20 @@ describe("the route lists of this repository", () => {
     const wrong = [/^\/v1\/jobs(\/|:|$)/, /:release:discard|:approve:reject|:rewrap:retire/];
     expect(routes.filter((r) => wrong.some((pattern) => pattern.test(r.path)))).toEqual([]);
     expect(routes.filter((r) => r.phase === "alpha-1" || r.phase === "alpha-2")).toEqual([]);
+  });
+
+  test("every planned route is sorted by a decision, and a known limit says what works now [REQ-1928]", () => {
+    const dir = "docs/design-docs/adr";
+    const row =
+      /^\| `([A-Z]+ [^`]+)` \| (REST로 된다\(다른 경로\)|예외|알려진 한계) \| (.*?) *\|$/gm;
+    const sorted = new Map(
+      readdirSync(path.join(root, dir))
+        .flatMap((name) => [...read(`${dir}/${name}`).matchAll(row)])
+        .map((m) => [m[1], { kind: m[2], way: m[3] }]),
+    );
+    const routes = (readPlanned(read(config.planned)) ?? []).map((r) => `${r.method} ${r.path}`);
+    expect(routes.filter((route) => !sorted.get(route)?.way)).toEqual([]);
+    const contract = JSON.parse(read(config.openapi)) as { paths: Record<string, object> };
+    expect(contract.paths["/v1/definition-sets"]).toHaveProperty("get");
   });
 });
