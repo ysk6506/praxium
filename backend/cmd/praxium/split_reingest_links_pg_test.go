@@ -39,7 +39,7 @@ func (s *splServer) splHolds(t *testing.T, what, id string, idents ...string) {
 	}
 }
 
-// [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1936]
+// [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1936] [REQ-1939]
 // A server of one source stands in a rack, has a management controller that is part of it and an identifier. The two sources are merged and the merge is reverted: the links
 // the merge moved to the survivor (the one that goes out to the rack and the one that comes in from the controller) and the identifier go back to the server of the
 // source, the survivor has none of them, and a read of the source again keeps it so. The rack and the controller have one link each, to the server of the source.
@@ -109,7 +109,7 @@ func TestSplASplitGivesBackTheLinksAndIdentifiersTheMergeMoved(t *testing.T) {
 	check("after the read of both")
 }
 
-// [REQ-1934] [REQ-1936] [REQ-1937]
+// [REQ-1934] [REQ-1936] [REQ-1937] [REQ-1939]
 // One server of src_a absorbs two servers of src_b, one after the other. The merge of the first is reverted: that one comes back as itself with its own values and keeps its
 // key, the other stays merged, and a read of src_b binds each record to its own object. Then the merge of the second is reverted too, and the three are read again.
 func TestSplASplitInAChainOfMergesGivesBackOnlyThatMerge(t *testing.T) {

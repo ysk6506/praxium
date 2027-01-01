@@ -147,7 +147,7 @@ func (s *splServer) splHashOf(t *testing.T, id string) string {
 	return hash
 }
 
-// [REQ-1930] [REQ-1931] [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1935]
+// [REQ-1930] [REQ-1931] [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1935] [REQ-1939]
 // The defect that started it all, with the approval a production server asks for: an editor decides two servers are one thing and an approver approves, the merge is made; an
 // editor asks to revert it and an approver approves, the merge is split; and the sources are read again. The split-off server is read into itself and the survivor keeps its own
 // values: nothing disappears, and no run is needed for the values to be right.
