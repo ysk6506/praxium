@@ -305,7 +305,7 @@ func TestAdpTheFileFlowStaysFileOnly(t *testing.T) {
 	}
 }
 
-// [REQ-401]
+// [REQ-401] [REQ-484]
 // A field that this build does not read yet is refused as an unknown field wherever it is written, and the sources of the
 // design that come later (capabilities, keyed_read) are among them.
 func TestAdpFieldsOfLaterStepsAreUnknown(t *testing.T) {

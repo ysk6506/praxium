@@ -292,6 +292,7 @@ func TestRulesOfNumbers(t *testing.T) {
 	})
 }
 
+// [REQ-232]
 func TestRulesOfLinks(t *testing.T) {
 	runRuleCases(t, []ruleCase{
 		{"[REQ-101] meaning outside the eleven", model.CodeClosedList, func(d *model.Definitions) { linkType(d, "lt.runs_on").Meaning = "depends" }},

@@ -64,7 +64,7 @@ func firstAlert(t *testing.T, w *kgWorld, root string) map[string]any {
 	return nil
 }
 
-// [REQ-184] [REQ-548] a failing source is one alert for everything under it, named by its issue_id and its recurrence, and the routes fit the contract.
+// [REQ-184] [REQ-548] [REQ-1302] a failing source is one alert for everything under it, named by its issue_id and its recurrence, and the routes fit the contract.
 func TestAlertsOfAKGAreOneIssueForOneRootCause(t *testing.T) {
 	w := alertWorld(t, kgOptions{}, false)
 	validator := contractValidator(t)
@@ -98,7 +98,7 @@ func TestAlertsOfAKGAreOneIssueForOneRootCause(t *testing.T) {
 	if nf := w.get("/v1/alerts/iss_0000000000000000"); nf.status != 404 || nf.code(t) != "not_found.resource" {
 		t.Errorf("no such alert: %d %s", nf.status, nf.body)
 	}
-	// [REQ-1302] the list is tagged by its body and a request that holds the tag gets 304
+	// REQ-1302: the list is tagged by its body and a request that holds the tag gets 304
 	if tag := r.header.Get("ETag"); tag == "" {
 		t.Error("the list of alerts has no tag")
 	} else if again := w.send(sample{method: http.MethodGet, target: "/v1/alerts?kg=main"}, true, "If-None-Match", tag); again.status != http.StatusNotModified {
@@ -115,7 +115,7 @@ func TestAlertsOfAKGAreOneIssueForOneRootCause(t *testing.T) {
 	}
 }
 
-// [REQ-184] the rules in force are the ones the product brings, and the heartbeat says whether the way alerts go is well.
+// [REQ-184] [REQ-1242] the rules in force are the ones the product brings, and the heartbeat says whether the way alerts go is well.
 func TestAlertRulesAndHeartbeat(t *testing.T) {
 	w := alertWorld(t, kgOptions{}, false)
 	validator := contractValidator(t)
@@ -130,7 +130,7 @@ func TestAlertRulesAndHeartbeat(t *testing.T) {
 	if strings.Join(ids, ",") != "default-expectation,default-health,default-no-data,default-objective,default-run-failed" {
 		t.Errorf("the rules: %v", ids)
 	}
-	// [REQ-1242]
+	// REQ-1242.
 	hb := w.get("/v1/alert-heartbeat")
 	if err := validator.ValidateResponse("GET", "/v1/alert-heartbeat", hb.status, hb.header.Get("Content-Type"), hb.headers, hb.body); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func TestAnOperatorTakesAndSilencesAnAlert(t *testing.T) {
 	}
 }
 
-// [REQ-1243] a caller whose grants cut the rows of a type sees the alerts about what it reads and none about what it does not, is told no number of them,
+// [REQ-1243] [REQ-1300] a caller whose grants cut the rows of a type sees the alerts about what it reads and none about what it does not, is told no number of them,
 // and an alert it does not see is not found.
 func TestAlertsOfACallerWhoseRowsAreCut(t *testing.T) {
 	store := &grStore{clock: kernel.NewManualClock(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC))}
@@ -247,7 +247,7 @@ func TestAlertsOfACallerWhoseRowsAreCut(t *testing.T) {
 	if meta["some_hidden"] != true || meta["hidden_count"] != nil {
 		t.Errorf("the number of what is hidden is told to a caller whose rows are cut: %+v", meta)
 	}
-	// [REQ-1300] the one shape of what is hidden says the same, and tells no number either
+	// REQ-1300: the one shape of what is hidden says the same, and tells no number either
 	if h, _ := meta["hidden"].(map[string]any); h["has_hidden"] != true || h["hidden_reached"] != true || h["hidden_reached_count"] != nil {
 		t.Errorf("meta.hidden of a caller whose rows are cut: %+v", meta["hidden"])
 	}

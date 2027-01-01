@@ -14,7 +14,7 @@ var testHome string
 // variable itself (t.Setenv), which a test that runs beside the others cannot do (ADR-0257). HOME is left as it is: the tools the tests start
 // (go, git) keep their caches and settings under it, and the release build of a test would compile the whole program again in an empty cache.
 //
-// [REQ-1940]
+// The tests that run beside the others rely on this (REQ-1940).
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "praxium-config-")
 	if err != nil {

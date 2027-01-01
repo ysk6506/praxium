@@ -258,7 +258,7 @@ func TestSourceOpsTheSamplesAreKeptForTheCallerForAWhile(t *testing.T) {
 	}
 }
 
-// [REQ-475] [REQ-497]
+// [REQ-475] [REQ-497] [REQ-1327]
 // The secrets are read by anyone who reads and changed by operators and admins only; a value is in the request and nowhere else: not in the
 // answer, not in the audit line, not in the log, and the body is not kept for an Idempotency-Key; an error of the store is told as a code.
 func TestSecretsAreChangedByOperatorsAndNeverAnswerOrLogAValue(t *testing.T) {
@@ -286,7 +286,7 @@ func TestSecretsAreChangedByOperatorsAndNeverAnswerOrLogAValue(t *testing.T) {
 	if r.status != 201 || sec.created.Fields["token"] != soSecret || sec.created.Scope[0] != "src_inventory" || sec.created.AllowedHosts[0].Port != 443 || r.header.Get("Location") != "/v1/secrets/inventory_login" {
 		t.Fatalf("a put: %d %s %+v", r.status, r.body, sec.created)
 	}
-	// [REQ-1327] a new version and a retire name the tag the secret was read with, like a change and a delete do
+	// REQ-1327: a new version and a retire name the tag the secret was read with, like a change and a delete do
 	for _, target := range []string{"/v1/secrets/inventory_login/versions", "/v1/secrets/inventory_login/versions/1:retire"} {
 		body := `{"fields":{"token":"` + soSecret + `-2"}}`
 		if strings.HasSuffix(target, ":retire") {
