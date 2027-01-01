@@ -756,7 +756,7 @@
           },
           "absorbed_keys": {
             "type": "array",
-            "description": "On a merge: the identity keys the absorbed object had, so that the history says what it was known by and the revert of the merge keeps them in the row of the pair. Absent when none are known: a split, a revival, an object that never was and an event stored before they were kept.",
+            "description": "On a merge: the identity keys the absorbed object had, each value in its normal form as its records give it (also for a property of a key that the mapping does not make an attribute), so that the history says what it was known by and the revert of the merge keeps them in the row of the pair. Absent when none are known: a split, a revival, an object that never was and an event stored before they were kept.",
             "items": {
               "type": "object",
               "properties": {

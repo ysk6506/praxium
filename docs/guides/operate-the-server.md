@@ -655,7 +655,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 `revive` 사건과 원인을 적기 전에 저장한 사건에는 `cause`가 없어요. 이 값은 늘어날 수 있으니 모르는 값은 그대로 두세요.
 
-병합 사건의 `absorbed_keys`는 흡수된 객체가 갖고 있던 식별 키예요. 항목은 `scheme`(식별자 방식, 또는 키를 이루는 속성을 `+`로 이은 것)과 `value`(속성이 여럿이면 U+001F 문자로 이은 값)예요. 이 사건을 되돌릴 때 흡수된 객체에서 읽을 키가 없으면 여기 저장한 강한 키를 결정에 적어요. 분리, 되살림, 키를 저장하기 전의 사건에는 없어요.
+병합 사건의 `absorbed_keys`는 흡수된 객체가 갖고 있던 식별 키예요. 항목은 `scheme`(식별자 방식, 또는 키를 이루는 속성을 `+`로 이은 것)과 `value`(속성이 여럿이면 U+001F 문자로 이은 값)예요. 값은 레코드가 준 키 값을 정규화한 형식이라(MAC 주소는 구분 기호 없는 소문자), 키 속성을 객체 속성으로 두지 않은 매핑에서도 남아요. 이 사건을 되돌릴 때 흡수된 객체에서 읽을 키가 없으면 여기 저장한 강한 키를 결정에 적어요. 분리, 되살림, 키를 저장하기 전의 사건에는 없어요.
 
 `filter[cause][equals]`나 `filter[cause][in]`(쉼표로 나열)으로 거를 수 있어요. `cause`가 없는 사건은 어느 값에도 걸리지 않아요. 아래의 주소, 객체 ID, 값은 지어낸 것이에요.
 
@@ -671,7 +671,7 @@ curl -sS -g -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/k
   "retired": { "object_id": "obj_fedcba9876543210fedcba9876543210", "display_name": "srv-1.example.test" },
   "into": { "object_id": "obj_0123456789abcdef0123456789abcdef", "display_name": "Server SN-1" },
   "links_moved": 1, "revertible": true, "cause": "record",
-  "absorbed_keys": [ { "scheme": "is.bmc_mac", "value": "02:00:5e:10:00:01" } ] }
+  "absorbed_keys": [ { "scheme": "is.bmc_mac", "value": "02005e100001" } ] }
 ```
 
 **리버트.** 잘못 합쳐진 것은 그 `merge` 사건에 `POST .../identity-events/{event_id}:revert`를 보내요. 두 객체를 `different`로 정하는 제안이 생기고, 승인하면 레코드에서 다시 계산해요. 식별 이력은 되감지 않고 분리 사건이 새로 남아요.
