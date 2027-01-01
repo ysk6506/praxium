@@ -27,6 +27,8 @@ type identProblem struct {
 	Kind     string `json:"kind"`
 	Location string `json:"location"`
 	Grade    string `json:"grade,omitempty"`
+	// Held marks the two values an object holds of a strong key (identify_held.go), which every run tells anew.
+	Held bool `json:"held,omitempty"`
 }
 
 // The places (ApplyProblem.Location) of the problems a computed decision has.
@@ -74,6 +76,7 @@ type identDiffer struct {
 	Pair     [2]string `json:"pair"`
 	Property string    `json:"property"`
 	Grade    string    `json:"grade"`
+	Held     bool      `json:"held,omitempty"`
 }
 
 // differsSQL are the values the two objects of the pairs ($1 stays, $2 goes) have differently, while both are there. {type} is the table of their type.
@@ -213,7 +216,7 @@ func (st identState) resultOf(pair [2]string, against, frozen map[[2]string]bool
 	}
 	for _, d := range st.Differs {
 		if d.Pair == pair {
-			out = append(out, identProblem{Kind: problemValueDiffers, Location: d.Property, Grade: d.Grade})
+			out = append(out, identProblem{Kind: problemValueDiffers, Location: d.Property, Grade: d.Grade, Held: d.Held})
 		}
 	}
 	return state, out

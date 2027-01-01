@@ -93,9 +93,11 @@ func contradictedOf(results map[[2]string]keptResult, seen map[[2]string]bool) [
 	return out
 }
 
-// keptDiffersSQL is what stays of the problems of a result that is computed again under the same row: the values that differed when the two became one.
-const keptDiffersSQL = "EXCLUDED.problems || CASE WHEN dup_result.row_hash = EXCLUDED.row_hash AND EXCLUDED.state = 'applied' AND NOT EXCLUDED.problems @> '[{\"kind\":\"merge_value_differs\"}]'::jsonb " +
-	"THEN COALESCE((SELECT jsonb_agg(p) FROM jsonb_array_elements(dup_result.problems) p WHERE p->>'kind' = 'merge_value_differs'), '[]'::jsonb) ELSE '[]'::jsonb END"
+// keptDiffersSQL is what stays of the problems of a result that is computed again under the same row: the values that differed when the two became one. The two values an
+// object holds (held, identify_held.go) are told anew by every run, so they are not among them.
+const keptDiffersSQL = "EXCLUDED.problems || CASE WHEN dup_result.row_hash = EXCLUDED.row_hash AND EXCLUDED.state = 'applied' " +
+	"AND NOT jsonb_path_exists(EXCLUDED.problems, '$[*] ? (@.kind == \"merge_value_differs\" && !exists(@.held))') " +
+	"THEN COALESCE((SELECT jsonb_agg(p) FROM jsonb_array_elements(dup_result.problems) p WHERE p->>'kind' = 'merge_value_differs' AND p->'held' IS NULL), '[]'::jsonb) ELSE '[]'::jsonb END"
 
 const putResultsSQL = "INSERT INTO dup_result (kg_id, type_id, obj_a, obj_b, row_hash, set_no, state, problems, updated_at) " +
 	"SELECT $1, u.t, u.a, u.b, u.h, $2, u.s, u.p::jsonb, now() FROM unnest($3::text::text[], $4::text::text[], $5::text::text[], $6::text::text[], $7::text::text[], $8::text::text[]) u(t, a, b, h, s, p) " +
@@ -153,7 +155,7 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 	if err != nil {
 		return err
 	}
-	held, err := heldDiffers(ctx, tx, kg, st, q)
+	held, err := heldDiffers(ctx, tx, kg, st, against, frozen, q)
 	if err != nil {
 		return err
 	}
