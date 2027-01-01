@@ -45,8 +45,8 @@ export interface GoTestInfo {
 }
 
 const TEST_NAME = /^(Test|Fuzz|Example)($|[^a-z])/;
-const TAG = /\[(REQ-\d{3})\]/g;
-const LIST_TAG = /\[\s*REQ-\d{3}\s*[,;]/;
+const TAG = /\[(REQ-\d{3,})\]/g;
+const LIST_TAG = /\[\s*REQ-\d{3,}\s*[,;]/;
 const OUTPUT = /^\/\/\s*(unordered output|output):/i;
 
 /** The declarations of one locked-support package folder, indexed the way a pool indexes its own. */
@@ -361,7 +361,7 @@ export function assertionViolations(root: string, config: GoConfig): Violation[]
     );
 }
 
-const STRAY_TAG = /\[\s*REQ-\d{3}/;
+const STRAY_TAG = /\[\s*REQ-\d{3,}/;
 
 /**
  * TRACE007: a requirement tag in a comment of a Go test file that links nothing. Only the doc comment right above a
