@@ -10,6 +10,8 @@ import (
 // The scheduler area of the second version (ADR-0243 C2): the HPC family and the Kubernetes family in one model, each read by
 // walking the links from a GPU to the job, the person, the project and the service. Names are made up.
 
+// [REQ-1552]
+// The HPC family.
 func TestV2SchedulerHpcFamilyFromGpuToJobAndOwner(t *testing.T) {
 	s := newSynth(t)
 	srv := s.obj("PhysicalServer", "hpc-srv-01", nil, nil)
@@ -48,6 +50,8 @@ func TestV2SchedulerHpcFamilyFromGpuToJobAndOwner(t *testing.T) {
 	s.want("the queue of a job", s.walk(job, "MEMBER_OF", "PART_OF"), "hpc-1")
 }
 
+// [REQ-1552]
+// The Kubernetes family.
 func TestV2SchedulerKubernetesFamilyUsesTheClusterNodeAndTheObjectUid(t *testing.T) {
 	s := newSynth(t)
 	srv := s.obj("PhysicalServer", "k8s-srv-01", nil, nil)
@@ -74,6 +78,8 @@ func TestV2SchedulerKubernetesFamilyUsesTheClusterNodeAndTheObjectUid(t *testing
 	s.want("the scheduler of a node", s.walk(node, "MANAGED_BY"), "kq-1")
 }
 
+// [REQ-1552]
+// The short-lived objects are marked so.
 func TestV2SchedulerObjectsThatEndAreEphemeralAndTheRestAreNot(t *testing.T) {
 	s := newSynth(t)
 	for name, want := range map[string]string{"Job": "ephemeral", "Allocation": "ephemeral", "Scheduler": "", "UsageSummary": "", "Queue": ""} {
