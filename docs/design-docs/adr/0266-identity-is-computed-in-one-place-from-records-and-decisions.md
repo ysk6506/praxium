@@ -3,8 +3,22 @@ title: ADR-0266 어떤 레코드가 한 객체인지는 지금 레코드와 사�
 kind: decision
 status: active
 enforced_by:
-  - none
-no_enforcement_reason: 구현 전이다. 시험은 아래 '시험 계획'대로 구현과 함께 붙인다
+  - backend/cmd/praxium/identity_cases_pg_test.go
+  - backend/cmd/praxium/identity_cases_more_pg_test.go
+  - backend/cmd/praxium/identity_cases_seq_pg_test.go
+  - backend/cmd/praxium/identity_cases_e_pg_test.go
+  - backend/cmd/praxium/identity_decide_pg_test.go
+  - backend/cmd/praxium/identity_decisions_pg_test.go
+  - backend/cmd/praxium/identity_props_pg_test.go
+  - backend/cmd/praxium/identity_cause_pg_test.go
+  - backend/cmd/praxium/identity_redirect_pg_test.go
+  - backend/cmd/praxium/identity_blocked_pg_test.go
+  - backend/cmd/praxium/identity_kept_pg_test.go
+  - backend/cmd/praxium/identity_model_check_test.go
+  - backend/cmd/praxium/identity_model_random_test.go
+  - backend/cmd/praxium/upgrade_beta3_pg_test.go
+  - backend/internal/ingest/identgroup_test.go
+  - backend/internal/pgingest/identify_assign_pg_test.go
 touches_protected:
   - docs/design-docs/adr/0108-identify-step-slots-rounds-and-groups-in-sql.md
   - docs/design-docs/adr/0242-duplicate-management-candidates-found-by-evidence-merge-and-split-decided-by-people-and-overlap-warnings-in-the-trial.md
@@ -147,6 +161,13 @@ updates_docs:
   - docs/guides/definitions-and-upgrades.md
   - docs/product-specs/requirements-ingestion.md
   - docs/product-specs/requirements-model-storage.md
+  - docs/design-docs/ingestion-service.md
+  - docs/design-docs/ingestion-at-scale.md
+  - docs/design-docs/pipeline.md
+  - docs/design-docs/defaults.md
+  - docs/design-docs/rest-api-resources-graph.md
+  - docs/guides/ingest-definitions.md
+  - docs/guides/operate-the-server.md
 amends:
   - adr: "0108"
     what: 키 색인에서 찾은 객체에 레코드를 거는 규칙을, 키로 이은 묶음과 ID 우선순위로 바꾼다
@@ -160,7 +181,7 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
-decision_hash: 53fb632b14d02e15
+decision_hash: 5285cc73465e157b
 ---
 # ADR-0266 정체 계산을 한 곳에서
 
@@ -620,7 +641,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 
 ## 요구사항 제안 (REQ-2040~2079)
 
-`docs/product-specs/`는 아직 고치지 않았다.
+구현과 함께 `docs/product-specs/`에 옮겼다. 2052(원문을 못 읽는 레코드를 저장한 키로 묶음 계산에 참여시킴)와 2057(다툼이 난 두 객체를 중복 후보로 냄)은 일부만 구현해서 그곳에 "일부 구현"으로 적었다.
 
 | 번호 | 내용 |
 |---|---|
