@@ -111,6 +111,17 @@ describe("what a document names must exist [REQ-020]", () => {
     ]);
   });
 
+  test("a missing four-digit REQ fails, and an id is not found inside a longer one", () => {
+    const root = repo("REQ-1002 and REQ-1999 and REQ-100.", {
+      "docs/product-specs/requirements.md": `${front()}| REQ-1002 | x |\n| REQ-1000 | x |\n`,
+      "docs/index.md": `${front()}[g](guide.md) [r](product-specs/requirements.md)\n`,
+    });
+    expect(messages(root)).toEqual([
+      "REQ-1999 is not in the requirements",
+      "REQ-100 is not in the requirements",
+    ]);
+  });
+
   test("ADR bodies are not scanned", () => {
     const root = repo("fine", {
       [`${ADR_DIR}/0001-x.md`]: adr({}, "# D\n`PRAXIUM_GONE` ADR-0999\n"),

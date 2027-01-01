@@ -141,7 +141,7 @@ func TestKdsEveryKindChecksADocumentAtItsFields(t *testing.T) {
 	}
 }
 
-// [REQ-1273] [REQ-1275] An objective, a rule and an edge definition are written by a proposal that is merged where the caller may approve it; the read gives the tag, a replace needs it
+// [REQ-1273] [REQ-1275] [REQ-1864] An objective, a rule and an edge definition are written by a proposal that is merged where the caller may approve it; the read gives the tag, a replace needs it
 // and the history says what each revision changed.
 func TestKdsWritesAndReadsTheObjectiveRuleAndEdge(t *testing.T) {
 	s := kdsNew(t)
@@ -172,7 +172,7 @@ func TestKdsWritesAndReadsTheObjectiveRuleAndEdge(t *testing.T) {
 	if st, out, h := s.call("PUT", "/v1/objectives/kds-fresh", changed, "If-Match", `"r1"`); st != 200 || h.Get("ETag") != `"r2"` || kdsData(out)["state"] != "merged" {
 		t.Fatalf("a replace: %d %v", st, out)
 	}
-	// [REQ-1864] the server keeps the revision the caller read, so a 412 says which values differ between it and the current one
+	// REQ-1864: the server keeps the revision the caller read, so a 412 says which values differ between it and the current one
 	if st, out, _ := s.call("PUT", "/v1/objectives/kds-fresh", kdsObjective, "If-Match", `"r1"`); st != 412 {
 		t.Errorf("a stale tag: %d %v", st, out)
 	} else if got, _ := out["changed_fields"].([]any); len(got) != 1 || got[0] != "/threshold/within" || out["current_etag"] != `"r2"` {

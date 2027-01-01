@@ -368,7 +368,7 @@ func idsPutSecond(t *testing.T, n int, source, mapping string, rows pgiTexts, ev
 		problems: b.e.count(t, fmt.Sprintf(`SELECT count(*) FROM "s_%d".record_problem`, b.ref.KGNo))}
 }
 
-// [REQ-1953] [REQ-1954]
+// [REQ-1953] [REQ-1954] [REQ-1957]
 func TestIdsAFirstRunOfASourcePutToAKGThatHasDataIdentifiesOnlyItsOwnRecordsAndLeavesTheKGAsTheIdentificationOfEverythingDoes(t *testing.T) {
 	const servers = 120
 	cases := []struct {

@@ -75,7 +75,7 @@ func idmGroupLines(ids []string, records [][]string) string {
 	return strings.Join(out, " ")
 }
 
-// [REQ-2040] [REQ-2043]
+// [REQ-2028] [REQ-2040] [REQ-2043]
 func TestIdentityGroupsOfTheServerAreThoseOfTheModel(t *testing.T) {
 	idmEvery(t, func(before, after *idmModel, _ *idmDecision) string {
 		got := idmServer(after, before, after)

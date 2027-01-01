@@ -4,7 +4,7 @@
  */
 
 /** Every code of these families is a notice. */
-const ADVISORY_FAMILIES: readonly string[] = ["COV", "GOCOV", "TRACE"];
+const ADVISORY_FAMILIES: readonly string[] = ["COV", "GOCOV"];
 
 /** Single codes that are notices. */
 const ADVISORY_CODES: ReadonlySet<string> = new Set([

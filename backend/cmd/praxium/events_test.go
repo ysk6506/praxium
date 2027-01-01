@@ -45,7 +45,7 @@ func readAll(t *testing.T, log *events.Log) []events.Event {
 	return got
 }
 
-// [REQ-538] [REQ-144]
+// [REQ-538] [REQ-144] [REQ-232]
 // A run that ended as succeeded makes the event of the change of its KG and then its own; a run that changed nothing makes only its own.
 func TestEventsASucceededRunMakesTheChangeOfItsKGAndItsOwnEvent(t *testing.T) {
 	sink, log, c := eventSinkFor(t)

@@ -17,7 +17,7 @@ func (legacyInfo) Numbers(context.Context) (httpapi.ServerNumbers, error) {
 	}}, nil
 }
 
-// [REQ-1601] GET /v1/server-info lists the KGs that are hashed with the fixed key of the first generation, by id, alias and name only, and an empty list when there is none.
+// [REQ-1601] [REQ-1605] GET /v1/server-info lists the KGs that are hashed with the fixed key of the first generation, by id, alias and name only, and an empty list when there is none.
 func TestServerInfoListsTheKGsHashedWithTheFixedKey(t *testing.T) {
 	status, body := infoGet(t, func(c *httpapi.Config) { c.Info = legacyInfo{} }, access.RoleOperator)
 	data, _ := body["data"].(map[string]any)

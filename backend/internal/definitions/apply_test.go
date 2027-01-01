@@ -198,3 +198,17 @@ func TestIDsFromAGeneratorThatStartedAgainSkipTheOnesInUse(t *testing.T) {
 		t.Fatalf("an ID in use was issued again: %+v %v", res.Set.Entries, err)
 	}
 }
+
+// [REQ-1526]
+// A stored revision keeps the version of the form it was written in: a later revision of another version does not change it.
+func TestARevisionKeepsTheVersionOfTheFormItWasWrittenIn(t *testing.T) {
+	r := newRig(t)
+	id := r.idOf(r.apply(0, put("k", "a", `{"v":1}`)).Set, "a")
+	newer := putID(id, `{"v":2}`)
+	newer.SchemaVersion = 2
+	r.apply(1, newer)
+	revs, err := r.svc.ItemHistory(ctx, id)
+	if err != nil || len(revs) != 2 || revs[0].SchemaVersion != 1 || revs[1].SchemaVersion != 2 {
+		t.Fatalf("revisions: %+v %v", revs, err)
+	}
+}

@@ -32,7 +32,7 @@ func TestIdentityE2AWeakKeyDoesNotJoinDifferentObjects(t *testing.T) {
 // A record that gives a strong key of each side of a different is data that contradicts the decision. The decision holds and is told as decision_contradicted, also after
 // a run that reads nothing of the two, until the record says otherwise.
 //
-// [REQ-2051]
+// [REQ-2028] [REQ-2051]
 func TestIdentityADifferentTheDataContradictsIsToldSo(t *testing.T) {
 	w := idwPair(t)
 	w.decide("different", w.nat("S1"), w.nat("U1"))

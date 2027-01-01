@@ -545,7 +545,7 @@ func (s *splServer) splRevertWith(t *testing.T, retired, assignments string) irw
 	return irwAnswer{}
 }
 
-// [REQ-1930] [REQ-1931] [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1935] [REQ-1936] [REQ-1937]
+// [REQ-1930] [REQ-1931] [REQ-1932] [REQ-1933] [REQ-1934] [REQ-1935] [REQ-1936] [REQ-1937] [REQ-1938] [REQ-1939] [REQ-104]
 // Two sources report a server with one management address. A person decides they are one thing and the merge is reverted. Then the sources are read again, by a run, by
 // a change of a stream and by a trial: each server is read into the object it was split off as and the other keeps the values of its own source. The old id of a merged
 // object answers as the survivor while it is merged and as itself when it is not. A second merge and a second split do the same. The identity history lists each of them.

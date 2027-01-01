@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// [REQ-134] [REQ-618] [REQ-633] praxium bench ingest builds a synthetic source, reads it three ways and says what it measured, in what
+// [REQ-618] praxium bench ingest builds a synthetic source, reads it three ways and says what it measured, in what
 // conditions, and nothing that it did not measure: the first run reads everything, the run after a change reads only what changed (the
 // cursor of the incremental dataset), and the run that reads everything again finds nothing new. The numbers are not checked, as they are
 // those of a machine; what is checked is what each run read and found.

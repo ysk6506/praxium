@@ -25,3 +25,6 @@ entries:
   - adr: "0265"
     state: local
     note: "CI의 Go 시험 조각에서 패키지 하나를 시험 이름으로 나눠 돌리는 변경(go-shards.ts, go-results.ts, go-shards-split.test.ts)은 Go를 읽는 검사라 이 저장소에만 있다."
+  - adr: "0268"
+    state: to_port
+    note: "요구 번호를 세 자리만 읽던 결함의 수정(traceability.ts, doc-claims.ts의 REQ-\\d{3,})과 그 시험(traceability.test.ts, doc-claims.test.ts), api-lint.test.ts에 더한 total 선언의 시험은 같은 검사를 쓰는 다른 복사본에도 옮겨 간다. Go 시험의 표시를 읽는 go-test-units.ts와 go-traceability.test.ts, 이 저장소의 계약·경로·CI 설정을 읽는 api-routes.test.ts와 ci-go-test-cost.test.ts의 변경, 추적 알림을 실패로 되돌린 advisory.ts와 advisory.test.ts의 변경은 이 저장소에만 있다."

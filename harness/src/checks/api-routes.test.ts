@@ -1,4 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { findRoot } from "../common";
 import {
   API_CONFIG,
   apiRepo,
@@ -6,6 +9,7 @@ import {
   healthyContract,
   PLANNED,
 } from "../test-support/api-fixture";
+import { loadApiConfig } from "./api-config";
 import { checkRoutes, readPlanned, readTable } from "./api-routes";
 
 const run = (files: Record<string, string> = {}) =>
@@ -136,5 +140,39 @@ describe("the table, the contract and the planned registry agree [REQ-143]", () 
     ]);
     expect(readPlanned("{}")).toEqual([]);
     expect(readPlanned("{")).toBeNull();
+  });
+});
+
+describe("the route lists of this repository", () => {
+  const root = findRoot();
+  const config = loadApiConfig(root);
+  if (!config) throw new Error("harness/config/api-contract.yaml is missing");
+  const read = (file: string): string => readFileSync(path.join(root, file), "utf8");
+
+  test("the table of the features agrees with the planned registry and the contract [REQ-1529]", () => {
+    expect(checkRoutes(root, config, JSON.parse(read(config.openapi)))).toEqual([]);
+  });
+
+  test("the planned registry holds only routes that are not there in any shape [REQ-1528]", () => {
+    const routes = readPlanned(read(config.planned)) ?? [];
+    expect(routes.length).toBeGreaterThan(0);
+    const wrong = [/^\/v1\/jobs(\/|:|$)/, /:release:discard|:approve:reject|:rewrap:retire/];
+    expect(routes.filter((r) => wrong.some((pattern) => pattern.test(r.path)))).toEqual([]);
+    expect(routes.filter((r) => r.phase === "alpha-1" || r.phase === "alpha-2")).toEqual([]);
+  });
+
+  test("every planned route is sorted by a decision, and a known limit says what works now [REQ-1928]", () => {
+    const dir = "docs/design-docs/adr";
+    const row =
+      /^\| `([A-Z]+ [^`]+)` \| (REST로 된다\(다른 경로\)|예외|알려진 한계) \| (.*?) *\|$/gm;
+    const sorted = new Map(
+      readdirSync(path.join(root, dir))
+        .flatMap((name) => [...read(`${dir}/${name}`).matchAll(row)])
+        .map((m) => [m[1], { kind: m[2], way: m[3] }]),
+    );
+    const routes = (readPlanned(read(config.planned)) ?? []).map((r) => `${r.method} ${r.path}`);
+    expect(routes.filter((route) => !sorted.get(route)?.way)).toEqual([]);
+    const contract = JSON.parse(read(config.openapi)) as { paths: Record<string, object> };
+    expect(contract.paths["/v1/definition-sets"]).toHaveProperty("get");
   });
 });

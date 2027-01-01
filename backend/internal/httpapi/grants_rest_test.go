@@ -226,7 +226,7 @@ func (e *grEnv) lines(action string) []access.AuditEntry {
 	return out
 }
 
-// [REQ-161] [REQ-162]
+// [REQ-161] [REQ-162] [REQ-1326]
 // An administrator gives a role for a scope and takes it back; an auditor reads the grants and nobody else does; the answers fit the contract.
 func TestGrantsAreGivenAndTakenBackByAnAdministrator(t *testing.T) {
 	e := grNew(t, nil)
@@ -260,7 +260,7 @@ func TestGrantsAreGivenAndTakenBackByAnAdministrator(t *testing.T) {
 	if st, _ = e.call("viewer", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 403 {
 		t.Fatalf("a viewer revokes nothing: %d", st)
 	}
-	// [REQ-1326] a revoke names the tag the grant was read with: none is 428, another is 412, and the grant is read with its tag from its own address
+	// REQ-1326: a revoke names the tag the grant was read with: none is 428, another is 412, and the grant is read with its tag from its own address
 	if st, out = e.call("admin", "POST", "/v1/grants/"+id+":revoke", "", ""); st != 428 || dfcStr(out, "code") != "invalid_input.precondition_required" {
 		t.Fatalf("a revoke with no If-Match: %d %v", st, out)
 	}

@@ -92,7 +92,7 @@ func wfbSourceRigOf(t *testing.T, hooks string, realClock bool) *wfbRig {
 	return &wfbRig{athServer: s, r: r, root: root, wkey: wkey, base: "http://" + host}
 }
 
-// [REQ-1916] [REQ-1917] [REQ-1918] [REQ-1919] [REQ-1925]
+// [REQ-1916] [REQ-1917] [REQ-1918] [REQ-1919] [REQ-1925] [REQ-1929]
 // The keys of the webhooks over REST from a new installation: the list shows the webhooks the source declares with no value, a key is issued once with its
 // value shown that once, rotated, one of its versions retired and the key deleted by its tag, the commands of `praxium secret` and the routes see the same
 // key, a caller without the role is refused with the roles it lacks, an auditor reads and may not change, and no value is in the log of the server.

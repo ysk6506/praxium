@@ -174,7 +174,7 @@ func (rn *run) readChild(ctx context.Context, ds ingest.Dataset, opts ingest.Pag
 		l.fail(err)
 		return
 	}
-	k.invalid, k.total, k.parentNote, k.why, k.whys = sc.invalid+sc.skipped, sc.invalid+sc.skipped+len(sc.vals), sc.seenNote, sc.why, sc.whys
+	k.invalid, k.total, k.parentNote, k.why, k.whys = sc.missed(), sc.missed()+len(sc.vals), sc.seenNote, sc.why, sc.whys
 	if notes := sc.notes; len(notes) > 0 || sc.over > 0 {
 		if sc.over > 0 {
 			notes = append(notes, strconv.Itoa(sc.over)+" values of the steps before were not read, so what they have was not seen"+whyNote(sc.why))
