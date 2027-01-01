@@ -135,7 +135,9 @@ breaks_contract:
   - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments[]/keeps
   - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments[]/line
   - PUT /v1/identity-exceptions/{type_name} body application/json /rows[]/key_assignments
-contract_break_reason: 분리를 레코드에서 다시 계산하므로 키 줄을 나눌 일이 없다. 후보·식별 이력·문제의 키 줄 목록 key_lines와 그 안의 line, key, key_reason, sides, sources, owner, 그리고 결정 행과 되돌리기 요청의 키 줄 배정 key_assignments(그 안의 line, keeps)는 뜻이 없어져 계약에서 빠진다. key_assignments를 담은 요청은 422로 거절한다(결정 6과 깨지는 변경). 웹 화면은 이 필드들을 쓰지 않는다.
+  - GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}#200 /data/state
+  - GET /v1/kgs/{kg}/duplicate-candidates#200 /data[]/state
+contract_break_reason: 분리를 레코드에서 다시 계산하므로 키 줄을 나눌 일이 없다. 후보·식별 이력·문제의 키 줄 목록 key_lines와 그 안의 line, key, key_reason, sides, sources, owner, 그리고 결정 행과 되돌리기 요청의 키 줄 배정 key_assignments(그 안의 line, keeps)는 뜻이 없어져 계약에서 빠진다. key_assignments를 담은 요청은 422로 거절한다(결정 6과 깨지는 변경). 웹 화면은 이 필드들을 쓰지 않는다. 후보 상태 merged_without_decision은 어느 코드도 쓰지 않아(병합은 레코드와 결정에서 계산한다) state의 값에서 빠진다. 웹 화면은 이 값을 따로 다루지 않는다.
 updates_docs:
   - docs/design-docs/ingestion-at-scale-identity.md
   - docs/design-docs/definitions.md
@@ -157,7 +159,7 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
-decision_hash: 5f734d3d8ac5afa3
+decision_hash: 3d4f7025beebde72
 ---
 # ADR-0266 정체 계산을 한 곳에서
 
@@ -359,6 +361,7 @@ decision_hash: 5f734d3d8ac5afa3
 
 - 걷어 냄: `dup_merge`와 그 쓰기 전부, 결정 적용기의 객체 쓰기, 병합·분리 배치 계획, 이어 하기와 고치기 코드, 자식 병합과 색인 줄 복사, 늦은 키 가르기, 반복 횟수 세기.
 - 남김: 후보 훑기, 결정 정의, 식별 SQL(결정 2로 넓힘), 값 순서, 식별 이력(출력), 링크 ID 규칙, 부모가 없어진 자식을 따라가는 조회.
+- **감사(보충).** 식별의 변화는 식별 이력(결정 10)이 기록하고, 감사 로그는 사람의 일을 기록한다: 결정 제안과 되돌리기(`duplicate_decision_proposed`, 되돌리기는 `identity_event`를 함께 적는다), 정의 쓰기, 결정의 반영(`duplicate_decision_applied`). 계산이 한 병합·분리를 하나씩 적던 `identity_merge_applied`, `identity_split_applied`와 `recompute_repeated`는 새 경로에 없다.
 
 ## 들어가는 길
 
@@ -534,6 +537,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 - 공통 DB: 0040이 결과 표를 만들고 `dup_merge`, `dup_apply`를 지운다. 0033~0039는 개발 DB가 있으므로 고치지 않고 더한다.
 - KG 스키마: 키 사본 표를 더하는 세대 단계, 그다음 KG마다 채우기 차례(모든 레코드의 원문에서 키를 다시 만든다. 비용을 잰다). 채우기 전에는 다른 차례가 그 KG를 바꾸지 않는다.
 - `records`가 없는 옛 결정 행(개발 빌드)은 키로만 건다. 이미 저장된 모순 행은 멈추지 않고 문제 목록에 올린다.
+- **후보의 `merged_without_decision`(보충).** 쓰는 코드가 없어 계약 enum과 DB CHECK에서 뺀다(공통 DB 0043). 그 값의 옛 행(개발 빌드)은 0041처럼 옮긴다: 훑기가 찾은 적 없는 쌍(`verdict`가 `none`)은 지우고, 나머지는 `open`으로 돌린다.
 
 ## 시험 계획
 
@@ -587,6 +591,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 | E1~E22 | 사례 이름대로 |
 | E22~E26 | 순서 그대로의 시험 |
 | 옛 ID 안내 | 전에 데이터로 병합된 객체를 `same` 뒤 철회, 병합 동안 무관한 레코드 변경, 안내 뒤 그 ID의 되살림: 옛 ID 읽기가 지금 객체를 답한다 |
+| 후보의 옛 상태 | `TestLdgNoCandidateIsMergedWithoutADecisionAnyMore` |
 | 식별 이력의 원인과 흡수된 키 | `TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject`, `TestIdentityTheCauseOfADecisionAboutChildrenIsTheDecision`, 업그레이드는 `TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether` |
 
 ### 결함 넣기
@@ -642,6 +647,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 | 2070 | 병합·분리 사건은 원인(`cause`)을 말하고 `filter[cause]`로 거를 수 있다 |
 | 2071 | 병합 사건은 흡수된 객체의 키를 저장해 내보내고, 되돌리기는 그 강한 키를 결정 줄에 적는다 |
 | 2072 | 원인과 키를 적기 전에 저장한 사건은 두 필드 없이 답한다 |
+| 2073 | 후보에 `merged_without_decision` 상태는 없다. 옛 행은 `open`이 되거나 없어진다 |
 
 ## 사고 실험
 

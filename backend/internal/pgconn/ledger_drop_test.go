@@ -67,3 +67,30 @@ func TestLdgADevelopmentDatabaseLosesTheLedgerAndItsState(t *testing.T) {
 		t.Errorf("after the step: dup_merge %v, dup_apply %v, candidates %q", merge, apply, left)
 	}
 }
+
+// [REQ-2073]
+// No candidate is merged with no decision any more (ADR-0266): a row a development build left so is open again, or goes when the scan never found the pair, and the
+// state is refused.
+func TestLdgNoCandidateIsMergedWithoutADecisionAnyMore(t *testing.T) {
+	dsn := NewTestDatabaseMigratedThrough(t, 42)
+	db := ldgOpen(t, dsn)
+	const insert = `INSERT INTO dup_candidate (kg_id, candidate_id, type_id, obj_a, obj_b, verdict, score, evidence, sources, first_seq, last_seq, state, decision)
+		VALUES ('kg-0123456789abcdef', $1, 'ot.x', $2, $3, $4, 0, '[]', '[]', 0, 0, 'merged_without_decision', '')`
+	_, err := db.Exec(`INSERT INTO kg_catalog (kg_id, kg_no, name, role, definition_set_hash, created_at) VALUES ('kg-0123456789abcdef', 1, 'main', 'production', '\x00', now())`)
+	noErr(t, "the KG", err)
+	for _, row := range [][]any{{"c1", "obj_a", "obj_b", "none"}, {"c2", "obj_c", "obj_d", "possibly_same"}} {
+		_, err = db.Exec(insert, row...)
+		noErr(t, "a candidate", err)
+	}
+	p, err := Open(context.Background(), Config{DSN: dsn})
+	noErr(t, "the upgrade", err)
+	noErr(t, "close", p.Close())
+	var left string
+	noErr(t, "candidates", db.QueryRow(`SELECT string_agg(candidate_id || ' ' || state, ',' ORDER BY candidate_id) FROM dup_candidate`).Scan(&left))
+	if left != "c2 open" {
+		t.Errorf("after the step: candidates %q", left)
+	}
+	if _, err := db.Exec(insert, "c3", "obj_e", "obj_f", "none"); err == nil {
+		t.Error("the state is still taken")
+	}
+}

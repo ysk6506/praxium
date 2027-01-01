@@ -10879,12 +10879,11 @@
             "type": "array"
           },
           "state": {
-            "description": "open: to be looked at. decided: a row of the definitions decides it. stale: the evidence or an object is gone; it is kept for seven days and then removed. merged_without_decision: the two were merged and no row decides it now (the row was taken out); the merge stays, and splitting needs a decision of different.",
+            "description": "open: to be looked at. decided: a row of the definitions decides it. stale: the evidence or an object is gone; it is kept for seven days and then removed.",
             "enum": [
               "open",
               "decided",
-              "stale",
-              "merged_without_decision"
+              "stale"
             ],
             "type": "string"
           },
