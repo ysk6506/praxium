@@ -70,7 +70,7 @@ func rankIndexDefs() []indexDef {
 		{Name: "calc_group_ref", Table: TableCalcGroup, Expr: ColRef},
 		{Name: "calc_gkey_label", Table: TableCalcGKey, Expr: ColRound + ", " + ColLabel},
 		{Name: "calc_gkey_ref", Table: TableCalcGKey, Expr: ColRef + ", " + ColRound},
-		{Name: "calc_gkey_raw", Table: TableCalcGKey, Expr: ColTypeNo + ", raw"},
+		{Name: "calc_gkey_raw", Table: TableCalcGKey, Expr: ColTypeNo + ", raw", Where: "ctx"},
 		{Name: "calc_grec_label", Table: TableCalcGRec, Expr: ColRound + ", " + ColLabel + ", cur"},
 		{Name: "calc_cand_ref", Table: TableCalcCand, Expr: ColRef + ", " + ColRound + ", rank"},
 		{Name: "calc_place_key", Table: TableCalcPlace, Expr: "kind, " + ColTypeNo + ", raw"},

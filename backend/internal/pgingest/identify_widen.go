@@ -49,7 +49,15 @@ const widenSQL = "WITH seed AS MATERIALIZED ({seed}), u AS (SELECT DISTINCT x.sr
 
 // widenRange adds the records that share a key with a record of the range (lo, hi], starting from the keys of seed.
 func (r *identRun) widenRange(ctx context.Context, tx *sql.Tx, seed string, lo, hi int64) error {
-	seed = strings.NewReplacer("{PARENT}", keyParentSQL(), "{CHAIN}", chainBy(indexedSQL, 1)).Replace(seed)
+	// the records are added from the keys the KG keeps: one that keeps none has none to add
+	if stored, err := r.hasStored(ctx, tx); !stored || err != nil {
+		return err
+	}
+	chain, parent := "", "0::bigint"
+	if r.hasContexts() {
+		chain, parent = chainBy(indexedSQL, 1), keyParentSQL()
+	}
+	seed = strings.NewReplacer("{PARENT}", parent, "{CHAIN}", chain).Replace(seed)
 	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
 		"{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(strings.Replace(widenSQL, "{seed}", seed, 1)))
 	added, err := r.exec(ctx, tx, "add the records that share a key with a changed one", query, lo, hi)

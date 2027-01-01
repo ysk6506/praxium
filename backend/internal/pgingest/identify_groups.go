@@ -41,9 +41,14 @@ const keptSlotKeySQL = "(SELECT true FROM {slot} z CROSS JOIN LATERAL (SELECT x.
 const noKeptKeysSQL = "(SELECT true FROM {rkey} y WHERE y.src_no = r.src_no AND y.dataset_no = r.dataset_no AND y.key = r.key AND y.feed_no = p.feed_no LIMIT 1) IS NULL"
 
 // grecInsertSQL writes the records of the groups. A record keeps a key when one it takes part with is in the copy of its keys; with no copy, when the index has one of
-// those keys on the object it is under.
-func grecInsertSQL() string {
-	return ", p AS (SELECT DISTINCT s.label, s.pid, s.rid, s.feed_no FROM ps s) INSERT INTO {grec} (round_no, label, rid, feed_no, cur, before, kept) SELECT {R}, p.label, p.rid, p.feed_no, c.ref, " +
+// those keys on the object it is under. A KG that keeps no keys and where no record stands on an object (stored false) has nothing to read of a record: none is under
+// an object or was, and each keeps what it gives.
+func grecInsertSQL(stored bool) string {
+	into := ", p AS (SELECT DISTINCT s.label, s.pid, s.rid, s.feed_no FROM ps s) INSERT INTO {grec} (round_no, label, rid, feed_no, cur, before, kept) SELECT {R}, p.label, p.rid, p.feed_no, "
+	if !stored {
+		return into + "NULL, NULL, true FROM p"
+	}
+	return into + "c.ref, " +
 		"(SELECT o.ref FROM {rkey} y JOIN {obj} o ON o.obj_no = y.before_no WHERE y.src_no = r.src_no AND y.dataset_no = r.dataset_no AND y.key = r.key AND y.feed_no = p.feed_no " +
 		"AND y.before_no IS NOT NULL LIMIT 1), " +
 		"CASE WHEN " + noKeptKeysSQL + " THEN c.obj_no IS NULL OR (SELECT true FROM {slot} z WHERE z.round_no = {R} AND z.pid = p.pid AND z.found_no = c.obj_no LIMIT 1) IS NOT NULL " +
@@ -90,11 +95,15 @@ func (r *identRun) group(ctx context.Context, tx *sql.Tx) error {
 	if err := r.leaveGroups(ctx, tx, st.Cur, hi); err != nil {
 		return err
 	}
+	stored, err := r.hasStored(ctx, tx)
+	if err != nil {
+		return err
+	}
 	with := "WITH {feeds}, " + pairsSQL(r.leaving())
 	steps := []unitStep{
 		{what: "make the groups", query: with + groupsInsertSQL},
 		{what: "keep the keys of the groups", query: with + gkeysInsertSQL},
-		{what: "keep the records of the groups", query: with + grecInsertSQL()},
+		{what: "keep the records of the groups", query: with + grecInsertSQL(stored)},
 	}
 	if r.hasContexts() {
 		steps = append(steps, unitStep{what: askStep, query: r.askSQL(), to: []*int{&st.AskLeft}})
@@ -188,7 +197,9 @@ const (
 	kindBare    int16 = 32
 )
 
-// checkObjectsSQL checks the objects the groups of a range found by their keys, could take or were under.
+// checkObjectsSQL checks the objects the groups of a range found by their keys, could take or were under. What an object is does not change in a run, so an object that
+// another range checked is written again as the same mark, which the table has already. The statement does not ask for the mark first: the table was planned on as an
+// empty one while the statement filled it, and every ask read all of it.
 func checkObjectsSQL() string {
 	creating := "FROM {rref} s WHERE s.target_no = o.obj_no AND s.role = " + roleIdent + " AND s.state = " + stateFound +
 		" AND (SELECT true FROM feeds f WHERE f.src_no = s.src_no AND f.feed_no = s.def_no AND NOT f.creates LIMIT 1) IS NULL"
@@ -198,9 +209,7 @@ func checkObjectsSQL() string {
 		"o AS (SELECT obj_no FROM found UNION SELECT obj_no FROM named) " +
 		"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT CASE " +
 		"WHEN (SELECT true " + creating + " AND (SELECT true FROM {rec} c WHERE c.src_no = s.src_no AND c.dataset_no = s.dataset_no AND c.key = s.key LIMIT 1) IS NULL LIMIT 1) THEN " + expNum(kindPartial) +
-		" WHEN (SELECT true " + creating + " LIMIT 1) THEN " + expNum(kindWhole) + " ELSE " + expNum(kindBare) + " END, o.obj_no, ''::bytea FROM o " +
-		"WHERE (SELECT true FROM {xkey} z WHERE z.kind = ANY('{" + expNum(kindPartial) + "," + expNum(kindWhole) + "," + expNum(kindBare) + "}'::smallint[]) AND z.key_no = o.obj_no LIMIT 1) IS NULL " +
-		"ON CONFLICT DO NOTHING"
+		" WHEN (SELECT true " + creating + " LIMIT 1) THEN " + expNum(kindWhole) + " ELSE " + expNum(kindBare) + " END, o.obj_no, ''::bytea FROM o ON CONFLICT DO NOTHING"
 }
 
 // partialSQL says that the object of the id is one the run does not read the whole of.

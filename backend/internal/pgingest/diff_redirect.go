@@ -43,8 +43,20 @@ func liveAfter(no string) string {
 		"AND (SELECT true FROM {objrun} j WHERE j.obj_no = " + no + " AND j.why = {RETIRE} LIMIT 1) IS NULL))"
 }
 
+// throughSQL are the old ids the run looks at (ADR-0266 decision 10): the ids whose merges lead through an id that the run merges, splits, brings back, closes or tells
+// as another, and the ones whose representative record is a record of the run (run, by the hash that names each). Where any other old id leads, and where its record
+// stands, is what it was when a run last looked.
+const throughSQL = "run AS MATERIALIZED (SELECT x.src_no, x.dataset_no, x.key, substring(sha256(convert_to(s.source_id || chr(31) || d.dataset_id || chr(31) || x.key, 'UTF8')) from 1 for 16) AS rec_hash " +
+	"FROM {rec} x JOIN {ds} d ON d.dataset_no = x.dataset_no JOIN {srcst} s ON s.src_no = x.src_no), " +
+	"through(no) AS ((SELECT retired_obj_no FROM {cevent} UNION SELECT o.obj_no FROM {born} b JOIN {obj} o ON o.ref = b.ref UNION SELECT obj_no FROM {objrun} WHERE why = {RETIRE}) " +
+	"UNION SELECT e.retired_obj_no FROM through t JOIN {idev} e ON e.into_obj_no = t.no AND e.event_kind = 'merge'), " +
+	// an id the second way found carries the record it was found by, which is read below when the copy of the keys does not have it yet
+	"old AS (SELECT no, NULL AS rec_hash, NULL AS src_no, NULL AS dataset_no, NULL AS key FROM through " +
+	"UNION ALL SELECT e.retired_obj_no, m.rec_hash, m.src_no, m.dataset_no, m.key FROM {idev} e JOIN run m ON m.rec_hash = e.rep_hash)"
+
 // redirectSQL notes the old ids that are told as another object. The merges from an old id are walked as the history will have them: a redirect noted already, else the
-// event of this run, else the last event of the history.
+// event of this run, else the last event of the history. The representative record is read from the copy of the keys, and from the records of the run for one the copy
+// does not have yet.
 func redirectSQL() string {
 	// the object the old id w.no went into by one step, when the step is a merge
 	step := "SELECT q.into_no, q.kind FROM (" +
@@ -54,11 +66,13 @@ func redirectSQL() string {
 		"UNION ALL (SELECT 2, e.into_obj_no, e.event_kind FROM {idev} e WHERE e.retired_obj_no = w.no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1)) q ORDER BY q.p LIMIT 1"
 	walk := "WITH RECURSIVE w(no, hop) AS (SELECT h.obj_no, 0 UNION ALL SELECT s.into_no, w.hop + 1 FROM w CROSS JOIN LATERAL (" + step + ") s " +
 		"WHERE s.kind = 'merge' AND w.hop < " + strconv.Itoa(maxRedirectHops) + ") SELECT w.no FROM w ORDER BY w.hop DESC LIMIT 1"
-	return "INSERT INTO {born} (ref, into_ref, type_no, cause, rep_hash, rep_feed) " +
-		"SELECT y.ref, COALESCE(t.ref, n.ref), y.type_no, 'redirect', h.rep_hash, h.rep_feed FROM (" +
-		"SELECT DISTINCT ON (e.retired_obj_no) e.retired_obj_no AS obj_no, e.event_kind, e.rep_hash, e.rep_feed FROM {idev} e ORDER BY e.retired_obj_no, e.change_seq DESC, e.ord DESC) h " +
+	return "WITH RECURSIVE " + throughSQL + " INSERT INTO {born} (ref, into_ref, type_no, cause, rep_hash, rep_feed) " +
+		"SELECT y.ref, COALESCE(t.ref, n.ref), y.type_no, 'redirect', h.rep_hash, h.rep_feed FROM old c CROSS JOIN LATERAL (" +
+		"SELECT e.retired_obj_no AS obj_no, e.event_kind, e.rep_hash, e.rep_feed FROM {idev} e WHERE e.retired_obj_no = c.no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) h " +
 		"JOIN {obj} y ON y.obj_no = h.obj_no " +
-		"CROSS JOIN LATERAL (SELECT k.src_no, k.dataset_no, k.key FROM {rkey} k WHERE k.rec_hash = h.rep_hash AND k.feed_no = h.rep_feed LIMIT 1) r " +
+		"LEFT JOIN LATERAL (SELECT k.src_no, k.dataset_no, k.key FROM {rkey} k WHERE k.rec_hash = h.rep_hash AND k.feed_no = h.rep_feed LIMIT 1) k ON true " +
+		"CROSS JOIN LATERAL (SELECT COALESCE(k.src_no, CASE WHEN c.rec_hash = h.rep_hash THEN c.src_no END) AS src_no, " +
+		"COALESCE(k.dataset_no, CASE WHEN c.rec_hash = h.rep_hash THEN c.dataset_no END) AS dataset_no, COALESCE(k.key, CASE WHEN c.rec_hash = h.rep_hash THEN c.key END) AS key) r " +
 		"CROSS JOIN LATERAL (" + recordNow("r", "h.rep_feed") + ") z " +
 		"LEFT JOIN {obj} t ON t.obj_no = z.target_no LEFT JOIN {newobj} n ON n.obj_no = z.target_no " +
 		"CROSS JOIN LATERAL (" + walk + ") led " +
@@ -67,8 +81,18 @@ func redirectSQL() string {
 		"ON CONFLICT (ref) DO NOTHING"
 }
 
-// redirects notes the old ids of the run until there is none left to note: a redirect changes where the walk of another old id leads.
+// redirects notes the old ids of the run until there is none left to note: a redirect changes where the walk of another old id leads. A history with no merge that
+// names a representative record has no old id to tell.
 func (r *diffRun) redirects(ctx context.Context, tx *sql.Tx) error {
+	var merges int
+	has := r.q("SELECT count(*) FROM (SELECT 1 FROM {idev} WHERE event_kind = 'merge' AND rep_hash IS NOT NULL LIMIT 1) x")
+	r.saw(tx, "see whether the history has an old id to tell", has)
+	if err := tx.QueryRowContext(ctx, has).Scan(&merges); err != nil {
+		return dbErr(err, "see whether the history has an old id to tell")
+	}
+	if merges == 0 {
+		return nil
+	}
 	names := strings.NewReplacer("{rkey}", r.sp.Ref(pgschema.TableRecordKey), "{CLOSED}", strconv.Itoa(int(pgschema.CalcWhyClosed)))
 	query := names.Replace(redirectSQL())
 	for {

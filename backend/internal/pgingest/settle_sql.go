@@ -120,7 +120,7 @@ var (
 		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, " +
 		// the id a key with a parent makes is made in the identification, which keeps it with the keys of the groups
 		"CASE WHEN k.anc_types IS NULL THEN k.cand_ref ELSE (SELECT g.ref FROM {cgkey} g WHERE g.type_no = k.type_no AND g.raw = k.sig_hash AND g.anc_sigs IS NOT DISTINCT FROM k.anc_sigs " +
-		"AND g.ref IS NOT NULL LIMIT 1) END, k.anc_types, k.anc_sigs, {PARENT}, " +
+		"AND g.ctx AND g.ref IS NOT NULL LIMIT 1) END, k.anc_types, k.anc_sigs, {PARENT}, " +
 		"substring(sha256(convert_to(s.source_id || chr(31) || ds.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
 		"JOIN {ds} ds ON ds.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
 		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +
@@ -128,12 +128,14 @@ var (
 		"WHERE r.why <> {CLOSED} AND NOT k.held"
 
 	// stlKeyParentsSQL finds again the parents of the copies of the keys that stand under an object the run moved records from (ADR-0266): the parents merged or one
-	// was split, and a record under it that the run did not read keeps the number of the object its parent was. The types the copy has keys of are found one after
-	// another by the index, and the keys under the objects
-	// all at once for each type: nothing measures how many keys stand under one object, and a look for each object was planned as a read of the whole copy each.
+	// was split, and a record under it that the run did not read keeps the number of the object its parent was. The types the copy has keys under a parent of are found
+	// one after another by the index, and the keys under the objects by the index again, for each type and object. The condition ctx_no > 0 is what keeps that a probe:
+	// nothing measures how many keys stand under one object, and a KG whose copy is nearly all keys with no parent (0) was planned to read the whole of it for every
+	// object, or to compare every key with every object.
 	stlKeyParentsSQL = "WITH RECURSIVE t(type_no) AS (SELECT min(type_no) FROM {rkey} UNION ALL SELECT (SELECT min(x.type_no) FROM {rkey} x WHERE x.type_no > t.type_no) " +
-		"FROM t WHERE t.type_no IS NOT NULL), under AS (SELECT y.* FROM t CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
-		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = t.type_no AND z.ctx_no = ANY(ARRAY(SELECT obj_no FROM {move})) OFFSET 0) y), " +
+		"FROM t WHERE t.type_no IS NOT NULL), ct AS MATERIALIZED (SELECT t.type_no FROM t WHERE (SELECT true FROM {rkey} x WHERE x.type_no = t.type_no AND x.ctx_no > 0 LIMIT 1)), " +
+		"moved AS MATERIALIZED (SELECT DISTINCT obj_no FROM {move}), under AS (SELECT y.* FROM ct CROSS JOIN moved m CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
+		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = ct.type_no AND z.ctx_no = m.obj_no AND z.ctx_no > 0 OFFSET 0) y), " +
 		"p AS (SELECT k.src_no, k.dataset_no, k.key, k.feed_no, k.key_ord, {PARENT} AS ctx_no FROM under k{CHAIN}) " +
 		"UPDATE {rkey} u SET ctx_no = p.ctx_no FROM p WHERE u.src_no = p.src_no AND u.dataset_no = p.dataset_no AND u.key = p.key AND u.feed_no = p.feed_no " +
 		"AND u.key_ord = p.key_ord AND u.ctx_no IS DISTINCT FROM p.ctx_no"

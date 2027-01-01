@@ -64,11 +64,22 @@ func (r *identRun) decideSteps(pl string) []unitStep {
 			"CASE WHEN unnamed THEN '" + pgschema.ProblemMissingName + "' ELSE '" + pgschema.ProblemIdentityConflict + "' END, " +
 			"CASE WHEN unnamed THEN 'the object this record would make has no name: the attribute name has no value and the key has no part but its context' " +
 			"ELSE 'no object could be told for this record: every key it gives stands for more than one object' END FROM z"},
+	}
+}
+
+// memorySteps write what the records of a range of groups keep of the objects they were under. A run reads it for the records of a KG that keeps some, and for the
+// objects of decisions (eventBornSQL); a first apply with no decision has neither, so it writes nothing.
+func (r *identRun) memorySteps(ctx context.Context, tx *sql.Tx, pl string) ([]unitStep, error) {
+	stored, err := r.hasStored(ctx, tx)
+	if err != nil || (!stored && r.st.Places == 0) {
+		return nil, err
+	}
+	return []unitStep{
 		{what: "keep what the records were under", query: strings.ReplaceAll(keptSQL, "{HELD}", partialSQL("r.cur"))},
 		{what: "note what the records were under before a merge", query: "WITH " + pl + ", p AS (SELECT DISTINCT s.rid, s.feed_no FROM ps s) " +
 			"INSERT INTO {mem} (rid, feed_no, before_no) SELECT p.rid, p.feed_no, o.obj_no FROM p CROSS JOIN LATERAL (SELECT x.before FROM {gmem} x WHERE x.rid = p.rid AND x.feed_no = p.feed_no " +
 			"AND x.before IS NOT NULL LIMIT 1) m CROSS JOIN LATERAL (SELECT y.obj_no FROM {obj} y WHERE y.ref = m.before LIMIT 1) o ON CONFLICT DO NOTHING"},
-	}
+	}, nil
 }
 
 // decide gives the object of its id to every group of a range and binds its records to it.
@@ -81,7 +92,12 @@ func (r *identRun) decide(ctx context.Context, tx *sql.Tx) error {
 	if err := r.run(ctx, tx, unitStep{what: "make the new objects", query: numberSQL, to: []*int{&st.Counts.NewObjects}}, st.Cur, hi); err != nil {
 		return err
 	}
-	if err := r.runAll(ctx, tx, r.decideSteps(pairsSQL(r.leaving())), st.Cur, hi); err != nil {
+	pl := pairsSQL(r.leaving())
+	memory, err := r.memorySteps(ctx, tx, pl)
+	if err != nil {
+		return err
+	}
+	if err := r.runAll(ctx, tx, append(r.decideSteps(pl), memory...), st.Cur, hi); err != nil {
 		return err
 	}
 	if !last {
