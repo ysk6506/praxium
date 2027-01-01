@@ -107,3 +107,32 @@ func TestTheTagOfAKGACallerReadsInPartHoldsNoNumberOfTheHead(t *testing.T) {
 		}
 	}
 }
+
+// [REQ-1330] The known limit: the answers of reads, and both ends of a difference of versions, name the newest change number of the KG to a caller
+// cut by type or by row too, and a read held to that number is answered.
+func TestACallerWhoReadsInPartIsStillToldTheChangeNumberOfAnAnswer(t *testing.T) {
+	for name, scope := range map[string]access.Scope{
+		"by type": {Members: []access.Member{{Kind: access.MemberType, ID: "Rack"}}},
+		"by row":  {Conditions: map[string][]string{"domain_scope_label": {"alpha"}}},
+	} {
+		w := kwfWorld(t, scope)
+		seqOf := func(m map[string]any) float64 {
+			n, ok := m["change_seq"].(float64)
+			if !ok || n <= 0 {
+				t.Fatalf("%s: no change number in %v", name, m)
+			}
+			return n
+		}
+		head := seqOf(okJSON(t, w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2}`))["meta"].(map[string]any)["as_of"].(map[string]any))
+		if r := w.post("/v1/kgs/main/objects:search", `{"object_type":"Rack","limit":2,"change_seq":`+itoa(int64(head))+`}`); r.status != 200 {
+			t.Errorf("%s: a read at the change number: %d %s", name, r.status, r.body)
+		}
+		id := okJSON(t, w.get("/v1/kgs/main/graph-versions"))["data"].([]any)[0].(map[string]any)["kg_version_id"].(string)
+		meta := okJSON(t, w.get("/v1/kgs/main/graph-versions/"+id+"/diff/"+id))["meta"].(map[string]any)
+		for _, end := range []string{"from", "to"} {
+			if got := seqOf(meta[end].(map[string]any)); got != head {
+				t.Errorf("%s: %s is at %v and the reads are at %v", name, end, got, head)
+			}
+		}
+	}
+}

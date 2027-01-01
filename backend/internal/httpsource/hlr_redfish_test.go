@@ -140,7 +140,7 @@ func hlrChassisServer(n int, r hsRequest) hsReply {
 	return hsStatus(404)
 }
 
-// [REQ-1454] [REQ-1455]
+// [REQ-1444] [REQ-1454] [REQ-1455]
 // A link to another server is never followed, and a link outside the path of base_url is followed only where follow_scope says origin; a value
 // that is not followed is counted as not read, which makes the read what was seen, and one array of links gives a request for each of them.
 func TestHlrALinkToAnotherServerIsNeverFollowedAndTheScopeIsTheBasePath(t *testing.T) {
