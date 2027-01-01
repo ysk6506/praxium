@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The volume a stream leaves behind (REQ-1304, ADR-0228): events that come every second for a while, applied every two seconds, as a server does. What is counted is
+// The volume a stream leaves behind (REQ-2085, ADR-0228): events that come every second for a while, applied every two seconds, as a server does. What is counted is
 // what the record of runs, the signals and the judgements of the alerts would hold: the runs made, the reports the signals are made from (the told runs and the
 // minutes of stream statistics; each makes a fixed number of points, which the tests of the observability check), and how often the alerts are asked to judge. The
 // test sends events for 60 seconds; the measure of the ADR (600 seconds) was made with the same function and a longer span.
@@ -94,7 +94,7 @@ func wdvRun(t *testing.T, seconds, perSecond int, mixed bool) wdvTally {
 	return tally
 }
 
-// [REQ-1304]
+// [REQ-2085]
 // Events that come every second leave a number of runs, signals and judgements that does not grow with the events: changes of volatile values make no run and a few
 // points for each minute; changes that make versions make one run for each open run, told once.
 func TestWdvTheVolumeOfAStreamDoesNotGrowWithItsEvents(t *testing.T) {

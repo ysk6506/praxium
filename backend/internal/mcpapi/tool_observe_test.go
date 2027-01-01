@@ -105,7 +105,7 @@ func dataItems(t *testing.T, sc map[string]any) []any {
 	return items
 }
 
-// [REQ-1340] kg_health answers the question health of the use case in meta, next, data: the summary and the resources, one resource with what is downstream of it,
+// [REQ-2086] kg_health answers the question health of the use case in meta, next, data: the summary and the resources, one resource with what is downstream of it,
 // and a caller that asks for a state or a kind gets those only.
 func TestKGHealthAnswersTheQuestionHealth(t *testing.T) {
 	w := newReadWorld(t)
@@ -162,7 +162,7 @@ func TestKGHealthAnswersTheQuestionHealth(t *testing.T) {
 	}
 }
 
-// [REQ-1340] kg_quality answers the question quality: the series of the numbers kept at each version, the comparison of the newest two points, and the points
+// [REQ-2086] kg_quality answers the question quality: the series of the numbers kept at each version, the comparison of the newest two points, and the points
 // cut to a limit.
 func TestKGQualityAnswersTheQuestionQuality(t *testing.T) {
 	w := newReadWorld(t)
@@ -203,7 +203,7 @@ func TestKGQualityAnswersTheQuestionQuality(t *testing.T) {
 	}
 }
 
-// [REQ-1340] A server that does not judge the health answers server.unavailable, and a tool whose answer is too long is made smaller by a limit it halves.
+// [REQ-2086] A server that does not judge the health answers server.unavailable, and a tool whose answer is too long is made smaller by a limit it halves.
 func TestObserveToolsWithoutObservabilityAndWithALongAnswer(t *testing.T) {
 	w := newReadWorld(t)
 	rg := readRig(t, w)

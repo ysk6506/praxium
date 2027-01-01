@@ -8,7 +8,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/access"
 )
 
-// The audit of the entrance of a stream (REQ-1303, ADR-0228). A sender of a stream posts every second or so, so a line for each request would be a line a
+// The audit of the entrance of a stream (REQ-2084, ADR-0228). A sender of a stream posts every second or so, so a line for each request would be a line a
 // second for each sender and dataset: more than any reader of the audit record can read, and the same line again and again. The entrance writes one line for
 // each caller, source and dataset for each minute: how many requests it made, how many events they kept and how many were repeats, with the trace of the first
 // and of the last request, which a reader follows to the log. A request that is refused (no right, a source that has not opened the push, a full buffer) is
