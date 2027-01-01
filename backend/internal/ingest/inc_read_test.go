@@ -9,7 +9,6 @@ import (
 )
 
 // [REQ-124] The cursor of an incremental dataset: what it is compared by, what a read after it asks, and when a dataset is read whole.
-
 func TestIncCursorMaxByKind(t *testing.T) {
 	for _, c := range []struct{ kind, a, b, want string }{
 		{CursorTime, "2026-01-02T03:04:05Z", "2026-01-02T03:04:06Z", "2026-01-02T03:04:06Z"},

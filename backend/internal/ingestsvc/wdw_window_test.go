@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
 
-// The open run of a stream (REQ-1300 to REQ-1302, ADR-0228). Every helper and type starts with wdw.
+// The open run of a stream (REQ-2081 to REQ-2083, ADR-0228). Every helper and type starts with wdw.
 
 // wdwHooks collects what a service tells: the runs, the chunks taken into an open run, and the counts of the minutes.
 type wdwHooks struct {
@@ -66,7 +66,7 @@ func wdwDue(t *testing.T, e *svcEnv, s *ingestsvc.Service) {
 	}
 }
 
-// [REQ-1300] [REQ-1301]
+// [REQ-2081] [REQ-2082]
 // Events that change only volatile values make no run: they are chunks of an open run that is let go when it is closed, the changes of the objects are told
 // as each chunk is taken in, and the minute leaves the counts of what was received, applied, and how long it waited. The run that made the objects is a
 // run of the record once, when its open run is closed.
@@ -142,7 +142,7 @@ func TestWdwVolatileOnlyEventsMakeNoRunAndLeaveCountsAndChanges(t *testing.T) {
 	}
 }
 
-// [REQ-1300]
+// [REQ-2081]
 // Events that make objects or change values that have history are chunks of one open run: the chunks are many and the run is one, told once with the reports of
 // the chunks added up, with a run number that was never a chunk's.
 func TestWdwMixedEventsAreChunksOfOneOpenRunToldOnceWhenItIsClosed(t *testing.T) {
@@ -192,7 +192,7 @@ func TestWdwMixedEventsAreChunksOfOneOpenRunToldOnceWhenItIsClosed(t *testing.T)
 	}
 }
 
-// [REQ-1300]
+// [REQ-2081]
 // An open run is closed by the number of its chunks too.
 func TestWdwAnOpenRunIsClosedByTheNumberOfItsChunks(t *testing.T) {
 	e := svcOpen(t)
@@ -212,7 +212,7 @@ func TestWdwAnOpenRunIsClosedByTheNumberOfItsChunks(t *testing.T) {
 	}
 }
 
-// [REQ-1301]
+// [REQ-2082]
 // A server that goes down leaves the open run in the database, and the server that is made over it goes on with it: its chunks go into the same run, which is
 // closed once.
 func TestWdwAnotherServerGoesOnWithTheOpenRunAfterARestart(t *testing.T) {
@@ -243,7 +243,7 @@ func TestWdwAnotherServerGoesOnWithTheOpenRunAfterARestart(t *testing.T) {
 	}
 }
 
-// [REQ-1302]
+// [REQ-2083]
 // A run of events that is held for a person is a run of the record: it closes the open run of its source first so that the record reads in order, it waits as any
 // run does while the events go on being gathered, and when it is confirmed it is told as a run and not taken into an open run.
 func TestWdwAHeldRunClosesTheOpenRunAndIsToldAsARun(t *testing.T) {

@@ -50,7 +50,7 @@ func TestHlpAFilterKeyIsAPathInsideTheElement(t *testing.T) {
 	}
 }
 
-// [REQ-1442]
+// [REQ-1442] [REQ-1443]
 // A key that has an empty step or a mark of the grammar is refused with a reason, and a path or a key that is longer than the limit is too.
 func TestHlpAKeyOfAFilterAndALongPathAreRefused(t *testing.T) {
 	long := strings.Repeat("a.", MaxPathSteps) + "a"
@@ -62,6 +62,30 @@ func TestHlpAKeyOfAFilterAndALongPathAreRefused(t *testing.T) {
 	}
 	if _, err := ParsePath(strings.Repeat("a.", MaxPathSteps-1) + "a"); err != nil {
 		t.Errorf("a path of %d steps is refused: %v", MaxPathSteps, err)
+	}
+}
+
+// [REQ-1443]
+// A definition whose column path is longer than a path may be, or whose filter has a longer key, is a definition error at that column; a key of as
+// many steps as it may have is read.
+func TestHlpADefinitionWithAPathOverTheLimitsIsADefinitionError(t *testing.T) {
+	long := strings.Repeat("a.", MaxPathSteps) + "a"
+	key := func(steps int) string { return "a[?" + strings.Repeat("k.", steps-1) + "k=v]" }
+	column := func(path string) error {
+		_, err := ParseAdapterSource(strings.NewReader(adpSwap(t, adpHTTP, `"location.rack"`, `"`+path+`"`)))
+		return err
+	}
+	for _, path := range []string{long, key(MaxFilterKeySteps + 1)} {
+		de, ok := DefinitionErrorsOf(column(path))
+		if !ok || len(de.List) != 1 || de.List[0].Pointer != "/datasets/0/columns/1/paths/0" {
+			t.Errorf("%q: %v", path, column(path))
+		}
+	}
+	if err := column(key(MaxFilterKeySteps)); err != nil {
+		t.Errorf("a key of %d steps is refused: %v", MaxFilterKeySteps, err)
+	}
+	if MaxPathSteps != 32 || MaxFilterKeySteps != 8 {
+		t.Errorf("the limits are %d and %d", MaxPathSteps, MaxFilterKeySteps)
 	}
 }
 

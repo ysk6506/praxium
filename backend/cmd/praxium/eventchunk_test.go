@@ -6,9 +6,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/events"
 )
 
-// The events of the chunks of an open run of a stream (REQ-1301, ADR-0228). Every name here starts with ech.
+// The events of the chunks of an open run of a stream (REQ-2082, ADR-0228). Every name here starts with ech.
 
-// [REQ-1301]
+// [REQ-2082]
 // A chunk tells the change of the KG and the objects it changed, with no run number (the run is gone); the open run that is closed tells its own event and not the
 // changes again, which the chunks told as they were taken in.
 func TestEchAChunkTellsItsChangesWithNoRunAndTheClosedRunTellsNone(t *testing.T) {

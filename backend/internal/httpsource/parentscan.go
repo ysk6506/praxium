@@ -40,6 +40,10 @@ type scan struct {
 	err error
 }
 
+// missed is how many values of the step before were not read for this scan: those that are not sent (invalid) and those passed over for a 404 (skipped).
+// Whoever says how complete a read is counts both.
+func (sc *scan) missed() int { return sc.invalid + sc.skipped }
+
 // parentValueOverhead is what a value of a parent costs besides its bytes, counted for each value so that the limit of bytes is the
 // memory held and not only the text: the text is held once and named twice (as the key of the map that drops repeats and in the
 // slice that keeps the order), each with a header of 16 bytes, and the entry of the map costs about 64 bytes more (its buckets and

@@ -43,6 +43,8 @@ func (w *rdnWorld) join(t *testing.T, link string, src, dst int64) {
 		VALUES ($1::bigint, 'lref-'||$1::bigint::text, $2, $3, $4, 'fact', 'configured', '\x00', '\x00', 1)`, pgschema.Qualified(w.schema, pgschema.TableLink)), w.next, w.linkTypeNo(t, link), src, dst)
 }
 
+// [REQ-1556]
+// The view that computes where each allotment stands.
 func TestPlanAllotmentStatusSaysWhereEachAllotmentStands(t *testing.T) {
 	w := rdnOpen(t)
 	allot := func(name string, quantity int) int64 {

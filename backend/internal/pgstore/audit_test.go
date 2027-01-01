@@ -13,7 +13,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
 )
 
-// [REQ-586] A line is added and read back with its fields; the table is picked by action, actor and target; the newest comes first.
+// [REQ-586] [REQ-189] A line is added and read back with its fields; the table is picked by action, actor and target; the newest comes first.
 func TestAuditRecordAddsAndReadsLines(t *testing.T) {
 	ctx := context.Background()
 	au := NewTestStore(t).Audit()
@@ -36,7 +36,7 @@ func TestAuditRecordAddsAndReadsLines(t *testing.T) {
 	if len(opened) != 1 {
 		t.Fatalf("picked by action and since: %+v", opened)
 	}
-	// [REQ-189] a long window is read a page at a time: BeforeSeq picks the lines below a number
+	// REQ-189: a long window is read a page at a time: BeforeSeq picks the lines below a number
 	page1, _ := au.Query(ctx, AuditPick{Limit: 2})
 	page2, _ := au.Query(ctx, AuditPick{Limit: 2, BeforeSeq: page1[len(page1)-1].Seq})
 	if len(page1) != 2 || len(page2) != 1 || page2[0].Seq >= page1[1].Seq {

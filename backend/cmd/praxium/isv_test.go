@@ -241,7 +241,7 @@ func TestIsvTheServiceIsNotStartedWhenWhatItNeedsIsMissing(t *testing.T) {
 	}
 }
 
-// [REQ-715]
+// [REQ-715] [REQ-1291]
 // Without -source-ingestion a server has no service of the runs; -instance-name belongs to it and must be a name. The default name is
 // the host name and the port the server listens on.
 func TestIsvTheServiceIsOnlyWithTheFlagAndItsNameIsChecked(t *testing.T) {
@@ -271,7 +271,7 @@ func TestIsvTheServiceIsOnlyWithTheFlagAndItsNameIsChecked(t *testing.T) {
 		{"a space", func(o serveOptions) serveOptions { o.sources.instance = "pod 0"; return o }, "is not a name"},
 		{"too long", func(o serveOptions) serveOptions { o.sources.instance = strings.Repeat("p", 129); return o }, "is not a name"},
 		{"a pod", func(o serveOptions) serveOptions { o.sources.instance = "praxium-7d9f-x2:8080"; return o }, ""},
-		// [REQ-1291] the wait of a stream before its events are applied is from a second to a minute
+		// REQ-1291: the wait of a stream before its events are applied is from a second to a minute
 		{"a stream wait off", func(o serveOptions) serveOptions { o.sources = sourceOptions{streamEvery: 2 * time.Second}; return o }, "-stream-apply-every belongs to -source-ingestion"},
 		{"a stream wait too short", func(o serveOptions) serveOptions { o.sources.streamEvery = 100 * time.Millisecond; return o }, "-stream-apply-every"},
 		{"a stream wait too long", func(o serveOptions) serveOptions { o.sources.streamEvery = time.Hour; return o }, "-stream-apply-every"},

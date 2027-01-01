@@ -182,7 +182,7 @@ func deExtraCases(t *testing.T) []deCase {
 	c6 := deMapCase("fixed value of a parameter outside the binding", laMapping(laLink(needsLink, `{"attribute":"strength","value":"hard"}`)),
 		"mapping.link.attribute.param_outside_binding", "/links/0/attributes/0/value")
 	c6.reg = spsRegistry(t)
-	// [REQ-173] an attribute that is open reads a column that is confidential
+	// REQ-173: an attribute that is open reads a column that is confidential
 	c7 := deMapCase("attribute less sensitive than its column", deMapBase, "mapping.attribute.sensitivity_below_column", "/feeds/0/attributes/0/attribute")
 	c7.src = strings.Replace(laSource, `{"name":"rack_name"`, `{"name":"rack_name","sensitivity":"confidential"`, 1)
 	return []deCase{c1, c2, c3, c4, c5, c6, c7}

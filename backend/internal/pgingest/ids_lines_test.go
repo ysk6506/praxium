@@ -10,7 +10,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
-// [REQ-1950] [REQ-1952]
+// [REQ-1950] [REQ-1952] [REQ-1956]
 // The lines of the objects of a computation (the references of their records, kept and the run's own) are read one reference at a time by
 // the number of the record, whatever the statistics of the table of the references say. The table is filled by the run, so the server may
 // have seen it empty when it planned, and a plain join of a reference to its record was then read as a merge in the order of the record

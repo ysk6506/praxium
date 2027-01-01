@@ -7,9 +7,9 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/observe"
 )
 
-// The signals of a minute of a stream (REQ-1301, ADR-0228). Every name starts with osm.
+// The signals of a minute of a stream (REQ-2082, ADR-0228). Every name starts with osm.
 
-// [REQ-1301]
+// [REQ-2082]
 // A minute of a stream leaves a point for each dataset that had events (received and applied), the longest wait, and the failures when there were some: with no run, at
 // the start of the minute, and every point is one the catalog and the closed texts accept.
 func TestOsmAMinuteOfAStreamLeavesPointsWithNoRun(t *testing.T) {

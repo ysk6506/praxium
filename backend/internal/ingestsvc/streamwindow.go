@@ -11,7 +11,7 @@ import (
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
 
-// The open run of a stream, and what the stream tells in aggregate (REQ-1300 to REQ-1304, ADR-0228). A run of events that succeeded is not told as a run:
+// The open run of a stream, and what the stream tells in aggregate (REQ-2081 to REQ-2085, ADR-0228). A run of events that succeeded is not told as a run:
 // it is a chunk, taken into the open run of its source (ingest.StreamRuns) in the transaction that removes it, and told to the events of the KG as the objects
 // it changed. The open run is closed into one run of the record after DefaultStreamRun or DefaultStreamRunChunks chunks, and that run is told once, with the
 // reports of its chunks added up. An open run that held only changes of volatile values makes no run. What is left of every chunk, run or not, is a count by

@@ -159,7 +159,7 @@ func rstRunEnd(t *testing.T, s *irwServer, id string) irwAnswer {
 	return a
 }
 
-// [REQ-1890] [REQ-1891] [REQ-1892] [REQ-1893] [REQ-1894] [REQ-1895] [REQ-1896] [REQ-1897] [REQ-1898] [REQ-1899] [REQ-1900] [REQ-1904]
+// [REQ-1890] [REQ-1891] [REQ-1892] [REQ-1893] [REQ-1894] [REQ-1895] [REQ-1896] [REQ-1897] [REQ-1898] [REQ-1899] [REQ-1900] [REQ-1904] [REQ-1929]
 // Every feature of part 1 runs over REST only, from a database with nothing in it: make the KG, define a file source, put its file in, explore, try the stored
 // definitions with no body, run, pause and resume, run again, reset the breaker, move the hash key, stop a copy that does not run, and ask for the deletion of the KG,
 // approve it and see the KG gone.

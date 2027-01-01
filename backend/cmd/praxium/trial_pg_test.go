@@ -188,7 +188,7 @@ func (s *trlServer) trlFingerprint(t *testing.T) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// [REQ-1513] [REQ-1514] [REQ-1515] [REQ-1518] [REQ-1519]
+// [REQ-1513] [REQ-1514] [REQ-1515] [REQ-1518] [REQ-1519] [REQ-1630]
 // A trial runs the flow of a run of the source with the candidate in a schema of its own and shows the report of that run, with the difference it would make and
 // the reasons of the safeguards, and what it used; it writes nothing to the KG or to the tables of the runs and the sources, its schema is gone when it is over, and it is read back by
 // its address and in the list. A limit cuts a dataset and says so.

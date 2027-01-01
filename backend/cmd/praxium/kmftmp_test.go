@@ -12,7 +12,7 @@ import (
 // read-only, is kept on the disk (a volume in memory is counted in the memory the container may use), and has a size limit, so a run that fills it
 // evicts the pod and not the node. The header of the Containerfile says the image writes there too.
 //
-// [REQ-1824]
+// [REQ-1427] [REQ-1824]
 func TestKmfServerHasAWritableVolumeForItsTemporaryFiles(t *testing.T) {
 	pod, c := kmfFind(t, "base/statefulset.yaml", "praxium")
 	dir := "/tmp"

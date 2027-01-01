@@ -87,3 +87,29 @@ describe("Go tags that link nothing are TRACE007 [REQ-025]", () => {
     expect(codes(root)).toEqual([]);
   });
 });
+
+describe("Go tags with four digits are read like the others [REQ-025]", () => {
+  const four = (model: string) =>
+    repo("unused", model, {
+      "docs/product-specs/requirements.md":
+        "| ID | x |\n|---|---|\n| REQ-001 | a |\n| REQ-1002 | b |\n",
+    });
+
+  test("a four-digit tag in the doc comment covers the requirement", () => {
+    expect(codes(four(goTest("// [REQ-1002]")))).toEqual([]);
+  });
+
+  test("a four-digit tag in a subtest name covers the requirement", () => {
+    const body = '\tt.Run("row [REQ-1002]", func(t *testing.T) {\n\t\tt.Log("x")\n\t})\n';
+    expect(codes(four(goTest("", body)))).toEqual([]);
+  });
+
+  test("a four-digit id that is no requirement is TRACE002 with the whole number", () => {
+    const found = run(four(goTest("// [REQ-1002] [REQ-7777]")));
+    expect(found.map((v) => v.message)).toEqual(["REQ-7777 is not a requirement"]);
+  });
+
+  test("several four-digit ids in one bracket are TRACE007", () => {
+    expect(codes(four(goTest("// [REQ-1002, REQ-001]")))).toContain("TRACE007");
+  });
+});

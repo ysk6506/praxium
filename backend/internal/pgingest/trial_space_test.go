@@ -88,7 +88,7 @@ func trsRun(t *testing.T, s *rdfSetup, v *flwServer, texts pgiTexts) (ingest.Flo
 	return res, lease, ts
 }
 
-// [REQ-1518]
+// [REQ-1518] [REQ-1630]
 // A trial runs the flow of a run in a space of its own: it ends where a run waits for its review, with the difference a run would apply, and the KG, the
 // record of runs and the source's state are as they were.
 func TestTrsATrialRunsTheFlowOfARunAndLeavesTheKGAndTheRecordOfRunsAsTheyWere(t *testing.T) {

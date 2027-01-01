@@ -17,7 +17,7 @@ func testKG(t *testing.T) graph.KGID {
 	return id
 }
 
-// [REQ-1302]
+// [REQ-2083]
 // The source of a run that failed waits before its next run, twice as long for every failure in a row up to a minute, and a run that succeeds ends the wait.
 func TestWdwFailuresMakeASourceWaitLongerEachTime(t *testing.T) {
 	var b streamBackoff
@@ -50,7 +50,7 @@ func TestWdwFailuresMakeASourceWaitLongerEachTime(t *testing.T) {
 	}
 }
 
-// [REQ-1301]
+// [REQ-2082]
 // The counts of a minute are told when the minute is over, and the ones of the minute the clock is in are kept until it is, or until the service closes.
 func TestWdwTheCountsOfAMinuteAreToldWhenItIsOver(t *testing.T) {
 	var c streamStats

@@ -50,7 +50,7 @@ func sdfItem(kind, name, body string) string {
 	return `{"kind":"` + kind + `","name":"` + name + `","body":` + body + `}`
 }
 
-// [REQ-1505] [REQ-1508]
+// [REQ-1505] [REQ-1508] [REQ-1864]
 // A source and a mapping are added, read, changed with the tag they were read with and removed through the routes of their kind, each a proposal that the policy
 // approves and merges; a change that does not change the item stores nothing.
 func TestSdfASourceAndAMappingAreWrittenLikeEveryOtherDefinition(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSdfASourceAndAMappingAreWrittenLikeEveryOtherDefinition(t *testing.T) {
 	if st, out, _ = s.call("PUT", "/v1/source-definitions/src_a", changed, "If-Match", `"r9"`); st != 412 {
 		t.Errorf("a change with a tag that is not the current one: %d %v", st, out)
 	} else if _, told := out["changed_fields"]; told {
-		// [REQ-1864] r9 is no revision of the item, so the server cannot say what changed and says nothing (an empty list would say that nothing changed)
+		// REQ-1864: r9 is no revision of the item, so the server cannot say what changed and says nothing (an empty list would say that nothing changed)
 		t.Errorf("a tag that names no revision gets no changed_fields: %v", out)
 	}
 	st, out, hdr = s.call("PUT", "/v1/source-definitions/src_a", changed, "If-Match", `"r1"`)
