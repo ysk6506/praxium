@@ -271,14 +271,13 @@ func (w *placeRows) add(kind int, ref, other string, side int, k placeKey) {
 
 // placeRowsOf are what the decisions make of the places: every key of the objects of a tree of same, with the survivor and the number of the tree, and the keys of each
 // side of a different, with the object the groups of the keys are kept from and the number of the decision.
-func placeRowsOf(rows []identRow, p placeSet) (placeRows, [][2]string) {
+func placeRowsOf(rows []identRow, p placeSet) (out placeRows, against, apartPairs [][2]string) {
 	decisions := make([]ingest.GroupDecision, len(rows))
 	for i, row := range rows {
 		decisions[i] = ingest.GroupDecision{Same: row.Same, Survivor: row.Survivor,
 			Sides: [2]ingest.GroupSide{{ID: row.Sides[0].Object}, {ID: row.Sides[1].Object}}}
 	}
 	found, apart, against := ingest.DecisionTreesOf(decisions, p.of)
-	var out placeRows
 	trees := map[string]int{}
 	objects := make([]string, 0, len(found))
 	for object := range found {
@@ -295,11 +294,27 @@ func placeRowsOf(rows []identRow, p placeSet) (placeRows, [][2]string) {
 		}
 	}
 	for _, a := range apart {
+		// the sides come in the order of the numbers of the decisions; the object a side is kept from is the one of the other side
+		if a.Side == 0 {
+			apartPairs = append(apartPairs, [2]string{"", a.Banned})
+		} else {
+			apartPairs[a.Row][0] = a.Banned
+		}
 		for _, id := range a.Keys {
 			out.add(placeBan, a.Banned, "d"+strconv.Itoa(a.Row), a.Side, p.keys[id])
 		}
 	}
-	return out, against
+	return out, against, apartPairs
+}
+
+// noteAgainst adds the pairs of the decisions of different with the numbers to the pairs the records contradict.
+func (st *identState) noteAgainst(decisions []int) {
+	for _, n := range decisions {
+		pair := st.Apart[n]
+		if !slices.Contains(st.Against, pair) {
+			st.Against = append(st.Against, pair)
+		}
+	}
 }
 
 const placePutSQL = "INSERT INTO {place} (kind, ref, other, side, type_no, raw, anc_sigs) SELECT u.kind, u.ref, u.other, u.side, u.typ, decode(u.raw, 'hex'), NULLIF(u.anc, '')::bytea[] " +
@@ -319,8 +334,8 @@ func (r *identRun) places(ctx context.Context, tx *sql.Tx) error {
 	if err := r.differs(ctx, tx); err != nil {
 		return err
 	}
-	rows, against := placeRowsOf(st.Decisions, placesOf(found))
-	st.Places, st.Against = len(rows.kinds), against
+	rows, against, apart := placeRowsOf(st.Decisions, placesOf(found))
+	st.Places, st.Against, st.Apart = len(rows.kinds), against, apart
 	if st.Places > 0 {
 		if _, err := r.exec(ctx, tx, "write where the objects of the decisions stand", r.q(placePutSQL), textArray(rows.kinds), textArray(rows.refs), textArray(rows.others),
 			textArray(rows.sides), textArray(rows.types), textArray(rows.raws), textArray(rows.ancs)); err != nil {

@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strconv"
 )
 
@@ -91,10 +92,16 @@ func (r *identRun) markChanged(m *marks) []string {
 	return changed
 }
 
-// markTouched marks the objects and the keys of the rows a record of the run stands at.
+// markTouched marks the objects and the keys of the rows a record of the run stands at, and of the ones the KG last told as contradicted.
 func (r *identRun) markTouched(ctx context.Context, tx *sql.Tx, m *marks, found map[string][]placeHit) error {
 	var refs []string
-	for _, row := range touched(r.st.Decisions, found) {
+	rows := touched(r.st.Decisions, found)
+	for _, row := range r.st.Decisions {
+		if slices.Contains(r.st.Stuck, pairOfRow(row)) {
+			rows = append(rows, row)
+		}
+	}
+	for _, row := range rows {
 		refs = append(refs, row.Sides[0].Object, row.Sides[1].Object)
 	}
 	numbers, err := r.numbersByRef(ctx, tx, refs)

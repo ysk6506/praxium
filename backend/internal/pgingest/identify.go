@@ -75,12 +75,15 @@ type identState struct {
 	Exceptions []identException `json:"exceptions,omitempty"`
 	Decisions  []identRow       `json:"decisions,omitempty"`
 	// Told says the run keeps the results of the decisions of its KG (ingest.IdentifyStart.DecisionsKnown), read from the set DecisionSet: Due are the pairs whose
-	// rows the KG was not computed under, Withdrawn the pairs no row decides any more, and Against the pairs of the decisions of same the data contradicts.
+	// rows the KG was not computed under, Withdrawn the pairs no row decides any more, Stuck the pairs the KG last told as contradicted, and Against the pairs of the
+	// decisions the data contradicts. Apart are the pairs of the decisions of different by their numbers (DecisionApart.Row).
 	Told        bool        `json:"told,omitempty"`
 	DecisionSet int64       `json:"decision_set,omitempty"`
 	Due         [][2]string `json:"due,omitempty"`
 	Withdrawn   [][2]string `json:"withdrawn,omitempty"`
 	Against     [][2]string `json:"against,omitempty"`
+	Stuck       [][2]string `json:"stuck,omitempty"`
+	Apart       [][2]string `json:"apart,omitempty"`
 	// NoPlace are the pairs of the rows with an object this KG has nothing of, Check the ones whose representative records give none of the keys of their object, and
 	// Differs the values the two objects of a decision of same have differently before they are one (identify_report.go). PropertyNames names those values.
 	NoPlace       [][2]string       `json:"no_place,omitempty"`
@@ -288,7 +291,7 @@ func (st *identState) askDue(ctx context.Context, tx *sql.Tx, kg string, start i
 	}
 	st.Told, st.DecisionSet = true, start.DecisionSet
 	var err error
-	st.Due, st.Withdrawn, err = dueDecisions(ctx, tx, kg, start.DecisionSet, st.Decisions)
+	st.Due, st.Withdrawn, st.Stuck, err = dueDecisions(ctx, tx, kg, start.DecisionSet, st.Decisions)
 	return err
 }
 

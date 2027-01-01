@@ -31,12 +31,12 @@ func pairOfRow(row identRow) [2]string {
 
 // keptResult is what the KG keeps of a pair: the row it was computed under, and the definition set of it.
 type keptResult struct {
-	hash string
-	set  int64
+	hash, state string
+	set         int64
 }
 
 func keptResults(ctx context.Context, tx *sql.Tx, kg string) (map[[2]string]keptResult, error) {
-	kept, err := tx.QueryContext(ctx, "SELECT obj_a, obj_b, row_hash, set_no FROM dup_result WHERE kg_id = $1", kg)
+	kept, err := tx.QueryContext(ctx, "SELECT obj_a, obj_b, row_hash, set_no, state FROM dup_result WHERE kg_id = $1", kg)
 	if err != nil {
 		return nil, dbErr(err, "read the results of the decisions")
 	}
@@ -45,7 +45,7 @@ func keptResults(ctx context.Context, tx *sql.Tx, kg string) (map[[2]string]kept
 	for kept.Next() {
 		var pair [2]string
 		var r keptResult
-		if err := kept.Scan(&pair[0], &pair[1], &r.hash, &r.set); err != nil {
+		if err := kept.Scan(&pair[0], &pair[1], &r.hash, &r.set, &r.state); err != nil {
 			return nil, dbErr(err, "read the result of a decision")
 		}
 		results[pair] = r
@@ -53,11 +53,12 @@ func keptResults(ctx context.Context, tx *sql.Tx, kg string) (map[[2]string]kept
 	return results, dbErr(kept.Err(), "read the results of the decisions")
 }
 
-// dueDecisions are the pairs of the rows that the KG was not computed under, and the pairs it was computed under that no row decides.
-func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []identRow) (due, withdrawn [][2]string, err error) {
+// dueDecisions are the pairs of the rows that the KG was not computed under, and the pairs it was computed under that no row decides. stuck are the pairs of the rows
+// the KG last told as contradicted: a run computes them again (markPlaces), so that what it tells of them is what the records say.
+func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []identRow) (due, withdrawn, stuck [][2]string, err error) {
 	results, err := keptResults(ctx, tx, kg)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	seen := map[[2]string]bool{}
 	for _, row := range rows {
@@ -66,8 +67,12 @@ func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []
 			continue
 		}
 		seen[pair] = true
-		if r, ok := results[pair]; !ok || (r.hash != row.Hash && r.set <= set) {
+		r, ok := results[pair]
+		if !ok || (r.hash != row.Hash && r.set <= set) {
 			due = append(due, pair)
+		}
+		if ok && r.state == resultContradicted {
+			stuck = append(stuck, pair)
 		}
 	}
 	for pair, r := range results {
@@ -76,7 +81,7 @@ func dueDecisions(ctx context.Context, tx *sql.Tx, kg string, set int64, rows []
 		}
 	}
 	slices.SortFunc(withdrawn, func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
-	return due, withdrawn, nil
+	return due, withdrawn, stuck, nil
 }
 
 // keptDiffersSQL is what stays of the problems of a result that is computed again under the same row: the values that differed when the two became one.

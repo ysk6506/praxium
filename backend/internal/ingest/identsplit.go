@@ -27,13 +27,40 @@ type JoinGroup struct{ Keys []JoinKey }
 
 // GroupSplit is what the values that are nobody's and the decisions of different make of a group: the keys taken from the pairs because they are nobody's (Refused) or
 // because a decision keeps their object apart from the one of the pair (Parted), the pairs that are told of a value, the part each pair that keeps a key is of (the
-// smallest pair of its part) and the pairs left with none.
+// smallest pair of its part) and the pairs left with none. Contradicted are the numbers of the decisions of different a record of the group contradicts.
 type GroupSplit struct {
-	Refused []JoinKey
-	Parted  []JoinKey
-	Told    []int64
-	Parts   map[int64]int64
-	Bare    []int64
+	Refused      []JoinKey
+	Parted       []JoinKey
+	Told         []int64
+	Parts        map[int64]int64
+	Bare         []int64
+	Contradicted []int
+}
+
+// contradictions are the decisions of different the data contradicts (ADR-0266 decision 5): a record gives a strong key of each side, one key of both or two. The
+// decision still holds (the sides are not joined), and is told as contradicted. A weak key the two have in common says nothing: a decision of different is what keeps
+// two things with one name apart.
+func contradictions(g JoinGroup) []int {
+	type at struct {
+		pair     int64
+		decision int
+	}
+	sides := map[at]int{}
+	var out []int
+	for _, k := range g.Keys {
+		if k.Added || !k.Strong {
+			continue
+		}
+		for _, a := range k.Apart {
+			d := at{k.Pair, a / 2}
+			sides[d] |= 1 << (a % 2)
+			if sides[d] == 3 && !slices.Contains(out, d.decision) {
+				out = append(out, d.decision)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // SplitGroup judges the values of the keys the records of a group give and gives the parts of what is left. A key a decision gave a pair is not judged, and is taken away
@@ -50,7 +77,7 @@ func SplitGroup(g JoinGroup) GroupSplit {
 	w := &groupWork{keys: byKey, sides: joinSides(g, byName)}
 	w.records, _, _ = found.strip(records)
 	w.all = newGroupSets(byKey)
-	out := GroupSplit{Parts: map[int64]int64{}}
+	out := GroupSplit{Parts: map[int64]int64{}, Contradicted: contradictions(g)}
 	first := w.joinPairs(g, byName, found.keys, added)
 	smallest := map[KeyHash]int64{}
 	for pair, sig := range first {

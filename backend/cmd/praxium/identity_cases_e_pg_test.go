@@ -26,6 +26,38 @@ func TestIdentityE2AWeakKeyDoesNotJoinDifferentObjects(t *testing.T) {
 	w.decide("different", w.nat("S1"), w.nat("U1"))
 	w.server("b/1", "U1 M1")
 	w.are("the weak key is on both sides", "S1: a/1", "U1: b/1")
+	w.decided("applied") // a weak key the two have in common contradicts nothing
+}
+
+// A record that gives a strong key of each side of a different is data that contradicts the decision. The decision holds and is told as decision_contradicted, also after
+// a run that reads nothing of the two, until the record says otherwise.
+//
+// [REQ-2051]
+func TestIdentityADifferentTheDataContradictsIsToldSo(t *testing.T) {
+	w := idwPair(t)
+	w.decide("different", w.nat("S1"), w.nat("U1"))
+	w.decided("applied")
+	w.server("a/1", "S1 U1")
+	w.are("different wins over the record", "S1: a/1", "U1: b/1")
+	w.decided("decision_contradicted")
+	w.server("a/2", "S2")
+	w.decided("decision_contradicted")
+	w.server("a/1", "S1")
+	w.are("the record gives the key of one side again", "S1: a/1", "U1: b/1", "S2: a/2")
+	w.decided("applied")
+}
+
+// decided waits until the KG main is computed, and reads how its only decision was kept.
+func (w *idwWorld) decided(want string) {
+	w.t.Helper()
+	w.settle("the decision is computed")
+	var got string
+	if err := w.s.db.QueryRow(`SELECT r.state FROM dup_result r JOIN kg_catalog k USING (kg_id) WHERE k.name = 'main'`).Scan(&got); err != nil {
+		w.t.Fatalf("read how the decision was kept: %v", err)
+	}
+	if got != want {
+		w.t.Errorf("the decision is %s, want %s (after %s)", got, want, w.history[len(w.history)-1])
+	}
 }
 
 // E4: in a KG that knows the server by its uuid, a decision whose survivor is not there keeps the id that is there.

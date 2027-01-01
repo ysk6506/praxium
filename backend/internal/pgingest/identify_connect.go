@@ -92,13 +92,17 @@ func (r *identRun) connect(ctx context.Context, tx *sql.Tx) error {
 }
 
 // splits are what the groups of a unit are made of: the arrays the statements are given.
-type splits struct{ pids, keys, parted, partedKeys, relabeled, labels, told, bare []string }
+type splits struct {
+	pids, keys, parted, partedKeys, relabeled, labels, told, bare []string
+	contradicted                                                  []int
+}
 
 func splitGroups(groups []ingest.JoinGroup) splits {
 	var out splits
 	num := func(n int64) string { return strconv.FormatInt(n, 10) }
 	for _, g := range groups {
 		s := ingest.SplitGroup(g)
+		out.contradicted = append(out.contradicted, s.Contradicted...)
 		for _, x := range s.Refused {
 			out.pids, out.keys = append(out.pids, num(x.Pair)), append(out.keys, x.Key)
 		}
@@ -124,6 +128,7 @@ const partedSQL = atSlotsSQL + "DELETE FROM {slot} x WHERE x.ctid = ANY(ARRAY(SE
 
 func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGroup) error {
 	s := splitGroups(groups)
+	r.st.noteAgainst(s.contradicted)
 	if len(s.pids) == 0 && len(s.parted) == 0 {
 		return nil
 	}
