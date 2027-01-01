@@ -97,14 +97,14 @@ func (r *identRun) decide(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := r.runAll(ctx, tx, append(r.decideSteps(pl), memory...), st.Cur, hi); err != nil {
+	if err := r.runAll(ctx, tx, slices.Concat(r.decideSteps(pl), memory, r.movedSteps(pl)), st.Cur, hi); err != nil {
 		return err
 	}
 	if !last {
 		st.Cur = hi
 		return nil
 	}
-	return r.nextRound(ctx, tx)
+	return r.endRound(ctx, tx)
 }
 
 // unitStep is a statement of a unit and where the numbers it gives go: the rows it changes (or, for a statement that gives two numbers,

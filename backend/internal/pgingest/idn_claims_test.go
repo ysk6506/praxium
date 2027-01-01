@@ -44,7 +44,7 @@ func TestIdnTwoObjectsThatSayTheyHaveOneIdentifierGetItByTheRuleAndTheLoserIsTol
 	idnApply(s, t)
 	k := s.ref.KGNo
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".object_identifier (obj_no, scheme, value, scope, seq_from) SELECT c.obj_no, '%s', cl.value, '', 1 FROM "s_%d".calc_claim cl
-		JOIN "s_%d".calc_bind c ON c.rid = cl.rid AND c.feed_no = cl.feed_no`, k, idnScheme(s, "bmc_mac"), k, k))
+		JOIN "s_%d".calc_bind c ON c.rid = cl.rid AND c.feed_no = cl.feed_no WHERE cl.scheme_no > 0`, k, idnScheme(s, "bmc_mac"), k, k))
 	s.rdfSettle(t, l1)
 
 	_, counts := idnPipelineAfter(s, t, idnClaims("A,sn1,Zorvane,aa:aa:aa:aa:aa:01,on", "B,sn2,Zorvane,aa:aa:aa:aa:aa:02,on",

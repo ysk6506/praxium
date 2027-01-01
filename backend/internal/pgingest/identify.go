@@ -26,6 +26,7 @@ const (
 	phaseSeed    = "seed"    // the records whose references are not solved join the records of the run
 	phaseKeys    = "keys"    // the keys, ends and claims of the rows received go to the computation
 	phaseRebuild = "rebuild" // Go makes the keys of the records that have none from their cells
+	phaseWait    = "wait"    // a round of a run that may move records: the objects that have a record of the run to bind (identify_parents.go)
 	phaseSlot    = "slot"    // a round: the keys whose parents are found
 	phaseConnect = "connect" // a round: the joins of two things that are refused
 	phaseKLabels = "klabels" // a round: the label of each key at a turn of the search for the groups
@@ -39,6 +40,7 @@ const (
 	phaseRank    = "rank"    // a round: the groups are given their ids, one rank of candidates after another, over every group
 	phaseFresh   = "fresh"   // a round: the groups that have no candidate are given the id of a key
 	phaseDecide  = "decide"  // a round: the object of every group
+	phaseMoved   = "moved"   // after a round that moved records of a parent: what stands under the parents it moved joins the run (identify_parents.go)
 	phaseLookup  = "lookup"  // the records that only find an object
 	phaseClaims  = "claims"  // the identifiers the objects are said to have
 	phaseFinish  = "finish"  // what is left, the references and the objects of the run
@@ -124,6 +126,9 @@ type identState struct {
 	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
 	Marked bool `json:"marked,omitempty"`
 	Lost   int  `json:"lost,omitempty"`
+	// identParents is what the rounds keep of parents that move, and identUnclaimed of the claims of identifiers that the values that are nobody's take away.
+	identParents
+	identUnclaimed
 	// Wide is the last record the records that share a key have been looked for from (identify_widen.go), and Widened how many were added.
 	Wide    int64 `json:"wide,omitempty"`
 	Widened int   `json:"widened,omitempty"`
@@ -435,9 +440,9 @@ func (s *Store) IdentifyStep(ctx context.Context, lease ingest.RunLease) error {
 // unit does one unit of the phase the place is at and moves the place.
 func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
 	units := map[string]func(context.Context, *sql.Tx) error{
-		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseSlot: r.slot, phaseConnect: r.connect, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
+		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseWait: r.wait, phaseSlot: r.slot, phaseConnect: r.connect, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
 		phaseCopy: r.copyLabels, phasePlaces: r.places, phaseGroup: r.group, phaseRefs: r.refs, phaseCand: r.candidates, phaseRank: r.rank, phaseFresh: r.fresh,
-		phaseDecide: r.decide, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
+		phaseDecide: r.decide, phaseMoved: r.moved, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
 	}
 	if unit, ok := units[r.st.Phase]; ok {
 		return unit(ctx, tx)

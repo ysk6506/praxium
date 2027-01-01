@@ -136,6 +136,9 @@ func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGr
 	if len(s.pids) == 0 && len(s.parted) == 0 {
 		return nil
 	}
+	if err := r.noteUnclaimed(ctx, tx, s); err != nil {
+		return err
+	}
 	// what is told and left of the pairs is read from their slots before the keys are taken away
 	told := pairsOfSQL + "INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT DISTINCT rid, " + pgschema.ProblemDefFeedSQL("feed_no") + ", '', '" +
 		pgschema.ProblemIdentityConflict + "', $2::text FROM p"

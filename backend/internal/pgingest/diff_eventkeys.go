@@ -15,7 +15,8 @@ import (
 )
 
 // The identity keys a merge keeps of the object it takes in (ADR-0266 decision 10): the history says which keys the object had, and a revert of the merge writes them
-// into the row of the pair when the object has none to read any more. They are read before the apply, while the object is still there with its values and identifiers.
+// into the row of the pair when the object has none to read any more. They are read before the apply, while the object is still there with its values and identifiers,
+// and from what its records give of a key that is no attribute of the object (the claims of no scheme, ingest/keyvalueclaims.go).
 // An object that never was (calc_born) has none.
 
 // eventKeysPage is how many absorbed objects one statement reads.
@@ -27,6 +28,11 @@ const eventKeyObjectsSQL = "SELECT t.obj_no, t.doc FROM {cevent} c JOIN {T} t ON
 	"ORDER BY c.retired_obj_no LIMIT $2"
 
 const eventKeyIdentsSQL = "SELECT obj_no, scheme, value FROM {oident} WHERE obj_no = ANY($1::text::bigint[]) AND seq_to IS NULL"
+
+// eventKeyValuesSQL are the values of the keys the records of the objects $1 give that their feeds make no attributes of.
+const eventKeyValuesSQL = "SELECT t.no, k.value FROM unnest($1::text::bigint[]) AS t(no) CROSS JOIN LATERAL (SELECT y.src_no, y.dataset_no, y.key, y.def_no FROM {rref} y " +
+	"WHERE y.target_no = t.no AND y.role = {IDENT} OFFSET 0) y CROSS JOIN LATERAL (SELECT c.rid FROM {rec} c WHERE c.src_no = y.src_no AND c.dataset_no = y.dataset_no " +
+	"AND c.key = y.key LIMIT 1) c CROSS JOIN LATERAL (SELECT x.value FROM {claim} x WHERE x.rid = c.rid AND x.feed_no = y.def_no AND x.scheme_no = 0 AND NOT x.held OFFSET 0) k"
 
 const eventKeyWriteSQL = "UPDATE {cevent} c SET absorbed_keys = u.value FROM jsonb_each($1::jsonb) u WHERE c.retired_obj_no = u.key::bigint"
 
@@ -91,9 +97,13 @@ func (r *diffRun) eventKeysOfPage(ctx context.Context, tx *sql.Tx, typeNo int, k
 	if err != nil {
 		return 0, after, err
 	}
+	given, err := r.eventKeyValues(ctx, tx, objects)
+	if err != nil {
+		return 0, after, err
+	}
 	out := map[string][]graph.IdentityKeyValue{}
 	for no, a := range attrs {
-		if held := keyValues(keys, a, idents[no], r.st.Placeholders); len(held) > 0 {
+		if held := keyValues(keys, a, idents[no], given[no], r.st.Placeholders); len(held) > 0 {
 			out[strconv.FormatInt(no, 10)] = held
 		}
 	}
@@ -104,9 +114,26 @@ func (r *diffRun) eventKeysOfPage(ctx context.Context, tx *sql.Tx, typeNo int, k
 	return len(objects), after, err
 }
 
+// eventKeyValues are the values of keys the records of each object give beside its attributes: one map of properties and values for a key of a record.
+func (r *diffRun) eventKeyValues(ctx context.Context, tx *sql.Tx, objects []string) (map[int64][]map[string]string, error) {
+	out := map[int64][]map[string]string{}
+	err := r.query(ctx, tx, "read the keys the records of the absorbed objects give", eventKeyValuesSQL, func(rows *sql.Rows) error {
+		var no int64
+		var text []byte
+		if err := rows.Scan(&no, &text); err != nil {
+			return err
+		}
+		values := map[string]string{}
+		err := json.Unmarshal(text, &values)
+		out[no] = append(out[no], values)
+		return err
+	}, "{"+strings.Join(objects, ",")+"}")
+	return out, err
+}
+
 // keyValues are the values the keys have on an object, in the order of the keys' names and the values, without the placeholders. A key of several properties has a
 // value only when the object has every one.
-func keyValues(keys []ingest.KeptKey, attrs map[int]graph.Attr, idents map[string][]string, placeholders []string) []graph.IdentityKeyValue {
+func keyValues(keys []ingest.KeptKey, attrs map[int]graph.Attr, idents map[string][]string, given []map[string]string, placeholders []string) []graph.IdentityKeyValue {
 	keep := func(values []string) []string {
 		return slices.DeleteFunc(slices.Clone(values), func(v string) bool { return slices.Contains(placeholders, strings.ToLower(strings.TrimSpace(v))) })
 	}
@@ -118,7 +145,7 @@ func keyValues(keys []ingest.KeptKey, attrs map[int]graph.Attr, idents map[strin
 			for i, p := range k.Parts {
 				cols[i] = keep(model.PropertyKeyValues(attrs[p.AttrNo].Value, p.ValueType))
 			}
-			values = model.JoinKeyColumns(cols)
+			values = append(model.JoinKeyColumns(cols), givenValues(k.Name, given, keep)...)
 		}
 		for _, v := range values {
 			held[graph.IdentityKeyValue{Scheme: k.Name, Value: v}] = true
@@ -130,4 +157,22 @@ func keyValues(keys []ingest.KeptKey, attrs map[int]graph.Attr, idents map[strin
 		}
 		return strings.Compare(a.Value, b.Value)
 	})
+}
+
+// givenValues are the values of the key of properties named name among what records give: a record that gives every property of the key gives a value of it.
+func givenValues(name string, given []map[string]string, keep func([]string) []string) []string {
+	var out []string
+	for _, values := range given {
+		refs := strings.Split(name, "+")
+		parts := make([]string, 0, len(refs))
+		for _, ref := range refs {
+			if v, ok := values[ref]; ok {
+				parts = append(parts, v)
+			}
+		}
+		if len(parts) == len(refs) && len(keep(parts)) == len(refs) {
+			out = append(out, model.JoinKeyValue(parts...))
+		}
+	}
+	return out
 }

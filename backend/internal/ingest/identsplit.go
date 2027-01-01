@@ -70,12 +70,13 @@ func contradictions(g JoinGroup) []int {
 func SplitGroup(g JoinGroup) GroupSplit {
 	keys, names := joinKeys(g)
 	records, added := joinRecordsOf(g, keys, names)
-	found := findDisputes(records)
 	byName, byKey := map[string]KeyHash{}, map[KeyHash]GroupKey{}
 	for sig, name := range names {
 		byName[name], byKey[sig] = sig, keys[joinSig{sig}]
 	}
-	w := &groupWork{keys: byKey, sides: joinSides(g, byName)}
+	sides := joinSides(g, byName)
+	found := findDisputes(records, sidesOfKeys(sides))
+	w := &groupWork{keys: byKey, sides: sides}
 	w.records, _, _ = found.strip(records)
 	w.all = newGroupSets(byKey)
 	out := GroupSplit{Parts: map[int64]int64{}, Contradicted: contradictions(g)}
@@ -161,6 +162,19 @@ func joinSides(g JoinGroup, byName map[string]KeyHash) []groupSides {
 	out := make([]groupSides, len(order))
 	for i, n := range order {
 		out[i] = *sides[n]
+	}
+	return out
+}
+
+// sidesOfKeys are the sides each key is on.
+func sidesOfKeys(sides []groupSides) keySides {
+	out := keySides{}
+	for i, s := range sides {
+		for side, keys := range s.keys {
+			for _, sig := range keys {
+				out[sig] = append(out[sig], i*2+side)
+			}
+		}
 	}
 	return out
 }

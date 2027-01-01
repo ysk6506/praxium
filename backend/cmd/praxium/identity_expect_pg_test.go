@@ -169,7 +169,8 @@ func (w *idwWorld) expected() idwState {
 	claims := map[string]map[string]bool{}
 	for _, b := range w.model.out {
 		for _, n := range b.recs {
-			if m := w.read.servers[n].m; m != "" {
+			// a claim of an identifier follows the rule of the line of the index: only an object that has the key has the identifier (ADR-0266 decision 2.4)
+			if m := w.read.servers[n].m; m != "" && slices.Contains(b.keys, idmKey{"M", m}) {
 				if claims[m] == nil {
 					claims[m] = map[string]bool{}
 				}

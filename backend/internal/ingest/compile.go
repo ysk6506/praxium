@@ -67,6 +67,8 @@ type keyPart struct {
 	ref    string
 	vt     model.ValueTypeID
 	column string
+	// hidden says that the property of the part is not open: its values are kept nowhere outside the object
+	hidden bool
 }
 
 type keyPlan struct {

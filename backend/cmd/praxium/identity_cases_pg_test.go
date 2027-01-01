@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -230,5 +232,92 @@ func TestIdentityARecordThatMergesTwoServersMergesTheirProcessors(t *testing.T) 
 			w.are("one server", "S1: a/1 b/1")
 			w.cpusAre("one processor", "S1#0: c/1 c/2")
 		})
+	}
+}
+
+// Processors read before their servers, in a KG built under decisions of same that a record of a weak key adds to: the servers are one and so are the processors of one
+// socket, and reading again changes nothing (ADR-0266 decisions 2 and 4).
+//
+// [REQ-2048] [REQ-2054]
+func TestIdentityChildrenReadBeforeTheirParentsAreOneWhenTheParentsAre(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("a/2", "S2")
+	w.server("a/3", "S3 M1")
+	w.server("b/1", "U1")
+	w.server("b/2", "M1")
+	w.cpu("c/2", "S2", "0")
+	w.cpu("c/3", "S3", "0")
+	w.cpu("c/u", "U1", "0")
+	w.decide("same", w.nat("S2"), w.nat("S3"))
+	w.decide("same", w.nat("S2"), w.nat("U1"))
+	w.cpusAre("one processor", "S2#0: c/2 c/3 c/u")
+	for i, order := range [][]string{{"src_c", "src_b", "src_a"}, {"src_b", "src_c", "src_a"}} {
+		kg := fmt.Sprintf("once-%d", i)
+		w.newKG(kg)
+		for _, source := range order {
+			w.readInto(kg, source, nil)
+		}
+		w.kgGroupsAre(kg, fmt.Sprintf("the sources read in the order %v", order), []string{"a/2 a/3 b/1 b/2"}, []string{"c/2 c/3 c/u"})
+	}
+}
+
+// Two servers with a processor each in one socket are joined by two new records of a third weak key, each of which gives a key of one of the two servers only: the
+// processors are one as the servers are (ADR-0266 decision 2).
+//
+// [REQ-2048] [REQ-2054]
+func TestIdentityServersJoinedByAChainOfNewRecordsJoinTheirProcessors(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("b/1", "U1")
+	w.server("b/2", "S2")
+	w.cpu("c/u", "U1", "0")
+	w.cpu("c/2", "S2", "0")
+	w.cpusAre("a processor on each", "U1#0: c/u", "S2#0: c/2")
+	w.with("a/3", "S2 M1")
+	w.server("a/4", "U1 M1")
+	w.settle("one server and one processor")
+	w.modelGroupsAre("the chain", []string{"a/3 a/4 b/1 b/2"}, []string{"c/2 c/u"})
+}
+
+// modelGroupsAre holds the reference model to the groups of records of the servers and of the processors.
+func (w *idwWorld) modelGroupsAre(what string, servers, cpus []string) {
+	w.t.Helper()
+	s := w.expected()
+	if got, want := idwGroups(s, "server"), idwGroupLines(servers); !slices.Equal(got, want) {
+		w.t.Fatalf("%s: the reference model gives the servers %q, the rules give %q", what, got, want)
+	}
+	if got, want := idwGroups(s, "cpu"), idwGroupLines(cpus); !slices.Equal(got, want) {
+		w.t.Fatalf("%s: the reference model gives the processors %q, the rules give %q", what, got, want)
+	}
+}
+
+// idwGroups are the records of each object of one kind of a state, and idwGroupLines the same of lines of record names.
+func idwGroups(s idwState, kind string) []string {
+	return slices.Sorted(maps.Values(idwOfCase(s, kind)))
+}
+
+func idwGroupLines(lines []string) []string {
+	var out []string
+	for _, line := range lines {
+		out = append(out, idwRecords(strings.Fields(line)))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// kgGroupsAre waits until the records of the servers and of the processors of a KG are in the groups given and the server is quiet. The ids are not held: the id of an
+// object goes with what the KG read first (ADR-0266 decision 3).
+func (w *idwWorld) kgGroupsAre(kg, what string, servers, cpus []string) {
+	w.t.Helper()
+	w.modelGroupsAre(what, servers, cpus)
+	for tries := 0; ; tries++ {
+		s := w.observed(kg)
+		gotServers, gotCPUs := idwGroups(s, "server"), idwGroups(s, "cpu")
+		if slices.Equal(gotServers, idwGroupLines(servers)) && slices.Equal(gotCPUs, idwGroupLines(cpus)) && !w.busy() {
+			return
+		}
+		if tries > 100 {
+			w.t.Fatalf("%s: the KG %s has servers %q and processors %q, the rules give %q and %q", what, kg, gotServers, gotCPUs, idwGroupLines(servers), idwGroupLines(cpus))
+		}
+		w.wait()
 	}
 }

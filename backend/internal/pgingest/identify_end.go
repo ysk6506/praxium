@@ -98,9 +98,11 @@ func (r *identRun) claimsSQL(cond string) string {
 	sch := "sch AS (SELECT name, no FROM unnest('{" + strings.Join(names, ",") + "}'::text[], '{" + strings.Join(nos, ",") + "}'::int[]) AS s(name, no))"
 	claim, resolved := strconv.Itoa(int(pgschema.RefRoleClaim)), strconv.Itoa(int(pgschema.RefResolved))
 	lost := strconv.Itoa(int(pgschema.RefLostClaim))
-	return "WITH " + sch + ", cl AS (SELECT c.scheme_no, c.value_hash, c.value, c.rid, c.feed_no, b.obj_no FROM {claim} c" +
-		probe("x.obj_no", "{bind}", "b", "x.rid = c.rid AND x.feed_no = c.feed_no") + " WHERE NOT c.held AND " + cond + "), " +
-		"cand AS (SELECT scheme_no, value_hash, value, obj_no FROM cl GROUP BY scheme_no, value_hash, value, obj_no), " +
+	notes, unnoted := r.unclaimedSQL()
+	return "WITH " + sch + ", cl AS (SELECT c.scheme_no, c.value_hash, c.value, c.rid, c.feed_no, b.obj_no, " + unnoted + " AS nobody FROM {claim} c" +
+		probe("x.obj_no", "{bind}", "b", "x.rid = c.rid AND x.feed_no = c.feed_no") + notes + " WHERE NOT c.held AND c.scheme_no > 0 AND " + cond + "), " +
+		// a claim that is noted (identify_unclaimed.go) gets no object: it is lost, as a claim of a value that names another object is
+		"cand AS (SELECT scheme_no, value_hash, value, obj_no FROM cl WHERE NOT nobody GROUP BY scheme_no, value_hash, value, obj_no), " +
 		// the objects that have each value now: the open rows of the identifiers, found by the index of the scheme and the value, once for each value
 		"dh AS (SELECT cd.scheme_no, cd.value_hash, h.obj_no FROM (SELECT DISTINCT scheme_no, value_hash, value FROM cand) cd JOIN sch ON sch.no = cd.scheme_no" +
 		scan("x.obj_no", "{ident}", "h", "x.scheme = sch.name AND x.value = cd.value AND x.seq_to IS NULL") + "), " +
@@ -116,9 +118,11 @@ func (r *identRun) claimsSQL(cond string) string {
 		maybe("x.ref", "{obj}", "o", "x.obj_no = cd.obj_no") + maybe("x.ref", "{newobj}", "n", "x.obj_no = cd.obj_no") + ") z " +
 		"ORDER BY scheme_no, value_hash, ord, oref COLLATE \"C\"), " +
 		"ins AS (INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT cl.rid, " + claim + ", cl.scheme_no, cl.feed_no, cl.value_hash, cl.obj_no, " +
-		"CASE WHEN cl.obj_no = win.obj_no THEN " + resolved + " ELSE " + lost + " END, false " +
-		"FROM cl JOIN win ON win.scheme_no = cl.scheme_no AND win.value_hash = cl.value_hash RETURNING rid, sub, state) " +
-		"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT rid, " + pgschema.ProblemDefFeedSQL("sub") + ", '', '" + pgschema.ProblemIdentityConflict + "', 'an identifier of the record already names another object' FROM ins WHERE state = " + lost
+		"CASE WHEN NOT cl.nobody AND cl.obj_no = win.obj_no THEN " + resolved + " ELSE " + lost + " END, false " +
+		"FROM cl LEFT JOIN win ON win.scheme_no = cl.scheme_no AND win.value_hash = cl.value_hash RETURNING rid, sub, state, def_no, lookup_hash) " +
+		"INSERT INTO {prob} (rid, def_no, field, kind, reason) SELECT ins.rid, " + pgschema.ProblemDefFeedSQL("ins.sub") + ", '', '" + pgschema.ProblemIdentityConflict + "', " +
+		"CASE WHEN w.scheme_no IS NULL THEN 'an identifier of the record is the identifier of no object' ELSE 'an identifier of the record already names another object' END " +
+		"FROM ins LEFT JOIN win w ON w.scheme_no = ins.def_no AND w.value_hash = ins.lookup_hash WHERE ins.state = " + lost
 }
 
 // absentRec is a join that says, with one probe of the index of the records of the run, whether the record of the row alias (a row of the references)

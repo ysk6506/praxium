@@ -132,6 +132,9 @@ func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
 
 // endRebuild is the end of the keys Go makes: the marking comes next, and after it (when it added records, after their keys) the first round.
 func (r *identRun) endRebuild(ctx context.Context, tx *sql.Tx) error {
+	if r.st.Resume > 0 {
+		return r.resume(ctx, tx)
+	}
 	if r.st.Marked {
 		return r.toSlot(ctx, tx)
 	}
@@ -144,7 +147,10 @@ func (r *identRun) endRebuild(ctx context.Context, tx *sql.Tx) error {
 
 // toSlot begins the first round.
 func (r *identRun) toSlot(ctx context.Context, tx *sql.Tx) error {
-	r.st.Phase, r.st.Cur, r.st.Cur2, r.st.Round, r.st.Turn = phaseSlot, 0, 0, 1, 0
+	r.st.Round, r.st.Turn, r.st.Cur2 = 1, 0, 0
+	if err := r.beginRound(ctx, tx); err != nil {
+		return err
+	}
 	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim)
 }
 
@@ -384,7 +390,7 @@ func (c *identCopies) addEnd(rid int64, e ingest.StageEnd) error {
 
 func (c *identCopies) addClaim(rid int64, cl ingest.StageClaim) error {
 	scheme, ok := c.schema[cl.Scheme]
-	if !ok {
+	if !ok && cl.Scheme != "" {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the identifier scheme %q has no number", cl.Scheme)
 	}
 	c.claims = append(c.claims, []any{rid, int64(scheme), int64(cl.Feed), cl.ValueHash[:], cl.Value, cl.Held})

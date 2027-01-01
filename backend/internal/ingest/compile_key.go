@@ -62,7 +62,7 @@ func (p *Plan) componentKey(fp *feedPlan, im IdentityMap, at string, registry []
 				"feed %s: identity component %s reads column %q, which the dataset lacks; its columns are: %s", fp.feed.ID, c.Property, c.Column, columnList(fp.cols))
 		}
 		names[i] = c.Property
-		parts[i] = keyPart{kind: graph.PartProperty, ref: pr.ID.String(), vt: pr.ValueType, column: c.Column}
+		parts[i] = keyPart{kind: graph.PartProperty, ref: pr.ID.String(), vt: pr.ValueType, column: c.Column, hidden: pr.EffectiveSensitivity() != model.SensitivityOpen}
 	}
 	if !found {
 		return keyPlan{}, false

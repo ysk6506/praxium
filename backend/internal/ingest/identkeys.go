@@ -172,7 +172,7 @@ func (k *PlanKeys) Rebuild(src int64, dataset string, rows []RebuildRow) ([]Rebu
 	for _, e := range sp.Ends {
 		out[e.No].Ends = append(out[e.No].Ends, e)
 	}
-	for _, c := range sp.Claims {
+	for _, c := range slices.Concat(sp.Claims, sp.KeyValues) {
 		out[c.No].Claims = append(out[c.No].Claims, c)
 	}
 	pr.rebuiltProblems(sp.Problems, out)

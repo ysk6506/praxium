@@ -6,6 +6,9 @@ import "slices"
 // reaches two groups with other values of one strong scheme is nobody's, and so is, in a part that still has two such groups after the joins, every value of the step
 // that reached two of its groups.
 //
+// The two sides of a decision of different are two things too (the supplement of decision 2.4): a weak value that both give, by a record or a group with a strong key of each
+// side, is nobody's.
+//
 // With decisions of same (the supplement of decision 2.4) that is judged twice: by the records alone, and with the strong values of the records of one tree counted as one.
 // A value is nobody's when both say so and a record outside one tree gives it.
 
@@ -20,6 +23,101 @@ func (v idmStrongOf) add(k idmKey) {
 		v[k.scheme] = map[string]bool{}
 	}
 	v[k.scheme][k.value] = true
+}
+
+// idmSides are the sides of the decisions of different the strong keys are on, each as the number of the decision times two plus the side.
+type idmSides map[string]map[int]bool
+
+// sidesOf finds the sides from the places of the objects of the decisions (decision 4).
+func (m *idmModel) sidesOf() idmSides {
+	if m.asProgram || !slices.ContainsFunc(m.dec, func(d idmDecision) bool { return d.verdict == "different" }) {
+		return nil
+	}
+	out := idmSides{}
+	for i, e := range m.workOf(m.recs).excl {
+		for side, keys := range e {
+			for k := range keys {
+				if k[0] != 'S' && k[0] != 'U' {
+					continue
+				}
+				if out[k] == nil {
+					out[k] = map[int]bool{}
+				}
+				out[k][i*2+side] = true
+			}
+		}
+	}
+	return out
+}
+
+// of are the sides the strong values of a group are on.
+func (s idmSides) of(values idmStrongOf) map[int]bool {
+	out := map[int]bool{}
+	for scheme, set := range values {
+		for v := range set {
+			for side := range s[idmKey{scheme, v}.String()] {
+				out[side] = true
+			}
+		}
+	}
+	return out
+}
+
+// opposed says that two of the groups are on the two sides of one decision.
+func (s idmSides) opposed(groups map[string]bool, values map[string]idmStrongOf) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for a := range groups {
+		for b := range groups {
+			if a != b && idmAcross(s.of(values[a]), s.of(values[b])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func idmAcross(a, b map[int]bool) bool {
+	for side := range a {
+		if b[side^1] {
+			return true
+		}
+	}
+	return false
+}
+
+// crossed are the weak values that a record with a key of one side of a decision and a record with a key of the other give, also when another record makes one group of
+// the two. A record with keys of both sides says nothing of either.
+func (m *idmModel) crossed(sides idmSides) map[string]bool {
+	given := map[string]map[int]bool{}
+	for _, r := range m.recs {
+		own := idmStrongOf{}
+		for _, k := range r.keys {
+			own.add(k)
+		}
+		on := sides.of(own)
+		for _, k := range r.keys {
+			if k.scheme != "M" {
+				continue
+			}
+			if given[k.String()] == nil {
+				given[k.String()] = map[int]bool{}
+			}
+			for side := range on {
+				if !on[side^1] {
+					given[k.String()][side] = true
+				}
+			}
+		}
+	}
+	out := map[string]bool{}
+	for v, on := range given {
+		if idmAcross(on, on) {
+			out[v] = true
+		}
+	}
+	return out
 }
 
 func idmClash(groups map[string]bool, values map[string]idmStrongOf, one idmUF) bool {
@@ -129,7 +227,7 @@ func (m *idmModel) treesOfRecords(gone map[string]bool) map[string]string {
 
 // disputedWith are the keys that are nobody's when the strong values are read through one.
 func (m *idmModel) disputedWith(values idmUF) map[string]bool {
-	gone, up := map[string]bool{}, idmUF{}
+	gone, up, sides := map[string]bool{}, idmUF{}, m.sidesOf()
 	for step := 0; step <= 2; step++ {
 		group, own := map[string]string{}, map[string]idmStrongOf{}
 		holders := map[string]map[string]bool{}
@@ -158,8 +256,13 @@ func (m *idmModel) disputedWith(values idmUF) map[string]bool {
 				}
 			}
 		}
-		for v := range m.disputedAt(step, group, own, holders, values) {
+		for v := range m.disputedAt(step, group, own, holders, values, sides) {
 			gone[v] = true
+		}
+		if step == idmPriority["M"] && len(sides) > 0 {
+			for v := range m.crossed(sides) {
+				gone[v] = true
+			}
 		}
 		for _, r := range m.recs {
 			var live []string
@@ -176,10 +279,14 @@ func (m *idmModel) disputedWith(values idmUF) map[string]bool {
 	return gone
 }
 
-func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]idmStrongOf, holders map[string]map[string]bool, one idmUF) map[string]bool {
+func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]idmStrongOf, holders map[string]map[string]bool, one idmUF, sides idmSides) map[string]bool {
+	if step != idmPriority["M"] {
+		// the sides of a decision of different make only weak values nobody's
+		sides = nil
+	}
 	out := map[string]bool{}
 	for v, groups := range holders {
-		if idmClash(groups, own, one) {
+		if idmClash(groups, own, one) || sides.opposed(groups, own) {
 			out[v] = true
 		}
 	}
@@ -211,7 +318,8 @@ func (m *idmModel) disputedAt(step int, group map[string]string, own map[string]
 	}
 	var more []string
 	for v, groups := range holders {
-		if len(groups) > 1 && !out[v] && idmClash(members[part.find("value "+v)], full, one) {
+		at := members[part.find("value "+v)]
+		if len(groups) > 1 && !out[v] && (idmClash(at, full, one) || sides.opposed(at, own)) {
 			more = append(more, v)
 		}
 	}

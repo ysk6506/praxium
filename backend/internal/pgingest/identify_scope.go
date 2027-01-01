@@ -115,9 +115,11 @@ func shakenSQL() string {
 		"UNION SELECT r.src_no, r.dataset_no, r.key, c.obj FROM ex JOIN cur c ON c.rid = ex.rid AND c.feed_no = ex.feed_no JOIN r ON r.rid = ex.rid WHERE NOT ex.is_now AND c.obj IS NOT NULL), " +
 		"m AS (SELECT {XOBJ}::smallint AS kind, mo.obj AS no, ''::bytea AS hash FROM mo WHERE " + othersOnObject("mo") + " " +
 		"UNION SELECT {XKEY}::smallint, ek.ctx_no * {STEP} + ek.type_no, ek.sig_hash FROM ek WHERE ek.ctx_no IS NOT NULL AND (ek.decided OR " +
-		"(SELECT true FROM {rkey} x WHERE x.type_no = ek.type_no AND x.ctx_no = ek.ctx_no AND x.sig_hash = ek.sig_hash AND " + notRow("x", "ek") + " LIMIT 1) IS NOT NULL)) " +
-		"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT kind, no, hash FROM m UNION ALL " +
-		"SELECT {XSET}::smallint, nw.rid * 1024 + nw.feed_no, ''::bytea FROM nw WHERE EXISTS (SELECT 1 FROM still s WHERE s.c = nw.c) ON CONFLICT DO NOTHING"
+		"(SELECT true FROM {rkey} x WHERE x.type_no = ek.type_no AND x.ctx_no = ek.ctx_no AND x.sig_hash = ek.sig_hash AND " + notRow("x", "ek") + " LIMIT 1) IS NOT NULL)), " +
+		"ins AS (INSERT INTO {xkey} (kind, key_no, key_hash) SELECT kind, no, hash FROM m UNION ALL " +
+		"SELECT {XSET}::smallint, nw.rid * 1024 + nw.feed_no, ''::bytea FROM nw WHERE EXISTS (SELECT 1 FROM still s WHERE s.c = nw.c) ON CONFLICT DO NOTHING) " +
+		// whether an object that has something besides the changed pair is reached: then records may move between objects (identify_parents.go)
+		"SELECT (SELECT true FROM m WHERE kind = {XOBJ} LIMIT 1) IS NOT NULL"
 }
 
 // notRow says that the record of the row x is not the one of the row own.
@@ -222,8 +224,15 @@ func (r *identRun) hasStored(ctx context.Context, tx *sql.Tx) (bool, error) {
 
 // shaken marks what the pairs of the records (an array of their numbers) that change their keys reach.
 func (r *identRun) shaken(ctx context.Context, tx *sql.Tx, rids string) error {
-	_, err := r.exec(ctx, tx, "mark what the changed keys reach", r.scopeQuery(shakenSQL()), append(r.decisionArrays(), rids)...)
-	return err
+	const what = "mark what the changed keys reach"
+	query, args := r.scopeQuery(shakenSQL()), append(r.decisionArrays(), rids)
+	r.saw(tx, what, query, args...)
+	var changed bool
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&changed); err != nil {
+		return dbErr(err, what)
+	}
+	r.st.Moves = r.st.Moves || changed
+	return nil
 }
 
 // reach is a unit that adds the records some of the marks reach, and says whether there were marks.

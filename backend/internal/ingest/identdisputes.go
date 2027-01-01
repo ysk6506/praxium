@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// The values that are nobody's (ADR-0266 decision 2.4). The keys are taken a step of their priority at a time, over the groups the steps before made. A value of the
+// The values that are nobody's (ADR-0266 decision 2.4). The two sides of a decision of different are two things too (identsides.go). The keys are taken a step of their priority at a time, over the groups the steps before made. A value of the
 // step that reaches two groups with other values of one strong method is disputed: no record has it, and every record of the groups it reaches is told. What is left
 // joins; a part that still has two such groups (they were joined through groups without that strong key) loses every value of the step that reached two of its groups.
 // The answer depends on the set of the records, their keys and the trees of the decisions of same alone, not on an order of records or signatures.
@@ -66,13 +66,16 @@ type disputeStep struct {
 	values  []([]KeyHash)
 	holders map[KeyHash][]stepGroup
 	own     map[stepGroup]strongValues
-	// same makes one value of the strong values of one tree of the decisions of same
-	same oneValues
+	// same makes one value of the strong values of one tree of the decisions of same, and sides are the sides of the decisions of different the keys are on
+	same  oneValues
+	sides keySides
+	// weak says which values of the step are of a weak key
+	weak map[KeyHash]bool
 }
 
-func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool, same oneValues) *disputeStep {
-	s := &disputeStep{up: up, same: same, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
-		holders: map[KeyHash][]stepGroup{}, own: map[stepGroup]strongValues{}}
+func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[KeyHash]bool, same oneValues, sides keySides) *disputeStep {
+	s := &disputeStep{up: up, same: same, sides: sides, group: make([]stepGroup, len(records)), values: make([][]KeyHash, len(records)),
+		holders: map[KeyHash][]stepGroup{}, own: map[stepGroup]strongValues{}, weak: map[KeyHash]bool{}}
 	held := map[stepNode]bool{}
 	for i, r := range records {
 		s.enter(i, r, stage, gone)
@@ -81,6 +84,9 @@ func newDisputeStep(up *groupSets, records []GroupRecord, stage int, gone map[Ke
 				continue
 			}
 			s.values[i] = append(s.values[i], k.Sig)
+			if !k.Strong {
+				s.weak[k.Sig] = true
+			}
 			if at := (stepNode{group: s.group[i], value: k.Sig}); !held[at] {
 				held[at] = true
 				s.holders[k.Sig] = append(s.holders[k.Sig], s.group[i])
@@ -143,7 +149,7 @@ func (s *disputeStep) full(records []GroupRecord, stage int, first map[KeyHash]b
 func (s *disputeStep) disputed(records []GroupRecord, stage int) map[KeyHash]bool {
 	out := map[KeyHash]bool{}
 	for v, groups := range s.holders {
-		if len(groups) > 1 && clash(groups, s.own, s.same) {
+		if len(groups) > 1 && (clash(groups, s.own, s.same) || s.weak[v] && s.sides.opposed(groups, s.own)) {
 			out[v] = true
 		}
 	}
@@ -166,16 +172,27 @@ func (s *disputeStep) partsThatStillClash(records []GroupRecord, stage int, out 
 		root := part.find(stepNode{group: g})
 		members[root] = append(members[root], g)
 	}
-	full := s.full(records, stage, out)
-	bad := map[stepNode]bool{}
-	for root, groups := range members {
-		bad[root] = len(groups) > 1 && clash(groups, full, s.same)
-	}
+	faults := s.faults(members, s.full(records, stage, out))
 	for v, groups := range s.holders {
-		if len(groups) > 1 && !out[v] && bad[part.find(stepNode{value: v, isValue: true})] {
+		at := faults[part.find(stepNode{value: v, isValue: true})]
+		if len(groups) > 1 && !out[v] && (at.strong || s.weak[v] && at.sided) {
 			out[v] = true
 		}
 	}
+}
+
+// partFault is what is wrong with a part: two groups with other values of a strong key, or two groups on the two sides of a decision of different.
+type partFault struct{ strong, sided bool }
+
+// faults are what is wrong with each part, by the strong keys its groups have with the values of the step (full) and without them (own).
+func (s *disputeStep) faults(members map[stepNode][]stepGroup, full map[stepGroup]strongValues) map[stepNode]partFault {
+	out := map[stepNode]partFault{}
+	for root, groups := range members {
+		if len(groups) > 1 {
+			out[root] = partFault{strong: clash(groups, full, s.same), sided: s.sides.opposed(groups, s.own)}
+		}
+	}
+	return out
 }
 
 // partSets is a union-find over the groups and values of a step.
@@ -200,14 +217,15 @@ func (s partSets) union(a, b stepNode) {
 	}
 }
 
-// findDisputes are the values that are nobody's among the records, with the decisions of same the records say they are in (GroupRecord.Trees).
-func findDisputes(records []GroupRecord) disputes {
-	alone := disputeSteps(records, nil, nil)
+// findDisputes are the values that are nobody's among the records, with the decisions of same the records say they are in (GroupRecord.Trees) and the sides of the
+// decisions of different their keys are on.
+func findDisputes(records []GroupRecord, sides keySides) disputes {
+	alone := disputeSteps(records, sides, nil, nil)
 	trees := treesOfRecords(records, alone.keys)
 	if trees == nil || len(alone.keys) == 0 {
 		return alone
 	}
-	joined := disputeSteps(records, trees.values(records), nil)
+	joined := disputeSteps(records, sides, trees.values(records), nil)
 	kept := map[KeyHash]bool{}
 	for v := range alone.keys {
 		if joined.keys[v] && !trees.holdsAlone(records, v) {
@@ -215,11 +233,11 @@ func findDisputes(records []GroupRecord) disputes {
 		}
 	}
 	// the groups are those of the records alone; only the values that stay disputed are told of
-	return disputes{keys: kept, told: disputeSteps(records, nil, kept).told}
+	return disputes{keys: kept, told: disputeSteps(records, sides, nil, kept).told}
 }
 
 // disputeSteps runs the steps over the records. The records that a value of tellOf reaches are told, or of every disputed value when tellOf is nil.
-func disputeSteps(records []GroupRecord, same oneValues, tellOf map[KeyHash]bool) disputes {
+func disputeSteps(records []GroupRecord, sides keySides, same oneValues, tellOf map[KeyHash]bool) disputes {
 	out := disputes{keys: map[KeyHash]bool{}, told: map[string]bool{}}
 	keys := map[KeyHash]GroupKey{}
 	var stages []int
@@ -230,10 +248,15 @@ func disputeSteps(records []GroupRecord, same oneValues, tellOf map[KeyHash]bool
 		}
 	}
 	slices.SortFunc(stages, cmp.Compare[int])
-	up := newGroupSets(keys)
+	up, crossed := newGroupSets(keys), sides.crossed(records)
 	for _, stage := range slices.Compact(stages) {
-		s := newDisputeStep(up, records, stage, out.keys, same)
+		s := newDisputeStep(up, records, stage, out.keys, same, sides)
 		found := s.disputed(records, stage)
+		for v, k := range crossed {
+			if k.Stage == stage {
+				found[v] = true
+			}
+		}
 		out.tell(records, s, found, tellOf)
 		for v := range found {
 			out.keys[v] = true

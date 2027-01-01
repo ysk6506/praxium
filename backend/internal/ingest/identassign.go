@@ -64,7 +64,7 @@ func ComputeGroups(records []GroupRecord, rows []GroupDecision, objects map[stri
 // joinGroups is the part of the computing before the ids: the disputed keys taken out, then the keys of the decisions and of the records joined.
 func joinGroups(records []GroupRecord, rows []GroupDecision) (disputes, *groupWork, []GroupRecord, []GroupRefusal) {
 	records = inTrees(records, rows)
-	found := findDisputes(records)
+	found := findDisputes(records, sidesOfRows(records, rows))
 	kept, bare, refused := found.strip(records)
 	w := newGroupWork(kept, rows)
 	w.place()

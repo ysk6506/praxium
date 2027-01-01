@@ -42,12 +42,17 @@ func lookupSQL(typ, ctx, sig string) string {
 // of xkGone (identify_gone.go) is found once a record bound to the object in this run gives its key (xkHeld), and a line of an object the KG has closed once a record of
 // the run has been bound to it (xkRevived).
 func standingSQL(typ, ctx, sig string) string {
+	return standingIf(typ, ctx, sig, "")
+}
+
+// standingIf is standingSQL with a further condition on the line of the index (the alias o).
+func standingIf(typ, ctx, sig, more string) string {
 	return "COALESCE((SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "), " +
 		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig +
 		" AND (NOT EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = o.obj_no) OR EXISTS (SELECT 1 FROM {xkey} h WHERE h.kind = " +
 		expNum(xkHeld) + " AND h.key_no = o.obj_no AND h.key_hash = o.sig_hash))" +
 		" AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = o.obj_no AND a.retired_seq IS NULL) OR EXISTS (SELECT 1 FROM {xkey} v WHERE v.kind = " + expNum(xkRevived) +
-		" AND v.key_no = o.obj_no))))"
+		" AND v.key_no = o.obj_no))" + more + "))"
 }
 
 // chainSQL is the lateral joins that find the parents of a key (alias k, with anc_types and anc_sigs), from the farthest down to the
@@ -204,7 +209,7 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 	// whether a pair is ready is told by a window over its keys and not by a join with them: a join of the two is the one the server may
 	// take as a loop of the one over the other when it expects few rows, which is the square of the unit
 	n, err := r.exec(ctx, tx, "make the slots", r.q("WITH {feeds}, ks AS (SELECT k.rid, rc.src_no, k.feed_no, k.key_ord, k.type_no, "+sigSQL()+" AS sig_hash, "+ctxSQL+" AS c FROM {key} k"+
-		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+chainSQL(r.branches())+
+		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+r.slotChainSQL()+
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no")+absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+id)+
 		" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL), "+
 		"rk AS (SELECT ks.*, "+ready+" OVER (PARTITION BY rid, feed_no) AS ready FROM ks), "+
@@ -230,6 +235,9 @@ func (r *identRun) endSlots(ctx context.Context, tx *sql.Tx) error {
 		return r.toLookup()
 	case st.RoundSlots == 0 && !st.Relaxed:
 		st.Relaxed, st.Cur = true, 0
+	case st.RoundSlots == 0 && r.waits():
+		// what is left waits for a record that no round binds (every key it gives is nobody's, or two parents name each other): the lines as they are stand from here
+		st.NoWait, st.Relaxed, st.Cur = true, false, 0
 	case st.RoundSlots == 0:
 		return r.toLookup()
 	default:
@@ -274,9 +282,8 @@ func (r *identRun) toLookup() error {
 func (r *identRun) nextRound(ctx context.Context, tx *sql.Tx) error {
 	st := r.st
 	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft, st.Rank = st.Round+1, 0, 0, 0, false, false, 0, 0
-	st.Phase = phaseSlot
 	if st.Round > st.Rounds {
 		return r.toLookup()
 	}
-	return nil
+	return r.beginRound(ctx, tx)
 }
