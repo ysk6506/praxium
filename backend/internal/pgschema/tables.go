@@ -331,13 +331,19 @@ func controlTableDefs() []tableDef {
 	}
 }
 
-// fixedIndexDefs are the indexes of the fixed tables, besides the keys. Every one has a reader: the link
-// has the two that a walk needs and one to find a link by its id, and no more (a walk is answered from the
-// identityEventIndexDef is the index the last event of an object is found by: an old id is read as what it was merged into (ADR-0266).
-func identityEventIndexDef() indexDef {
-	return indexDef{Name: "identity_event_retired", Table: TableIdentityEvent, Expr: "retired_obj_no, change_seq, ord"}
+// identityEventIndexDefs are the indexes of the history. The first finds the last event of an object: an old id is read as what it was merged into (ADR-0266).
+func identityEventIndexDefs() []indexDef {
+	return []indexDef{
+		{Name: "identity_event_retired", Table: TableIdentityEvent, Expr: "retired_obj_no, change_seq, ord"},
+		// a run looks for the old ids its merges lead through (the object an id was merged into) and for the merges whose representative record it read,
+		// without reading the whole history (ADR-0266 decision 10)
+		{Name: "identity_event_into", Table: TableIdentityEvent, Expr: "into_obj_no", Where: "event_kind = 'merge'"},
+		{Name: "identity_event_rep", Table: TableIdentityEvent, Expr: "rep_hash", Where: "rep_hash IS NOT NULL"},
+	}
 }
 
+// fixedIndexDefs are the indexes of the fixed tables, besides the keys. Every one has a reader: the link
+// has the two that a walk needs and one to find a link by its id, and no more (a walk is answered from the
 // indexes alone when the cleaning keeps up).
 func fixedIndexDefs(common []Column) []indexDef {
 	defs := []indexDef{
@@ -349,7 +355,7 @@ func fixedIndexDefs(common []Column) []indexDef {
 	}
 	defs = append(defs, ingestIndexDefs()...)
 	defs = append(defs, modelIndexDefs()...)
-	return append(defs,
+	return append(append(defs,
 		indexDef{Name: "link_ref", Table: TableLink, Expr: "ref", Unique: true},
 		indexDef{Name: "link_src", Table: TableLink, Expr: "src, type_no, dst"},
 		indexDef{Name: "link_dst", Table: TableLink, Expr: "dst, type_no, src"},
@@ -365,10 +371,9 @@ func fixedIndexDefs(common []Column) []indexDef {
 		indexDef{Name: "object_identifier_value", Table: TableObjectIdentifier, Expr: "scheme, value"},
 		indexDef{Name: "object_identifier_from", Table: TableObjectIdentifier, Expr: "seq_from"},
 		indexDef{Name: "object_identifier_to", Table: TableObjectIdentifier, Expr: "seq_to", Where: "seq_to IS NOT NULL"},
-		identityEventIndexDef(),
 		indexDef{Name: "ingest_order_change", Table: TableIngestOrder, Expr: "change_seq"},
 		indexDef{Name: "version_id", Table: TableVersion, Expr: "version_id", Unique: true},
-	)
+	), identityEventIndexDefs()...)
 }
 
 // typeIndexDefs are the indexes every table of a type has besides its key: one for the exact name (name = $1, and the

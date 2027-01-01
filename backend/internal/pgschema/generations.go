@@ -244,7 +244,7 @@ func recordKeySteps(schema string) []Step {
 		steps = append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + "." + c.name,
 			SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS " + c.name + " " + c.sqlType})
 	}
-	return append(steps, besideSteps(schema, nil, []indexDef{identityEventIndexDef()})...)
+	return append(steps, besideSteps(schema, nil, identityEventIndexDefs())...)
 }
 
 // createIfNotExists is the statement of an index made to be run again.
