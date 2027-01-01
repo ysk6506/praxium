@@ -4,6 +4,7 @@ kind: guide
 status: active
 follows:
   - docs/design-docs/adr/0009-kg-storage-and-versions.md
+  - docs/design-docs/adr/0266-identity-is-computed-in-one-place-from-records-and-decisions.md
 ---
 # KG의 저장과 버전
 
@@ -32,7 +33,7 @@ ADR-0009를 풀어 쓴 설계 문서예요. 구현하는 사람이 이 문서만
 | 원본 레코드 | 순서(`ingest_seq`)가 확정된 뒤의 원본 레코드 한 행과 그 구간, 순서 목록 | 추가 전용. 같은 내용이면 구간만 늘린다. `volatile` 속성만 전달하는 스트림은 구간 없이 추가만 하는 행 | 잃으면 안 됨(보존 기한까지) |
 | KG | 객체와 링크. `live`(지금 유효)와 `hist`(과거). 자주 바뀌는 속성은 별도 테이블 | 변경 배치가 적용될 때만 | 잃으면 안 됨 |
 | 적용된 변경의 기록과 버전 | 변경 배치(`change_seq`), 그 안의 추가·수정·폐기, 경량 변경 레코드, 확정 버전. **언제나 PostgreSQL** | 추가 전용 | 잃으면 안 됨 |
-| 식별 이력 | 식별자 목록, 병합과 분리, 미관측 횟수 | 추가와 구간 닫기 | 잃으면 안 됨. 기준 데이터의 일부 |
+| 식별 이력 | 식별자 목록, 병합과 분리, 미관측 횟수, 객체 ID를 이어 주는 기억(지금 객체, 병합 전 ID, 객체 목록) | 추가와 구간 닫기 | 잃으면 안 됨. 기준 데이터의 일부 |
 | 실행기의 상태 | 소스별 소스 커서, 키별 상태, 실행 이력 | 적용과 한 트랜잭션에서 | 잃으면 안 됨 |
 | 감사, 지표, 권한 부여 | 감사는 추가 전용. 지표와 권한 부여의 테이블은 ADR-0013과 ADR-0012가 정한다 | | 잃으면 안 됨 |
 | 객체별 충족 표시 | 역량 질문(ADR-0015)에 객체가 답할 수 있는지와 채우지 못한 요구 | 변경의 기록을 따르는 소비자가 적용과 별도로 수정한다 | **파생 데이터**. 다시 만든다 |
@@ -105,14 +106,14 @@ ADR-0009를 풀어 쓴 설계 문서예요. 구현하는 사람이 이 문서만
 | `light_change` | `kg_id`, `change_seq`, `object_id`, `attr_no`, `value_mark`(새 값의 짧은 해시) | `(kg_id, change_seq, object_id, attr_no)` | `change_seq` 구간으로 파티셔닝한다. 짧게 보관 |
 | `pending_value` | `kg_id`, `feed_id`, `target_key`, `attr_no`, `value`, `received_ingest_seq`, `expires_tick` | `(kg_id, feed_id, target_key, attr_no)` | 작은 테이블. 연결할 객체를 기다리는 값 |
 | `object_identifier` | `kg_id`, `object_id`, `id_kind`, `id_value`, `scope`, `seq_from`, `seq_to` | `(kg_id, object_id, id_kind, id_value, seq_from)` | `(kg_id, id_kind, id_value)`로 조회한다 |
-| `identity_event` | `kg_id`, `change_seq`, `event_kind`(`merge`, `split`, `revive`), `retired_object_id`, `into_object_id`, `link_id_map`(병합할 때 옛 링크 ID와 새 링크 ID의 매핑) | `(kg_id, change_seq, retired_object_id)` | `change_seq`로 파티셔닝할 수 있다 |
+| `identity_event` | `kg_id`, `change_seq`, `event_kind`(`merge`, `split`, `revive`), `retired_object_id`, `into_object_id`, `link_id_map`(병합할 때 옛 링크 ID와 새 링크 ID의 매핑), `cause`(`record`, `decision`, `parent_merge`, `redirect`, `upgrade`), 흡수된 객체의 키(`absorbed_keys`), 대표 레코드의 해시(ADR-0266) | `(kg_id, change_seq, retired_object_id)` | `change_seq`로 파티셔닝할 수 있다 |
 | `unseen_object` | `kg_id`, `object_id`, `feed_id`, `unseen_runs`, `first_unseen_tick` | `(kg_id, object_id, feed_id)` | 작은 테이블. 미관측 횟수를 세는 **유일한 위치** |
 
 - `live`에는 지금 유효한 행만 있어서 `seq_to`가 없어요. 구간은 `seq_from <= S < seq_to`예요(왼쪽은 닫히고 오른쪽은 열려요). 구간을 버전이 아니라 `change_seq`로 적어서, 확정과 무관하게 어느 변경 사이의 모습이든 읽을 수 있어요.
 - **범위 필터링용 컬럼.** 타입 등록부에서 `scope_key: true`로 선언된 속성(타입 하나에 4개까지, 값은 짧은 문자열이나 참조, `volatile` 불가, 하위 타입이 상속함)의 값을 `object_live`와 `object_hist`의 `scope_v1`~`scope_v4`에 **복사본**으로 놓아요. 컬럼은 그 타입이 선언한 순서대로 쓰고, 컬럼 번호는 한번 부여하면 재사용하지 않아요. 원본은 `attrs`이고 복사본은 해시에 포함되지 않아요. API가 읽기 범위의 객체 조건을 SQL로 거르는 데 쓰는 컬럼이고(access-control.md), 인덱스는 `(kg_id, type_no, scope_v1, object_id)` 같은 형태예요. 어떤 인덱스를 둘지는 측정해서 정해요. 프로젝션에도 같은 값이 객체마다 들어가요.
 - 파생된 링크와 그룹(`basis`가 `derived`)도 수집할 때 만들어 일반 행으로 저장해요(ADR-0007). 링크 타입의 바인딩, 값 타입, 특성은 타입 등록부의 몫이고 링크 행은 `link_type_no`만 가져요.
 - `source_refs`는 해당 객체를 만든 원본 레코드를 `(source_id, dataset_id, natural_key)`로 가리켜요. 어느 규칙 버전이 만들었는지는 확정 버전이 알고, 값 하나의 근거는 같은 규칙을 다시 실행해 보여 줘요(ADR-0008).
-- 병합할 때 흡수된 객체의 링크는 `identity_event`에 옛 링크 ID와 새 링크 ID의 매핑을 남겨요. 변경 알림과 충족률은 그것을 "폐기와 추가"가 아니라 ID 승계로 다뤄요. 폐기된 객체가 옛 ID로 되살아나는 것은 강한 키로 일치했거나 정해진 기간 안일 때만이고, 아니면 새 ID를 부여하고 식별 후보로 올려요(`revive`는 되살린 기록).
+- 병합할 때 흡수된 객체의 링크는 `identity_event`에 옛 링크 ID와 새 링크 ID의 매핑을 남겨요. 변경 알림과 충족률은 그것을 "폐기와 추가"가 아니라 ID 승계로 다뤄요. 폐기된 객체는 같은 식별 키가 다시 나타나면 옛 ID로 되살아나요(`revive`는 되살린 기록이고, 강한 키와 약한 키를 가리는 기간 제한은 아직 없어요. ADR-0266 결정 3).
 - `unseen_object`는 (피드, 객체)마다 "온전한 수집에서 관측되지 않은 횟수"를 세요. 횟수(가정: 3회)와 최소 기간(24시간)을 함께 넘으면 그 피드의 "관측 중" 표시를 회수하고, 관측 중인 피드가 없으면 폐기해요. 스트림에서는 삭제 이벤트와 정합성 대조만 폐기를 일으켜요(ADR-0008).
 
 ### 3.4 변경의 기록과 버전
@@ -256,7 +257,7 @@ object_hist 에서   seq_from <= S AND S < seq_to
 
 - 같은 입력이면 같은 다음 버전이 나와요. 빈 KG에서 같은 순서로 다시 실행하면 같은 버전 계열이 나와요. **"순서"에 들어가는 이벤트는 고정된 8종**이에요(시계 이벤트, 확정, 보류된 스트림의 해제와 폐기, 안전장치 확인, 원본 레코드 제외, 정의 세트 교체가 원본 변경과 함께 들어간다. [적용](kg-storage-apply.md) 5절).
 - **실행기의 의미 버전**은 정제·매핑·식별·링크를 실행하는 코드의 의미가 바뀔 때만 올리는 번호예요. 제품 버전마다 오르지 않아요. 오르면 정의를 수정한 것과 같이 다루고, 낮은 버전의 워커는 적용기의 리스를 획득하지 못해요(적용 6절). 버전 헤더에 적혀요.
-- 객체의 ID는 처음 본 식별 키에서 만들어진 뒤 고정이라, **식별 이력은 기준 데이터의 일부**예요(10절). "지금의 원본 레코드만으로 처음부터 구축한 KG"가 운영 KG와 ID까지 같다고는 보장하지 않아요. 내용은 같아야 해요.
+- 객체의 ID는 처음 본 식별 키에서 만들어진 뒤 이어지므로, **ID를 잇는 기억과 식별 이력은 기준 데이터의 일부**예요(10절). 어느 레코드가 한 객체인지는 지금 레코드와 사람의 결정으로 정해요(ADR-0266). "지금의 원본 레코드만으로 처음부터 구축한 KG"가 운영 KG와 ID까지 같다고는 보장하지 않아요. 내용은 같아야 해요.
 
 구현하는 변경에서 이렇게 검증해요.
 
