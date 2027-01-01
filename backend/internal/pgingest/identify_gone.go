@@ -142,10 +142,11 @@ func (r *identRun) goneRange(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.Lost += n
-	if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
+	// the marks come first: the widening leaves out the pairs they say join nothing
+	if err := r.shaken(ctx, tx, st.Cur, min(hi, st.Cur2)); err != nil {
 		return err
 	}
-	if err := r.shaken(ctx, tx, st.Cur, min(hi, st.Cur2)); err != nil {
+	if err := r.widenRange(ctx, tx, widenFromSQL+" UNION "+widenOldSQL, st.Cur, min(hi, st.Cur2)); err != nil {
 		return err
 	}
 	st.Cur = hi

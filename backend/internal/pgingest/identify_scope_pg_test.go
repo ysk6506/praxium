@@ -109,8 +109,8 @@ func TestIdnTheRecordsOfTheObjectsAChangeMayMoveAndOfWhatStandsUnderThemAreInThe
 // [REQ-882] [REQ-883]
 func TestIdnASetOfKeysThatIsStillGivenWidensTheRangeToNothingUnderTheObjects(t *testing.T) {
 	first := idnScopeWorld{servers: []string{"A,sn1,Zorvane,u1"}, cpus: []string{"cA,Zorvane,sn1,0"}, others: 5}
-	// A2 gives the keys A gives (A is read with it: it may join by either of the two keys), and A3 gives one of them: the processor is not looked at
-	for name, c := range map[string]struct{ row, want string }{"the same keys": {"A2,sn1,Zorvane,u1", "A A2"}, "one of the keys": {"A3,sn1,Zorvane,", "A3"}} {
+	// A2 gives the keys A gives, a set A still gives (it joins nothing A does not), and A3 gives one of them: A and the processor are not looked at (ADR-0266 decision 9)
+	for name, c := range map[string]struct{ row, want string }{"the same keys": {"A2,sn1,Zorvane,u1", "A2"}, "one of the keys": {"A3,sn1,Zorvane,", "A3"}} {
 		t.Run(name, func(t *testing.T) {
 			s := idnScopeFirst(t, first)
 			second := first

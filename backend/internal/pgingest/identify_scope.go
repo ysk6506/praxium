@@ -32,6 +32,8 @@ const (
 const (
 	xkObjNew int16 = 12 // an object to add the records of (the key is its number)
 	xkKeyAt  int16 = 15 // a key to add the records that give it (the key is ctx_no * scopeCtxStep + type_no, and the signature)
+	// a pair of a new record that joins nothing (the key is rid * 1024 + feed_no): it is not widened from (identify_widen.go)
+	xkSettled int16 = 18
 )
 
 // scopeCtxStep packs the parent and the type of a key into the number of a mark: a type number is a smallint.
@@ -92,13 +94,15 @@ func shakenSQL() string {
 		// the pairs that move nothing: they lose no key, and what they give stands for one object (the one they are under), or is weak and nobody else's
 		"ky AS (SELECT rid, feed_no, type_no, ctx_no, sig_hash, bool_or(is_now) AS n, bool_or(NOT is_now) AS w, min(line) AS line, min(owner) AS owner, " +
 		"bool_or(strong) AS strong, bool_or(decided) AS decided FROM kl GROUP BY rid, feed_no, type_no, ctx_no, sig_hash), " +
-		"calm AS MATERIALIZED (SELECT y.rid, y.feed_no FROM ky y JOIN cur c ON c.rid = y.rid AND c.feed_no = y.feed_no GROUP BY y.rid, y.feed_no, c.obj " +
+		"calm AS MATERIALIZED (SELECT y.rid, y.feed_no, NOT bool_or(y.w) AND c.obj IS NULL AND count(*) > 1 AS fresh FROM ky y JOIN cur c ON c.rid = y.rid AND c.feed_no = y.feed_no GROUP BY y.rid, y.feed_no, c.obj " +
 		"HAVING NOT bool_or(y.w AND NOT y.n) AND count(DISTINCT y.line) = 1 AND NOT bool_or(y.decided) AND (c.obj IS NULL OR c.obj = min(y.line)) " +
 		"AND NOT bool_or(y.n AND y.line IS NULL AND (y.strong OR y.owner IS NOT NULL OR y.ctx_no IS NULL OR " + keyHeld("y.type_no", "y.ctx_no", "y.sig_hash") + "))), " +
+		// the calm pairs of two keys or more of the records that are new: one whose set of keys a record the run does not change gives already joins nothing
+		"nw AS MATERIALIZED (SELECT df.rid, df.feed_no, df.now_c AS c FROM calm m JOIN df ON df.rid = m.rid AND df.feed_no = m.feed_no WHERE m.fresh), " +
 		// the sides of the other pairs, and among their sets of keys the ones a record the run does not change gives, each set looked for once
 		"sd AS (SELECT df.rid, df.feed_no, s.is_now, s.c FROM df CROSS JOIN LATERAL (VALUES (true, df.now_c), (false, df.was_c)) s(is_now, c) " +
 		"WHERE s.c IS NOT NULL AND NOT EXISTS (SELECT 1 FROM calm m WHERE m.rid = df.rid AND m.feed_no = df.feed_no)), " +
-		"cb AS (SELECT DISTINCT ON (sd.c) sd.c, k.type_no, k.ctx_no, k.sig_hash FROM sd JOIN kl k ON k.rid = sd.rid AND k.feed_no = sd.feed_no AND k.is_now = sd.is_now " +
+		"cb AS (SELECT DISTINCT ON (sd.c) sd.c, k.type_no, k.ctx_no, k.sig_hash FROM (SELECT * FROM sd UNION ALL SELECT rid, feed_no, true, c FROM nw) sd JOIN kl k ON k.rid = sd.rid AND k.feed_no = sd.feed_no AND k.is_now = sd.is_now " +
 		"ORDER BY sd.c, k.strong DESC, k.type_no, k.sig_hash), " +
 		"still AS MATERIALIZED (SELECT cb.c FROM cb CROSS JOIN LATERAL (SELECT 1 FROM (SELECT x.src_no, x.dataset_no, x.key, x.feed_no FROM {rkey} x " +
 		"WHERE x.type_no = cb.type_no AND x.ctx_no = cb.ctx_no AND x.sig_hash = cb.sig_hash OFFSET 0) h JOIN feeds f ON f.src_no = h.src_no AND f.feed_no = h.feed_no AND f.creates " +
@@ -112,7 +116,8 @@ func shakenSQL() string {
 		"m AS (SELECT {XOBJ}::smallint AS kind, mo.obj AS no, ''::bytea AS hash FROM mo WHERE " + othersOnObject("mo") + " " +
 		"UNION SELECT {XKEY}::smallint, ek.ctx_no * {STEP} + ek.type_no, ek.sig_hash FROM ek WHERE ek.ctx_no IS NOT NULL AND (ek.decided OR " +
 		"(SELECT true FROM {rkey} x WHERE x.type_no = ek.type_no AND x.ctx_no = ek.ctx_no AND x.sig_hash = ek.sig_hash AND " + notRow("x", "ek") + " LIMIT 1) IS NOT NULL)) " +
-		"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT kind, no, hash FROM m ON CONFLICT DO NOTHING"
+		"INSERT INTO {xkey} (kind, key_no, key_hash) SELECT kind, no, hash FROM m UNION ALL " +
+		"SELECT {XSET}::smallint, nw.rid * 1024 + nw.feed_no, ''::bytea FROM nw WHERE EXISTS (SELECT 1 FROM still s WHERE s.c = nw.c) ON CONFLICT DO NOTHING"
 }
 
 // notRow says that the record of the row x is not the one of the row own.
@@ -186,7 +191,7 @@ func (r *identRun) scopeQuery(query string) string {
 	return r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{rref}", r.t(pgschema.TableRecordRef), "{raw}", r.t(pgschema.TableRawRecord), "{link}", r.t(pgschema.TableLink),
 		"{ds}", pgschema.TableSourceDataset, "{UNSOLVED}", strconv.Itoa(int(whyUnresolved)), "{CLOSED}", closed, "{IDENT}", roleIdent,
 		"{FOUND}", stateFound, "{ctxtypes}", r.contextTypeSQL(), "{ctxlinks}", r.contextLinkSQL(), "{STEP}", strconv.Itoa(scopeCtxStep),
-		"{XOBJ}", expNum(xkObjNew), "{XOBJT}", expNum(xkObjNew+1), "{XKEY}", expNum(xkKeyAt), "{XKEYT}", expNum(xkKeyAt+1)).Replace(query))
+		"{XSET}", expNum(xkSettled), "{XOBJ}", expNum(xkObjNew), "{XOBJT}", expNum(xkObjNew+1), "{XKEY}", expNum(xkKeyAt), "{XKEYT}", expNum(xkKeyAt+1)).Replace(query))
 }
 
 // decisionArrays are the keys of every decision as the arrays decisionsSQL unnests.

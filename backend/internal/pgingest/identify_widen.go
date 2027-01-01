@@ -14,6 +14,8 @@ import (
 // what shares a key with it. A record the run was given starts this with a key that has no line in the index (a key that is nobody's has none: who claims it is judged again),
 // or with a record of two keys or more that is not kept with it (which may join): a key with a line that a record of one key gives joins nothing, and every record under
 // one parent has such a key.
+// A new record whose pair is calm and whose set of keys an unchanged record gives joins nothing that record does not (identify_scope.go marks it before): it does not
+// widen the run, and the object its keys find is one the run does not read the whole of.
 // A key is (type, parent, signature): the signature of a key under a parent is the same under every parent, so the records that share it are those under the same one. The
 // parent of a key of the run is the object the index has for it now; a parent this run makes has no record kept under it.
 
@@ -22,7 +24,8 @@ const widenFromSQL = "SELECT DISTINCT k.type_no, p.ctx_no, k.sig_hash FROM {rec}
 	"WHERE y.rid = c.rid AND NOT y.held OFFSET 0) k{CHAIN} CROSS JOIN LATERAL (SELECT {PARENT} AS ctx_no) p WHERE c.rid > $1 AND c.rid <= $2 AND p.ctx_no IS NOT NULL " +
 	"AND ((SELECT true FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = p.ctx_no AND l.sig_hash = k.sig_hash LIMIT 1) IS NULL " +
 	"OR ((SELECT true FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash LIMIT 1) " +
-	"AND (SELECT true FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash LIMIT 1) IS NULL))"
+	"AND (SELECT true FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash LIMIT 1) IS NULL " +
+	"AND (SELECT true FROM {xkey} s WHERE s.kind = {XSET} AND s.key_no = c.rid * 1024 + k.feed_no AND s.key_hash = ''::bytea LIMIT 1) IS NULL))"
 
 // widenOldSQL are the kept keys of the records of a range that they give no more (a changed or closed record): what they shared them with is judged again without them, so
 // that a key that was nobody's goes back to the one that is left to claim it.
@@ -59,7 +62,7 @@ func (r *identRun) widenRange(ctx context.Context, tx *sql.Tx, seed string, lo, 
 	}
 	seed = strings.NewReplacer("{PARENT}", parent, "{CHAIN}", chain).Replace(seed)
 	query := r.q(strings.NewReplacer("{rkey}", r.t(pgschema.TableRecordKey), "{raw}", r.t(pgschema.TableRawRecord), "{ds}", pgschema.TableSourceDataset,
-		"{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(strings.Replace(widenSQL, "{seed}", seed, 1)))
+		"{xkey}", r.t(pgschema.TableCalcXKey), "{XSET}", expNum(xkSettled), "{sources}", r.planSources(), "{UNSOLVED}", strconv.Itoa(int(whyUnresolved))).Replace(strings.Replace(widenSQL, "{seed}", seed, 1)))
 	added, err := r.exec(ctx, tx, "add the records that share a key with a changed one", query, lo, hi)
 	r.st.Widened += added
 	r.st.Counts.Seeded += added
