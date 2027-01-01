@@ -596,11 +596,13 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 ### 중복 후보와 합친 객체의 값, 결정이 수집에 미치는 일 (ADR-0264)
 
-**부모를 합치면 같은 키의 자식도 합쳐져요(ADR-0265).** 키가 부모를 갖는 객체(예: 서버 아래의 `Cpu`)는 부모가 중복 병합으로 합쳐지면 살아남은 부모 아래에서 같은 키로 다시 알아봐요. 두 부모 아래에 같은 키의 자식이 따로 있었으면 키 정의상 같은 것이므로 서버가 둘도 합쳐요. 식별 이력(`GET /v1/kgs/{kg}/identity-events`)에는 부모 병합에 따라 합쳐졌다는 `cause`가 붙고, 부모를 분리하면 자식도 둘로 되돌아가요. 부모가 합쳐져 있는 동안에는 그 자식 쌍만 따로 `different`로 정할 수 없어요. `409 conflict.state_not_allowed`(`reason`은 `parent_merged_first`)로 거절하고, `revert_first`에 먼저 되돌릴 부모 병합의 이벤트 id를 줘요. 부모를 먼저 분리한 다음 자식을 정하세요. 앞서 내려진 그런 결정은 `decision_contradicted`가 돼요.
+**부모를 합치면 같은 키의 자식도 합쳐져요(ADR-0265).** 키가 부모를 갖는 객체(예: 서버 아래의 `Cpu`)는 부모가 중복 병합으로 합쳐지면 살아남은 부모 아래에서 같은 키로 다시 알아봐요. 두 부모 아래에 같은 키의 자식이 따로 있었으면 키 정의상 같은 것이므로 서버가 둘도 합쳐요. 식별 이력(`GET /v1/kgs/{kg}/identity-events`)에는 부모 병합에 따라 합쳐졌다는 `cause`(`parent_merge`)가 붙고, 부모를 분리하면 자식도 둘로 되돌아가요(그 분리 사건의 `cause`도 `parent_merge`예요). 부모가 합쳐져 있는 동안에는 그 자식 쌍만 따로 `different`로 정할 수 없어요. `409 conflict.state_not_allowed`(`reason`은 `parent_merged_first`)로 거절하고, `revert_first`에 먼저 되돌릴 부모 병합의 이벤트 id를 줘요. 부모를 먼저 분리한 다음 자식을 정하세요. 앞서 내려진 그런 결정은 `decision_contradicted`가 돼요.
 
 **결정이 바뀌면 영향 범위를 레코드에서 다시 계산해요(ADR-0266).** 서버는 결정을 KG에 따로 써 넣지 않아요. 원본을 읽지 않는 실행(실행 목록의 `source_id`가 `praxium.decisions`, `trigger`가 `duplicate_decision`)을 한 번 돌려, 결정이 걸린 객체와 그에 딸린 것의 값, 식별자, 링크를 지금 레코드와 결정에서 계산해요. 그동안 후보의 `apply_state`는 `applying`이고, 읽기에는 앞의 값이 보일 수 있어요. 계산이 실패하면 서버가 간격을 늘려 가며 다시 하고 그동안은 `applying`이에요. 끝난 상태는 셋이에요. `applied`는 결정대로 된 것이고, `decision_contradicted`는 부모가 합쳐져 있거나 레코드가 그 결정과 어긋나는 것, `blocked`는 결정이 닫거나 나눠야 할 객체를 계산할 수 없는 것(예: 객체를 폐기하지 않는 피드의, 레코드가 없는 객체)이에요. 관계 개수 제한은 결정을 막지 않고 `applied`와 링크 문제로 남아요. `blocked`와 `decision_contradicted`는 후보의 `problems`에 위치(`object_frozen`, `no_place`, `records`, `parent_merged` 등)와 고치는 법(`fix:`)이 있고, `applied`에도 `check_records`(대표 레코드가 객체의 키를 하나도 주지 않아요, 확인하세요)나 `merge_value_differs`(합치면서 진 값)가 있을 수 있어요. 결정을 바꾸면 그 순간부터 앞 결정의 `applied`는 보이지 않아요. 키 값이 합쳐져 있는 동안 바뀌었어도 결정에 걸린 레코드는 결정을 따라가므로, 분리가 키 때문에 거절되지 않아요. 앞 릴리스의 `key_assignments`를 담은 되돌리기 요청이나 결정 행은 `422`로 거절해요.
 
 **수집이 합친 것도 되돌릴 수 있어요(ADR-0266).** 키가 이어서 합쳤든 `same` 결정이 이었든 식별 이력에 `merge`가 남으므로 `different`로 정하면 다시 나뉘어요. 옛 객체 ID로 읽으면 식별 이력의 마지막 병합(뒤에 분리나 되살림이 없는 것)을 따라가요.
+
+**식별 이력에는 원인이 적혀요(ADR-0266).** 병합·분리 사건의 `cause`는 `record`(레코드), `decision`(결정), `parent_merge`(부모를 따라), `redirect`(옛 ID 안내), `upgrade`(업그레이드) 중 하나이고 `filter[cause][equals]=record`나 `filter[cause][in]=decision,parent_merge`로 거를 수 있어요. 병합 사건의 `absorbed_keys`는 흡수된 객체가 갖고 있던 키예요. 이 기능 전에 저장한 사건에는 두 필드가 없어요.
 
 **결정의 계산은 KG의 줄에서 자기 차례를 가져요.** 소스의 실행 자리를 빌리지 않으므로 모든 소스에 끝나지 않은 실행이 있어도 그 KG에 쓰는 순서가 되면 돌아요. 그 전에 계산하는 수집 실행이 있으면 그 실행이 함께 계산하므로 `applying`이 계속 남지 않아요.
 

@@ -77,9 +77,9 @@ func redirectSQL() string {
 		"UNION ALL (SELECT 2, e.into_obj_no, e.event_kind FROM {idev} e WHERE e.retired_obj_no = w.no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1)) q ORDER BY q.p LIMIT 1"
 	walk := "WITH RECURSIVE w(no, hop) AS (SELECT h.obj_no, 0 UNION ALL SELECT s.into_no, w.hop + 1 FROM w CROSS JOIN LATERAL (" + step + ") s " +
 		"WHERE s.kind = 'merge' AND w.hop < " + strconv.Itoa(maxRedirectHops) + ") SELECT w.no FROM w ORDER BY w.hop DESC LIMIT 1"
-	return "WITH RECURSIVE " + throughSQL + " INSERT INTO {born} (ref, into_ref, type_no, cause, rep_hash, rep_feed) " +
-		"SELECT y.ref, COALESCE(t.ref, n.ref), y.type_no, 'redirect', h.rep_hash, h.rep_feed FROM old c CROSS JOIN LATERAL (" +
-		"SELECT e.retired_obj_no AS obj_no, e.event_kind, e.rep_hash, e.rep_feed FROM {idev} e WHERE e.retired_obj_no = c.no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) h " +
+	return "WITH RECURSIVE " + throughSQL + " INSERT INTO {born} (ref, into_ref, type_no, cause, rep_hash, rep_feed, absorbed_keys) " +
+		"SELECT y.ref, COALESCE(t.ref, n.ref), y.type_no, 'redirect', h.rep_hash, h.rep_feed, h.absorbed_keys FROM old c CROSS JOIN LATERAL (" +
+		"SELECT e.retired_obj_no AS obj_no, e.event_kind, e.rep_hash, e.rep_feed, e.absorbed_keys FROM {idev} e WHERE e.retired_obj_no = c.no ORDER BY e.change_seq DESC, e.ord DESC LIMIT 1) h " +
 		"JOIN {obj} y ON y.obj_no = h.obj_no " +
 		"LEFT JOIN LATERAL (SELECT k.src_no, k.dataset_no, k.key FROM {rkey} k WHERE k.rec_hash = h.rep_hash AND k.feed_no = h.rep_feed LIMIT 1) k ON true " +
 		"CROSS JOIN LATERAL (SELECT COALESCE(k.src_no, CASE WHEN c.rec_hash = h.rep_hash THEN c.src_no END) AS src_no, " +

@@ -73,6 +73,10 @@ type diffState struct {
 	Rows     int            `json:"rows"`
 	Chunks   int            `json:"chunks"`
 	Tally    map[string]int `json:"tally"`
+	// Turn, Keys and Placeholders are what the step was begun with (ingest.DiffStart).
+	Turn         bool                     `json:"turn,omitempty"`
+	Keys         map[int][]ingest.KeptKey `json:"keys,omitempty"`
+	Placeholders []string                 `json:"placeholders,omitempty"`
 }
 
 type diffRun struct {
@@ -102,7 +106,7 @@ func (r *diffRun) q(query string) string {
 	code := func(v int16) string { return strconv.Itoa(int(v)) }
 	own := strings.NewReplacer(
 		"{drow}", t(pgschema.TableCalcDiffRow), "{dplan}", t(pgschema.TableCalcDiffPlan), "{diff}", t(pgschema.TableIngestDiff),
-		"{okey}", t(pgschema.TableObjectKey), "{move}", t(pgschema.TableCalcMove), "{cevent}", t(pgschema.TableCalcEvent), "{born}", t(pgschema.TableCalcBorn), "{place}", t(pgschema.TableCalcPlace), "{gmem}", t(pgschema.TableCalcGMem), "{key}", t(pgschema.TableCalcKey), "{idev}", t(pgschema.TableIdentityEvent), "{newobj}", t(pgschema.TableCalcNewObj), "{newkey}", t(pgschema.TableCalcNewKey), "{dropped}", t(pgschema.TableCalcDropped), "{xkey}", t(pgschema.TableCalcXKey), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{cref}", t(pgschema.TableCalcRef), "{ds}", pgschema.TableSourceDataset, "{srcst}", pgschema.TableSourceState,
+		"{okey}", t(pgschema.TableObjectKey), "{move}", t(pgschema.TableCalcMove), "{cevent}", t(pgschema.TableCalcEvent), "{born}", t(pgschema.TableCalcBorn), "{place}", t(pgschema.TableCalcPlace), "{gmem}", t(pgschema.TableCalcGMem), "{key}", t(pgschema.TableCalcKey), "{idev}", t(pgschema.TableIdentityEvent), "{newobj}", t(pgschema.TableCalcNewObj), "{newkey}", t(pgschema.TableCalcNewKey), "{dropped}", t(pgschema.TableCalcDropped), "{xkey}", t(pgschema.TableCalcXKey), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{cref}", t(pgschema.TableCalcRef), "{ds}", pgschema.TableSourceDataset, "{oident}", t(pgschema.TableObjectIdentifier), "{srcst}", pgschema.TableSourceState,
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
@@ -206,7 +210,8 @@ func (s *Store) BeginDiff(ctx context.Context, lease ingest.RunLease, start inge
 			return kernel.Errorf(ingest.CodeRunStage, "the isolation of the run %d is not done, so its difference cannot begin", lease.No)
 		}
 		st := diffState{Size: orInt(start.Rows, ingest.DefaultDiffRows), Chunk: orInt(start.ChunkRows, ingest.DefaultDiffChunkRows),
-			Phase: ingest.DiffPhaseRows, Part: diffPartObjects, Key: diffKeyCur{TypeNo: -1}, Kind: -1, Tally: map[string]int{}}
+			Phase: ingest.DiffPhaseRows, Part: diffPartObjects, Key: diffKeyCur{TypeNo: -1}, Kind: -1, Tally: map[string]int{},
+			Turn: start.Turn, Keys: start.Keys, Placeholders: start.Placeholders}
 		return writeDiff(ctx, tx, lease, &st, true)
 	})
 }

@@ -15025,11 +15025,35 @@
       "IdentityEvent": {
         "description": "A merge, a split or a revival of an object (kg-model 10.4). The history is never rewound.",
         "properties": {
+          "absorbed_keys": {
+            "description": "On a merge: the identity keys the absorbed object had, so that the history says what it was known by and the revert of the merge keeps them in the row of the pair. Absent when none are known: a split, a revival, an object that never was and an event stored before they were kept.",
+            "items": {
+              "properties": {
+                "scheme": {
+                  "description": "The kind of the key: an identifier scheme, or the properties of the key joined by +.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The value. The values of several properties are joined by the character U+001F.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scheme",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "cause": {
-            "description": "Present on these merges: parent_merge for two children with one key that were merged because their parents were (a split of the parents gives them back), and redirect for an old id that is told as the object its records stand under now, after a split gave them another id than the one they had been absorbed under (it cannot be reverted). The list may grow: a client keeps a value it does not know.",
+            "description": "Why a merge or a split was made. record: the records gave the keys of two objects together, or apart. decision: a decision of people joins them or keeps them apart, or the decision that did so was changed or taken back. parent_merge: two children with one key that were merged, or split again, because their parents were. redirect: an old id that is told as the object its records stand under now, after a split gave them another id than the one they had been absorbed under (it cannot be reverted). upgrade: the first computation after an upgrade put together, or apart, what the release before it had left otherwise. Absent on a revival and on an event stored before the causes were told. The list may grow: a client keeps a value it does not know.",
             "enum": [
+              "record",
+              "decision",
               "parent_merge",
-              "redirect"
+              "redirect",
+              "upgrade"
             ],
             "type": "string",
             "x-open-enum": true
@@ -43538,7 +43562,7 @@
     },
     "/v1/kgs/{kg}/identity-events": {
       "get": {
-        "description": "The merges, splits and revivals of objects, the newest first. An event is listed for a caller who reads both of its objects. The history is never rewound: a merge that was wrong is split by a decision (see the revert of an event), and the split is a new event. Filters: kind (merge, split, revive) and object_id (either of the two objects).",
+        "description": "The merges, splits and revivals of objects, the newest first. An event is listed for a caller who reads both of its objects. The history is never rewound: a merge that was wrong is split by a decision (see the revert of an event), and the split is a new event. Filters: kind (merge, split, revive), object_id (either of the two objects) and cause (equals one cause, or in a comma-separated list of them; an event with no cause is none of them).",
         "operationId": "listIdentityEvents",
         "parameters": [
           {
@@ -43564,6 +43588,20 @@
             "required": false,
             "schema": {
               "properties": {
+                "cause": {
+                  "description": "The events made for these causes: record, decision, parent_merge, redirect, upgrade.",
+                  "properties": {
+                    "equals": {
+                      "description": "Exactly this value.",
+                      "type": "string"
+                    },
+                    "in": {
+                      "description": "Any of these values, comma-separated.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
                 "kind": {
                   "description": "The kind of the event: merge, split or revive.",
                   "properties": {
@@ -43602,7 +43640,7 @@
             }
           },
           {
-            "description": "Comma-separated fields to keep in each item. Selectable: event_id, kind, change_seq, object_type, retired, into, links_moved, revertible.",
+            "description": "Comma-separated fields to keep in each item. Selectable: event_id, kind, change_seq, object_type, retired, into, links_moved, revertible, cause, absorbed_keys.",
             "in": "query",
             "name": "fields",
             "required": false,
@@ -43618,6 +43656,13 @@
                 "example": {
                   "data": [
                     {
+                      "absorbed_keys": [
+                        {
+                          "scheme": "is.bmc_mac",
+                          "value": "02:00:5e:10:00:01"
+                        }
+                      ],
+                      "cause": "record",
                       "change_seq": 4,
                       "event_id": "ie-4-0",
                       "into": {

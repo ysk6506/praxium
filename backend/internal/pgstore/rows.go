@@ -1,6 +1,8 @@
 package pgstore
 
 import (
+	"encoding/json"
+
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 )
@@ -30,9 +32,9 @@ func scanEvent(sc scanner) (graph.IdentityEvent, error) {
 	var (
 		e                   graph.IdentityEvent
 		kind, retired, into string
-		links               []byte
+		links, keys         []byte
 	)
-	if err := sc.Scan(&e.Seq, &kind, &retired, &into, &links, &e.Cause); err != nil {
+	if err := sc.Scan(&e.Seq, &kind, &retired, &into, &links, &e.Cause, &keys); err != nil {
 		return e, err
 	}
 	var err error
@@ -42,6 +44,11 @@ func scanEvent(sc scanner) (graph.IdentityEvent, error) {
 	}
 	if e.Into, err = parseObject(into); err != nil {
 		return e, err
+	}
+	if len(keys) > 0 {
+		if err := json.Unmarshal(keys, &e.Keys); err != nil {
+			return e, kernel.Wrap(kernel.CodeInternal, err, "read the keys of an identity event")
+		}
 	}
 	e.LinkMap, err = linkMapOf(links)
 	return e, err

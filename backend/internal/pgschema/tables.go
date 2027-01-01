@@ -246,6 +246,7 @@ func recordTableDefs() []tableDef {
 			"into_obj_no bigint NOT NULL",
 			"link_ref_map jsonb NOT NULL DEFAULT '[]'",
 			"cause " + typeCause,
+			"absorbed_keys jsonb",
 			ColRepHash + " " + typeRepHash,
 			ColRepFeed + " " + typeRepFeed,
 			"PRIMARY KEY (change_seq, ord)",

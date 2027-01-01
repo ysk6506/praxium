@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
@@ -88,7 +89,7 @@ func upbAge(t *testing.T, dsn string) {
 	t.Helper()
 	upgAgeTo(t, dsn, pgconn.NewTestDatabaseMigratedThrough(t, 28), upgNumbers{migration: 28, generator: 16, rules: 5})
 	db := cvgSQL(t, dsn)
-	for _, stmt := range []string{`DROP TABLE s_1.record_key`, `ALTER TABLE s_1.identity_event DROP COLUMN cause, DROP COLUMN rep_hash, DROP COLUMN rep_feed`} {
+	for _, stmt := range []string{`DROP TABLE s_1.record_key`, `ALTER TABLE s_1.identity_event DROP COLUMN cause, DROP COLUMN absorbed_keys, DROP COLUMN rep_hash, DROP COLUMN rep_feed`} {
 		if _, err := db.Exec(stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
@@ -165,6 +166,11 @@ func TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether(t *testing.T) {
 	want := "parent_merge=1 norep=0 upgrade=2 norep=0"
 	if got := upbText(t, s, upbMerges); got != want {
 		t.Errorf("the merges of the identity history: %s, want %s", got, want)
+	}
+	// the API gives them by their cause, each with the keys the absorbed server had
+	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/identity-events?filter[cause][equals]=upgrade", "", "")
+	if list, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(list) != 2 || irwAt(list[0], "absorbed_keys") == nil || irwAt(list[1], "absorbed_keys") == nil {
+		t.Errorf("the merges of the upgrade as the API gives them: %d %s", a.status, a.text)
 	}
 	if got := upbText(t, s, `SELECT jsonb_path_query_first(jsonb_agg(counts), '$[*].**.upgrade ? (@.merged >= 0)')::text FROM sync_run`); got != `{"merged": 2, "children": 1}` {
 		t.Errorf("the summary of the upgrade: %s", got)

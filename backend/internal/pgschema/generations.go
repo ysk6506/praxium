@@ -230,7 +230,7 @@ func diffSteps(schema string) []Step { return besideSteps(schema, diffTableDefs(
 func seatOrderSteps(schema string) []Step { return besideSteps(schema, seatOrderTableDefs(), nil) }
 
 // recordKeySteps is what generator version 17 adds (ADR-0266): the copy of the keys of the records, which is kept between runs, the tables of the memory a run
-// computes and of the records it moves between objects, the cause and the representative record of an identity event and the index its last event of an object is found by. Each step can be run twice.
+// computes and of the records it moves between objects, the cause, the representative record and the absorbed keys of an identity event and the index its last event of an object is found by. Each step can be run twice.
 func recordKeySteps(schema string) []Step {
 	d := recordKeyDef()
 	steps := []Step{{Phase: InTx, What: WhatTable, Name: d.Name, SQL: strings.Replace(d.sql(schema), "CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1)}}
@@ -240,6 +240,8 @@ func recordKeySteps(schema string) []Step {
 	steps = append(steps, besideSteps(schema, append(append([]tableDef{calcMemoryDef()}, moveTableDefs()...), rankTableDefs()...), rankIndexDefs())...)
 	steps = append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + ".cause",
 		SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS cause " + typeCause})
+	steps = append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + ".absorbed_keys",
+		SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS absorbed_keys jsonb"})
 	for _, c := range []struct{ name, sqlType string }{{ColRepHash, typeRepHash}, {ColRepFeed, typeRepFeed}} {
 		steps = append(steps, Step{Phase: InTx, What: WhatColumn, Name: TableIdentityEvent + "." + c.name,
 			SQL: "ALTER TABLE IF EXISTS " + Qualified(schema, TableIdentityEvent) + " ADD COLUMN IF NOT EXISTS " + c.name + " " + c.sqlType})

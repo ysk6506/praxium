@@ -127,16 +127,24 @@ type IdentityEvent struct {
 	Retired ObjectID
 	Into    ObjectID
 	LinkMap []LinkMapping
-	// Cause says why a merge was made (ADR-0266 decision 10): MergeCauseRecord, MergeCauseDecision, MergeCauseParent, MergeCauseRedirect or MergeCauseUpgrade; empty for the other kinds and
-	// for the merges a decision wrote itself.
+	// Cause says why a merge or a split was made (ADR-0266 decision 10): MergeCauseRecord, MergeCauseDecision, MergeCauseParent, MergeCauseRedirect or MergeCauseUpgrade; empty for a
+	// revival, for the events a decision wrote itself and for the ones stored before the causes were told.
 	Cause string
+	// Keys are the identity keys the absorbed object of a merge had; none for a split, a revival, an object that never was and the events stored before they were kept.
+	Keys []IdentityKeyValue
 }
 
-// The causes of a merge the identification of a run makes.
+// IdentityKeyValue is a key of an object: its kind, as the rows of the decisions name it (an identifier scheme, or the properties of the key joined by "+"), and the value.
+type IdentityKeyValue struct {
+	Scheme string `json:"scheme"`
+	Value  string `json:"value"`
+}
+
+// The causes of a merge or a split the identification of a run makes.
 const (
-	MergeCauseRecord   = "record"       // records gave the keys of two objects together
-	MergeCauseDecision = "decision"     // a decision of same joins them
-	MergeCauseParent   = "parent_merge" // two children with one key whose parents merged
+	MergeCauseRecord   = "record"       // records gave the keys of two objects together, or apart
+	MergeCauseDecision = "decision"     // a decision of same joins them, or the decision that did so was turned or taken back
+	MergeCauseParent   = "parent_merge" // children that go together or apart because their parents did
 	MergeCauseRedirect = "redirect"     // an old id is told as the object its records stand under now; it cannot be reverted
 	MergeCauseUpgrade  = "upgrade"      // the first computation after an upgrade found that the records of two objects are one thing
 )

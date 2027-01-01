@@ -17,10 +17,10 @@ import (
 const identityCursorGeneration = "identity-events"
 
 var identityListDef = &listDef{
-	filters:   map[string][]string{"kind": {"equals"}, "object_id": {"equals"}},
+	filters:   map[string][]string{"kind": {"equals"}, "object_id": {"equals"}, "cause": opsEqIn},
 	sorts:     []string{"change_seq"},
 	defSort:   []string{"-change_seq"},
-	outFields: []string{"event_id", "kind", "change_seq", "object_type", "retired", "into", "links_moved", "revertible", "cause"},
+	outFields: []string{"event_id", "kind", "change_seq", "object_type", "retired", "into", "links_moved", "revertible", "cause", "absorbed_keys"},
 }
 
 func identityEventRoutes() []routeSpec {
@@ -86,6 +86,8 @@ func (c *call) identityListQuery() (*listQuery, kgread.IdentityEventListInput, b
 			in.Kind = cond.values[0]
 		case "object_id":
 			in.ObjectID = cond.values[0]
+		case "cause":
+			in.Cause = func(v string) bool { return matchText(v, cond) }
 		}
 	}
 	if lq.cursor != "" {

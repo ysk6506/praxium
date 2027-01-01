@@ -102,7 +102,7 @@ func (r *flowRun) compute(st RunState) error {
 		{StepRecompute, func() error { _, err := RunRecompute(ctx, s, l, rec, m.objects); return err }},
 		{StepLinks, func() error { _, err := RunRecomputeLinks(ctx, s, l, b.linksStart(z), m.links); return err }},
 		{StepIsolate, func() error { _, err := RunIsolate(ctx, s, l, b.isolateStart(z), m.iso); return err }},
-		{StepDiff, func() error { _, err := RunDiff(ctx, s, l, b.diffStart(z)); return err }},
+		{StepDiff, func() error { _, err := RunDiff(ctx, s, l, b.diffStart(z, r.plan)); return err }},
 	}
 	for _, step := range steps[from:] {
 		if err := r.timed(step.name, step.work); err != nil {

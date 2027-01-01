@@ -147,7 +147,7 @@ func (sn *kgSnapshot) IdentityEvents(ctx context.Context) ([]graph.IdentityEvent
 	var out []graph.IdentityEvent
 	err := sn.read(ctx, func(tx *sql.Tx, _ bool) error {
 		var err error
-		out, err = collect(ctx, tx, scanEvent, "read identity events", `SELECT e.change_seq, e.event_kind, r.ref, i.ref, e.link_ref_map, e.cause FROM `+
+		out, err = collect(ctx, tx, scanEvent, "read identity events", `SELECT e.change_seq, e.event_kind, r.ref, i.ref, e.link_ref_map, e.cause, e.absorbed_keys FROM `+
 			sn.a.t(pgschema.TableIdentityEvent)+` e JOIN `+sn.a.t(pgschema.TableObject)+` r ON r.obj_no = e.retired_obj_no JOIN `+
 			sn.a.t(pgschema.TableObject)+` i ON i.obj_no = e.into_obj_no WHERE e.change_seq <= $1 ORDER BY e.change_seq, e.ord`, sn.info.Seq)
 		return err

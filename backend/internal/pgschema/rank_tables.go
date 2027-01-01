@@ -60,7 +60,7 @@ func rankTableDefs() []tableDef {
 		}},
 		{Name: TableCalcBorn, Cols: []string{
 			col(ColRef, typeRefText+" NOT NULL PRIMARY KEY"), col("into_ref", typeRefText+" NOT NULL"), col(ColTypeNo, typeSmall),
-			col("cause", typeCause), col(ColRepHash, typeRepHash), col(ColRepFeed, typeRepFeed),
+			col("cause", typeCause), col(ColRepHash, typeRepHash), col(ColRepFeed, typeRepFeed), col("absorbed_keys", "jsonb"),
 		}},
 	}
 }

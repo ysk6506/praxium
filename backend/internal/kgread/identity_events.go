@@ -26,14 +26,14 @@ type IdentityEventItem struct {
 	Objects  [2]*query.GetData
 	// Reverted says a later split of the absorbed object is in the history, so there is nothing to revert.
 	Reverted bool
-	// ForParentMerge says the merge is the one of two children that the merge of their parents made (ADR-0265): no decision is about the two.
-	ForParentMerge bool
 }
 
 // IdentityEventListInput is a list of events: the filters and where the page before it ended (the id of the last event).
 type IdentityEventListInput struct {
 	Kind, ObjectID, After string
-	Limit                 int
+	// Cause says which causes are asked for, nil for all: an event with no stored cause is then none of them.
+	Cause func(string) bool
+	Limit int
 }
 
 // IdentityEventListData is a page of events; Next is the id to go on after, empty at the end.
@@ -137,6 +137,9 @@ func filterEvents(all []numbered, in IdentityEventListInput) []numbered {
 		if in.Kind != "" && string(n.ev.Kind) != in.Kind {
 			continue
 		}
+		if in.Cause != nil && (n.ev.Cause == "" || !in.Cause(n.ev.Cause)) {
+			continue
+		}
 		if in.ObjectID != "" && n.ev.Retired.String() != in.ObjectID && n.ev.Into.String() != in.ObjectID {
 			continue
 		}
@@ -174,15 +177,7 @@ func (s *Service) readEvents(ctx context.Context, req Request, chunk, all []numb
 		}
 		out = append(out, it)
 	}
-	eventCauses(out)
 	return out, meta, nil
-}
-
-// eventCauses marks the merges that a merge of parents made.
-func eventCauses(items []IdentityEventItem) {
-	for i := range items {
-		items[i].ForParentMerge = items[i].Event.Kind == graph.EventMerge && items[i].Event.Cause == graph.MergeCauseParent
-	}
 }
 
 // readEnds are the two objects of an event as the caller reads them: the absorbed object of a merge as it stood before the merge, and the survivor, when it went into another
@@ -307,12 +302,16 @@ func (s *Service) IdentityEventView(it IdentityEventItem, full bool) map[string]
 	retired, into := duplicateObject(it.Event.Retired.String(), it.Objects[0], ""), duplicateObject(it.Event.Into.String(), it.Objects[1], "")
 	out := map[string]any{"event_id": it.ID, "kind": string(it.Event.Kind), "change_seq": it.Event.Seq, "object_type": it.TypeName, "retired": retired, "into": into,
 		"links_moved": len(it.Event.LinkMap), "revertible": it.Event.Kind == graph.EventMerge && !it.Reverted}
-	if it.ForParentMerge {
-		out["cause"] = "parent_merge"
+	// an event stored before the causes were told has none
+	if it.Event.Cause != "" {
+		out["cause"] = it.Event.Cause
 	}
 	// an old id that is told as another object (ADR-0266 decision 10): no decision is about it
 	if it.Event.Cause == graph.MergeCauseRedirect {
-		out["cause"], out["revertible"] = graph.MergeCauseRedirect, false
+		out["revertible"] = false
+	}
+	if keys := s.openKeys(it.Event.Keys); len(keys) > 0 {
+		out["absorbed_keys"] = keys
 	}
 	if full {
 		out["link_map"] = moved
@@ -343,7 +342,11 @@ func (s *Service) IdentityRevertDraft(ctx context.Context, req Request, id, reas
 		cand.Objects = it.Objects
 	}
 	row := Result[DuplicateItem]{Data: cand, Meta: got.Meta, Reads: got.Reads, Count: 1}
-	return s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)}, false)
+	out, p := s.draftOf(ctx, req, row, DuplicateDecision{Verdict: duplicates.VerdictDifferent, Reason: strings.TrimSpace(reason)}, false)
+	if p == nil {
+		out.Data.Row.Keys = s.withAbsorbedKeys(out.Data.Row.Keys, t.ID, it.Event)
+	}
+	return out, p
 }
 
 // revertRefused says why a merge cannot be reverted: when its survivor went into another object since, and its survivor cannot be read, the merge that has to be
