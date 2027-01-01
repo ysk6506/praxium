@@ -36,7 +36,7 @@ func hcpErrors(t *testing.T, doc string) []DefinitionError {
 	return de.List
 }
 
-// [REQ-1821]
+// [REQ-1821] [REQ-1829]
 // What is wrong in the steps of a read is reported once, at the read, and not again for each dataset that reads it; the params name the read.
 func TestHcpAnErrorInTheStepsOfAReadIsReportedOnceAtTheRead(t *testing.T) {
 	list := hcpErrors(t, hcpErrSource(hcpBadFrom, hcpGoodSteps))
@@ -52,7 +52,7 @@ func TestHcpAnErrorInTheStepsOfAReadIsReportedOnceAtTheRead(t *testing.T) {
 	}
 }
 
-// [REQ-1820]
+// [REQ-1820] [REQ-1829]
 // A POST that nobody said only reads is refused with the owner of the step named, as a dataset or as a read, and never as a dataset called step.
 func TestHcpAnErrorOfARequestOfAStepNamesWhoseStepItIs(t *testing.T) {
 	for name, c := range map[string]struct{ read, own, want string }{
