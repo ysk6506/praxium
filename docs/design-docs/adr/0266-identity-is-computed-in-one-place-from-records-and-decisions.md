@@ -160,7 +160,7 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
-decision_hash: 9e93ed1118bdad05
+decision_hash: 53fb632b14d02e15
 ---
 # ADR-0266 정체 계산을 한 곳에서
 
@@ -196,6 +196,8 @@ decision_hash: 9e93ed1118bdad05
 - **P2. 어느 레코드가 한 객체인지는 식별 한 곳만 정한다.** 결정 적용, 분리, 업그레이드는 다시 계산할 범위를 정할 뿐이다.
 - **P3. KG를 바꾸는 일은 KG마다 한 줄로 선다.** 계산과 적용은 같은 차례 안에서, 계산을 시작할 때의 head 위에서 끝낸다.
 - **P4. 한 차례는 처음부터 다시 해도 같은 결과다(멱등).** 결정 적용용의 따로 된 이어 하기 코드를 두지 않는다. 수집 실행의 묶음 단위 이어받기는 그대로다.
+
+**(보충) 정의에서 빠진 소스.** 정의에서 빠진 소스의 레코드는 그 소스가 마지막으로 준 레코드로서 계속 계산의 입력에 든다(ADR-0150 결정 6 그대로). 정의 파일에 없다는 것만으로 객체를 지우지 않는다. 다른 데이터 폴더를 읽거나 정의를 잘못 고쳐 수집한 것이 지워지는 일을 막기 위해서다. 소스의 레코드를 모두 닫는 일은 명시적인 소스 제거 기능의 몫이며 이 ADR의 범위 밖이다.
 
 ### 2. 정체 계산
 
@@ -467,7 +469,6 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 
 - **한 키 값을 아주 많은 레코드가 주는 경우**(자리표시 값 등). 지금도 한 객체로 묶이는 위험이고, 새 계산에서는 그 키의 레코드 전부가 다시 계산 범위가 된다. "한 키 값을 너무 많은 레코드가 주면 그 키를 잇는 데 쓰지 않고 문제로 보고"하는 문턱을 둘지 정해야 한다. 값은 정하지 않는다. 구현에서 잰 뒤 정한다. 식별자 체계의 `placeholder_values`는 알려진 값만 거른다.
 - **병합 동안 무관한 레코드가 바뀐 뒤 철회하면 드물게 ID가 다르다**(12/19689, 7/23158). 확인한 가장 작은 예의 원인: `different`가 함께 있어 `same`이 흡수 객체의 레코드 일부만 옮기면 흡수 ID가 닫히지 않아 옮겨 간 레코드에 병합 전 ID가 적히지 않고, 뒤에 남는 쪽 ID의 원래 레코드가 빠지면 옮겨 간 레코드가 그 ID를 이어받는다. 나머지 건은 하나씩 보지 않았다.
-- **정의에서 지운 소스의 레코드가 남는다.** 결정 1의 입력은 "소스의 지금 레코드"인데, 소스를 정의에서 지워도 그 레코드와 `record_key` 사본, 참조는 KG에 남고, 그 소스만 받치던 객체도 남는다(ADR-0150 결정 6이 고정한 지금 동작, `TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUnderAsTheyAre`). 결정 1에 맞추려면 소스 제거(그 소스의 레코드를 모두 닫는 실행)를 만들어야 한다. 객체를 지우는 일이라 먼저 정할 것: 무엇을 제거로 보는가(승인된 제거 제안인가, 정의에 없음인가 — 뒤의 것은 서버가 다른 데이터 폴더를 읽으면 수집한 것을 지운다), 대량 감소 안전장치를 거치는가, 폐기하지 않는 피드의 객체, 그 소스를 가리키는 결정.
 
 ## 정해진 것
 
@@ -596,6 +597,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 | 옛 ID 안내 | 전에 데이터로 병합된 객체를 `same` 뒤 철회, 병합 동안 무관한 레코드 변경, 안내 뒤 그 ID의 되살림: 옛 ID 읽기가 지금 객체를 답한다 |
 | 후보의 옛 상태 | `TestLdgNoCandidateIsMergedWithoutADecisionAnyMore` |
 | 식별 이력의 원인과 흡수된 키 | `TestIdentityAnEventSaysItsCauseAndTheKeysOfTheAbsorbedObject`, `TestIdentityTheCauseOfADecisionAboutChildrenIsTheDecision`, `TestIdentityARunOfASourceThatComputesAChangedDecisionSaysTheDecision`, 업그레이드는 `TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether` |
+| 정의에서 빠진 소스 | `TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUnderAsTheyAre` |
 
 ### 결함 넣기
 
@@ -651,6 +653,7 @@ ID 약속의 문장별 결과(`same` 뒤 철회, 키 값 2개와 3개를 각각,
 | 2071 | 병합 사건은 흡수된 객체의 키를 저장해 내보내고, 되돌리기는 그 강한 키를 결정 줄에 적는다 |
 | 2072 | 원인과 키를 적기 전에 저장한 사건은 두 필드 없이 답한다 |
 | 2073 | 후보에 `merged_without_decision` 상태는 없다. 옛 행은 `open`이 되거나 없어진다 |
+| 2074 | 정의에서 빠진 소스의 레코드는 마지막으로 준 그대로 계산의 입력에 남는다. 정의에 없다는 것만으로 객체를 지우지 않는다 |
 
 ## 사고 실험
 

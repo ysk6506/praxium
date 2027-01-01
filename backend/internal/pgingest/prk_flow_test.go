@@ -295,7 +295,7 @@ func TestPrkOtherRulesAndOtherDefinitionsGiveBothReasonsAndTheCommandLineLetsOth
 	}
 }
 
-// [REQ-770]
+// [REQ-770] [REQ-2074]
 func TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUnderAsTheyAre(t *testing.T) {
 	planA, planB := prkPlans(t, -1, -1)
 	k := prkNew(t, planA, planB, false)
@@ -324,6 +324,16 @@ func TestPrkARecordOfASourceTheDefinitionsNoLongerHaveLeavesTheObjectsItStandsUn
 	}
 	if got := prkObjects(k.a, t); got != objects || grdContent(k.a, t) != strings.Join(kept, "\n") || prkServers(k.a, t) != "M9 SV7" {
 		t.Errorf("the run without the second source left\n%s\nof\n%s", grdContent(k.a, t), before)
+	}
+	// what the second source last gave still identifies (ADR-0266 decision 1): a record of the first source with the serial that only the second
+	// one gave stands on that object and no other object is made
+	only := prkRef(k.a, t, "M9")
+	prkOK(t, "a record with the serial of the second source's server",
+		prkRun(t, k.va, rclTextsA([]string{"RA,RK1"}, []string{"SV7,Zorvane,sn7,RK1,3,on", "SV9,Zorvane,sn9,RK1,6,on"}, []string{"u1"}), 3))
+	stands := k.a.e.text(t, fmt.Sprintf(`SELECT string_agg(DISTINCT o.ref, ' ') FROM "s_%[1]d".record_ref f JOIN "s_%[1]d".object o ON o.obj_no = f.target_no
+		WHERE f.src_no = $1 AND f.role = %[2]d AND f.key LIKE '%%SV9%%'`, k.a.ref.KGNo, pgschema.RefRoleIdentity), k.a.ref.SrcNo)
+	if stands != only || prkObjects(k.a, t) != objects {
+		t.Errorf("the record of the first source stands on %q, not on %q, and the objects are\n%s\nof\n%s", stands, only, prkObjects(k.a, t), objects)
 	}
 }
 
