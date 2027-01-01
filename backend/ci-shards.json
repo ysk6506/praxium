@@ -35,7 +35,7 @@
     "internal/kafkasource": { "shard": "s4", "seconds": 0 },
     "internal/kernel": { "shard": "s5", "seconds": 0 },
     "internal/kgread": { "shard": "s5", "seconds": 0.8 },
-    "internal/kgsql": { "shard": "s1", "seconds": 180.2 },
+    "internal/kgsql": { "shard": "s6", "seconds": 180.2 },
     "internal/lineage": { "shard": "s2", "seconds": 0 },
     "internal/mcpapi": { "shard": "s5", "seconds": 0.4 },
     "internal/memstore": { "shard": "s3", "seconds": 0.4 },
