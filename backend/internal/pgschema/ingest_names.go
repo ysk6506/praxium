@@ -329,6 +329,10 @@ const (
 	ProblemMissingName      = "missing_name"
 )
 
+// ReasonDisputedKey is the reason of the identity_conflict of a record that claims a value of a key that is nobody's (ADR-0266 decision 2.4). The scan for
+// duplicates finds the disputed keys by it (pgduplicates).
+const ReasonDisputedKey = "things with other values of a strong key claim one key: no record is given it"
+
 // ProblemKinds is the closed list of the kinds of problem.
 func ProblemKinds() []string {
 	return []string{

@@ -139,7 +139,7 @@ func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGr
 		what, query string
 		args        []any
 	}{
-		{"tell the records of the disputed keys", told, []any{textArray(s.told), "things with other values of a strong key claim one key: no record is given it"}},
+		{"tell the records of the disputed keys", told, []any{textArray(s.told), pgschema.ReasonDisputedKey}},
 		{"tell the records of the keys of two things", told, []any{textArray(s.parted), "the record holds keys of two objects that a person decided are two things: the later key was left out"}},
 		{"leave the records that have no key left", pairsOfSQL + refUnresolved("p"), []any{textArray(s.bare)}},
 		{"take away the disputed keys", strings.ReplaceAll(refuseSQL, "{DISPUTED}", strconv.Itoa(disputedRound)), []any{textArray(s.pids), textArray(s.keys)}},

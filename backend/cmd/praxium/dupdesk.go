@@ -229,11 +229,14 @@ func (o *dupDesk) applyKG(stop <-chan struct{}, kg graph.KGID) {
 // scanKG runs passes over one KG while there are changes left, then the rescans that were asked, and starts none after dupRound: the KG is asked again for what is left. A
 // failure is said in the log and the KG waits for the next round: the watermark is where it was.
 func (o *dupDesk) scanKG(stop <-chan struct{}, kg graph.KGID) {
-	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: pgduplicates.NewIndex(o.pool, kg, o.reg), Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
+	index := pgduplicates.NewIndex(o.pool, kg, o.reg)
+	s := &duplicates.Scanner{Reg: o.reg(), Reader: o.reader, Feed: o.reader, Index: index, Store: o.Store, Opts: duplicates.DefaultOptions(), Clock: o.clock, Keys: o.keysOf()}
 	end := o.clock.Now().Add(dupRound)
 	for _, step := range []func(context.Context) (bool, error){
 		func(ctx context.Context) (bool, error) { res, err := s.Pass(ctx, kg); return res.More, err },
 		func(ctx context.Context) (bool, error) { _, did, err := s.Rescan(ctx, kg); return did, err },
+		// after the passes, which let a candidate of a dispute go stale when they judge its objects again (ADR-0266 decision 2.4)
+		func(ctx context.Context) (bool, error) { return false, s.Disputed(ctx, kg, index) },
 	} {
 		for more := true; more; {
 			ctx, cancel := o.whileServing(stop, dupRound)
