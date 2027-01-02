@@ -14,7 +14,8 @@ import (
 // that has the row of its object. They are made from what the run moves between objects (calc_move):
 //   - merge: an object that closes and whose line of the index another has now went into that one;
 //   - split: an object that opens or comes back and has lines or records of another was split off it;
-//   - split also: an object that closes, goes into no other and whose records went apart (eventScatteredSQL): each object they are in was split off it;
+//   - an object that closes and goes into no other by a line: when its records went to one object it is told as that one (eventWentSQL), when they went to several
+//     each was split off it (eventScatteredSQL);
 //   - revive: a closed object that comes back and has no such other, when records moved to it or the history says it went into another: the old id is not followed
 //     any more.
 // The cause of a merge or a split is what changed, not which run computed it. It is parent_merge for children that go together or apart because their parents do.
@@ -51,21 +52,26 @@ const eventSplitSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_
 	"AND (SELECT true FROM {cevent} g WHERE g.retired_obj_no = m.obj_no AND g.into_obj_no = m.to_no LIMIT 1) IS NULL " +
 	"ORDER BY m.to_no, m.native, f.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
 
-// eventScatteredSQL: an object that closes and did not go into another, while its records went apart, was split into the objects they are in: each is told as split
-// off it. Its keys may say nothing of where it went: a key two things claim is nobody's ({dropped} of the disputed round), so the two get ids of their other keys and
-// no line of the index goes along. It is told when a line of the object is such a key, or when its records went to more than one object. $1 and $2 are those of
-// eventSplitSQL. It is a split that calc_event holds as scatter: the apply writes it with the row of the object that closes, since the other one may have no row
-// (an object that was there and shows nothing new).
-var eventScatteredSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.to_no) m.to_no, m.obj_no, 'scatter', " +
-	"CASE WHEN m.obj_no = ANY($1::text::bigint[]) OR m.to_no = ANY($1::text::bigint[]) OR COALESCE(n.ref = ANY($2::text::text[]), false) THEN 'decision' ELSE 'record' END " +
-	"FROM {move} m JOIN {obj} o ON o.obj_no = m.obj_no AND o.retired_seq IS NULL LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
+// eventLeftSQL are the objects that close and did not go into another by a line of the index, with the moves of their own records to objects that stay: what the
+// records of such an object went to. $1 and $2 are those of eventSplitSQL.
+const eventLeftFrom = "FROM {move} m JOIN {obj} o ON o.obj_no = m.obj_no AND o.retired_seq IS NULL LEFT JOIN {obj} t ON t.obj_no = m.to_no LEFT JOIN {newobj} n ON n.obj_no = m.to_no " +
 	"WHERE m.native AND (SELECT true FROM {drow} r WHERE r.kind = {KO} AND r.type_no = o.type_no AND r.ref = o.ref AND r.change_kind = {CR} LIMIT 1) " +
 	"AND (SELECT true FROM {cevent} g WHERE g.retired_obj_no = m.obj_no LIMIT 1) IS NULL " +
-	"AND (SELECT true FROM {drow} r WHERE r.kind = {KO} AND r.type_no = o.type_no AND r.ref = COALESCE(t.ref, n.ref) AND r.change_kind = {CR} LIMIT 1) IS NULL " +
-	"AND ((SELECT true FROM {okey} k JOIN {dropped} d ON d.type_no = k.type_no AND d.ctx_no = k.ctx_no AND d.sig_hash = k.sig_hash " +
-	"WHERE k.obj_no = m.obj_no AND d.round_no = {DISPUTED} LIMIT 1) " +
-	"OR (SELECT true FROM {move} w WHERE w.obj_no = m.obj_no AND w.to_no <> m.to_no AND w.native LIMIT 1)) " +
-	"ORDER BY m.to_no, o.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
+	"AND (SELECT true FROM {drow} r WHERE r.kind = {KO} AND r.type_no = o.type_no AND r.ref = COALESCE(t.ref, n.ref) AND r.change_kind = {CR} LIMIT 1) IS NULL "
+
+// eventSeveral says that the records of the object of m went to more than one object.
+const eventSeveral = "(SELECT true FROM {move} w WHERE w.obj_no = m.obj_no AND w.to_no <> m.to_no AND w.native LIMIT 1)"
+
+// eventWentSQL: an object whose records all went to one other, with no line of the index going along (the key it was found by is another now), is told as that one:
+// its old id is followed there (cause redirect, which is no decision to take back).
+const eventWentSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT m.obj_no, m.to_no, 'merge', 'redirect' " + eventLeftFrom +
+	"AND " + eventSeveral + " IS NULL ON CONFLICT DO NOTHING"
+
+// eventScatteredSQL: an object whose records went to several others is split into them: each is told as split off it. It is a split that calc_event holds as
+// scatter: the apply writes it with the row of the object that closes, since the other one may have no row (an object that was there and shows nothing new).
+const eventScatteredSQL = "INSERT INTO {cevent} (retired_obj_no, into_obj_no, event_kind, cause) SELECT DISTINCT ON (m.to_no) m.to_no, m.obj_no, 'scatter', " +
+	"CASE WHEN m.obj_no = ANY($1::text::bigint[]) OR m.to_no = ANY($1::text::bigint[]) OR COALESCE(n.ref = ANY($2::text::text[]), false) THEN 'decision' ELSE 'record' END " +
+	eventLeftFrom + "AND " + eventSeveral + " ORDER BY m.to_no, o.ref COLLATE \"C\" ON CONFLICT DO NOTHING"
 
 // eventPlaced says that a tree of the decisions of same of the run holds both objects the expressions name.
 func eventPlaced(x, y string) string {
@@ -164,6 +170,9 @@ func (r *diffRun) mergesAndSplits(ctx context.Context, tx *sql.Tx) error {
 	if _, err := r.exec(ctx, tx, "tell the objects that merge", merge, append(samePairs(r.exceptions), reached, changed)...); err != nil {
 		return err
 	}
+	if _, err := r.exec(ctx, tx, "tell the objects whose records went to one other", eventWentSQL); err != nil {
+		return err
+	}
 	if err := r.eventKeys(ctx, tx); err != nil {
 		return err
 	}
@@ -175,8 +184,7 @@ func (r *diffRun) mergesAndSplits(ctx context.Context, tx *sql.Tx) error {
 	if _, err := r.exec(ctx, tx, "tell the objects that are split off", eventSplitSQL, reached, changed); err != nil {
 		return err
 	}
-	scattered := strings.ReplaceAll(eventScatteredSQL, "{DISPUTED}", strconv.Itoa(disputedRound))
-	if _, err := r.exec(ctx, tx, "tell the objects whose records went apart", scattered, reached, changed); err != nil {
+	if _, err := r.exec(ctx, tx, "tell the objects whose records went apart", eventScatteredSQL, reached, changed); err != nil {
 		return err
 	}
 	if !r.upgrade {

@@ -423,22 +423,31 @@ func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
 // [REQ-2010]
 func TestCvgTheKGIsWhatItWouldBeIfBuiltFromNothingAfterEveryStep(t *testing.T) {
 	for seed := *cvgFirst; seed < *cvgFirst+*cvgSeeds; seed++ {
-		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) {
-			s := cvgUp(t)
-			c := &cvgCase{s: s, rd: cvgOpen(t, s.dsn), rng: kernel.NewSeededRng(uint64(seed)), data: cvgStart(), absorbed: map[string][]string{}, opened: map[string]cvgOpened{}}
-			s.cvgPublish(c.data)
-			for _, source := range []string{"src_a", "src_b", "src_c"} {
-				c.read(t, source)
-			}
-			defer func() { t.Logf("the steps: %s", strings.Join(c.history, "; ")) }()
-			if !c.same(t, seed, 0, "the first reads") {
-				return
-			}
-			for step := 1; step <= *cvgSteps; step++ {
-				if what := c.step(t); !c.same(t, seed, step, what) || c.refused != nil {
-					return
-				}
-			}
-		})
+		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) { cvgOrder(t, seed, *cvgSteps) })
+	}
+}
+
+// [REQ-2046]
+// An order that found an object left with no record: two servers are merged, and the KG is then as an earlier release left it, so that the records of the absorbed one
+// move to the survivor again without a line of the index going along. The object they leave is closed.
+func TestCvgAnObjectItsRecordsLeaveAtAnUpgradeIsClosed(t *testing.T) { cvgOrder(t, 7, 2) }
+
+// cvgOrder holds the comparison after each of the steps of the order the seed gives.
+func cvgOrder(t *testing.T, seed, steps int) {
+	t.Helper()
+	s := cvgUp(t)
+	c := &cvgCase{s: s, rd: cvgOpen(t, s.dsn), rng: kernel.NewSeededRng(uint64(seed)), data: cvgStart(), absorbed: map[string][]string{}, opened: map[string]cvgOpened{}}
+	s.cvgPublish(c.data)
+	for _, source := range []string{"src_a", "src_b", "src_c"} {
+		c.read(t, source)
+	}
+	defer func() { t.Logf("the steps: %s", strings.Join(c.history, "; ")) }()
+	if !c.same(t, seed, 0, "the first reads") {
+		return
+	}
+	for step := 1; step <= steps; step++ {
+		if what := c.step(t); !c.same(t, seed, step, what) || c.refused != nil {
+			return
+		}
 	}
 }

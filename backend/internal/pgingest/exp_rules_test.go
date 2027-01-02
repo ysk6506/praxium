@@ -297,7 +297,8 @@ func TestExpTheSetIsTheSameForAnyOrderOfTheRowsReceivedAndOfTheNumbersOfTheRecor
 // [REQ-890] [REQ-891]
 func TestExpAnObjectIsOnlyACandidateForRetirementWhenAFeedThatRetiresMadeIt(t *testing.T) {
 	w := expMakeWorld(t, pgiMappingJSON, 0, false)
-	counts, snap := w.expRun(t, 0, false)
+	// as when no record went to another object: the rule of the moves is left out
+	counts, snap := w.expRun(t, 0, false, ruleMoved)
 	if counts.Retiring != 0 || counts.OldObjects != 3 {
 		t.Errorf("%+v", counts)
 	}
@@ -308,5 +309,10 @@ func TestExpAnObjectIsOnlyACandidateForRetirementWhenAFeedThatRetiresMadeIt(t *t
 		if rec == "ds_servers/X1" || rec == "ds_servers/X2" {
 			t.Errorf("the links of an object that is not retired are looked at: %s", snap.expText())
 		}
+	}
+	// the records of the three went to other objects: they are closed whether or not a feed that retires made them (ADR-0266 decision 8)
+	counts, snap = w.expRun(t, 0, false)
+	if why := snap.Objects[w.old["SV1"]]; counts.Retiring != 3 || why != pgschema.ObjectWhyRetire {
+		t.Errorf("the objects whose records went to others: %+v, SV1 is %d", counts, why)
 	}
 }

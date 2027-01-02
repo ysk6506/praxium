@@ -23,8 +23,8 @@ import (
 //     is not known (the source has no plan in the run) is kept as a support: what it stands for is not known, and the object is not
 //     retired for want of knowing, and
 //  3. the object is marked retirable for good (it is in object_retire: a feed that retires made it once), or a reference to it that is
-//     kept now says so, or it stands on an object whose records are gone (identify_gone.go, ADR-0265), or its own records and keys went
-//     into another object: it is merged into that one (ADR-0266, expand_moves.go).
+//     kept now says so, or it stands on an object whose records are gone (identify_gone.go, ADR-0265), or records of it went to another
+//     object (ADR-0266, expand_moves.go).
 //
 // The third is the old flow's "once on, always on": the mark is of the object, so that an object that two feeds make, only one of which
 // retires, is retired when the last record of the other feed is gone, whichever feed lets go of it first (ADR-0118). The references that
@@ -69,8 +69,11 @@ func expRetirable(obj string) string {
 		" OR (EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = " + obj + ")" +
 		" AND (SELECT true FROM {xkey} q WHERE q.kind = " + expNum(xkDecided) + " AND q.key_no = " + obj + " LIMIT 1) IS NULL)" +
 		" OR EXISTS (SELECT 1 FROM {rref} t WHERE t.target_no = " + obj + " AND t.role = " + roleIdent + " AND t.retirable)" +
-		// an object that another took the records and the keys of is closed whether or not its feed retires: it is that object now
-		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND v.keyed AND v.native LIMIT 1)))"
+		// an object whose records went to another is closed, when no record is left under it, whether or not its feed retires: the records are read still, as other
+		// things, and the rule of a feed that does not retire is for a record that is gone (ADR-0266 decision 8)
+		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND v.native LIMIT 1)" +
+		// and an object that is closed already is not brought back by records that only pass through it: it had been merged, and they go on
+		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND (SELECT true FROM {obj} c WHERE c.obj_no = " + obj + " AND c.retired_seq IS NOT NULL LIMIT 1) LIMIT 1)))"
 }
 
 // MarkRetirableObjects puts the mark (a row of object_retire) on every object of the registry that a retirable reference of the run (the

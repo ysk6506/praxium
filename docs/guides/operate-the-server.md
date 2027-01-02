@@ -641,7 +641,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 **무엇이 어디에 남나.** 감사 로그는 사람의 결정을 남겨요. 결정이나 리버트를 제출하면 `duplicate_decision_proposed`, 서버가 그 결정을 적용하면 `duplicate_decision_applied`예요. 객체가 실제로 합쳐지고 나뉜 일은 식별 이력에 남아요. 레코드 때문에 합쳐진 것은 사람이 한 일이 아니라서 감사 로그에 없고 식별 이력에서 찾아요.
 
-식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 한 객체의 레코드가 서로 다른 객체로 갈라져 옛 객체가 닫히면(예: 두 레코드를 묶던 키를 시리얼이 다른 둘이 주게 됨) 옮겨 간 객체마다 `split`이 남고, `into`가 닫힌 옛 객체예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
+식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 레코드가 모두 다른 객체로 옮겨 가서 객체가 비면 객체를 폐기하지 않는 피드여도 닫혀요. 옮겨 간 객체가 하나면 `merge`(`cause: redirect`)가 남아 옛 ID로 읽어도 그 객체가 나오고, 둘 이상이면 옮겨 간 객체마다 `split`이 남으며 `into`가 닫힌 옛 객체예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
 
 병합·분리 사건의 `cause`는 다음 가운데 하나예요.
 
@@ -650,7 +650,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 | `record` | 레코드가 두 객체의 키를 함께 주어 합쳐졌거나, 더는 주지 않아 나뉘었어요 |
 | `decision` | 사람의 결정(같다, 다르다)으로 합쳐지거나 나뉘었어요. 결정을 만들거나 바꾸거나 회수한 것이 닿은 일이면 레코드도 함께 바뀌었어도 이 값이에요 |
 | `parent_merge` | 부모가 합쳐지거나 나뉘어서 키가 같은 자식도 따라 합쳐지거나 나뉘었어요 |
-| `redirect` | 분리한 뒤 흡수됐던 ID 대신 다른 ID를 쓰게 되어, 옛 ID로 읽어도 지금 객체로 답하도록 남긴 안내예요. 되돌릴 수 없어요(`revertible: false`) |
+| `redirect` | 분리한 뒤 흡수됐던 ID 대신 다른 ID를 쓰게 되거나, 객체의 레코드가 모두 다른 한 객체로 옮겨 가서(예: 키 값이 고쳐짐) 객체가 닫혀, 옛 ID로 읽어도 지금 객체로 답하도록 남긴 안내예요. 되돌릴 수 없어요(`revertible: false`) |
 | `upgrade` | 업그레이드 뒤의 첫 계산이 앞 릴리스와 다르게 합치거나 나눴어요 |
 
 `revive` 사건과 원인을 적기 전에 저장한 사건에는 `cause`가 없어요. 이 값은 늘어날 수 있으니 모르는 값은 그대로 두세요.

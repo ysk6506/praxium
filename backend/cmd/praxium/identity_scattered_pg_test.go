@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -57,11 +56,11 @@ func TestUpbTheUpgradeTellsAnObjectWhoseRecordsWentApartAsSplit(t *testing.T) {
 }
 
 // [REQ-2046]
-// Two records of one system uuid are one server of a feed that retires objects. Then each gives a serial number of its own: the uuid is nobody's, the two are two new servers, and the history says
-// that both were split off the one there was.
+// Two records of one system uuid are one server. Then each gives a serial number of its own: the uuid is nobody's, the two are two new servers, and the history says
+// that both were split off the one there was, which is closed although its feed retires no object: its records are read still, as other things.
 func TestSplAnObjectWhoseRecordsWentApartByADisputedKeyIsToldAsSplit(t *testing.T) {
 	s := splStart(t, func(b *splAPI) (string, string) {
-		return fmt.Sprintf(upbSourceB, "http://"+b.hostPort()+"/v1"), impMapping("src_b", strings.Replace(fmt.Sprintf(upbFeedB, upbSerialKey), `"creates_objects":true`, `"creates_objects":true,"retires_objects":true`, 1))
+		return fmt.Sprintf(upbSourceB, "http://"+b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, upbSerialKey))
 	})
 	s.b.set("/servers", upbServerB("x", "uuid-9", "192.0.2.90", ""), upbServerB("y", "uuid-9", "192.0.2.91", ""))
 	s.splRun(t, "src_b")
@@ -78,5 +77,30 @@ func TestSplAnObjectWhoseRecordsWentApartByADisputedKeyIsToldAsSplit(t *testing.
 	}
 	if got := s.splSplitsOf(t, old); !slices.Equal(got, want) {
 		t.Errorf("split off %s: %v, want %v; the history: %v", old, got, want, s.splEvents(t))
+	}
+}
+
+// [REQ-2046]
+// The one record of a server gives another serial number: it is another thing now, and the object there was has no record left. It is closed although its feed retires no
+// object (that rule is for a record that is gone), and its old id is told as the new one.
+func TestSplAnObjectWhoseRecordsAllWentToOneOtherIsClosedAndToldAsIt(t *testing.T) {
+	s := splStart(t, func(b *splAPI) (string, string) {
+		return fmt.Sprintf(upbSourceB, "http://"+b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, upbSerialKey))
+	})
+	s.b.set("/servers", upbServerB("x", "", "192.0.2.90", "SN-8"))
+	s.splRun(t, "src_b")
+	old := s.splServers(t)["x"]
+	s.b.set("/servers", upbServerB("x", "", "192.0.2.90", "SN-9"))
+	s.splRun(t, "src_b")
+	now := s.splServers(t)["x"]
+	if n := s.splCount(t, "PhysicalServer"); n != 1 || now == old || now == "" {
+		t.Fatalf("one server, another one than %s: %d %s", old, n, now)
+	}
+	events := s.splEvents(t)
+	if len(events) != 1 || events[0].kind != "merge" || events[0].retired != old || events[0].into != now {
+		t.Errorf("the history: %v, want %s into %s", events, old, now)
+	}
+	if got := s.splGet(t, old); got.id != now || got.from != old {
+		t.Errorf("the old id reads as %+v", got)
 	}
 }
