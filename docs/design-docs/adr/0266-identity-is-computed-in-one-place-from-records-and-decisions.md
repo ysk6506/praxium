@@ -20,6 +20,7 @@ enforced_by:
   - backend/internal/ingest/identgroup_test.go
   - backend/internal/pgingest/identify_assign_pg_test.go
 touches_protected:
+  - docs/design-docs/adr/0114-expansion-of-the-affected-set-and-retire-candidates.md
   - docs/design-docs/adr/0007-kg-model.md
   - docs/design-docs/adr/0008-ingestion.md
   - docs/design-docs/adr/0108-identify-step-slots-rounds-and-groups-in-sql.md
@@ -195,6 +196,8 @@ amends:
     what: 결정 6의 병합 계획용 값 고르기를 없앤다. 값 순서 하나와 결정의 KG 전체 적용은 남긴다
   - adr: "0265"
     what: 결정 2~5, 9, 11의 병합 기록과 이어 하기를 없앤다. 지킬 것(결정 1)과 결정 6~8, 10은 남긴다
+  - adr: "0114"
+    what: 참조가 retirable이 아니어도, 그 객체의 레코드가 다른 객체로 옮겨 가서 남은 레코드가 없으면 퇴역 후보다(결정 8 보충). 레코드가 사라진 경우는 그대로다
 decision_hash: e402b2056bd4eb20
 ---
 # ADR-0266 정체 계산을 한 곳에서
