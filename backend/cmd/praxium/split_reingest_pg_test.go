@@ -267,6 +267,22 @@ func (s *splServer) splAwait(t *testing.T, id string) irwAnswer {
 	return a
 }
 
+// splRunsOver says whether every run of a source is over.
+func (s *splServer) splRunsOver(t *testing.T, source string) bool {
+	t.Helper()
+	a := s.splCall(t, http.MethodGet, "/v1/sync-runs?limit=100&filter[source_id][equals]="+source, "", "")
+	list, _ := irwAt(a.doc, "data").([]any)
+	if a.status != http.StatusOK || len(list) == 0 {
+		t.Fatalf("the runs of %s: %d %s", source, a.status, a.text)
+	}
+	for _, x := range list {
+		if stage, _ := irwAt(x, "stage").(string); !ingest.RunStage(stage).Over() {
+			return false
+		}
+	}
+	return true
+}
+
 // splRunClean reads a source and holds that the identification left nothing unresolved and that no record has a problem, but the kinds of problem it is given (a source
 // that is read while its object is merged with another one sees a value of the other source in conflict with its own).
 func (s *splServer) splRunClean(t *testing.T, source string, allowed ...string) {
@@ -623,7 +639,10 @@ func TestSplASplitServerIsReadAgainIntoItself(t *testing.T) {
 		if a.status != http.StatusAccepted {
 			t.Fatalf("the push: %d %s", a.status, a.text)
 		}
-		splWait(t, "the change of the stream is applied", nil, func() bool { return s.splGet(t, idR).attrs["hostname"] == "h3.example.test" })
+		// the value shows before its run is over (the run cleans up after it applies), and a run or a trial of the source is refused until it is
+		splWait(t, "the change of the stream is applied and its run is over", nil, func() bool {
+			return s.splGet(t, idR).attrs["hostname"] == "h3.example.test" && s.splRunsOver(t, "src_b")
+		})
 		s.splIs(t, "after the stream", idR, "src_b", "name=b-1", "hostname=h3.example.test")
 		s.splIs(t, "after the stream", idS, "src_a", "hostname=", "system_uuid=")
 		if got := s.splServers(t); len(got) != 2 {
