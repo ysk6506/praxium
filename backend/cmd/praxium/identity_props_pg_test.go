@@ -119,7 +119,13 @@ func (r *idwRandom) step() string {
 		r.remove(name)
 		return "a record goes"
 	case c < 60:
-		r.cpu("c/"+r.one("1", "2"), r.one("S1", "S2", "U1", "U2"), r.one("0", "1"))
+		name, parent, socket := "c/"+r.one("1", "2"), r.one("S1", "S2", "U1", "U2"), r.one("0", "1")
+		// The two kinds of naming are two datasets, so to the server it is another record, and the old one stays until the reads
+		// that did not give it have retired it. The model has one record, so the old one is taken out first.
+		if c, ok := r.cpus[name]; ok && c.by != parent[:1] {
+			r.remove(name)
+		}
+		r.cpu(name, parent, socket)
 		return "processor"
 	case c < 82:
 		a, b, ok := r.pair()

@@ -166,27 +166,17 @@ func idwRecords(names []string) string {
 // expected is the KG the model says.
 func (w *idwWorld) expected() idwState {
 	out := idwState{}
-	claims := map[string]map[string]bool{}
-	for _, b := range w.model.out {
-		for _, n := range b.recs {
-			// a claim of an identifier follows the rule of the line of the index: only an object that has the key has the identifier (ADR-0266 decision 2.4)
-			if m := w.read.servers[n].m; m != "" && slices.Contains(b.keys, idmKey{"M", m}) {
-				if claims[m] == nil {
-					claims[m] = map[string]bool{}
-				}
-				claims[m][b.id] = true
-			}
-		}
-	}
 	for _, b := range w.model.out {
 		w.expectedServer(out, b)
-		for m, by := range claims {
-			switch {
-			case by[b.id] && len(by) == 1:
-				out.set("server "+b.id, "bmc_mac "+m, "yes")
-			case by[b.id]:
-				out.set("server "+b.id, "bmc_mac "+m, "yes", "")
+		// An object has one identifier of a scheme, that of the record first in the order of its values (ADR-0148 decision 4), and
+		// only a record whose value is a key the object has claims it (ADR-0266 decision 2.4).
+		if m := w.best(b.recs, func(n string) string {
+			if m := w.read.servers[n].m; m != "" && slices.Contains(b.keys, idmKey{"M", m}) {
+				return m
 			}
+			return ""
+		}); m != "" {
+			out.set("server "+b.id, "bmc_mac "+m, "yes")
 		}
 	}
 	for _, b := range w.children.out {
