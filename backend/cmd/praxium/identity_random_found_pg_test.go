@@ -100,3 +100,20 @@ func TestIdentityAKeyReplacedByOneTheObjectHasIsNoParentAnyMore(t *testing.T) {
 	w.server("b/2", "S1 U1 M2")
 	w.settle("the key the processor names is nobody's")
 }
+
+// A key that is nobody's is none a record has (ADR-0266 decision 2.4): a record whose only unchanged key is a disputed one has replaced every key it had, and is a new
+// object (decision 3).
+// [REQ-2040] [REQ-2060]
+func TestIdentityADisputedKeyKeepsNoRecordUnderItsObject(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("b/3", "U1 M2")
+	w.settle("the first record")
+	w.server("b/1", "U2 M2")
+	w.settle("the second record")
+	w.decide("different", w.id("b/3"), w.id("b/1"))
+	w.settle("different")
+	w.cpu("c/2", "U2", "0")
+	w.settle("its processor")
+	w.server("b/1", "S1 M2")
+	w.are("the key that did not change is nobody's", "U1: b/3", "S1: b/1")
+}

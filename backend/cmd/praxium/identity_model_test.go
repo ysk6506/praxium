@@ -346,14 +346,15 @@ func (m *idmModel) compute() {
 	m.out = bs
 }
 
-// forget drops the memory of records that are gone and the id before a merge of a record that has none of its previous keys; it says which records have one.
+// forget drops the memory of records that are gone and the id before a merge of a record that has none of its previous keys; it says which records have one. A key that is
+// nobody's (decision 2.4) is none a record has.
 func (m *idmModel) forget() map[string]bool {
 	for name := range m.mem {
 		if _, ok := m.recs[name]; !ok {
 			delete(m.mem, name)
 		}
 	}
-	kept := map[string]bool{}
+	kept, gone := map[string]bool{}, m.disputed()
 	for name, r := range m.recs {
 		if len(r.keys) == 0 {
 			continue
@@ -362,7 +363,7 @@ func (m *idmModel) forget() map[string]bool {
 			m.mem[name] = &idmMem{}
 		}
 		mem := m.mem[name]
-		kept[name] = slices.ContainsFunc(r.declared, func(k string) bool { return slices.Contains(mem.prev, k) })
+		kept[name] = slices.ContainsFunc(r.declared, func(k string) bool { return !gone[k] && slices.Contains(mem.prev, k) })
 		if !kept[name] {
 			mem.pre = ""
 		}

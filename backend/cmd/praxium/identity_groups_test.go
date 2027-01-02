@@ -33,6 +33,7 @@ func idmServer(m, before, after *idmModel) ingest.GroupResult {
 		ord, _ := slices.BinarySearch(texts, k.String())
 		return ingest.GroupKey{Sig: idmKeyHash(k), Ord: idmPriority[k.scheme]*len(texts) + ord, Stage: idmPriority[k.scheme], Method: k.scheme, Strong: k.scheme == "S" || k.scheme == "U", Natural: m.nat(k)}
 	}
+	gone := after.disputed()
 	var records []ingest.GroupRecord
 	for name, r := range after.recs {
 		x := ingest.GroupRecord{ID: name}
@@ -41,7 +42,7 @@ func idmServer(m, before, after *idmModel) ingest.GroupResult {
 		}
 		if mem := before.mem[name]; mem != nil {
 			x.Current, x.Before = mem.cur, mem.pre
-			x.Kept = slices.ContainsFunc(r.declared, func(d string) bool { return slices.Contains(mem.prev, d) })
+			x.Kept = slices.ContainsFunc(r.declared, func(d string) bool { return !gone[d] && slices.Contains(mem.prev, d) })
 		}
 		records = append(records, x)
 	}
