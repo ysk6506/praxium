@@ -87,3 +87,16 @@ func TestIdentityAProcessorThatNamesItsServerByTheOtherKindOfKeyIsTwoRecordsUnti
 		})
 	}
 }
+
+// A key that the only record that gave it has replaced by one the object has already is a key nobody gives: what names its parent by it has no parent, as in a KG built
+// from nothing (ADR-0265, ADR-0266 worked case 9).
+// [REQ-2040]
+func TestIdentityAKeyReplacedByOneTheObjectHasIsNoParentAnyMore(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("a/2", "S1")
+	w.cpu("c/2", "U2", "1")
+	w.server("b/2", "S1 U2")
+	w.server("a/2", "S1 U1 M2")
+	w.server("b/2", "S1 U1 M2")
+	w.settle("the key the processor names is nobody's")
+}
