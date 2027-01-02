@@ -41,6 +41,8 @@ type cvgCase struct {
 	history []string
 	// refused is the dump of the KG before a merge it refused; the order ends there
 	refused []string
+	// before is the dump of the main KG after the step before
+	before []string
 }
 
 func (c *cvgCase) pick(n int) int { return int(c.rng.Uint64() % uint64(n)) }
@@ -431,8 +433,10 @@ func (c *cvgCase) same(t *testing.T, seed, step int, what string) bool {
 		if want == nil {
 			want = c.s.cvgDump(t, c.rd, ref)
 		}
-		diff = cvgDiff(c.s.cvgDump(t, c.rd, "main"), want)
+		kept := c.s.cvgDump(t, c.rd, "main")
+		diff = cvgKeptEnds(cvgDiff(kept, want), c.before)
 		if len(diff) == 0 {
+			c.before = kept
 			return true
 		}
 		time.Sleep(200 * time.Millisecond)
