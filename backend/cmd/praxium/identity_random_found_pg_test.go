@@ -117,3 +117,22 @@ func TestIdentityADisputedKeyKeepsNoRecordUnderItsObject(t *testing.T) {
 	w.server("b/1", "S1 M2")
 	w.are("the key that did not change is nobody's", "U1: b/3", "S1: b/1")
 }
+
+// An object made for a record that an earlier merge had moved is still the object of the feed of that record: when the record leaves it again, no record stands under it
+// and it is closed (ADR-0266 decisions 1 and 3, ADR-0118).
+// [REQ-2040]
+func TestIdentityAnObjectMadeForARecordAMergeHadMovedIsClosedWhenTheRecordLeaves(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("a/2", "S2 M1")
+	w.settle("the first record")
+	w.server("a/1", "U1")
+	w.settle("the second record")
+	w.server("a/2", "S1 U1 M1")
+	w.settle("the two are one")
+	w.server("a/1", "S2")
+	w.settle("the second record takes the serial number of the first")
+	w.server("a/2", "S1")
+	w.settle("the first record is on its own again")
+	w.server("a/2", "U1")
+	w.are("its new object is left and closed", "S2: a/1", "U1: a/2")
+}

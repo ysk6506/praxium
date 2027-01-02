@@ -162,7 +162,10 @@ func (r *identRun) finish(ctx context.Context, tx *sql.Tx) error {
 			"WHERE z.src_no = r.src_no AND z.dataset_no = r.dataset_no AND z.key = r.key AND z.before_no IS NOT NULL OFFSET 0) p " +
 			"WHERE (SELECT true FROM {gmem} g WHERE g.rid = p.rid AND g.feed_no = p.feed_no LIMIT 1) IS NULL AND " + keptKeySQL + " ON CONFLICT DO NOTHING"},
 		{"end the identification", "WITH {feeds} INSERT INTO {ref} (rid, role, def_no, sub, lookup_hash, target_no, state, retirable) SELECT b.rid, " + id + ", b.feed_no, 0, NULL, b.obj_no, " +
-			strconv.Itoa(int(pgschema.RefResolved)) + ", COALESCE(f.retires, false) AND (SELECT true FROM {mem} mm WHERE mm.rid = b.rid AND mm.feed_no = b.feed_no AND mm.before_no <> b.obj_no LIMIT 1) IS NULL FROM {bind} b" + probe("x.src_no", "{rec}", "rc", "x.rid = b.rid") +
+			strconv.Itoa(int(pgschema.RefResolved)) + ", COALESCE(f.retires, false) AND (SELECT true FROM {mem} mm WHERE mm.rid = b.rid AND mm.feed_no = b.feed_no AND mm.before_no <> b.obj_no LIMIT 1) IS NULL" +
+			// an object this run makes, or brings back after it was closed, is the one of the feed whatever the record remembers of a merge before
+			" OR COALESCE(f.retires, false) AND ((SELECT true FROM {newobj} n WHERE n.obj_no = b.obj_no LIMIT 1) IS NOT NULL" +
+			" OR (SELECT true FROM {obj} o WHERE o.obj_no = b.obj_no AND o.retired_seq IS NOT NULL LIMIT 1) IS NOT NULL) FROM {bind} b" + probe("x.src_no", "{rec}", "rc", "x.rid = b.rid") +
 			" LEFT JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = b.feed_no WHERE b.rid > $1 AND b.rid <= $2", []*int{&st.Counts.Bound}, false},
 		{"end the identification", "INSERT INTO {objrun} (obj_no, why) SELECT DISTINCT obj_no, " + strconv.Itoa(int(pgschema.ObjectWhyIdentified)) +
 			" FROM {bind} WHERE rid > $1 AND rid <= $2 ON CONFLICT DO NOTHING", nil, false},
