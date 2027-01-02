@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
@@ -31,6 +32,8 @@ type identParents struct {
 	// having a key that went to another object.
 	Resume int `json:"resume,omitempty"`
 	Moved  int `json:"moved,omitempty"`
+	// Disputed says that the run found a key that is nobody's.
+	Disputed bool `json:"disputed,omitempty"`
 }
 
 // mayMove says that the run may move records of parents: the KG keeps something, keys have parents, and something about the records or the decisions changed.
@@ -94,13 +97,20 @@ func (r *identRun) wait(ctx context.Context, tx *sql.Tx) error {
 	return r.analyze(ctx, tx, pgschema.TableCalcXKey)
 }
 
-// slotChainSQL is chainSQL for the slots of a round: in a round that waits, a parent is not taken from a line of an object that is noted.
+// slotChainSQL is chainSQL for the slots of a round: in a round that waits, a parent is not taken from a line of an object that is noted, and in a run that found a key
+// to be nobody's no parent is taken from the line of such a key, which the run takes away.
 func (r *identRun) slotChainSQL() string {
-	if !r.waits() {
+	more := ""
+	if r.waits() {
+		more = " AND (SELECT true FROM {xkey} w WHERE w.kind = " + expNum(xkUnbound) + " AND w.key_no = o.obj_no LIMIT 1) IS NULL"
+	}
+	if r.st.Disputed {
+		more += " AND (SELECT true FROM {dropped} x WHERE x.type_no = o.type_no AND x.ctx_no = o.ctx_no AND x.sig_hash = o.sig_hash AND x.round_no = " + strconv.Itoa(disputedRound) + " LIMIT 1) IS NULL"
+	}
+	if more == "" {
 		return chainSQL(r.branches())
 	}
-	noted := " AND (SELECT true FROM {xkey} w WHERE w.kind = " + expNum(xkUnbound) + " AND w.key_no = o.obj_no LIMIT 1) IS NULL"
-	return chainBy(func(typ, ctx, sig string) string { return standingIf(typ, ctx, sig, noted) }, r.branches())
+	return chainBy(func(typ, ctx, sig string) string { return standingIf(typ, ctx, sig, more) }, r.branches())
 }
 
 // movedParentsSQL marks, of the groups of a unit, the parents a key of the round moves between: the object that the line of the index gives for the key and the object of

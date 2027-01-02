@@ -85,7 +85,7 @@ func shakenSQL() string {
 		"FROM df JOIN nk n ON n.rid = df.rid AND n.feed_no = df.feed_no UNION ALL SELECT o.rid, o.src_no, o.feed_no, false, o.key_ord, o.type_no, o.sig_hash, o.cand_ref, o.anc_types, o.anc_sigs, o.ctx_no, o.before_no " +
 		"FROM df JOIN ok o ON o.rid = df.rid AND o.feed_no = df.feed_no), " +
 		"kl AS MATERIALIZED (SELECT k.rid, k.feed_no, k.is_now, k.type_no, k.sig_hash, k.before_no, CASE WHEN k.is_now THEN p.ctx_no ELSE k.kept_ctx END AS ctx_no, " +
-		"l.obj_no AS line, w.obj_no AS owner, COALESCE(ko.strong, true) AS strong, " +
+		"l.obj_no AS line, w.obj_no AS owner, COALESCE(ko.strong, true) AS strong, ko.model_ord AS ord, " +
 		"((SELECT true FROM dec e WHERE e.type_no = k.type_no AND p.ctx_no = 0 AND e.own = k.sig_hash LIMIT 1) IS NOT NULL) AS decided " +
 		"FROM dk k{CHAIN} CROSS JOIN LATERAL (SELECT {PARENT} AS ctx_no, {SIG} AS line_sig) p " +
 		"LEFT JOIN kord ko ON ko.src_no = k.src_no AND ko.feed_no = k.feed_no AND ko.key_ord = k.key_ord " +
@@ -93,10 +93,11 @@ func shakenSQL() string {
 		"LEFT JOIN LATERAL (SELECT y.obj_no FROM {obj} y WHERE y.ref = k.cand_ref LIMIT 1) w ON true), " +
 		// the pairs that move nothing: they lose no key, and what they give stands for one object (the one they are under), or is weak and nobody else's
 		"ky AS (SELECT rid, feed_no, type_no, ctx_no, sig_hash, bool_or(is_now) AS n, bool_or(NOT is_now) AS w, min(line) AS line, min(owner) AS owner, " +
-		"bool_or(strong) AS strong, bool_or(decided) AS decided FROM kl GROUP BY rid, feed_no, type_no, ctx_no, sig_hash), " +
+		"bool_or(strong) AS strong, min(ord) AS ord, bool_or(decided) AS decided FROM kl GROUP BY rid, feed_no, type_no, ctx_no, sig_hash), " +
 		"calm AS MATERIALIZED (SELECT y.rid, y.feed_no, NOT bool_or(y.w) AND c.obj IS NULL AND count(*) > 1 AS fresh FROM ky y JOIN cur c ON c.rid = y.rid AND c.feed_no = y.feed_no GROUP BY y.rid, y.feed_no, c.obj " +
 		"HAVING NOT bool_or(y.w AND NOT y.n) AND count(DISTINCT y.line) = 1 AND NOT bool_or(y.decided) AND (c.obj IS NULL OR c.obj = min(y.line)) " +
-		"AND NOT bool_or(y.n AND y.line IS NULL AND (y.strong OR y.owner IS NOT NULL OR y.ctx_no IS NULL OR " + keyHeld("y.type_no", "y.ctx_no", "y.sig_hash") + "))), " +
+		"AND NOT bool_or(y.n AND y.line IS NULL AND (y.strong OR y.owner IS NOT NULL OR y.ctx_no IS NULL OR " + keyHeld("y.type_no", "y.ctx_no", "y.sig_hash") + ")) " +
+		"AND NOT bool_or(y.n AND NOT y.w AND y.strong AND y.line IS NOT NULL AND " + otherValue("y") + ")), " +
 		// the calm pairs of two keys or more of the records that are new: one whose set of keys a record the run does not change gives already joins nothing
 		"nw AS MATERIALIZED (SELECT df.rid, df.feed_no, df.now_c AS c FROM calm m JOIN df ON df.rid = m.rid AND df.feed_no = m.feed_no WHERE m.fresh), " +
 		// the sides of the other pairs, and among their sets of keys the ones a record the run does not change gives, each set looked for once
@@ -120,6 +121,14 @@ func shakenSQL() string {
 		"SELECT {XSET}::smallint, nw.rid * 1024 + nw.feed_no, ''::bytea FROM nw WHERE EXISTS (SELECT 1 FROM still s WHERE s.c = nw.c) ON CONFLICT DO NOTHING) " +
 		// whether an object that has something besides the changed pair is reached: then records may move between objects (identify_parents.go)
 		"SELECT (SELECT true FROM m WHERE kind = {XOBJ} LIMIT 1) IS NOT NULL"
+}
+
+// otherValue says that the object the line of the key of the row stands for has another value of the key's scheme or properties. A record that then gives one of the values
+// alone says other values than the object, so the value may be nobody's (decision 2.4): the records of the object have to be judged again with it.
+func otherValue(row string) string {
+	return "(SELECT true FROM {okey} ol CROSS JOIN LATERAL (SELECT 1 FROM {rkey} x JOIN kord o ON o.src_no = x.src_no AND o.feed_no = x.feed_no AND o.key_ord = x.key_ord " +
+		"WHERE x.type_no = ol.type_no AND x.ctx_no = ol.ctx_no AND x.sig_hash = ol.sig_hash AND o.model_ord = " + row + ".ord LIMIT 1) h " +
+		"WHERE ol.obj_no = " + row + ".line AND ol.type_no = " + row + ".type_no AND ol.sig_hash <> " + row + ".sig_hash LIMIT 1) IS NOT NULL"
 }
 
 // notRow says that the record of the row x is not the one of the row own.

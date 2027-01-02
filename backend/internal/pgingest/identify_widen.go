@@ -24,7 +24,12 @@ const widenFromSQL = "SELECT DISTINCT k.type_no, p.ctx_no, k.sig_hash FROM {rec}
 	"AND ((SELECT true FROM {okey} l WHERE l.type_no = k.type_no AND l.ctx_no = p.ctx_no AND l.sig_hash = k.sig_hash LIMIT 1) IS NULL " +
 	"OR ((SELECT true FROM {key} o WHERE o.rid = c.rid AND o.feed_no = k.feed_no AND o.sig_hash <> k.sig_hash LIMIT 1) " +
 	"AND (SELECT true FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash LIMIT 1) IS NULL " +
-	"AND (SELECT true FROM {xkey} s WHERE s.kind = {XSET} AND s.key_no = c.rid * 1024 + k.feed_no AND s.key_hash = ''::bytea LIMIT 1) IS NULL))"
+	"AND (SELECT true FROM {xkey} s WHERE s.kind = {XSET} AND s.key_no = c.rid * 1024 + k.feed_no AND s.key_hash = ''::bytea LIMIT 1) IS NULL) " +
+	// a record that is kept with a key that has no line, which may be nobody's, is judged with everything its other keys are shared with: without the records that hold
+	// another value of a key the judgement would find one value and give the key back (a record that waits for its key is read again by a run of any source)
+	"OR ((SELECT true FROM {key} n WHERE n.rid = c.rid AND n.feed_no = k.feed_no AND n.sig_hash <> k.sig_hash AND NOT n.held AND (SELECT true FROM {okey} l " +
+	"WHERE l.type_no = n.type_no AND l.ctx_no = p.ctx_no AND l.sig_hash = n.sig_hash LIMIT 1) IS NULL LIMIT 1) " +
+	"AND (SELECT true FROM {rkey} x WHERE x.src_no = c.src_no AND x.dataset_no = c.dataset_no AND x.key = c.key AND x.feed_no = k.feed_no AND x.sig_hash = k.sig_hash LIMIT 1)))"
 
 // widenOldSQL are the kept keys of the records ($1) that they give no more (a changed or closed record): what they shared them with is judged again without them, so
 // that a key that was nobody's goes back to the one that is left to claim it.

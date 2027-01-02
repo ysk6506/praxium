@@ -133,6 +133,7 @@ const partedSQL = atSlotsSQL + "DELETE FROM {slot} x WHERE x.ctid = ANY(ARRAY(SE
 func (r *identRun) split(ctx context.Context, tx *sql.Tx, groups []ingest.JoinGroup) error {
 	s := splitGroups(groups)
 	r.st.noteAgainst(s.contradicted)
+	r.st.Disputed = r.st.Disputed || len(s.keys) > 0
 	if len(s.pids) == 0 && len(s.parted) == 0 {
 		return nil
 	}
