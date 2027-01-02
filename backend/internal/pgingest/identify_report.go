@@ -104,7 +104,24 @@ func sameByType(rows []identRow) (types []int, stay, gone map[int][]string) {
 	return types, stay, gone
 }
 
-// differs keeps the values that differ between the objects the decisions of same are about to make one, before anything of them is written.
+// strongProperties are the properties of the strong keys of the feeds, each as "type.name".
+func (st *identState) strongProperties() map[string]bool {
+	out := map[string]bool{}
+	for _, f := range st.Feeds {
+		for _, k := range f.Keys {
+			if !k.Strong {
+				continue
+			}
+			for _, name := range strings.Split(st.PropertyNames[strconv.Itoa(f.TypeNo)+".k"+strconv.Itoa(k.ModelOrd)], "+") {
+				out[strconv.Itoa(f.TypeNo)+"."+name] = true
+			}
+		}
+	}
+	return out
+}
+
+// differs keeps the values that differ between the objects the decisions of same are about to make one, before anything of them is written. The properties of the strong
+// keys are not compared here: the two values of a strong key are told in one place, of the object that holds them (identify_held.go), once and for as long as it does.
 func (r *identRun) differs(ctx context.Context, tx *sql.Tx) error {
 	r.st.Differs = nil
 	types, stay, gone := sameByType(r.st.Decisions)
@@ -118,6 +135,7 @@ func (r *identRun) differs(ctx context.Context, tx *sql.Tx) error {
 }
 
 func (r *identRun) readDiffers(ctx context.Context, tx *sql.Tx, typ int, query string, stay, gone []string) error {
+	strong := r.st.strongProperties()
 	rows, err := tx.QueryContext(ctx, query, textArray(stay), textArray(gone))
 	if err != nil {
 		return dbErr(err, "compare the values of the objects of the decisions")
@@ -128,7 +146,7 @@ func (r *identRun) readDiffers(ctx context.Context, tx *sql.Tx, typ int, query s
 		if err := rows.Scan(&a, &b, &attr, &grade); err != nil {
 			return dbErr(err, "read a value that differs")
 		}
-		if name := r.st.PropertyNames[strconv.Itoa(typ)+"."+attr]; name != "" {
+		if name := r.st.PropertyNames[strconv.Itoa(typ)+"."+attr]; name != "" && !strong[strconv.Itoa(typ)+"."+name] {
 			r.st.Differs = append(r.st.Differs, identDiffer{Pair: [2]string{min(a, b), max(a, b)}, Property: name, Grade: grade})
 		}
 	}

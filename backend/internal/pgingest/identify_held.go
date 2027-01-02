@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
@@ -42,16 +41,12 @@ const heldSQL = "WITH side AS (SELECT u.n, u.ref FROM unnest($1::text::int[], $2
 	"SELECT held.ref, held.type_no, held.model_ord, stand.n FROM held JOIN stand ON stand.obj_no = held.obj_no " +
 	"GROUP BY 1, 2, 3, 4 ORDER BY held.ref COLLATE \"C\", 2, 3, 4"
 
-// toldSQL are the values that the results tell differed when two objects became one, with the pair and the row they are told under.
-const toldSQL = "SELECT d.obj_a, d.obj_b, d.row_hash, p->>'location' FROM dup_result d CROSS JOIN LATERAL jsonb_array_elements(d.problems) p " +
-	"WHERE d.kg_id = $1 AND p->>'kind' = 'merge_value_differs' AND p->'held' IS NULL"
-
 // heldKey is an object with two values of a strong key, by the name of the key.
 type heldKey struct{ ref, name string }
 
 // heldDiffers are the strong keys with two values on the objects that the decisions of same are about, each once for its object and under one of the rows that reach it.
-// A key of which a property is told already to have differed, by the comparison of two objects of one of those rows, is not told again.
-func heldDiffers(ctx context.Context, tx *sql.Tx, kg string, st identState, rows []identRow, q func(string) string) ([]identDiffer, error) {
+// The comparison of two objects before they are one leaves the strong keys out (identify_report.go).
+func heldDiffers(ctx context.Context, tx *sql.Tx, st identState, rows []identRow, q func(string) string) ([]identDiffer, error) {
 	strong := st.strongKeys()
 	if len(rows) == 0 || len(strong[0]) == 0 {
 		return nil, nil
@@ -60,16 +55,11 @@ func heldDiffers(ctx context.Context, tx *sql.Tx, kg string, st identState, rows
 	if err != nil || len(keys) == 0 {
 		return nil, err
 	}
-	told, err := toldDiffers(ctx, tx, kg, st)
-	if err != nil {
-		return nil, err
-	}
 	var out []identDiffer
 	seen := map[identDiffer]bool{}
 	for _, k := range keys {
-		pair, ok := heldPair(k, reached[k], rows, told)
-		d := identDiffer{Pair: pair, Property: k.name, Held: true}
-		if ok && !seen[d] {
+		d := identDiffer{Pair: heldPair(k, reached[k], rows), Property: k.name, Held: true}
+		if !seen[d] {
 			seen[d] = true
 			out = append(out, d)
 		}
@@ -158,49 +148,16 @@ func heldReached(ctx context.Context, tx *sql.Tx, st identState, query string, a
 	return keys, reached, dbErr(rows.Err(), "find the two values of a strong key of one object")
 }
 
-// toldDiffers are the properties that are told to have differed, by pair: by the result that is kept under the same row, and by this run.
-func toldDiffers(ctx context.Context, tx *sql.Tx, kg string, st identState) (map[[2]string][]string, error) {
-	hashes := map[[2]string]string{}
-	for _, row := range st.Decisions {
-		hashes[pairOfRow(row)] = row.Hash
-	}
-	out := map[[2]string][]string{}
-	for _, d := range st.Differs {
-		out[d.Pair] = append(out[d.Pair], d.Property)
-	}
-	rows, err := tx.QueryContext(ctx, toldSQL, kg)
-	if err != nil {
-		return nil, dbErr(err, "read the results of the decisions")
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var pair [2]string
-		var hash, property string
-		if err := rows.Scan(&pair[0], &pair[1], &hash, &property); err != nil {
-			return nil, dbErr(err, "read the result of a decision")
-		}
-		if hashes[pair] == hash {
-			out[pair] = append(out[pair], property)
-		}
-	}
-	return out, dbErr(rows.Err(), "read the results of the decisions")
-}
-
-// heldPair is the pair a key of an object is told under: of the rows that reach the object, the first that names it, else the first. It is not told when a property of
-// the key is told of one of them already.
-func heldPair(k heldKey, reached []int, rows []identRow, told map[[2]string][]string) ([2]string, bool) {
-	properties := strings.Split(k.name, "+")
+// heldPair is the pair a key of an object is told under: of the rows that reach the object, the first that names it, else the first.
+func heldPair(k heldKey, reached []int, rows []identRow) [2]string {
 	var at [2]string
 	for i, n := range reached {
 		pair := pairOfRow(rows[n])
-		if slices.ContainsFunc(told[pair], func(p string) bool { return slices.Contains(properties, p) }) {
-			return at, false
-		}
 		if i == 0 || (pair[0] == k.ref || pair[1] == k.ref) && at[0] != k.ref && at[1] != k.ref {
 			at = pair
 		}
 	}
-	return at, true
+	return at
 }
 
 // heldNames are the names of the tables heldSQL reads besides those of the other results.

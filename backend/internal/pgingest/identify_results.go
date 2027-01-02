@@ -155,7 +155,7 @@ func putResults(ctx context.Context, tx *sql.Tx, kg string, st identState, q fun
 	if err != nil {
 		return err
 	}
-	held, err := heldDiffers(ctx, tx, kg, st, heldRows(st, against, frozen), q)
+	held, err := heldDiffers(ctx, tx, st, heldRows(st, against, frozen), q)
 	if err != nil {
 		return err
 	}

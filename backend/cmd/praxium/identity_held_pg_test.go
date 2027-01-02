@@ -76,3 +76,34 @@ func TestIdentityAChainOfSameTellsTheSerialsOfItsOneObjectOnce(t *testing.T) {
 		t.Errorf("the serial numbers of the one object are told %d times: %v", n, said)
 	}
 }
+
+// In a KG that had the objects apart the comparison of two of them before they are one says nothing of a strong key: the one object is told once for it, and not
+// once it has one value again.
+//
+// [REQ-2057]
+func TestIdentityAChainOfSameInAKGThatHadThemApartTellsTheSerialsOnceAndNoMoreWhenTheyAreOne(t *testing.T) {
+	w := idwUp(t, idwOptions{})
+	w.server("a/1", "S1 M1")
+	w.server("b/1", "S2 U2 M1")
+	w.server("a/3", "S3 U2")
+	one, two, three := w.id("a/1"), w.id("b/1"), w.id("a/3")
+	first, second := w.s.splCandidate(t, one, two), w.s.splCandidate(t, two, three)
+	w.rule(w.decision("same", two, one))
+	w.rule(w.decision("same", three, two))
+	w.settle("the three are one")
+	told := func(what string, want int) {
+		t.Helper()
+		n, said := w.idwSerialsTold("main", first, second)
+		for _, text := range said {
+			n += strings.Count(text, `"location":"serial_number"`)
+		}
+		if n != want {
+			t.Errorf("%s: the serial numbers of the one object are told %d times, want %d: %v", what, n, want, said)
+		}
+	}
+	told("after the decisions", 1)
+	w.server("b/1", "S1 U2 M1")
+	told("two serial numbers are left", 1)
+	w.server("a/3", "S1 U2")
+	told("one serial number", 0)
+}
