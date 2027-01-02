@@ -1,6 +1,7 @@
 package pgingest
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -25,6 +26,19 @@ func frzIdnStep(s *rdfSetup, t *testing.T, n int, st idnParityStep) []string {
 	return idnNewObjects(t, s)
 }
 
+// frzHas says that the ids are the frozen ones and apart others (at most one: a group of two serial numbers is two objects, ADR-0266 decision 2.4).
+func frzHas(refs []string, apart int, frozen string) bool {
+	if apart == 0 {
+		return frzDigest(refs) == frozen
+	}
+	for i := range refs {
+		if frzDigest(slices.Delete(slices.Clone(refs), i, i+1)) == frozen {
+			return apart == 1
+		}
+	}
+	return false
+}
+
 // [REQ-885] [REQ-997]
 func TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromTheSameCapturesAsFrozen(t *testing.T) {
 	steps := idnParitySteps()
@@ -32,14 +46,15 @@ func TestFrzIdnTheObjectsTheIdentificationMakesAreTheOnesTheOldPipelineMadeFromT
 		t.Fatalf("%d steps are frozen for %d steps", len(frzIdnFrozen), len(steps))
 	}
 	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
-	total := 0
+	total, apart := 0, 0
 	for n, st := range steps {
 		refs := frzIdnStep(s, t, n, st)
 		total += st.groups
-		if len(refs) != total || frzCount(frzIdnFrozen[n]) != total {
+		apart += st.apart
+		if len(refs) != total+apart || frzCount(frzIdnFrozen[n]) != total {
 			t.Errorf("step %d: %d objects in the identification and %d in the old pipeline, want %d", n, len(refs), frzCount(frzIdnFrozen[n]), total)
 		}
-		if got := frzDigest(refs); st.exact && got != frzIdnFrozen[n] {
+		if got := frzDigest(refs); st.exact && !frzHas(refs, apart, frzIdnFrozen[n]) {
 			t.Errorf("step %d: the ids are %v (%s), the old pipeline made %s", n, refs, got, frzIdnFrozen[n])
 		}
 	}

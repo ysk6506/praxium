@@ -45,10 +45,21 @@ func TestExpAnObjectThatARecordOfAnotherSourceStandsUnderIsNotACandidateAndOneTh
 	// and when the reference that is kept is not retirable (no feed that retires made it), it is not
 	s.e.exec(t, fmt.Sprintf(`UPDATE "s_%d".record_ref SET retirable = false`, s.ref.KGNo))
 	expReset(s, t, l)
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".calc_move`, s.ref.KGNo))                 // the moves of the run before
+	s.e.st.expTest = &expHook{Skip: func(rule string) bool { return rule == ruleMoved }} // as when no record went to another object
 	if _, err := ingest.RunExpand(s.e.ctx, s.e.st, l, start); err != nil {
 		t.Fatal(err)
 	}
 	if why := s.e.count(t, fmt.Sprintf(`SELECT why FROM "s_%d".calc_object WHERE obj_no = $1`, s.ref.KGNo), obj); int16(why) != pgschema.ObjectWhyOldRef {
 		t.Errorf("an object that no retiring feed made, that no record stands under, is %d", why)
+	}
+	// but its record went to another object: it is closed whether or not a feed that retires made it (ADR-0266 decision 8)
+	s.e.st.expTest = nil
+	expReset(s, t, l)
+	if _, err := ingest.RunExpand(s.e.ctx, s.e.st, l, start); err != nil {
+		t.Fatal(err)
+	}
+	if why := s.e.count(t, fmt.Sprintf(`SELECT why FROM "s_%d".calc_object WHERE obj_no = $1`, s.ref.KGNo), obj); int16(why) != pgschema.ObjectWhyRetire {
+		t.Errorf("an object whose record went to another is %d", why)
 	}
 }

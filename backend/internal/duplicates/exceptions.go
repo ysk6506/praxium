@@ -2,6 +2,8 @@ package duplicates
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -37,6 +39,9 @@ const MaxRows = 20000
 // MaxKeysPerRow is the most keys a row keeps of its two objects.
 const MaxKeysPerRow = 16
 
+// MaxRecordsPerObject is the most representative records a row keeps of one object.
+const MaxRecordsPerObject = 4
+
 // ExceptionKey is a strong key of one of the two objects of a row: the name of the scheme and the value. A key of the identification is open (not sensitive), so it is
 // kept in the row, and a KG that is built again finds the pair by it without the ids of the objects.
 type ExceptionKey struct {
@@ -46,6 +51,17 @@ type ExceptionKey struct {
 	Scheme string `json:"scheme"`
 	// Value is the value of the key, tidied by the scheme.
 	Value string `json:"value"`
+}
+
+// ExceptionRecord is a representative record of one of the two objects of a row (ADR-0266 decision 4): a record that gave the key the id of the object was made of when the
+// decision was proposed. The server writes it; it finds the object by the record after the values of its keys changed. It holds no value of the source.
+type ExceptionRecord struct {
+	// Object is the id of the object of the pair the record was under.
+	Object string `json:"object"`
+	// Feed is the id of the feed that reads the record.
+	Feed string `json:"feed"`
+	// Hash is the hex of the first 16 bytes of the SHA-256 of the source id, the dataset and the original key of the record.
+	Hash string `json:"hash"`
 }
 
 // ExceptionRow is the decision of one pair of objects.
@@ -62,6 +78,8 @@ type ExceptionRow struct {
 	EvidenceRef string `json:"evidence_ref,omitempty"`
 	// Keys are the strong keys of the two objects when the decision was made.
 	Keys []ExceptionKey `json:"keys,omitempty"`
+	// Records are the representative records of the two objects.
+	Records []ExceptionRecord `json:"records,omitempty"`
 	// KeyAssignments say, for a decision of different that splits a merge, which of the two objects keeps each key line that the split cannot tell the owner of by itself.
 	KeyAssignments []KeyAssignment `json:"key_assignments,omitempty"`
 }
@@ -73,9 +91,6 @@ type KeyAssignment struct {
 	// Keeps is the id of the object of the pair that holds the line.
 	Keeps string `json:"keeps"`
 }
-
-// MaxKeyAssignments is the most key lines a row gives to a side.
-const MaxKeyAssignments = 64
 
 // ExceptionsDoc is the document of the item of the exceptions of one object type.
 type ExceptionsDoc struct {
@@ -98,6 +113,7 @@ const (
 	CodeReason      = "identity_exceptions.row.reason"
 	CodeEvidenceRef = "identity_exceptions.row.evidence_ref"
 	CodeRowKey      = "identity_exceptions.row.key"
+	CodeRowRecord   = "identity_exceptions.row.record"
 	CodeAssignment  = "identity_exceptions.row.key_assignment"
 	CodeDuplicate   = "identity_exceptions.row.duplicate"
 	CodeTooMany     = "identity_exceptions.rows.too_many"
@@ -196,39 +212,60 @@ func (r ExceptionRow) check(i int) []Problem {
 		out = append(out, problem(at("evidence_ref"), CodeEvidenceRef, nil, "the evidence is the id of a candidate (dc-...)"))
 	}
 	out = append(out, r.checkAssignments(i)...)
-	return append(out, r.checkKeys(i)...)
+	out = append(out, r.checkKeys(i)...)
+	return append(out, r.checkRecords(i)...)
 }
 
-func (r ExceptionRow) checkAssignments(i int) []Problem {
-	if len(r.KeyAssignments) == 0 {
-		return nil
-	}
-	at := fmt.Sprintf("/rows/%d/key_assignments", i)
-	if r.Verdict != VerdictDifferent || len(r.KeyAssignments) > MaxKeyAssignments {
-		return []Problem{problem(at, CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "key lines are given to a side by a decision of different, and at most "+fmt.Sprint(MaxKeyAssignments)+" of them")}
-	}
+func (r ExceptionRow) checkRecords(i int) []Problem {
 	var out []Problem
-	seen := map[string]bool{}
-	for j, a := range r.KeyAssignments {
-		if !validLineRef(a.Line) || !slices.Contains(r.Pair, a.Keeps) || seen[a.Line] {
-			out = append(out, problem(fmt.Sprintf("%s/%d", at, j), CodeAssignment, map[string]any{"max": MaxKeyAssignments}, "an assignment names a key line (kl-...) once and one of the two objects of the pair"))
+	of := map[string]int{}
+	for j, rec := range r.Records {
+		of[rec.Object]++
+		if !slices.Contains(r.Pair, rec.Object) || rec.Feed == "" || !validRecordHash(rec.Hash) || of[rec.Object] == MaxRecordsPerObject+1 {
+			out = append(out, problem(fmt.Sprintf("/rows/%d/records/%d", i, j), CodeRowRecord, map[string]any{"max": MaxRecordsPerObject},
+				fmt.Sprintf("a representative record is of one of the two objects, has a feed and a hash of 32 hexadecimal characters, and an object keeps at most %d", MaxRecordsPerObject)))
 		}
-		seen[a.Line] = true
 	}
 	return out
 }
 
-// validLineRef says the text is the reference of a key line: kl- and sixteen lowercase hexadecimal characters.
-func validLineRef(s string) bool {
-	if len(s) != 19 || s[:3] != "kl-" {
+// validRecordHash says the text is sixteen bytes in lowercase hexadecimal.
+func validRecordHash(s string) bool {
+	if len(s) != 32 {
 		return false
 	}
-	for _, c := range s[3:] {
+	for _, c := range s {
 		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
 	}
 	return true
+}
+
+// checkAssignments refuses the key lines of a row: the computation from the records follows the decision whatever the keys are, so there is no line to give to a side
+// (ADR-0266). A document of an earlier release keeps them and is read all the same (Usable).
+func (r ExceptionRow) checkAssignments(i int) []Problem {
+	if len(r.KeyAssignments) == 0 {
+		return nil
+	}
+	return []Problem{problem(fmt.Sprintf("/rows/%d/key_assignments", i), CodeAssignment, nil,
+		"key_assignments is not taken any more: the records of a decision follow it whatever their keys are; leave the field out")}
+}
+
+// Usable are the problems that keep a stored document from being applied: the key lines a document of an earlier release holds are not one of them.
+func Usable(problems []Problem) []Problem {
+	return slices.DeleteFunc(slices.Clone(problems), func(p Problem) bool { return p.Code == CodeAssignment })
+}
+
+// Hash says what the row says that the computation reads: all but why it was decided and what the person looked at.
+func (r ExceptionRow) Hash() string {
+	r.Reason, r.EvidenceRef, r.KeyAssignments = "", "", nil
+	b, err := json.Marshal(r)
+	if err != nil {
+		return "" // a row of strings is always written
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:16])
 }
 
 func (r ExceptionRow) checkKeys(i int) []Problem {
@@ -265,6 +302,11 @@ func (d ExceptionsDoc) Normalize() ExceptionsDoc {
 	for i, r := range d.Rows {
 		r.Pair = slices.Clone(r.Pair)
 		r.Keys = slices.Clone(r.Keys)
+		r.Records = slices.Clone(r.Records)
+		sort.Slice(r.Records, func(x, y int) bool {
+			a, b := r.Records[x], r.Records[y]
+			return a.Object+"\x00"+a.Feed+"\x00"+a.Hash < b.Object+"\x00"+b.Feed+"\x00"+b.Hash
+		})
 		r.KeyAssignments = slices.Clone(r.KeyAssignments)
 		sort.Slice(r.KeyAssignments, func(x, y int) bool { return r.KeyAssignments[x].Line < r.KeyAssignments[y].Line })
 		sort.Slice(r.Keys, func(x, y int) bool {
@@ -319,28 +361,4 @@ func (d ExceptionsDoc) Without(a, b string) ExceptionsDoc {
 		}
 	}
 	return out.Normalize()
-}
-
-// SurvivorOf is the object of the pair that stays when the two are merged: the one the row names, else the one that was made first (made, a function that says
-// the change number an object was first seen at), else the smaller id. R is the other one.
-func (r ExceptionRow) SurvivorOf(made func(id string) int64) (survivor, absorbed string) {
-	if len(r.Pair) != 2 {
-		return "", ""
-	}
-	a, b := r.Pair[0], r.Pair[1]
-	switch {
-	case r.Survivor == a:
-		return a, b
-	case r.Survivor == b:
-		return b, a
-	}
-	if made != nil {
-		if ma, mb := made(a), made(b); ma != mb && ma != 0 && mb != 0 {
-			if mb < ma {
-				return b, a
-			}
-			return a, b
-		}
-	}
-	return a, b
 }

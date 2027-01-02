@@ -26,6 +26,8 @@ var _ ingest.Expander = (*Store)(nil)
 const (
 	ruleAll       = "all"        // the computation of everything: every open record of the KG is a record of the run
 	ruleOrphans   = "orphans"    // the objects of the source of a computation of everything that no record stands under (TD-0020)
+	ruleMoved     = "moved"      // the pairs of objects that the records of the run move between (expand_moves.go)
+	ruleMovedKeys = "moved_keys" // which of those pairs the keys went along with
 	ruleOld       = "old"        // the objects the records of the run were bound to, and which of them may be retired
 	ruleRetireOut = "retire_out" // the records that made the links that start at an object to retire
 	ruleRetireIn  = "retire_in"  // the records that made the links that end at an object to retire
@@ -39,7 +41,7 @@ const (
 
 // expRules lists the rules in order.
 func expRules() []string {
-	return []string{ruleAll, ruleOrphans, ruleOld, ruleRetireOut, ruleRetireIn, ruleKeyOld, ruleKeyNew, ruleLimitOut, ruleLimitIn, ruleClaim}
+	return []string{ruleAll, ruleOrphans, ruleMoved, ruleMovedKeys, ruleOld, ruleRetireOut, ruleRetireIn, ruleKeyOld, ruleKeyNew, ruleLimitOut, ruleLimitIn, ruleClaim}
 }
 
 // expHook is what the tests of the expansion watch it by: a rule that Skip says is not done (its units still go by, and nothing is
@@ -120,6 +122,7 @@ func (e *expRun) q(query string) string {
 		"{rec}", e.t(pgschema.TableCalcRecord), "{objrun}", e.t(pgschema.TableCalcObject), "{bind}", e.t(pgschema.TableCalcBind),
 		"{end}", e.t(pgschema.TableCalcEnd), "{claim}", e.t(pgschema.TableCalcClaim), "{rref}", e.t(pgschema.TableRecordRef), "{cref}", e.t(pgschema.TableCalcRef),
 		"{raw}", e.t(pgschema.TableRawRecord), "{link}", e.t(pgschema.TableLink), "{ds}", pgschema.TableSourceDataset, "{cards}", cards,
+		"{move}", e.t(pgschema.TableCalcMove), "{rkey}", e.t(pgschema.TableRecordKey), "{okey}", e.t(pgschema.TableObjectKey), "{newkey}", e.t(pgschema.TableCalcNewKey),
 		"{retire}", e.t(pgschema.TableObjectRetire), "{obj}", e.t(pgschema.TableObject), "{xkey}", e.t(pgschema.TableCalcXKey), "{feeds}", feeds, "{sources}", sources,
 		"{canretire}", strconv.FormatBool(e.unsettled == 0), "{KEEP}", strconv.FormatBool(!e.st.Full && !(e.hook != nil && e.hook.Legacy)), "{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)),
 	).Replace(query)
@@ -344,6 +347,8 @@ func (e *expRun) unit(ctx context.Context, tx *sql.Tx) error {
 		return e.orphanObjects(ctx, tx)
 	case ruleRetireOut, ruleRetireIn:
 		return e.retireUnit(ctx, tx)
+	case ruleMovedKeys:
+		return e.movedKeys(ctx, tx)
 	}
 	st := e.st
 	hi, last, err := e.recordEnd(ctx, tx)
@@ -386,6 +391,9 @@ func (e *expRun) recordEnd(ctx context.Context, tx *sql.Tx) (hi int64, last bool
 func (e *expRun) recordRange(ctx context.Context, tx *sql.Tx, lo, hi int64) error {
 	c := &e.st.Counts
 	switch e.st.Rule {
+	case ruleMoved:
+		_, err := e.exec(ctx, tx, "the objects the records move between", movePairsSQL, lo, hi)
+		return err
 	case ruleOld:
 		retiring, objects, err := e.scanTwo(ctx, tx, "the objects the records were bound to", expOldSQL, lo, hi)
 		c.Retiring += retiring

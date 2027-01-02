@@ -124,6 +124,8 @@ type Flow struct {
 	// Note is told where the run stands while it works: each stage the runner finds the run in, and how many rows the receiving has taken so far (ADR-0224). It
 	// runs on the goroutine of the run, so it must be quick; nil is told nothing.
 	Note func(FlowNote)
+	// Set is the number of the definition set the run works by (0: not told).
+	Set int64
 }
 
 // FlowNote is what the runner tells of a run while it works: the stage it was found in (From is the stage it was found in before, empty for the first one this
@@ -150,6 +152,8 @@ type FlowResult struct {
 	Times []ReportTime
 	// Applied is where the change numbers of the KG went while this call of the runner applied the run (REQ-144).
 	Applied AppliedRange
+	// Upgrade is what the run did when it was the first computation of an upgraded KG (SettleCounts.Upgrade).
+	Upgrade *SettleUpgrade
 }
 
 // AppliedRange is the change numbers of the KG a call of the runner moved it through. FromSeq is the head the first chunk it applied was planned
@@ -297,6 +301,7 @@ type flowRun struct {
 	ended   RunEnd
 	cause   string
 	applied AppliedRange
+	upgrade *SettleUpgrade
 	// noted is the stage the runner last told of (Flow.Note).
 	noted RunStage
 }
@@ -390,7 +395,7 @@ func (r *flowRun) result(err error) (FlowResult, error) {
 	if err != nil {
 		return FlowResult{}, err
 	}
-	out := FlowResult{End: r.ended, Cause: r.cause, Applied: r.applied}
+	out := FlowResult{End: r.ended, Cause: r.cause, Applied: r.applied, Upgrade: r.upgrade}
 	totals, err := r.f.Store.RunTotals(r.base, r.lease.No)
 	if err != nil {
 		return out, err

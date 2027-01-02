@@ -96,7 +96,7 @@ func (r *rcpRun) objects(ctx context.Context, tx *sql.Tx, through int64, skip st
 		// that cannot be read (the reference is empty) and not as a reason for the step to stop
 		var ref sql.NullString
 		var typeNo sql.NullInt64
-		if err := rows.Scan(&o.ObjNo, &ref, &typeNo, &o.IsNew, &o.Name, &first, &o.OriginRid, &o.OriginFeed, &o.ParentRef); err != nil {
+		if err := rows.Scan(&o.ObjNo, &ref, &typeNo, &o.IsNew, &o.Name, &first, &o.OriginRid, &o.OriginFeed, &o.ParentRef, &o.Emptied); err != nil {
 			return nil, dbErr(err, "read an object")
 		}
 		o.Ref, o.TypeNo, o.FirstKey = ref.String, int(typeNo.Int64), []byte(first)

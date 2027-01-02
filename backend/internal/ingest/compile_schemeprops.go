@@ -39,7 +39,7 @@ func (p *Plan) schemePropertyKey(fp *feedPlan, im IdentityMap, at string, regist
 	}
 	for ord, k := range registry {
 		if k.Scheme == sch.ID && p.sameProperties(k, names) {
-			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord}, columnsOK
+			return keyPlan{name: keyName(im, im.Scheme+" "+fmt.Sprint(names)), priority: im.Priority, parts: parts, modelOrd: ord, strong: k.Strength == model.IdentityStrong}, columnsOK
 		}
 	}
 	p.errs.add(ecMapIdentNotKey, at+ptr("scheme"), Params{"feed": fp.feed.ID, "scheme": im.Scheme, "type": fp.typ.Name},
@@ -63,7 +63,7 @@ func (p *Plan) propertyParts(fp *feedPlan, im IdentityMap, at string, props map[
 				"feed %s: identity component %s reads column %q, which the dataset lacks; its columns are: %s", fp.feed.ID, c.Property, c.Column, columnList(fp.cols))
 		}
 		names[i] = c.Property
-		parts[i] = keyPart{kind: graph.PartProperty, ref: pr.ID.String(), vt: pr.ValueType, column: c.Column}
+		parts[i] = keyPart{kind: graph.PartProperty, ref: pr.ID.String(), vt: pr.ValueType, column: c.Column, hidden: pr.EffectiveSensitivity() != model.SensitivityOpen}
 	}
 	return names, parts, found, columnsOK
 }

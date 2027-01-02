@@ -480,6 +480,7 @@ func newServer(p serverPlan, kit authKit, d wiring, on servedStore, runs *ingest
 		return nil, err
 	}
 	kinds.items = cfg.DefinitionItems // nil on a server that does not hold the items
+	kinds.dups = on.dups
 	cfg.DefinitionKinds = kinds
 	cfg.Info = serverInfoFor(p.opts.store, store).keepingHistory(store, p.opts.history)
 	on.offerControl(&cfg, kit, p.opts.audit)

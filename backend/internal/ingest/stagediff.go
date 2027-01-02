@@ -46,6 +46,10 @@ const (
 type DiffStart struct {
 	Rows      int
 	ChunkRows int
+	// Keys are the identity keys of the types, by type number, whose values a merge keeps of the object it takes in, and Placeholders are the values that are none
+	// (ADR-0266 decision 10).
+	Keys         map[int][]KeptKey
+	Placeholders []string
 }
 
 // Validate checks what the step cannot begin without.

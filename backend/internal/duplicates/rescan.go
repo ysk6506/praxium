@@ -67,23 +67,25 @@ func (s *Scanner) rescanType(ctx context.Context, pc *pass, ot model.ObjectType,
 		last = id
 	}
 	const page = 1000
+	full := func() bool { return pc.res.Seen >= pc.opts.MaxObjects || s.now().Sub(started) >= pc.opts.MaxTime }
 	for {
 		rows, err := pc.snap.ScanObjects(ctx, last, page)
 		if err != nil {
 			return "", false, err
 		}
+		var ids []graph.ObjectID
 		for _, row := range rows {
 			last = row.ID
-			if row.SeqTo != 0 || row.TypeNo != ot.TypeNo {
-				continue
+			if row.SeqTo == 0 && row.TypeNo == ot.TypeNo {
+				ids = append(ids, row.ID)
 			}
-			if err := s.judgeObject(ctx, pc, row.ID); err != nil {
-				return "", false, err
-			}
-			pc.res.Seen++
-			if pc.res.Seen >= pc.opts.MaxObjects || s.now().Sub(started) >= pc.opts.MaxTime {
-				return last.String(), false, nil
-			}
+		}
+		at, err := s.judgeAll(ctx, pc, ids, full)
+		if err != nil {
+			return "", false, err
+		}
+		if !at.IsZero() {
+			return at.String(), false, nil
 		}
 		if len(rows) < page {
 			return "", true, nil

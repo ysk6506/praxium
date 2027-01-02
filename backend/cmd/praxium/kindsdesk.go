@@ -20,6 +20,8 @@ type kindsDesk struct {
 	d   deps
 	// items plans the documents of the sources and the mappings (their check needs the whole of the definitions); nil on a server that does not hold them.
 	items httpapi.DefinitionItems
+	// dups reads the representative records of the objects a decision is about; nil without PostgreSQL.
+	dups *dupDesk
 }
 
 var _ httpapi.DefinitionKinds = kindsDesk{}
@@ -92,6 +94,12 @@ func (k kindsDesk) plan(ctx context.Context, kind, name string, body json.RawMes
 		body = withDocumentType(body, name)
 	} else if filled, changed := withDocumentID(body, name); changed { // the id is the one in the path when the document leaves it out
 		body = filled
+	}
+	if kind == definitions.KindIdentityExceptions {
+		var err error
+		if body, err = k.withRecords(ctx, name, body); err != nil {
+			return httpapi.DefinitionPlan{}, err
+		}
 	}
 	if ps, _ := defkinds.CheckItem(kind, name, body); len(ps) > 0 {
 		return httpapi.DefinitionPlan{Name: name, Problems: docProblems(ps)}, nil

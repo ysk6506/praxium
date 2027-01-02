@@ -202,7 +202,7 @@ var problemParams = map[string][]string{
 	"conflict.idempotency_key_reused":        {"reason"},
 	"conflict.request_in_progress":           {},
 	"conflict.generation_changed":            {},
-	"conflict.state_not_allowed":             {"resource", "id", "reason", "message", "stage", "sources", "version", "item", "kind", "name", "current_etag", "item_id", "problems", "fix"},
+	"conflict.state_not_allowed":             {"resource", "id", "reason", "message", "stage", "sources", "version", "item", "kind", "name", "current_etag", "item_id", "problems", "fix", "revert_first"},
 	"conflict.ingest_run_open":               {"run_id", "reason", "retry_after_seconds"},
 	"conflict.ingest_config_error":           {"code", "message", "fix"},
 	"conflict.kg_schema_mismatch":            {"reason", "message"},

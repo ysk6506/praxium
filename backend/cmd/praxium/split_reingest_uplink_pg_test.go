@@ -129,8 +129,7 @@ func splDeviceSplitAfterServerSplit(t *testing.T, readWhileMerged, readBetween b
 	}
 	s.splRevert(t, idOld)
 	s.splAppliedOf(t, "NetworkDevice", "split", 2)
-	// the link of the server ends at the device that holds the key it names after the next read of its record (the split marks the record, and the records of the devices);
-	// until then it is at the device that held it
+	// the split computes the records again, so the link of the record of src_b ends right away at the device that holds the key it names, and the server of src_a has none
 	if got := s.splLinks(t, idS); got != "" {
 		t.Errorf("after the split of the device the server of src_a has the links %q, wanted none", got)
 	}

@@ -147,6 +147,6 @@ func (r *identRun) copyLabels(ctx context.Context, tx *sql.Tx) error {
 		st.Cur = hi
 		return nil
 	}
-	st.Turn, st.Unsettled, st.Phase, st.Cur = st.Turn+1, st.Skipped, phaseDecide, 0
+	st.Turn, st.Unsettled, st.Phase, st.Cur = st.Turn+1, st.Skipped, phaseConnect, 0
 	return r.analyze(ctx, tx, pgschema.TableCalcLabel)
 }

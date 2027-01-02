@@ -172,7 +172,7 @@ func (s *Store) DetachSource(ctx context.Context, kg graph.KGID, source string) 
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{pgschema.TableRecordRef, pgschema.TableRecordWait, pgschema.TableRecordProblem} {
+	for _, table := range []string{pgschema.TableRecordRef, pgschema.TableRecordWait, pgschema.TableRecordProblem, pgschema.TableRecordKey} {
 		if err := s.deleteInChunks(ctx, s.space(kgNo), srcNo, table); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@ status: active
 follows:
   - docs/design-docs/adr/0255-a-split-off-object-is-read-again-as-itself-and-a-split-gives-back-all-the-merge-moved.md
   - docs/design-docs/adr/0044-built-in-authentication-with-access-tokens.md
+  - docs/design-docs/adr/0265-merge-split-and-upgrade-end-with-the-kg-that-a-build-from-nothing-would-give-by-computing-the-affected-range-again.md
   - docs/design-docs/adr/0221-oidc-resource-server-sign-in-browser-origins-and-no-token-in-the-address.md
 covers:
   - backend/cmd/praxium/admin.go
@@ -593,36 +594,89 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 값은 `GET /v1/capabilities`의 `trial_ingests`에 한도로 올라와요.
 
-### 합친 객체를 되돌렸는데 분리가 거절될 때 (ADR-0255)
+### 중복 후보와 합친 객체의 값, 결정이 수집에 미치는 일 (ADR-0264)
 
-합친 두 객체는 되돌리기(`POST /v1/kgs/{kg}/identity-events/{event_id}:revert`)를 제안하고 승인하면 서버가 다시 둘로 나눠요. 합쳐져 있는 동안 소스가 키 값(시리얼 번호, 시스템 UUID 같은 것)을 바꿨으면 서버가 그 키를 어느 객체에 돌려줄지 스스로 정하지 못할 때가 있어요. 같은 소스의 두 레코드가 합쳐졌고, 어느 쪽 값이 그 키를 만들었는지 가릴 수 없는 경우예요. 서버는 짐작으로 나누지 않고 분리를 하지 않아요. 두 객체는 합쳐진 채로 남고 아무것도 바뀌지 않아요.
+**부모를 합치면 같은 키의 자식도 합쳐져요(ADR-0265).** 키가 부모를 갖는 객체(예: 서버 아래의 `Cpu`)는 부모가 중복 병합으로 합쳐지면 살아남은 부모 아래에서 같은 키로 다시 알아봐요. 두 부모 아래에 같은 키의 자식이 따로 있었으면 키 정의상 같은 것이므로 서버가 둘도 합쳐요. 식별 이력(`GET /v1/kgs/{kg}/identity-events`)에는 부모 병합에 따라 합쳐졌다는 `cause`(`parent_merge`)가 붙고, 부모를 분리하면 자식도 둘로 되돌아가요(그 분리 사건의 `cause`도 `parent_merge`예요). 부모가 합쳐져 있는 동안에는 그 자식 쌍만 따로 `different`로 정할 수 없어요. `409 conflict.state_not_allowed`(`reason`은 `parent_merged_first`)로 거절하고, `revert_first`에 먼저 되돌릴 부모 병합의 이벤트 id를 줘요. 부모를 먼저 분리한 다음 자식을 정하세요. 앞서 내려진 그런 결정은 `decision_contradicted`가 돼요.
 
-**무엇이 막혔는지 보기.** 후보 한 건을 읽으면(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`) `apply_state`가 `blocked`이고 `problems`에 `merge_refused`가 `key_origin_unclear`와 함께 있어요. 그 안의 `key_lines`가 정하지 못한 줄이에요. 줄마다 `line`(`kl-`로 시작하는 참조), `key`(키 이름, 예: `redfish_system_id`), `sides`(줄이 갈 수 있는 두 객체. 앞이 합쳐졌던 객체, 뒤가 남은 객체), `sources`(그 줄을 만든 소스)가 있어요. 키의 값은 나오지 않아요.
+**결정이 바뀌면 영향 범위를 레코드에서 다시 계산해요(ADR-0266).** 서버는 결정을 KG에 따로 써 넣지 않아요. 원본을 읽지 않는 실행(실행 목록의 `source_id`가 `praxium.decisions`, `trigger`가 `duplicate_decision`)을 한 번 돌려, 결정이 걸린 객체와 그에 딸린 것의 값, 식별자, 링크를 지금 레코드와 결정에서 계산해요. 그동안 후보의 `apply_state`는 `applying`이고, 읽기에는 앞의 값이 보일 수 있어요. 계산이 실패하면 서버가 간격을 늘려 가며 다시 하고 그동안은 `applying`이에요. 끝난 상태는 셋이에요. `applied`는 결정대로 된 것이고, `decision_contradicted`는 부모가 합쳐져 있거나 레코드가 그 결정과 어긋나는 것, `blocked`는 결정이 닫거나 나눠야 할 객체를 계산할 수 없는 것(예: 객체를 폐기하지 않는 피드의, 레코드가 없는 객체)이에요. 관계 개수 제한은 결정을 막지 않고 `applied`와 링크 문제로 남아요. `blocked`와 `decision_contradicted`는 후보의 `problems`에 위치(`object_frozen`, `no_place`, `records`, `parent_merged` 등)와 고치는 법(`fix:`)이 있고, `applied`에도 `check_records`(대표 레코드가 객체의 키를 하나도 주지 않아요, 확인하세요)나 `merge_value_differs`(합치면서 진 값)가 있을 수 있어요. 결정을 바꾸면 그 순간부터 앞 결정의 `applied`는 보이지 않아요. 키 값이 합쳐져 있는 동안 바뀌었어도 결정에 걸린 레코드는 결정을 따라가므로, 분리가 키 때문에 거절되지 않아요. 앞 릴리스의 `key_assignments`를 담은 되돌리기 요청이나 결정 행은 `422`로 거절해요.
 
-**누가 가질지 정하기.** 같은 되돌리기를 `key_assignments`와 함께 다시 제안해요.
+**수집이 합친 것도 되돌릴 수 있어요(ADR-0266).** 키가 이어서 합쳤든 `same` 결정이 이었든 식별 이력에 `merge`가 남으므로 `different`로 정하면 다시 나뉘어요. 옛 객체 ID로 읽으면 식별 이력의 마지막 병합(뒤에 분리나 되살림이 없는 것)을 따라가요.
 
-```json
-{"reason": "서버 둘은 다른 장비다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+**식별 이력에는 원인이 적혀요(ADR-0266).** 병합·분리 사건마다 왜 생겼는지 적혀요. 읽는 법은 아래의 [식별 이력 읽기](#식별-이력-읽기-adr-0266)에 있어요.
+
+**결정의 계산은 KG의 줄에서 자기 차례를 가져요.** 소스의 실행 자리를 빌리지 않으므로 모든 소스에 끝나지 않은 실행이 있어도 그 KG에 쓰는 순서가 되면 돌아요. 그 전에 계산하는 수집 실행이 있으면 그 실행이 함께 계산하므로 `applying`이 계속 남지 않아요.
+
+**부모 객체의 레코드가 모두 없어지면 그 아래의 하위 개체도 닫혀요.** 예를 들어 서버 레코드가 모두 없어지면 그 서버를 키에 둔 프로세서 객체도 링크, 식별자와 함께 닫혀요. 서버 레코드가 돌아오면 같은 객체가 되살아나요.
+
+결정 적용은 중복 후보를 찾는 스캔과 따로 돌아요. 객체가 많은 KG에서 스캔이 돌고 있어도 결정은 그 끝을 기다리지 않아요.
+
+**다툼 키가 생긴 객체는 중복 후보로 올라와요(ADR-0266).** 시리얼 번호처럼 같은 방식의 강한 키가 서로 다른 두 객체가 UUID나 관리 컨트롤러 주소 하나를 함께 주장하면, 그 값은 어느 쪽에도 붙지 않고 레코드에 `identity_conflict`가 남아요. 스캔은 두 객체를 후보로 올리고 근거에 `disputed_key`와 다툰 키 이름을 적어요(값은 싣지 않아요). 다른 장비면 `different`로 정해 두세요. 같은 장비면 `same`으로 정하세요. 두 객체가 하나가 되고, 합친 객체가 다툼 값을 갖고, 그 값만 주던 레코드도 그 객체에 붙고, `identity_conflict`는 없어져요. 시리얼이 둘인 것은 후보의 `problems`에 `merge_value_differs`로 남아요. 합치기를 되돌리면 다시 다툼이 돼요. `different`로 정한 두 객체가 UUID나 관리 컨트롤러 주소를 함께 주면 그 값은 계속 누구의 것도 아니에요. 두 객체의 식별자에 나오지 않고, 그 값만 주는 레코드는 `identity_conflict`로 미해결에 남아요. 새 KG처럼 두 객체였던 적 없이 처음부터 하나로 만들어진 경우에는 비교할 앞의 두 객체가 없어서, `merge_value_differs`의 위치가 속성이 아니라 값이 둘인 강한 키의 이름(`manufacturer+serial_number`처럼)이에요. 이 알림은 객체마다 한 번이라 `same` 결정이 여럿 이어져도 그 가운데 한 후보에만 남고, 값이 하나가 되면 다음 실행에서 없어져요. 한 값을 20개보다 많은 객체가 주장하면 후보는 올라오지 않고 `identity_conflict`만 남아요(자리표시 값처럼 근거가 되지 않는 값이에요). 결정 대신 소스의 값을 고쳐 다툼이 없어지면 후보는 `stale`이 돼요.
+
+**중복 결정은 다음 실행을 `definitions_changed`로 멈추지 않아요.** 안전장치 `definitions_changed`는 소스의 정의 세트(소스, 매핑, 순위, 같은 타입을 쓰는 다른 소스의 정의)가 바뀌었을 때만 서요. 사람이 합친다(`same`)나 다르다(`different`)를 정한 것은 정의 세트에 들어가지 않으므로(ADR-0242 결정 3) 합치기와 분리 뒤에도 다음 실행은 그대로 적용돼요. 실행이 `definitions_changed`로 멈췄다면 `guard`의 이유 코드를 보고 다음 둘 중 어느 것인지 확인하세요. 둘 다 승인(`accept`) 한 번이면 이어지고 한 번만 서요.
+
+- **같은 타입을 쓰는 둘째 소스를 처음 수집했을 때.** 첫 소스의 정의 세트가 그 소스의 정의를 품기 때문에(ADR-0235 결정 4) 첫 소스의 다음 실행이 한 번 멈춰요. 이때 합치기 제안이 같이 있었을 뿐 합치기가 이유가 아니에요.
+- **결정과 함께 소스나 매핑이 바뀌었을 때.** 제안 하나에 결정과 정의 변경(순위 포함)이 같이 들어 있으면 정의 변경 때문에 서요.
+
+**합친 객체의 값은 하나의 순서로 정해져요.** 합친 뒤에는 두 객체에 값을 주던 소스들이 한 객체에 값을 주는 셈이므로 여러 소스의 값을 고르는 규칙(ADR-0148)을 그대로 써요. 속성의 `rank`가 낮은 값, 같으면 소스의 `rank`가 낮은 소스의 값, 같으면 소스 id가 앞선 소스의 값이 남아요. 같은 소스의 두 레코드끼리는 나중에 연 레코드가 앞서요(서버가 소스를 다시 읽을 때 쓰는 순서와 같고, 병합과 분리의 값도 이 계산으로 정해요). 진 값은 문제 목록에 `merge_value_differs`(속성 위치와 등급만이고 값은 아니에요)로 올라와요. 객체가 보여 주는 이름도 이긴 이름 값이고, 남는 객체로 어느 쪽을 골랐든 같아요. 그래서 같은 소스, 같은 정의, 같은 결정이면 병합 직후와 그 뒤의 모든 실행이 같은 값을 보여 줘요. 값이 바뀌는 것은 입력이 바뀔 때뿐이에요. 정의에서 `rank`를 바꾸면 이긴 소스가 바뀔 수 있고(그 변경은 새 정의 세트라서 소스마다 다음 실행이 `definitions_changed`로 한 번 멈춰요), 소스가 다른 값을 주면 그 값이 규칙대로 이기거나 져요.
+
+**합친 뒤 소스 하나만 다시 읽어도 다른 소스가 준 값은 남아요.** 합친 객체의 값은 합친 직후에도, 한쪽 소스만 다시 읽은 실행 뒤에도 같은 순서(위)로 두 소스의 지금 레코드 전부에서 정해져요. 예를 들어 소스 A의 서버(제조사, 시리얼 번호가 있음)와 소스 B의 서버를 합친 뒤 B만 다시 읽어도 제조사와 시리얼 번호가 그대로예요. 합치기를 되돌리면(분리) 각 객체가 제 레코드의 값으로 돌아가요. 남겨야 하는 객체(객체를 폐기하지 않는 피드의 것)인데 분리로 레코드가 모두 빠지면 값과 식별자는 지우고 이름만 남겨요. 합친 부모의 자식(다른 소스의 `Cpu` 등)도 한쪽 소스를 다시 읽은 실행 뒤에 부모를 잃지 않아요.
+
+**중복 결정은 서버의 모든 KG에 적용돼요.** 사람이 정한 같다/다르다는 KG가 아니라 서버의 정의(`identity_exceptions`)에 적히고 서버가 KG마다 맞춰요(ADR-0242 결정 4). 객체의 ID는 타입과 키의 내용으로 정해져서 같은 서버에서 같은 키로 만든 객체는 KG가 달라도 ID가 같아요. 그래서 시험 KG에서 정한 합치기는 같은 쌍이 있는 주 KG에도 적용돼요. 시험 KG에서 이것저것 정해 보기 전에 알아 두세요.
+
+**실행 보고의 `waiting`은 그 실행의 소스의 줄만 세요(ADR-0265).** 아직 수집하지 않은 소스가 만들 부모를 기다리는 줄은 문제가 아니라 `waiting`으로 보여요. 같은 소스를 기다리는 다른 소스의 줄은 그 소스의 실행 보고에 있어요. KG 전체에서 지금 기다리는 줄 수는 `GET /v1/kgs/{kg}/health`의 `meta.summary.waiting`에서 봐요. 식은 [수집 정의 안내서](ingest-definitions.md)의 실행 보고 설명에 있어요.
+
+### 결정이 지켜지지 않을 때
+
+후보의 `apply_state`가 `decision_contradicted`이면 결정대로 계산할 수 없는 것이에요. 예를 들어 부모가 합쳐져 한 객체인 자식 둘을 `different`로 정한 경우예요. 부모 병합을 먼저 되돌리거나 결정을 거둬요. 관계 개수 제한(예: 서버 하나가 랙 두 곳)은 결정을 막지 않고 링크 문제로만 알려요. 틀린 링크를 소스에서 고치거나 `different`로 정해요. `applying`이 오래 남으면 KG의 최근 실행 가운데 `trigger`가 `duplicate_decision`인 실행이 왜 끝나지 못했는지 보세요. 서버가 간격을 늘려 가며 다시 시도해요.
+
+### 식별 이력 읽기 (ADR-0266)
+
+어느 레코드가 한 객체인지는 지금 레코드와 사람의 결정으로 정해요. 그래서 객체는 사람이 정하지 않아도 합쳐지거나 나뉠 수 있어요.
+
+- 한 레코드가 두 객체의 키를 함께 주면 두 객체를 합쳐요. 그런 레코드가 없어지거나 키가 바뀌면 다시 나뉠 수 있어요.
+- 두 객체가 같은 방식의 강한 키(제조사와 일련번호처럼)를 서로 다른 값으로 가지면 합치지 않아요. 둘이 함께 주장하는 키는 어느 쪽에도 주지 않고 레코드의 문제 `identity_conflict`로 알려요.
+- 사람이 `different`로 정한 두 객체는 레코드가 이어도 합치지 않아요.
+
+결정을 저장할 때 서로 모순되면 `422`로 거절해요. 응답의 문제에 코드와 고치는 법이 있어요. `identity_exceptions.row.already_same`은 다른 결정으로 이미 한 객체라 정할 것이 없다는 뜻, `identity_exceptions.row.merged_twice`는 이미 다른 객체에 흡수된 객체를 또 흡수시킨다는 뜻, `identity_exceptions.row.contradiction`은 `same` 결정들로 한 객체가 된 둘을 `different`로 정한다는 뜻이에요.
+
+**무엇이 어디에 남나.** 감사 로그는 사람의 결정을 남겨요. 결정이나 리버트를 제출하면 `duplicate_decision_proposed`, 서버가 그 결정을 적용하면 `duplicate_decision_applied`예요. 객체가 실제로 합쳐지고 나뉜 일은 식별 이력에 남아요. 레코드 때문에 합쳐진 것은 사람이 한 일이 아니라서 감사 로그에 없고 식별 이력에서 찾아요.
+
+식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 레코드가 모두 다른 객체로 옮겨 가서 객체가 비면 객체를 폐기하지 않는 피드여도 닫혀요. 옮겨 간 객체가 하나면 `merge`(`cause: redirect`)가 남아 옛 ID로 읽어도 그 객체가 나오고, 둘 이상이면 옮겨 간 객체마다 `split`이 남으며 `into`가 닫힌 옛 객체예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
+
+병합·분리 사건의 `cause`는 다음 가운데 하나예요.
+
+| `cause` | 뜻 |
+|---|---|
+| `record` | 레코드가 두 객체의 키를 함께 주어 합쳐졌거나, 더는 주지 않아 나뉘었어요 |
+| `decision` | 사람의 결정(같다, 다르다)으로 합쳐지거나 나뉘었어요. 결정을 만들거나 바꾸거나 회수한 것이 닿은 일이면 레코드도 함께 바뀌었어도 이 값이에요 |
+| `parent_merge` | 부모가 합쳐지거나 나뉘어서 키가 같은 자식도 따라 합쳐지거나 나뉘었어요 |
+| `redirect` | 분리한 뒤 흡수됐던 ID 대신 다른 ID를 쓰게 되거나, 객체의 레코드가 모두 다른 한 객체로 옮겨 가서(예: 키 값이 고쳐짐) 객체가 닫혀, 옛 ID로 읽어도 지금 객체로 답하도록 남긴 안내예요. 되돌릴 수 없어요(`revertible: false`) |
+| `upgrade` | 업그레이드 뒤의 첫 계산이 앞 릴리스와 다르게 합치거나 나눴어요 |
+
+`revive` 사건과 원인을 적기 전에 저장한 사건에는 `cause`가 없어요. 이 값은 늘어날 수 있으니 모르는 값은 그대로 두세요.
+
+병합 사건의 `absorbed_keys`는 흡수된 객체가 갖고 있던 식별 키예요. 항목은 `scheme`(식별자 방식, 또는 키를 이루는 속성을 `+`로 이은 것)과 `value`(속성이 여럿이면 U+001F 문자로 이은 값)예요. 값은 레코드가 준 키 값을 정규화한 형식이라(MAC 주소는 구분 기호 없는 소문자), 키 속성을 객체 속성으로 두지 않은 매핑에서도 남아요. 이 사건을 되돌릴 때 흡수된 객체에서 읽을 키가 없으면 여기 저장한 강한 키를 결정에 적어요. 분리, 되살림, 키를 저장하기 전의 사건에는 없어요.
+
+`filter[cause][equals]`나 `filter[cause][in]`(쉼표로 나열)으로 거를 수 있어요. `cause`가 없는 사건은 어느 값에도 걸리지 않아요. 아래의 주소, 객체 ID, 값은 지어낸 것이에요.
+
+```bash
+# 레코드가 합친 것만
+curl -sS -g -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/kgs/main/identity-events?filter[cause][equals]=record"
+# 사람의 결정과, 부모를 따라 일어난 것
+curl -sS -g -H "Authorization: Bearer $TOKEN" "https://praxium.example.test/v1/kgs/main/identity-events?filter[cause][in]=decision,parent_merge"
 ```
 
-`keeps`는 `sides`의 둘 중 하나예요. 합쳐졌던 객체를 고르면 그 줄이 그 객체로 돌아가고, 남은 객체를 고르면 줄이 거기 남아요. 줄을 정하려면 그 키 값을 만든 소스의 레코드가 어느 객체의 것인지 보세요(객체의 값마다 `source_ref`가 있어요). 서버가 못 가른 줄(`owner`가 null)은 하나도 빠뜨리지 않고 정해야 하고, 가른 줄도 원하면 정할 수 있어요. 한 줄은 한 번만, 이 합치기의 줄만 넣을 수 있어요. 어긋나면 `422 invalid_input.field`(`field`가 `key_assignments`)로 거절하고 지금 정해야 하는 줄의 목록을 함께 줘요. 이 제안도 다른 되돌리기와 같은 위험 등급이고 같은 승인을 거쳐요. 병합되면 서버가 나누고, 이어서 두 소스를 다시 읽으면 객체가 섞이지 않아요.
-
-**후보 목록에서 보기.** 후보 목록(`GET /v1/kgs/{kg}/duplicate-candidates`)의 항목에도 `apply_state`와 `problems`(코드와 위치)가 있어서 막힌 분리를 목록에서 바로 찾아요. 줄의 목록(`key_lines`)은 후보 한 건을 읽을 때만 나와요. 줄을 정하지 않고 같은 되돌리기를 다시 요청하면 `200`(바뀐 것 없음)이 아니라 같은 `422`와 줄의 목록을 받아요.
-
-**합친 쌍의 모든 줄 보기.** 합쳐진 쌍의 후보 한 건(`GET /v1/kgs/{kg}/duplicate-candidates/{candidate_id}`)이나 합치기 이벤트 한 건(`GET /v1/kgs/{kg}/identity-events/{event_id}`)을 읽으면 `key_lines`에 합치기에 걸린 모든 줄이 나와요. 줄마다 `line`(참조), `key`(키 이름), `sources`, 그리고 분리하면 그 줄을 갖게 될 객체 `owner`가 있어요. 서버가 가를 수 없는 줄은 `owner`가 null이에요. 키의 값은 나오지 않아요. `owner`가 null인 줄은 꼭 정해야 하고, 다른 줄은 정하지 않으면 `owner`를 따라요. 정하면 어느 줄이든 `owner`를 덮어써요.
-
-**잘못 정했을 때 바로잡기.** 줄을 틀린 객체에 줘도 자료가 사라지지 않아요. 소스를 다시 읽으면 레코드가 모두 객체에 이어지고, 실행 보고에 `identity_conflict`(레코드의 키가 두 객체에 걸림)와 `source_conflict`(값이 겹침)가 나올 뿐이에요. 소스를 바꿀 필요 없이 다음 순서로 바로잡아요.
-
-1. 두 객체를 다시 같다로 정해요(`POST /v1/kgs/{kg}/duplicate-candidates/{candidate_id}:propose`로 `same` 제안, 승인, 병합). 레코드의 키가 한 객체로 모이고 충돌이 풀려요.
-2. 합친 쌍의 후보를 읽고 `key_lines`에서 틀리게 준 줄을 찾아요. 줄의 참조는 처음 정했을 때와 같아요.
-3. 그 합치기의 되돌리기를 `key_assignments`와 함께 제안해요. **이 단계에서 `key_assignments`를 꼭 줘야 해요.** 다시 합친 뒤에는 모든 줄에 주인(`owner`)이 있어서 `key_assignments` 없이 되돌려도 서버가 받아들이고, 그러면 틀리게 정했던 주인이 그대로 되풀이돼요. 요청은 이렇게 보내요(`reason`은 필수이고, `line`과 `keeps`는 위에서 읽은 줄의 참조와 맞는 객체의 ID예요).
-
 ```json
-POST /v1/kgs/{kg}/identity-events/{event_id}:revert
-{"reason": "줄을 잘못 정해서 바로잡는다", "key_assignments": [{"line": "kl-0123456789abcdef", "keeps": "obj_..."}]}
+{ "event_id": "ie-4-0", "kind": "merge", "change_seq": 4, "object_type": "PhysicalServer",
+  "retired": { "object_id": "obj_fedcba9876543210fedcba9876543210", "display_name": "srv-1.example.test" },
+  "into": { "object_id": "obj_0123456789abcdef0123456789abcdef", "display_name": "Server SN-1" },
+  "links_moved": 1, "revertible": true, "cause": "record",
+  "absorbed_keys": [ { "scheme": "is.bmc_mac", "value": "02005e100001" } ] }
 ```
 
-   승인해 병합하면 서버가 나누고 줄이 맞는 객체로 가요. 두 소스를 다시 읽으면 충돌 없이 각자 자기 레코드의 값을 가져요.
+**리버트.** 잘못 합쳐진 것은 그 `merge` 사건에 `POST .../identity-events/{event_id}:revert`를 보내요. 두 객체를 `different`로 정하는 제안이 생기고, 승인하면 레코드에서 다시 계산해요. 식별 이력은 되감지 않고 분리 사건이 새로 남아요.
+
+**되돌려도 한쪽이 돌아오지 않는 경우.** 두 객체를 이어 주던 레코드는 분리한 뒤 한쪽에만 남아요. 다른 쪽에 남길 레코드가 그 이어 주던 레코드뿐이었다면 그쪽 객체는 되살아나지 않아요. 그쪽의 키만 주는 레코드가 들어오면(이어 주던 레코드가 그렇게 바뀌어 다시 오거나, 다른 레코드가 오면) 되살아나요.
 
 ### 수집 실행을 화면에서 하기 (ADR-0140)
 

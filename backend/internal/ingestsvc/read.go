@@ -107,6 +107,8 @@ type Run struct {
 	Waiting *ingest.RunWait
 	// Warnings are what went wrong or was left out after the run ended and did not change how it ended (the copy into FalkorDB), as the record of the run keeps them (ingest.RunWarningKeeper).
 	Warnings []Warning
+	// Upgrade is what the run did when it was the first computation of an upgraded KG (ADR-0266 decision 6); nil for every other run.
+	Upgrade *ingest.SettleUpgrade
 }
 
 // Warning is one of the warnings of a run: its code, the dataset it is about (empty for the run), and the code and the words of its cause. Only a caller who
@@ -253,7 +255,7 @@ func (s *Service) view(r ingest.RunRecord) Run {
 	return Run{ID: r.No, KG: kgText(r.KG), Source: r.Source, Kind: r.Kind, Trigger: r.Trigger, ApplyMode: r.ApplyMode, ApplyReason: r.Totals.ApplyReason, TriggerRef: r.Totals.TriggerRef, Stage: string(r.Stage),
 		StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt, End: End{Class: string(r.EndClass), Code: r.EndCode, Reason: r.EndReason, Cause: r.EndCause},
 		Accept: r.Accept, CancelAskedAt: r.CancelAskedAt, Report: ingest.RunReportOf(r.Totals, s.cfg.Registry), Guard: r.Totals.Guard, Times: ingest.ReportTimes(r.Totals.Times),
-		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}, Warnings: warningsFrom(r.Totals.Warnings)}
+		Definitions: Definitions{No: r.SetNo, Hash: r.SetHash}, Review: Review{Round: r.Totals.Review.Round, Changed: r.Totals.Review.Changed}, Warnings: warningsFrom(r.Totals.Warnings), Upgrade: r.Totals.Upgrade}
 }
 
 func kgText(id graph.KGID) string { return id.String() }

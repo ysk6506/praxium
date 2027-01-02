@@ -28,9 +28,9 @@ func idnfLabelRows(s *rdfSetup, t *testing.T) int {
 
 // [REQ-959]
 func TestIdnGoReadsAndWritesTheEndOfASearchOnlyWhereTheRunIsAtItAndEachReadExtendsTheLeaseOfTheAttemptThatHoldsIt(t *testing.T) {
-	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 	l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
-	if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: idnServers(idnShuffled(300, 11)...), Plan: s.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
+	if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: idnChainServers(idnShuffled(300, 11)...), Plan: s.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ingest.RunRawDiff(s.e.ctx, s.e.st, l, s.rdfStart(rdfT0, 100)); err != nil {
@@ -155,27 +155,73 @@ func idnfAmbiguous(t *testing.T, second ...string) (ingest.IdentifyCounts, map[s
 	return counts, bound, conflicts
 }
 
-// [REQ-882] [REQ-642]
+// [REQ-882] [REQ-642] [REQ-2057]
 func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeyThePairsOfTwoObjectsHaveIsNotBoundToEitherAndIsAConflict(t *testing.T) {
-	// Q is A (its serial), R is B (its serial), and P has a new serial and the uuid PH that Q and R have: the key PH is of two objects
-	counts, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,sn2,Zorvane,PH", "P,snP,Zorvane,PH")
+	// Q is A (its serial), R is B (its serial), and P has a new serial and the uuid PH that Q and R have: three serial numbers are three things, so the uuid is nobody's
+	// and all three are told (ADR-0266 decision 2.4). This keeps, key by key, what REQ-882 asked: a key two objects claim says nothing of either
+	_, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,sn2,Zorvane,PH", "P,snP,Zorvane,PH")
 	if bound["Q"] == "" || bound["R"] == "" || bound["Q"] == bound["R"] {
 		t.Fatalf("Q and R are %q and %q", bound["Q"], bound["R"])
 	}
-	if bound["P"] != "" || counts.Unresolved != 1 || !conflicts["P"] {
-		t.Errorf("P is %q (%+v, conflicts %v): a key of two objects tells none", bound["P"], counts, conflicts)
+	if bound["P"] == "" || bound["P"] == bound["Q"] || bound["P"] == bound["R"] || !conflicts["P"] || !conflicts["Q"] || !conflicts["R"] {
+		t.Errorf("P is %q (Q %q, R %q, conflicts %v): want the object of its own serial, and the three told", bound["P"], bound["Q"], bound["R"], conflicts)
 	}
 }
 
-// [REQ-882]
+// [REQ-882] [REQ-2057]
 func TestIdnARecordOfAGroupOfSeveralObjectsWhoseKeysAreEachOfOneObjectButOfTwoIsNotBoundToEither(t *testing.T) {
-	// Q is A (its serial) and R is B (its uuid); P shares its serial with R and its uuid PH with Q: each key is of one object, and the two
-	// are two
-	counts, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,snP,Zorvane,u2", "P,snP,Zorvane,PH")
+	// Q is A (its serial), R has the serial snP, and P shares its serial with R and its uuid PH with Q: the two serial numbers are two things, so the uuid is nobody's, P is
+	// the object of its serial, R's, and Q, P and R (of P's object) are told (ADR-0266 decision 2.4). This keeps, key by key, what REQ-882 asked: a key two objects claim
+	// says nothing of either
+	_, bound, conflicts := idnfAmbiguous(t, "Q,sn1,Zorvane,PH", "R,snP,Zorvane,u2", "P,snP,Zorvane,PH")
 	if bound["Q"] == "" || bound["R"] == "" || bound["Q"] == bound["R"] {
 		t.Fatalf("Q and R are %q and %q", bound["Q"], bound["R"])
 	}
-	if bound["P"] != "" || counts.Unresolved != 1 || !conflicts["P"] {
-		t.Errorf("P is %q (%+v, conflicts %v): keys of two objects tell none", bound["P"], counts, conflicts)
+	if bound["P"] != bound["R"] || !conflicts["P"] || !conflicts["Q"] || !conflicts["R"] {
+		t.Errorf("P is %q (Q %q, R %q, conflicts %v): want the object of its serial, and the three told", bound["P"], bound["Q"], bound["R"], conflicts)
+	}
+}
+
+// [REQ-2057]
+func TestIdnARecordWhoseOnlyKeyIsNobodysIsLeftAndTheLineOfTheKeyIsTakenAway(t *testing.T) {
+	// B and X are one object by the uuid u2; then D claims u2 with another serial number: u2 is nobody's (ADR-0266 decision 2.4), X has no key left and is unresolved, B
+	// and D are objects by their serial numbers, the three are told and no line of u2 stays
+	s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	first := []string{"B,sn2,Zorvane,u2", "X,,Zorvane,u2"}
+	l1, _ := idnPipelineWith(s, t, idnServers(first...), rdfT0, 3, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l1)
+	lines := func() int {
+		return s.e.count(t, idnfKG(`SELECT count(*) FROM KG.object_key`, s.ref.KGNo))
+	}
+	if lines() != 2 {
+		t.Fatalf("%d lines after the first run", lines())
+	}
+	l2, counts := idnPipelineWith(s, t, idnServers(append(first, "D,snD,Zorvane,u2")...), rdfT0.Add(time.Hour), 4, 0, 0, 0, 0)
+	told := s.e.text(t, idnfKG(`SELECT string_agg(DISTINCT c.key, ' ' ORDER BY c.key) FROM KG.calc_problem p JOIN KG.calc_record c ON c.rid = p.rid WHERE p.kind = 'identity_conflict'`, s.ref.KGNo))
+	left := s.e.text(t, idnfKG(`SELECT coalesce(string_agg(c.key, ' '), '') FROM KG.calc_ref r JOIN KG.calc_record c ON c.rid = r.rid WHERE r.role = 1 AND r.target_no IS NULL`, s.ref.KGNo))
+	if told != "B D X" || left != "X" {
+		t.Errorf("told %q, left %q: %+v", told, left, counts)
+	}
+	idnApply(s, t)
+	if lines() != 2 {
+		t.Errorf("%d lines: want the two serial numbers and no uuid", lines())
+	}
+	// the next run reads X again, which is unresolved: D still claims u2, so B and D are read with it and X stays unresolved
+	s.rdfSettle(t, l2)
+	claimed := []string{first[0], first[1], "D,snD,Zorvane,u2"}
+	l3, again := idnPipelineWith(s, t, idnServers(claimed...), rdfT0.Add(2*time.Hour), 4, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l3)
+	if lines() != 2 || again.Unresolved != 1 {
+		t.Errorf("with D still claiming u2: %d lines, %+v", lines(), again)
+	}
+	// D gives u2 no more: B and X, which are read for the key D gave, are one object with it
+	l4, _ := idnPipelineWith(s, t, idnServers(first[0], first[1], "D,snD,Zorvane,uD"), rdfT0.Add(3*time.Hour), 4, 0, 0, 0, 0)
+	bs := idnBounds(s, t)
+	idnApply(s, t)
+	s.rdfSettle(t, l4)
+	if lines() != 4 || idnRefOf(bs, "ds_s", "B") == "" || idnRefOf(bs, "ds_s", "X") != idnRefOf(bs, "ds_s", "B") {
+		t.Errorf("after D let go of u2: %d lines, B %q and X %q", lines(), idnRefOf(bs, "ds_s", "B"), idnRefOf(bs, "ds_s", "X"))
 	}
 }

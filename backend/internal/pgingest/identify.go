@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,13 +26,21 @@ const (
 	phaseSeed    = "seed"    // the records whose references are not solved join the records of the run
 	phaseKeys    = "keys"    // the keys, ends and claims of the rows received go to the computation
 	phaseRebuild = "rebuild" // Go makes the keys of the records that have none from their cells
+	phaseWait    = "wait"    // a round of a run that may move records: the objects that have a record of the run to bind (identify_parents.go)
 	phaseSlot    = "slot"    // a round: the keys whose parents are found
+	phaseConnect = "connect" // a round: the joins of two things that are refused
 	phaseKLabels = "klabels" // a round: the label of each key at a turn of the search for the groups
 	phaseLabels  = "labels"  // a round: the groups of records that share a key
 	phaseSettle  = "settle"  // a round: Go ends the search for the groups that its turns did not end
 	phaseCopy    = "copy"    // a round: the labels of the groups that were whole go to the turn Go wrote
+	phaseGroup   = "group"   // a round: the groups with their keys and records, and the questions about the keys that have a parent
+	phaseAsk     = "ask"     // a round: the ids those keys make, from Go
+	phaseRefs    = "refs"    // a round: the ids of those keys, and what the decisions say of the groups
+	phaseCand    = "cand"    // a round: the objects each group could be (ADR-0266 decision 3)
+	phaseRank    = "rank"    // a round: the groups are given their ids, one rank of candidates after another, over every group
+	phaseFresh   = "fresh"   // a round: the groups that have no candidate are given the id of a key
 	phaseDecide  = "decide"  // a round: the object of every group
-	phaseAsk     = "ask"     // a round: the ids of the new objects that have a parent, from Go
+	phaseMoved   = "moved"   // after a round that moved records of a parent: what stands under the parents it moved joins the run (identify_parents.go)
 	phaseLookup  = "lookup"  // the records that only find an object
 	phaseClaims  = "claims"  // the identifiers the objects are said to have
 	phaseFinish  = "finish"  // what is left, the references and the objects of the run
@@ -42,6 +49,12 @@ const (
 
 // phaseSeedAll comes after phaseSeed in the identification of everything: every open record joins the records of the run (ADR-0130).
 const phaseSeedAll = "seed_all"
+
+// phasePlaces comes after the keys in a run that has decisions: the objects of the decisions are found (ADR-0266 decision 4, identify_places.go).
+const phasePlaces = "places"
+
+// phaseGone comes after the keys: what stands on the objects the records of the run moved away from joins the records of the run (ADR-0265, identify_gone.go).
+const phaseGone = "gone"
 
 // identState is the place of the identification and what it counts, kept under "identify" in the counts of the run.
 type identState struct {
@@ -60,15 +73,38 @@ type identState struct {
 	Waiting []ingest.WaitingRef   `json:"waiting_refs,omitempty"`
 	Reread  map[string]int        `json:"reread,omitempty"`
 	Feeds   []ingest.IdentifyFeed `json:"feeds"`
-	// Exceptions are the decisions of people about pairs of objects (ingest.IdentifyStart.Exceptions).
+	// KeptSources are the sources of Feeds whose plan was not given, and Kept counts the records of the run that take part with the copy of their keys (identify_kept.go).
+	KeptSources []int64 `json:"kept_sources,omitempty"`
+	Kept        int     `json:"kept,omitempty"`
+	// Exceptions are the decisions of people about pairs of objects (ingest.IdentifyStart.Exceptions), the keys of their edges, and Decisions their rows.
 	Exceptions []identException `json:"exceptions,omitempty"`
-	Schemes    map[string]int   `json:"schemes"`
-	Size       int              `json:"size"`
-	Pages      int              `json:"pages"`
-	Rounds     int              `json:"rounds"`
-	Turns      int              `json:"turns"`
-	Datasets   []identDataset   `json:"datasets"`
-	Phase      string           `json:"phase"`
+	Decisions  []identRow       `json:"decisions,omitempty"`
+	// Told says the run keeps the results of the decisions of its KG (ingest.IdentifyStart.DecisionsKnown), read from the set DecisionSet: Due are the pairs whose
+	// rows the KG was not computed under, Withdrawn the pairs no row decides any more, Stuck the pairs the KG last told as contradicted, and Against the pairs of the
+	// decisions the data contradicts. Apart are the pairs of the decisions of different by their numbers (DecisionApart.Row).
+	Told        bool        `json:"told,omitempty"`
+	DecisionSet int64       `json:"decision_set,omitempty"`
+	Due         [][2]string `json:"due,omitempty"`
+	Withdrawn   [][2]string `json:"withdrawn,omitempty"`
+	Against     [][2]string `json:"against,omitempty"`
+	Stuck       [][2]string `json:"stuck,omitempty"`
+	Apart       [][2]string `json:"apart,omitempty"`
+	// NoPlace are the pairs of the rows with an object this KG has nothing of, Check the ones whose representative records give none of the keys of their object, and
+	// Differs the values the two objects of a decision of same have differently before they are one (identify_report.go). PropertyNames names those values.
+	NoPlace       [][2]string       `json:"no_place,omitempty"`
+	Check         [][2]string       `json:"check,omitempty"`
+	Differs       []identDiffer     `json:"differs,omitempty"`
+	PropertyNames map[string]string `json:"property_names,omitempty"`
+	// Places are the rows of calc_place (identify_places.go), and Rank the rank of candidates the round gives ids from.
+	Places   int            `json:"places,omitempty"`
+	Rank     int            `json:"rank,omitempty"`
+	Schemes  map[string]int `json:"schemes"`
+	Size     int            `json:"size"`
+	Pages    int            `json:"pages"`
+	Rounds   int            `json:"rounds"`
+	Turns    int            `json:"turns"`
+	Datasets []identDataset `json:"datasets"`
+	Phase    string         `json:"phase"`
 	// Cur and Cur2 and CurKey are the place in the range the phase goes through: the last record, page or group done.
 	Cur    int64  `json:"cur"`
 	Cur2   int64  `json:"cur2"`
@@ -85,9 +121,21 @@ type identState struct {
 	// key with them (ADR-0116). It is set once, so every unit of a later round sees the same.
 	LeftRound int `json:"left_round"`
 	// Skipped says that Go did not end the search for the groups of the round because they were more than it holds.
-	Skipped bool                  `json:"skipped"`
-	AskLeft int                   `json:"ask_left"`
-	Counts  ingest.IdentifyCounts `json:"counts"`
+	Skipped bool `json:"skipped"`
+	AskLeft int  `json:"ask_left"`
+	// Marked says that the marking of the objects the records moved away from is done, and Lost is how many there are (identify_gone.go).
+	Marked bool `json:"marked,omitempty"`
+	Lost   int  `json:"lost,omitempty"`
+	// identParents is what the rounds keep of parents that move, and identUnclaimed of the claims of identifiers that the values that are nobody's take away.
+	identParents
+	identUnclaimed
+	// Wide is the last record the records that share a key have been looked for from (identify_widen.go), and Widened how many were added.
+	Wide    int64 `json:"wide,omitempty"`
+	Widened int   `json:"widened,omitempty"`
+	// Stored says whether the KG keeps anything a range could reach, and Measured that the marks of the range were measured (identify_scope.go).
+	Stored   int                   `json:"stored,omitempty"`
+	Measured bool                  `json:"measured,omitempty"`
+	Counts   ingest.IdentifyCounts `json:"counts"`
 }
 
 type identDataset struct {
@@ -115,6 +163,8 @@ type identRun struct {
 	runNo int64
 	st    *identState
 	seen  identObserver
+	// followed is Store.identFollowed.
+	followed identFollowed
 	// legacy reads every reference that is not solved (expHook.Legacy).
 	legacy bool
 }
@@ -126,7 +176,7 @@ func (r *identRun) t(table string) string { return r.sp.Ref(table) }
 // the keys of the model, for the feeds of every source whose plan was given (a feed is by the source and its number).
 func (r *identRun) feedSQL() string {
 	var srcs, nos, creates, retires, names, ks, kf, ko, km []string
-	var cs, cf, co, cb, cl []string
+	var cs, cf, co, cb, cl, kg []string
 	feeds := append([]ingest.IdentifyFeed(nil), r.st.Feeds...)
 	sort.Slice(feeds, func(i, j int) bool {
 		if feeds[i].SrcNo != feeds[j].SrcNo {
@@ -139,7 +189,7 @@ func (r *identRun) feedSQL() string {
 		names, retires = append(names, strconv.Itoa(f.NameCol)), append(retires, strconv.FormatBool(f.Retires))
 		for _, k := range f.Keys {
 			ks, kf = append(ks, strconv.FormatInt(f.SrcNo, 10)), append(kf, strconv.Itoa(f.Feed))
-			ko, km = append(ko, strconv.Itoa(k.Ord)), append(km, strconv.Itoa(k.ModelOrd))
+			ko, km, kg = append(ko, strconv.Itoa(k.Ord)), append(km, strconv.Itoa(k.ModelOrd)), append(kg, strconv.FormatBool(k.Strong))
 			for i, label := range k.Contexts {
 				cs, cf, co = append(cs, strconv.FormatInt(f.SrcNo, 10)), append(cf, strconv.Itoa(f.Feed)), append(co, strconv.Itoa(k.Ord))
 				cb, cl = append(cb, strconv.Itoa(i+1)), append(cl, `"`+strings.NewReplacer(`\`, `\\`, `"`, `\"`, `'`, `''`).Replace(label)+`"`)
@@ -149,24 +199,10 @@ func (r *identRun) feedSQL() string {
 	arr := func(items []string, typ string) string { return "'{" + strings.Join(items, ",") + "}'::" + typ + "[]" }
 	return "feeds AS (SELECT src_no, feed_no, creates, name_col, retires FROM unnest(" + arr(srcs, "int") + ", " + arr(nos, "int") + ", " + arr(creates, "boolean") + ", " + arr(names, "int") +
 		", " + arr(retires, "boolean") + ") AS f(src_no, feed_no, creates, name_col, retires)), " +
-		"kord AS (SELECT src_no, feed_no, key_ord, model_ord FROM unnest(" + arr(ks, "int") + ", " + arr(kf, "int") + ", " + arr(ko, "int") + ", " + arr(km, "int") +
-		") AS k(src_no, feed_no, key_ord, model_ord)), " +
+		"kord AS (SELECT src_no, feed_no, key_ord, model_ord, strong FROM unnest(" + arr(ks, "int") + ", " + arr(kf, "int") + ", " + arr(ko, "int") + ", " + arr(km, "int") + ", " + arr(kg, "boolean") +
+		") AS k(src_no, feed_no, key_ord, model_ord, strong)), " +
 		"kc AS (SELECT src_no, feed_no, key_ord, branch, label FROM unnest(" + arr(cs, "int") + ", " + arr(cf, "int") + ", " + arr(co, "int") + ", " + arr(cb, "int") + ", " + arr(cl, "text") +
 		") AS c(src_no, feed_no, key_ord, branch, label))"
-}
-
-// planSources is the sources whose plan was given, as the literal of an array of their numbers.
-func (r *identRun) planSources() string {
-	seen := map[int64]bool{}
-	var nos []string
-	for _, f := range r.st.Feeds {
-		if !seen[f.SrcNo] {
-			seen[f.SrcNo] = true
-			nos = append(nos, strconv.FormatInt(f.SrcNo, 10))
-		}
-	}
-	sort.Strings(nos)
-	return "'{" + strings.Join(nos, ",") + "}'::int[]"
 }
 
 // dormantRef is the condition on a row of the references (the alias is given) that says the reference waits for a source that is not collected and that the
@@ -204,8 +240,8 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(start.Feeds, func(f ingest.IdentifyFeed) bool { return f.SrcNo == run.srcNo }) {
-			return kernel.Errorf(kernel.CodeInvalidValue, "the identification of the run %d is given no feed of its own source %d", lease.No, run.srcNo)
+		if err := ownFeedGiven(ctx, tx, lease.No, run.srcNo, start.Feeds); err != nil {
+			return err
 		}
 		if run.job == pgschema.CalcJobIdentify {
 			return kernel.Errorf(ingest.CodeRunStage, "the identification of the run %d has begun already", lease.No)
@@ -227,9 +263,12 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		if run.job != pgschema.CalcJobRawDiff || !rd.RawDiff.Done {
 			return kernel.Errorf(ingest.CodeRunStage, "the comparison of the run %d is not done, so its records cannot be identified", lease.No)
 		}
-		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
+		st := identState{Full: start.Full, Recheck: start.Recheck, Dormant: start.Dormant, KeyLinks: start.KeyLinks, Waiting: start.Waiting, Feeds: start.Feeds, Exceptions: identExceptionsOf(start.Exceptions), Decisions: identRowsOf(start.Exceptions), PropertyNames: start.PropertyNames, Schemes: start.Schemes, Size: orInt(start.BucketRows, ingest.DefaultRawDiffBucketRows),
 			Pages: orInt(start.Pages, ingest.DefaultIdentifyPages), Rounds: orInt(start.Rounds, ingest.DefaultIdentifyRounds),
 			Turns: orInt(start.Turns, ingest.DefaultIdentifyTurns), Phase: phaseSeed, Round: 1}
+		if err := st.readKG(ctx, tx, run.kgID, start); err != nil {
+			return err
+		}
 		sort.Slice(rd.Receive.Datasets, func(i, j int) bool { return rd.Receive.Datasets[i].DatasetNo < rd.Receive.Datasets[j].DatasetNo })
 		for _, d := range rd.Receive.Datasets {
 			st.Datasets = append(st.Datasets, identDataset{DatasetNo: d.DatasetNo, Pages: d.Pages})
@@ -237,6 +276,25 @@ func (s *Store) BeginIdentify(ctx context.Context, lease ingest.RunLease, start 
 		st.Cur, st.Cur2 = -1, -1
 		return writeIdent(ctx, tx, lease, &st, true)
 	})
+}
+
+// readKG reads what the place keeps of the KG: the pairs of the decisions whose computation is due, and the feeds of the sources whose plan is not given.
+func (st *identState) readKG(ctx context.Context, tx *sql.Tx, kg string, start ingest.IdentifyStart) error {
+	if err := st.askDue(ctx, tx, kg, start); err != nil {
+		return err
+	}
+	return st.keptFeeds(ctx, tx, kg)
+}
+
+// askDue notes, for a run that is given the decisions, the pairs whose computation is due (identify_results.go).
+func (st *identState) askDue(ctx context.Context, tx *sql.Tx, kg string, start ingest.IdentifyStart) error {
+	if !start.DecisionsKnown {
+		return nil
+	}
+	st.Told, st.DecisionSet = true, start.DecisionSet
+	var err error
+	st.Due, st.Withdrawn, st.Stuck, err = dueDecisions(ctx, tx, kg, start.DecisionSet, st.Decisions)
+	return err
 }
 
 func orInt(v, def int) int {
@@ -288,7 +346,7 @@ func (s *Store) loadIdent(ctx context.Context, tx *sql.Tx, lease ingest.RunLease
 	if err := ownsCalc(ctx, tx, sp, lease.No); err != nil {
 		return nil, err
 	}
-	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, legacy: s.expTest != nil && s.expTest.Legacy}, nil
+	return &identRun{sp: sp, srcNo: run.srcNo, runNo: lease.No, st: &st, seen: s.identSeen, followed: s.identFollowed, legacy: s.expTest != nil && s.expTest.Legacy}, nil
 }
 
 // ownsCalc says that the tables of the computation are the run's: the comparison of the step before wrote its number there, and a
@@ -381,29 +439,13 @@ func (s *Store) IdentifyStep(ctx context.Context, lease ingest.RunLease) error {
 
 // unit does one unit of the phase the place is at and moves the place.
 func (r *identRun) unit(ctx context.Context, tx *sql.Tx) error {
-	switch r.st.Phase {
-	case phaseSeed:
-		return r.seed(ctx, tx)
-	case phaseSeedAll:
-		return r.seedAll(ctx, tx)
-	case phaseKeys:
-		return r.copyKeys(ctx, tx)
-	case phaseSlot:
-		return r.slot(ctx, tx)
-	case phaseKLabels:
-		return r.keyLabels(ctx, tx)
-	case phaseLabels:
-		return r.labels(ctx, tx)
-	case phaseCopy:
-		return r.copyLabels(ctx, tx)
-	case phaseDecide:
-		return r.decide(ctx, tx)
-	case phaseLookup:
-		return r.lookup(ctx, tx)
-	case phaseClaims:
-		return r.claims(ctx, tx)
-	case phaseFinish:
-		return r.finish(ctx, tx)
+	units := map[string]func(context.Context, *sql.Tx) error{
+		phaseSeed: r.seed, phaseSeedAll: r.seedAll, phaseKeys: r.copyKeys, phaseGone: r.gone, phaseWait: r.wait, phaseSlot: r.slot, phaseConnect: r.connect, phaseKLabels: r.keyLabels, phaseLabels: r.labels,
+		phaseCopy: r.copyLabels, phasePlaces: r.places, phaseGroup: r.group, phaseRefs: r.refs, phaseCand: r.candidates, phaseRank: r.rank, phaseFresh: r.fresh,
+		phaseDecide: r.decide, phaseMoved: r.moved, phaseLookup: r.lookup, phaseClaims: r.claims, phaseFinish: r.finish,
+	}
+	if unit, ok := units[r.st.Phase]; ok {
+		return unit(ctx, tx)
 	}
 	return kernel.Errorf(kernel.CodeInternal, "the identification has no unit for %q", r.st.Phase)
 }

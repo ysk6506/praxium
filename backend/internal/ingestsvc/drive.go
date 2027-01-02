@@ -148,12 +148,16 @@ func (s *Service) watch(ctx context.Context, l ingest.RunLease, d *driven, waiti
 // flow is the runner of the job.
 func (s *Service) flow(j *job) *ingest.Flow {
 	var guard ingest.Guard
-	if s.cfg.Guards != nil {
+	pin := s.pin()
+	switch {
+	case j.decision:
+		pin = nil // it reads no source
+	case s.cfg.Guards != nil:
 		guard = s.cfg.Guards(j.accept)
 	}
 	return &ingest.Flow{Store: s.cfg.Store, Graph: s.cfg.KGs, KG: j.app, Keys: j.keys, Plans: j.plans, Reader: j.reader, Pages: s.cfg.Pages,
-		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: s.pin(), Spool: s.cfg.Spool,
-		Note: s.noterOf(j)}
+		Sizes: s.cfg.Sizes, Clock: s.cfg.Clock, Guard: guard, Wait: s.cfg.Wait, ReviewOnStop: j.unwatched, Pin: pin, Spool: s.cfg.Spool,
+		Note: s.noterOf(j), Set: j.set.No}
 }
 
 // report says how a run came out.
@@ -172,6 +176,10 @@ func (s *Service) report(no int64, res ingest.FlowResult, err error) {
 		attrs = append(attrs, slog.String("error", ingest.CauseText(err)))
 	}
 	s.cfg.Log.Info("praxium is done with a run for now", attrs...)
+	if u := res.Upgrade; u != nil {
+		// the merges are in the identity history of the KG with the cause upgrade (ADR-0266 decision 6): a person checks them and decides different where they are not one
+		s.cfg.Log.Info("praxium computed a KG anew after the upgrade", slog.Int64("run", no), slog.Int("objects_merged", u.Merged), slog.Int("objects_split", u.Split), slog.Int("children_merged", u.Children))
+	}
 	s.signals.kick() // what refused the run of a signal may be gone with this run (it was open, or it was waiting for its review)
 	s.tellLines(no, res)
 	s.tell(no, res)
@@ -187,7 +195,7 @@ func (s *Service) jobFor(ctx context.Context, setup Setup, kg graph.KGID, source
 	j := &job{setup: setup, kg: kg, reader: reader}
 	j.held, j.set = s.setOf(setup)
 	var err error
-	if j.plans, err = s.bundle(ctx, kg, source, setup.Plans()); err != nil {
+	if j.plans, err = s.bundle(ctx, kg, source, plansFor(setup, source)); err != nil {
 		return nil, err
 	}
 	if x, ok := setup.(ExceptionSetup); ok {

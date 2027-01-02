@@ -3,6 +3,7 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
@@ -312,16 +313,17 @@ func (w *pageWriter) ends() error {
 
 // claims copies the identifiers the records that are new or changed say their objects have.
 func (w *pageWriter) claims() error {
-	c, err := w.copyOf(pgschema.TableStageClaim, claimCols, len(w.page.Claims))
+	rows := slices.Concat(w.page.Claims, w.page.KeyValues)
+	c, err := w.copyOf(pgschema.TableStageClaim, claimCols, len(rows))
 	if err != nil || c == nil {
 		return err
 	}
-	for _, cl := range w.page.Claims {
+	for _, cl := range rows {
 		if !w.fresh(cl.No) {
 			continue
 		}
 		scheme, ok := w.sink.schemes[cl.Scheme]
-		if !ok {
+		if !ok && cl.Scheme != "" {
 			c.abort()
 			return kernel.Errorf(kernel.CodeInvalidValue, "the model has no identifier scheme %q", cl.Scheme)
 		}

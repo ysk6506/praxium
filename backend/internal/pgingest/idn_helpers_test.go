@@ -87,7 +87,10 @@ func idnApply(s *rdfSetup, t *testing.T) {
 	t.Helper()
 	k := s.ref.KGNo
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".object (obj_no, ref, type_no, name, min_grade, seq_from) SELECT obj_no, ref, type_no, ref, 0, 1 FROM "s_%d".calc_newobj`, k, k))
-	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".object_key (type_no, ctx_no, sig_hash, obj_no, bound_seq) SELECT type_no, ctx_no, sig_hash, obj_no, 1 FROM "s_%d".calc_newkey`, k, k))
+	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".object_key (type_no, ctx_no, sig_hash, obj_no, bound_seq) SELECT type_no, ctx_no, sig_hash, obj_no, 1 FROM "s_%d".calc_newkey
+		ON CONFLICT (type_no, ctx_no, sig_hash) DO UPDATE SET obj_no = excluded.obj_no`, k, k))
+	s.e.exec(t, fmt.Sprintf(`DELETE FROM "s_%d".object_key o USING "s_%d".calc_dropped d WHERE d.round_no = %d AND o.type_no = d.type_no AND o.ctx_no = d.ctx_no
+		AND o.sig_hash = d.sig_hash`, k, k, disputedRound))
 	s.e.exec(t, fmt.Sprintf(`INSERT INTO "s_%d".record_ref (src_no, dataset_no, key, role, def_no, sub, lookup_hash, target_no, state, retirable)
 		SELECT c.src_no, c.dataset_no, c.key, r.role, r.def_no, r.sub, r.lookup_hash, r.target_no, r.state, false FROM "s_%d".calc_ref r JOIN "s_%d".calc_record c ON c.rid = r.rid
 		ON CONFLICT (src_no, dataset_no, key, role, def_no, sub) DO UPDATE SET target_no = excluded.target_no, state = excluded.state`, k, k, k))

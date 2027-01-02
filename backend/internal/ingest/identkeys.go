@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,16 +24,31 @@ func IdentifyFeedsOf(plans map[int64]*Plan) []IdentifyFeed {
 	return out
 }
 
+// FeedIDs are the ids of the feeds of the sources of the bundle, by the number of the source and the number of the feed.
+func (b *PlanBundle) FeedIDs() map[[2]int64]string {
+	out := map[[2]int64]string{}
+	for _, f := range IdentifyFeedsOf(b.plans) {
+		out[[2]int64{f.SrcNo, int64(f.Feed)}] = f.ID
+	}
+	return out
+}
+
 // IdentifyFeeds says what the identification needs of every feed of the plan of the source numbered srcNo, by the number the rows
 // received give the feed (the place of the feed in the mapping).
 func (p *Plan) IdentifyFeeds(srcNo int64) []IdentifyFeed {
 	out := make([]IdentifyFeed, 0, len(p.feeds))
 	for _, fp := range p.feeds {
-		f := IdentifyFeed{SrcNo: srcNo, Feed: fp.index, TypeNo: fp.typ.TypeNo, Creates: fp.feed.CreatesObjects, Retires: fp.feed.CreatesObjects && fp.feed.RetiresObjects, NameCol: p.nameCell(fp)}
+		f := IdentifyFeed{SrcNo: srcNo, Feed: fp.index, ID: fp.feed.ID, TypeNo: fp.typ.TypeNo, Creates: fp.feed.CreatesObjects, Retires: fp.feed.CreatesObjects && fp.feed.RetiresObjects, NameCol: p.nameCell(fp)}
 		for ord := range fp.keys {
-			k := IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd}
+			k := IdentifyKey{Ord: ord, ModelOrd: fp.keys[ord].modelOrd, Strong: fp.keys[ord].strong}
 			for _, c := range fp.keys[ord].ctxs() {
 				k.Contexts = append(k.Contexts, c.link.Name+" "+c.parent.Name+" by "+c.key.name)
+				if !slices.Contains(f.ContextLinks, c.link.LinkTypeNo) {
+					f.ContextLinks = append(f.ContextLinks, c.link.LinkTypeNo)
+				}
+				if !slices.Contains(f.ContextParents, c.parent.TypeNo) {
+					f.ContextParents = append(f.ContextParents, c.parent.TypeNo)
+				}
 			}
 			f.Keys = append(f.Keys, k)
 		}
@@ -156,7 +172,7 @@ func (k *PlanKeys) Rebuild(src int64, dataset string, rows []RebuildRow) ([]Rebu
 	for _, e := range sp.Ends {
 		out[e.No].Ends = append(out[e.No].Ends, e)
 	}
-	for _, c := range sp.Claims {
+	for _, c := range slices.Concat(sp.Claims, sp.KeyValues) {
 		out[c.No].Claims = append(out[c.No].Claims, c)
 	}
 	pr.rebuiltProblems(sp.Problems, out)
@@ -207,10 +223,8 @@ func (k *PlanKeys) Answer(a AskRow) (Answer, error) {
 			return out, err
 		}
 	}
-	if objectName(pf.fp, views[pr.ids[pf.fp.feed.Dataset]].row, f.own) == "" {
-		out.Missing = true
-		return out, nil
-	}
+	// the key of a row with no name still has an id: it finds the object there is, and only a new object needs the name
+	out.Missing = objectName(pf.fp, views[pr.ids[pf.fp.feed.Dataset]].row, f.own) == ""
 	id, err := graph.NewObjectID(pf.fp.typ.ID, parts)
 	if err != nil {
 		return out, err

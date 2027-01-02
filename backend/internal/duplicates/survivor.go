@@ -3,10 +3,10 @@ package duplicates
 import "context"
 
 // MaxMergeHops is how many merges an old id is followed through: an object that was merged into one that was merged into another. A chain that is longer is not followed, and
-// the id is not found, as an id the ledger has no merge of.
+// the id is not found, as an id the history has no merge of.
 const MaxMergeHops = 8
 
-// MergeStep says, for ids, the object each was merged into by one merge; an id with no merge is not in the answer. An adapter reads the ledger of the merges by the id of the
+// MergeStep says, for ids, the object each was merged into by one merge; an id with no merge is not in the answer. An adapter reads the identity history by the id of the
 // absorbed object, one point lookup for each id.
 type MergeStep func(ctx context.Context, ids []string) (map[string]string, error)
 

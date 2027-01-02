@@ -111,10 +111,10 @@ func TestIdnAChainOfRecordsInAnyOrderIsOneObjectWhenTheTurnsEndBeforeItsEndAndGo
 		n, turns, settle int
 		whole            bool
 	}{{400, 0, 0, true}, {1600, 0, 0, true}, {400, 2, 0, true}, {400, 2, 1, false}} {
-		s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+		s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 		pages := 0
 		s.e.st.identSeen = idnfCount("read the pairs of the groups that are not whole", &pages)
-		_, counts := idnPipelineWith(s, t, idnServers(idnShuffled(tc.n, int64(tc.n))...), rdfT0, 1000, 500, tc.turns, 0, tc.settle)
+		_, counts := idnPipelineWith(s, t, idnChainServers(idnShuffled(tc.n, int64(tc.n))...), rdfT0, 1000, 500, tc.turns, 0, tc.settle)
 		s.e.st.identSeen = nil
 		objs := idnObjectsOf(s, t)
 		t.Logf("a chain of %d records, turns %d, Go holds %d pairs: %d objects, %d turns, Go read %d pages, %+v", tc.n, tc.turns, tc.settle, len(objs), idnTurns(s, t), pages, counts)
@@ -182,10 +182,10 @@ func (c *idnSettleCut) PutSettled(ctx context.Context, l ingest.RunLease, rows [
 
 // [REQ-883]
 func TestIdnARunThatStopsWhileGoEndsTheSearchForTheGroupsGoesOnAndMakesWhatARunThatDoesNotStopMakes(t *testing.T) {
-	texts := idnServers(idnShuffled(300, 7)...)
+	texts := idnChainServers(idnShuffled(300, 7)...)
 	var calls []string
 	run := func(cut int) (*rdfSetup, string) {
-		s := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+		s := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 		l := s.e.open(t, s.kg, s.plan.Source.ID, "server-a")
 		if _, err := s.e.st.Receive(s.e.ctx, l, ingest.Intake{Reader: texts, Plan: s.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
 			t.Fatal(err)
@@ -215,7 +215,7 @@ func TestIdnARunThatStopsWhileGoEndsTheSearchForTheGroupsGoesOnAndMakesWhatARunT
 		return s, died
 	}
 	// the whole run, once, through the port that counts: which of its calls are the reads and the writes of Go
-	whole := rdfNew(t, pgiPlan(t, idnServerSource, idnServerMapping))
+	whole := rdfNew(t, pgiPlan(t, idnServerSource, idnChainMapping))
 	{
 		l := whole.e.open(t, whole.kg, whole.plan.Source.ID, "server-a")
 		if _, err := whole.e.st.Receive(whole.e.ctx, l, ingest.Intake{Reader: texts, Plan: whole.plan, Options: ingest.PageOptions{MaxRows: 100}}); err != nil {
@@ -268,7 +268,7 @@ func idnPlacesTexts(rows ...string) pgiTexts { return idnPlaces(rows...) }
 
 // [REQ-882]
 func TestIdnAChainThatIsLeftAndARecordOfALaterRoundThatSharesAKeyWithItAreLeftTogetherAndThenMadeOneObject(t *testing.T) {
-	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
+	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnfChainPlaces))
 	first := []string{"a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkK,tK"}
 	l1, _ := idnPipelineWith(s, t, idnPlacesTexts(first...), rdfT0, 2, 0, 0, 0, 0)
 	idnApply(s, t)
@@ -392,5 +392,26 @@ func TestIdnTheOldPipelineDoesNotCompileTheMappingOfTheKeysOfAContextThatTheWitn
 	}
 	if _, err := ingest.Compile(reg, src, mp); err == nil {
 		t.Error("the old compile reads the keys of a context: the witness can be held to the old pipeline")
+	}
+}
+
+// [REQ-2057]
+func TestIdnTheCopyOfAKeyUnderAParentNamesTheParentAndARunReadsOnlyTheRecordsUnderThatOne(t *testing.T) {
+	// two racks named rkA in two rooms: the copy of their keys names the room, and a new record of the rack of the first room is identified with the records of
+	// that rack and not with those of the other (ADR-0266 decision 9)
+	s := rdfNew(t, pgiPlan(t, pgiSourceJSON, idnMapping))
+	first := []string{"a0,S,B,F,R1,rkA,tA", "k0,S,B,F,R9,rkA,tK"}
+	l1, _ := idnPipelineWith(s, t, idnPlacesTexts(first...), rdfT0, 2, 0, 0, 0, 0)
+	idnApply(s, t)
+	s.rdfSettle(t, l1)
+	kept := s.e.count(t, idnfKG(`SELECT count(*) FROM KG.record_key WHERE anc_types IS NOT NULL AND ctx_no > 0`, s.ref.KGNo))
+	astray := s.e.count(t, idnfKG(`SELECT count(*) FROM KG.record_key k WHERE NOT EXISTS (SELECT 1 FROM KG.object_key o WHERE o.type_no = k.type_no AND o.ctx_no = k.ctx_no AND o.sig_hash = k.sig_hash)`, s.ref.KGNo))
+	if kept == 0 || astray != 0 {
+		t.Fatalf("%d copies under a parent, %d copies with no line of the index", kept, astray)
+	}
+	idnPipelineWith(s, t, idnPlacesTexts(append(first, "n0,S,B,F,R1,rkA,tN")...), rdfT0.Add(time.Hour), 2, 0, 0, 0, 0)
+	read := s.e.text(t, idnfKG(`SELECT string_agg(key, ' ' ORDER BY key) FROM KG.calc_record`, s.ref.KGNo))
+	if read != "a0 n0" {
+		t.Errorf("the second run identifies %q, want a0 n0", read)
 	}
 }

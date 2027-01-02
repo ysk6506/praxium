@@ -190,13 +190,15 @@ func (pr *Preparer) valueProblems(sp *StagePage, no int, fp *feedPlan, row Row) 
 }
 
 // claims adds the identifiers the row says its object has: the identifier of a key that is a scheme, and the cells of the
-// identifier columns of the feed that are not empty and fit the scheme.
+// identifier columns of the feed that are not empty and fit the scheme. Beside them it keeps the values of a key that the
+// attributes of the feed do not hold (keyvalueclaims.go).
 func (pr *Preparer) claims(sp *StagePage, no int, pf preparedFeed, formed []scaleFormed, v rowView) error {
-	add := func(scheme, value string) error {
+	claim := func(to *[]StageClaim, scheme, value string) error {
 		h, err := hashText(value)
-		sp.Claims = append(sp.Claims, StageClaim{No: no, Feed: pf.fp.index, Scheme: scheme, Value: value, ValueHash: h})
+		*to = append(*to, StageClaim{No: no, Feed: pf.fp.index, Scheme: scheme, Value: value, ValueHash: h})
 		return err
 	}
+	add := func(scheme, value string) error { return claim(&sp.Claims, scheme, value) }
 	for _, f := range formed {
 		if sch := pf.keys[f.ord].kp.scheme; !sch.IsZero() {
 			if err := add(sch.String(), f.own[0].Value); err != nil {
@@ -211,6 +213,13 @@ func (pr *Preparer) claims(sp *StagePage, no int, pf preparedFeed, formed []scal
 		}
 		if value, err := model.NormalizeValue(ip.vt, cell); err == nil && value != "" {
 			if err := add(ip.scheme.String(), value); err != nil {
+				return err
+			}
+		}
+	}
+	for _, f := range formed {
+		if value := unheldKey(pf, f); value != "" {
+			if err := claim(&sp.KeyValues, "", value); err != nil {
 				return err
 			}
 		}

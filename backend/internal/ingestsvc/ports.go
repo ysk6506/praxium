@@ -37,6 +37,8 @@ type Store interface {
 	PutSource(ctx context.Context, kg graph.KGID, source string, datasets []string) (int64, error)
 	SourcesOf(ctx context.Context, kg graph.KGID) (map[string]int64, error)
 	AppliedSources(ctx context.Context, kg graph.KGID) (map[string]bool, error)
+	// UpgradePending says whether the KG has still to be computed whole because it was upgraded (ADR-0266 decision 6).
+	UpgradePending(ctx context.Context, kg graph.KGID) (bool, error)
 	KeepRunSet(ctx context.Context, l ingest.RunLease, no int64, set kernel.Hash) error
 	ConfirmReview(ctx context.Context, no int64, owner string, term time.Duration, set kernel.Hash, kept ingest.RunSet) (ingest.RunLease, error)
 	ReviewsOlderThan(ctx context.Context, wait time.Duration) ([]int64, error)

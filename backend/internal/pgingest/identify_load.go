@@ -93,9 +93,12 @@ func (r *identRun) countDormant(ctx context.Context, tx *sql.Tx, ref, srcs, cond
 	if dormant == "" {
 		return nil
 	}
+	// only the records of the run's own source: a report counts its run's range (ADR-0265)
+	dormant = "x.src_no = " + strconv.FormatInt(r.srcNo, 10) + " AND " + dormant
+	// a record that the run received again is a record of the run: its wait is set aside and counted by the computation, so it is not counted here as well (ADR-0264 decision 2)
 	query := "SELECT x.src_no, (x.role IN (" + strconv.Itoa(int(pgschema.RefRoleLinkFrom)) + ", " + strconv.Itoa(int(pgschema.RefRoleLinkTo)) + ")), x.def_no, " +
 		"count(DISTINCT (x.dataset_no, x.key)) FROM " + ref + " x WHERE " + dormant + " AND x.src_no = ANY(" + srcs + ") AND " + strings.ReplaceAll(cond, "(src_no,", "(x.src_no,") +
-		" GROUP BY 1, 2, 3"
+		" AND NOT EXISTS (SELECT 1 FROM " + r.t(pgschema.TableCalcRecord) + " y WHERE y.src_no = x.src_no AND y.dataset_no = x.dataset_no AND y.key = x.key) GROUP BY 1, 2, 3"
 	r.saw(tx, "count the records that wait", query, args...)
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -127,7 +130,31 @@ func (r *identRun) endSeed(ctx context.Context, tx *sql.Tx) error {
 	return r.analyzeStage(ctx, tx)
 }
 
-// seedAll adds every open record of the sources whose plan was given, kept under the declaration its dataset has now, to the records of the
+// endRebuild is the end of the keys Go makes: the marking comes next, and after it (when it added records, after their keys) the first round.
+func (r *identRun) endRebuild(ctx context.Context, tx *sql.Tx) error {
+	if r.st.Resume > 0 {
+		return r.resume(ctx, tx)
+	}
+	if r.st.Marked {
+		return r.toSlot(ctx, tx)
+	}
+	r.st.Phase, r.st.Cur, r.st.Cur2 = phaseGone, 0, r.st.MaxRid
+	if len(r.st.Decisions)+len(r.st.Withdrawn) > 0 {
+		r.st.Phase = phasePlaces
+	}
+	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey)
+}
+
+// toSlot begins the first round.
+func (r *identRun) toSlot(ctx context.Context, tx *sql.Tx) error {
+	r.st.Round, r.st.Turn, r.st.Cur2 = 1, 0, 0
+	if err := r.beginRound(ctx, tx); err != nil {
+		return err
+	}
+	return r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim)
+}
+
+// seedAll adds every open record that can be computed (identify_kept.go addRecords) to the records of the
 // run, a range of the raw records at a time (the identification of everything, ADR-0130): they are identified again from their cells as the
 // records whose references are not solved are, and a record that is in the run already stays as the comparison made it. The end of a unit is
 // found by the key of the raw records (Size of them on from the place), so a unit reads its range and the whole step reads the raw records
@@ -151,10 +178,7 @@ func (r *identRun) seedAll(ctx context.Context, tx *sql.Tx) error {
 		cond += " AND (w.src_no, w.dataset_no, w.key) <= ($4, $5, $6)"
 		args = append(args, end.src.Int64, end.ds.Int64, end.key.String)
 	}
-	n, err := r.exec(ctx, tx, "add every open record", "INSERT INTO "+r.t(pgschema.TableCalcRecord)+" (src_no, dataset_no, key, fields, raw_hash, decl_rev, opened_seq, fate, why) "+
-		"SELECT w.src_no, w.dataset_no, w.key, w.fields, w.raw_hash, w.decl_rev, w.opened_seq, w.fate, "+strconv.Itoa(int(whyUnresolved))+" FROM "+raw+" w JOIN "+
-		pgschema.TableSourceDataset+" d ON d.dataset_no = w.dataset_no AND d.decl_rev = w.decl_rev WHERE w.src_no = ANY("+r.planSources()+") AND "+cond+
-		" ON CONFLICT (src_no, dataset_no, key) DO NOTHING", args...)
+	n, err := r.added(ctx, tx, "add every open record", "WITH "+r.addRecords(raw+" w", "w.src_no = ANY("+r.keySources()+") AND "+cond)+addedSQL, args...)
 	if err != nil {
 		return err
 	}
@@ -280,7 +304,7 @@ func (s *Store) PutRebuilt(ctx context.Context, lease ingest.RunLease, unit int,
 			return err
 		}
 		skipped, err := r.scanInt(ctx, tx, "count the records left out", "SELECT count(*) FROM "+r.t(pgschema.TableCalcRecord)+" c JOIN "+pgschema.TableSourceDataset+
-			" d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2 AND c.fields IS NOT NULL AND ("+notIdentified("c")+" OR (d.decl_rev <> c.decl_rev AND c.why <> "+
+			" d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2 AND c.fields IS NOT NULL AND ("+notIdentified("c")+" OR (d.decl_rev <> c.decl_rev AND "+keptOut("c")+" AND c.why <> "+
 			strconv.Itoa(int(pgschema.CalcWhyNew))+" AND c.why <> "+strconv.Itoa(int(pgschema.CalcWhyChanged))+"))", st.Cur, st.Cur+int64(st.Size))
 		if err != nil {
 			return err
@@ -289,8 +313,7 @@ func (s *Store) PutRebuilt(ctx context.Context, lease ingest.RunLease, unit int,
 		st.Counts.Rebuilt += len(rows)
 		st.Cur += int64(st.Size)
 		if st.Cur >= st.MaxRid {
-			st.Phase, st.Cur, st.Cur2, st.Round, st.Turn = phaseSlot, 0, 0, 1, 0
-			if err := r.analyze(ctx, tx, pgschema.TableCalcRecord, pgschema.TableCalcKey, pgschema.TableCalcEnd, pgschema.TableCalcClaim); err != nil {
+			if err := r.endRebuild(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -367,7 +390,7 @@ func (c *identCopies) addEnd(rid int64, e ingest.StageEnd) error {
 
 func (c *identCopies) addClaim(rid int64, cl ingest.StageClaim) error {
 	scheme, ok := c.schema[cl.Scheme]
-	if !ok {
+	if !ok && cl.Scheme != "" {
 		return kernel.Errorf(kernel.CodeInvalidValue, "the identifier scheme %q has no number", cl.Scheme)
 	}
 	c.claims = append(c.claims, []any{rid, int64(scheme), int64(cl.Feed), cl.ValueHash[:], cl.Value, cl.Held})

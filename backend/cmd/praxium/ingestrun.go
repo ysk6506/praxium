@@ -345,7 +345,7 @@ func (r *cliRun) checkSources(ctx context.Context) error {
 	}
 	var missing []string
 	for id := range put {
-		if !have[id] {
+		if !have[id] && id != ingest.DecisionSourceID {
 			missing = append(missing, id)
 		}
 	}

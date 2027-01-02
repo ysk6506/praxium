@@ -250,6 +250,10 @@ func (c *ObjectComputer) object(o *RecomputeObject) (RecomputedObject, []Recompu
 	switch {
 	case o.Ref == "":
 		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftUnreadable, "the object is not in the registry and no object the run makes has its number"), nil
+	case len(o.Lines) == 0 && o.Emptied:
+		// what the records that are gone gave (the values, the identifiers, the references) is taken away, and the name stays
+		made, err := c.rows(o, o.Name, c.nameKept(o), map[string]bool{}, nil)
+		return made, nil, sharedAttrs{}, nil, err
 	case len(o.Lines) == 0:
 		return RecomputedObject{}, nil, sharedAttrs{}, left(LeftEmpty, "no record stands under the object and it is not a candidate for retirement"), nil
 	}
@@ -416,6 +420,23 @@ func (c *ObjectComputer) rows(o *RecomputeObject, name string, attrs map[int]gra
 		out.FirstKey, _ = key.(string)
 	}
 	return out, nil
+}
+
+// nameKept is what an object that stays with no line keeps (ADR-0266 decision 8): its name, as the attribute of its type that holds it. The records that said it are gone,
+// so nothing says how sure it is.
+func (c *ObjectComputer) nameKept(o *RecomputeObject) map[int]graph.Attr {
+	for _, p := range c.plans {
+		t, ok := p.reg.ObjectTypeByNo(o.TypeNo)
+		if !ok || o.Name == "" {
+			break
+		}
+		for _, prop := range p.reg.EffectiveProperties(t.ID) {
+			if prop.Name == "name" {
+				return map[int]graph.Attr{prop.AttrNo: {Value: o.Name, Grade: model.GradeUnknown, Basis: model.BasisDerived, SourceTime: c.seen}}
+			}
+		}
+	}
+	return map[int]graph.Attr{}
 }
 
 // nameFallback is the name an object has when no value of the attribute name is chosen: the first value of the key it was first seen

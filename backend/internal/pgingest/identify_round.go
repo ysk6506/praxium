@@ -21,17 +21,38 @@ func (r *identRun) q(query string) string {
 		"{slot}", r.t(pgschema.TableCalcSlot), "{label}", r.t(pgschema.TableCalcLabel), "{klabel}", r.t(pgschema.TableCalcKLabel), "{bind}", r.t(pgschema.TableCalcBind),
 		"{key}", r.t(pgschema.TableCalcKey), "{newkey}", r.t(pgschema.TableCalcNewKey), "{dropped}", r.t(pgschema.TableCalcDropped),
 		"{newobj}", r.t(pgschema.TableCalcNewObj), "{ask}", r.t(pgschema.TableCalcAsk), "{ref}", r.t(pgschema.TableCalcRef),
-		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey),
+		"{prob}", r.t(pgschema.TableCalcProblem), "{obj}", r.t(pgschema.TableObject), "{okey}", r.t(pgschema.TableObjectKey), "{idev}", r.t(pgschema.TableIdentityEvent),
 		"{rec}", r.t(pgschema.TableCalcRecord), "{claim}", r.t(pgschema.TableCalcClaim), "{ident}", r.t(pgschema.TableObjectIdentifier),
-		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(), "{pref}", r.preferSQL(),
+		"{xkey}", r.t(pgschema.TableCalcXKey), "{rkey}", r.t(pgschema.TableRecordKey), "{rref}", r.t(pgschema.TableRecordRef),
+		"{group}", r.t(pgschema.TableCalcGroup), "{gkey}", r.t(pgschema.TableCalcGKey), "{grec}", r.t(pgschema.TableCalcGRec), "{ban}", r.t(pgschema.TableCalcBan),
+		"{cand}", r.t(pgschema.TableCalcCand), "{gmem}", r.t(pgschema.TableCalcGMem), "{mem}", r.t(pgschema.TableCalcMemory), "{place}", r.t(pgschema.TableCalcPlace),
+		"{R}", strconv.Itoa(r.st.Round), "{F}", strconv.Itoa(r.st.Turn), "{feeds}", r.feedSQL(),
 	}
 	return strings.NewReplacer(pairs...).Replace(query)
 }
 
 // lookupSQL is the object the index has for a key: the identification index, else a key bound in an earlier round of the run.
 func lookupSQL(typ, ctx, sig string) string {
-	return "COALESCE((SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "), " +
-		"(SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "))"
+	return "COALESCE((SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "), " +
+		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + "))"
+}
+
+// standingSQL is the object a key of a parent stands for: lookupSQL (a key the run binds is where the run puts it, also when the index has it on another object that
+// the record moved from), but a line of the index is found only when it would be in a KG built from nothing (ADR-0265). A line of an object
+// of xkGone (identify_gone.go) is found once a record bound to the object in this run gives its key (xkHeld), and a line of an object the KG has closed once a record of
+// the run has been bound to it (xkRevived).
+func standingSQL(typ, ctx, sig string) string {
+	return standingIf(typ, ctx, sig, "")
+}
+
+// standingIf is standingSQL with a further condition on the line of the index (the alias o).
+func standingIf(typ, ctx, sig, more string) string {
+	return "COALESCE((SELECT n.obj_no FROM {newkey} n WHERE n.type_no = " + typ + " AND n.ctx_no = " + ctx + " AND n.sig_hash = " + sig + "), " +
+		"(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig +
+		" AND (NOT EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = o.obj_no) OR EXISTS (SELECT 1 FROM {xkey} h WHERE h.kind = " +
+		expNum(xkHeld) + " AND h.key_no = o.obj_no AND h.key_hash = o.sig_hash))" +
+		" AND (EXISTS (SELECT 1 FROM {obj} a WHERE a.obj_no = o.obj_no AND a.retired_seq IS NULL) OR EXISTS (SELECT 1 FROM {xkey} v WHERE v.kind = " + expNum(xkRevived) +
+		" AND v.key_no = o.obj_no))" + more + "))"
 }
 
 // chainSQL is the lateral joins that find the parents of a key (alias k, with anc_types and anc_sigs), from the farthest down to the
@@ -42,7 +63,15 @@ func lookupSQL(typ, ctx, sig string) string {
 // a separator between (ingest.AncestorSeparator): the joins of the chain of the second context read the arrays from the place d.s1 (the
 // separator before it) and the third from d.s2. A key with one context has the arrays of its chain and no separator, as before, so for it
 // the joins of the second and third chain have nothing to do (their count d.n2 and d.n3 is 0).
-func chainSQL() string {
+//
+// branches is how many contexts the keys the statement reads have at most. A chain after that is not looked up, its parent is NULL: each lookup is a part of the
+// statement that the database plans, and planning all of them for keys that cannot have them takes longer than the statement runs.
+func chainSQL(branches int) string {
+	return chainBy(standingSQL, branches)
+}
+
+// chainBy is chainSQL with the object a key of a parent stands for given by lookup.
+func chainBy(lookup func(typ, ctx, sig string) string, branches int) string {
 	sep := "(-1)::smallint"
 	var b strings.Builder
 	b.WriteString(" CROSS JOIN LATERAL (SELECT t.s1, t.s2, CASE WHEN t.s1 IS NULL THEN t.tot ELSE t.s1 - 1 END AS n1, " +
@@ -61,15 +90,41 @@ func chainSQL() string {
 			if i < 4 {
 				cond += " AND (" + n + " < " + strconv.Itoa(i+1) + " OR l" + strconv.Itoa(br) + strconv.Itoa(i+1) + ".o IS NOT NULL)"
 			}
+			if br > branches {
+				fmt.Fprintf(&b, " CROSS JOIN (SELECT NULL::bigint AS o) l%d%d", br, i)
+				continue
+			}
 			idx := off + " + " + strconv.Itoa(i)
-			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", lookupSQL("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
+			fmt.Fprintf(&b, " LEFT JOIN LATERAL (SELECT %s AS o WHERE %s) l%d%d ON true", lookup("k.anc_types["+idx+"]", ctx, "k.anc_sigs["+idx+"]"), cond, br, i)
 		}
 	}
 	return b.String()
 }
 
+// indexedSQL is the object the index of the keys has for a key, for the statements that read the KG as it is (no new key, no mark of the run).
+func indexedSQL(typ, ctx, sig string) string {
+	return "(SELECT o.obj_no FROM {okey} o WHERE o.type_no = " + typ + " AND o.ctx_no = " + ctx + " AND o.sig_hash = " + sig + ")"
+}
+
+// keyParentSQL is the object the parent of a key (alias k) is, after chainBy(indexedSQL, 1): the parent of the first context, which is the context of the line of the
+// key; 0 for a key with no parent and NULL when the KG has no parent.
+func keyParentSQL() string {
+	return "(CASE WHEN k.anc_types IS NULL THEN 0 ELSE " + parentSQL(1) + " END)"
+}
+
 // maxBranches is how many contexts a key has at most.
 const maxBranches = ingest.MaxKeyContexts
+
+// branches is how many contexts the keys of the run's feeds have at most, at least 1.
+func (r *identRun) branches() int {
+	n := 1
+	for _, f := range r.st.Feeds {
+		for _, k := range f.Keys {
+			n = max(n, len(k.Contexts))
+		}
+	}
+	return n
+}
 
 // parentSQL is the number of the parent that the chain of the context br (1 the first) of the key found: 0 when the key has no such context, and NULL when
 // the chain is not found (or is deeper than a mapping may write). It needs chainSQL.
@@ -154,7 +209,7 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 	// whether a pair is ready is told by a window over its keys and not by a join with them: a join of the two is the one the server may
 	// take as a loop of the one over the other when it expects few rows, which is the square of the unit
 	n, err := r.exec(ctx, tx, "make the slots", r.q("WITH {feeds}, ks AS (SELECT k.rid, rc.src_no, k.feed_no, k.key_ord, k.type_no, "+sigSQL()+" AS sig_hash, "+ctxSQL+" AS c FROM {key} k"+
-		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+chainSQL()+
+		probe("x.src_no", "{rec}", "rc", "x.rid = k.rid")+" JOIN feeds f ON f.src_no = rc.src_no AND f.feed_no = k.feed_no AND f.creates"+r.slotChainSQL()+
 		absent("{bind}", "hb", "x.rid = k.rid AND x.feed_no = k.feed_no")+absent("{ref}", "hr", "x.rid = k.rid AND x.def_no = k.feed_no AND x.role = "+id)+
 		" WHERE NOT k.held AND k.rid > $1 AND k.rid <= $2 AND hb.hit IS NULL AND hr.hit IS NULL), "+
 		"rk AS (SELECT ks.*, "+ready+" OVER (PARTITION BY rid, feed_no) AS ready FROM ks), "+
@@ -167,9 +222,6 @@ func (r *identRun) slot(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	st.RoundSlots += n
-	if err := r.exceptionSlots(ctx, tx, st.Cur, hi); err != nil {
-		return err
-	}
 	st.Cur = hi
 	return nil
 }
@@ -183,11 +235,17 @@ func (r *identRun) endSlots(ctx context.Context, tx *sql.Tx) error {
 		return r.toLookup()
 	case st.RoundSlots == 0 && !st.Relaxed:
 		st.Relaxed, st.Cur = true, 0
+	case st.RoundSlots == 0 && r.waits():
+		// what is left waits for a record that no round binds (every key it gives is nobody's, or two parents name each other): the lines as they are stand from here
+		st.NoWait, st.Relaxed, st.Cur = true, false, 0
 	case st.RoundSlots == 0:
 		return r.toLookup()
 	default:
 		st.Phase, st.Cur, st.Turn, st.Changed = phaseLabels, 0, 0, 0
 		st.Counts.Rounds = st.Round
+		if err := r.anchors(ctx, tx); err != nil {
+			return err
+		}
 		return r.analyze(ctx, tx, pgschema.TableCalcSlot, pgschema.TableCalcBind)
 	}
 	return nil
@@ -223,10 +281,9 @@ func (r *identRun) toLookup() error {
 // nextRound closes a round and begins the next one.
 func (r *identRun) nextRound(ctx context.Context, tx *sql.Tx) error {
 	st := r.st
-	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft = st.Round+1, 0, 0, 0, false, false, 0
-	st.Phase = phaseSlot
+	st.Round, st.Cur, st.Turn, st.RoundSlots, st.Relaxed, st.Unsettled, st.AskLeft, st.Rank = st.Round+1, 0, 0, 0, false, false, 0, 0
 	if st.Round > st.Rounds {
 		return r.toLookup()
 	}
-	return nil
+	return r.beginRound(ctx, tx)
 }

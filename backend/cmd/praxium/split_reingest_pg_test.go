@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,6 +73,8 @@ type splServer struct {
 	// c is the third source, for the tests that have one (splStartWith); r is the rig whose folder holds the definitions
 	c *splAPI
 	r *srkRig
+	// args are the flags the server was started with, to start it again
+	args []string
 }
 
 const (
@@ -145,15 +148,24 @@ func splStartWith(t *testing.T, definitionB func(b *splAPI) (source, mapping str
 	if c != nil {
 		r.srkPutToken("sec_c", "src_c", c.hostPort(), srkTok3)
 	}
+	s := splBoot(t, r)
+	s.a, s.b, s.c = a, b, c
+	return s
+}
+
+// splBoot starts the server on a new database for the definitions and the tokens the rig holds.
+func splBoot(t *testing.T, r *srkRig) *splServer {
+	t.Helper()
 	dsn := pgstore.NewTestDatabase(t)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s, clock := splServe(t, "-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile,
-		"-instance-name", "spl-owner-0", "-dev-roles", "viewer,editor,approver,operator,ingester", "-solo-approval")
-	return &splServer{irwServer: s, clock: clock, a: a, b: b, c: c, db: db, dsn: dsn, r: r}
+	args := []string{"-store", "postgres", "-store-dsn-file", dsnFile(t, dsn), "-store-data-dir", r.e.dataDir, "-source-ingestion", "-secrets-key-file", r.keyFile,
+		"-instance-name", "spl-owner-0", "-dev-roles", "viewer,editor,approver,operator,ingester,admin", "-solo-approval"}
+	s, clock := splServe(t, args...)
+	return &splServer{irwServer: s, clock: clock, db: db, dsn: dsn, r: r, args: args}
 }
 
 // splServe is irwServe with the clock of the server given back: the clock of these tests stands still, so the limit of the calls of an account (ADR-0184) never fills up
@@ -186,7 +198,7 @@ func splServe(t *testing.T, args ...string) (*irwServer, *kernel.ManualClock) {
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the server did not listen: %s", errText())
 	}
-	t.Cleanup(func() {
+	s.stop = sync.OnceFunc(func() {
 		cancel()
 		select {
 		case <-done:
@@ -194,6 +206,7 @@ func splServe(t *testing.T, args ...string) (*irwServer, *kernel.ManualClock) {
 			t.Error("the server did not stop")
 		}
 	})
+	t.Cleanup(s.stop)
 	return s, clock
 }
 
@@ -221,12 +234,10 @@ func (s *splServer) splCall(t *testing.T, method, path, key, body string) irwAns
 	return irwAnswer{}
 }
 
-var splKey int
+var splKey atomic.Int64 // the tests run beside each other (pgconn.TestInParallel)
 
-// splKeyOf makes an Idempotency-Key that has not been used.
 func splKeyOf(what string) string {
-	splKey++
-	return "spl-" + what + "-" + strconv.Itoa(1000+splKey)
+	return "spl-" + what + "-" + strconv.FormatInt(1000+splKey.Add(1), 10)
 }
 
 // splRun reads a source once, as a run of the whole source, and gives the answer of the run when it is over. It accepts the safeguards a changed definition raises. It fails
@@ -254,6 +265,22 @@ func (s *splServer) splAwait(t *testing.T, id string) irwAnswer {
 	}
 	t.Fatalf("the run %s is not over: %s", id, a.text)
 	return a
+}
+
+// splRunsOver says whether every run of a source is over.
+func (s *splServer) splRunsOver(t *testing.T, source string) bool {
+	t.Helper()
+	a := s.splCall(t, http.MethodGet, "/v1/sync-runs?limit=100&filter[source_id][equals]="+source, "", "")
+	list, _ := irwAt(a.doc, "data").([]any)
+	if a.status != http.StatusOK || len(list) == 0 {
+		t.Fatalf("the runs of %s: %d %s", source, a.status, a.text)
+	}
+	for _, x := range list {
+		if stage, _ := irwAt(x, "stage").(string); !ingest.RunStage(stage).Over() {
+			return false
+		}
+	}
+	return true
 }
 
 // splRunClean reads a source and holds that the identification left nothing unresolved and that no record has a problem, but the kinds of problem it is given (a source
@@ -483,8 +510,18 @@ func (s *splServer) splAppliedOf(t *testing.T, objectType, kind string, n int) {
 				c++
 			}
 		}
-		return c >= n
+		return c >= n && s.splComputed(t)
 	})
+}
+
+// splComputed says whether every decision that changed was computed: a pair is marked as applying until the run that computes it has ended (ADR-0266).
+func (s *splServer) splComputed(t *testing.T) bool {
+	t.Helper()
+	var left int
+	if err := s.db.QueryRow(`SELECT count(*) FROM dup_result WHERE state = 'applying'`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	return left == 0
 }
 
 // splDecide proposes the decision about the pair of a candidate; the server approves a proposal of its one person, so the answer says it is merged.
@@ -602,7 +639,10 @@ func TestSplASplitServerIsReadAgainIntoItself(t *testing.T) {
 		if a.status != http.StatusAccepted {
 			t.Fatalf("the push: %d %s", a.status, a.text)
 		}
-		splWait(t, "the change of the stream is applied", nil, func() bool { return s.splGet(t, idR).attrs["hostname"] == "h3.example.test" })
+		// the value shows before its run is over (the run cleans up after it applies), and a run or a trial of the source is refused until it is
+		splWait(t, "the change of the stream is applied and its run is over", nil, func() bool {
+			return s.splGet(t, idR).attrs["hostname"] == "h3.example.test" && s.splRunsOver(t, "src_b")
+		})
 		s.splIs(t, "after the stream", idR, "src_b", "name=b-1", "hostname=h3.example.test")
 		s.splIs(t, "after the stream", idS, "src_a", "hostname=", "system_uuid=")
 		if got := s.splServers(t); len(got) != 2 {

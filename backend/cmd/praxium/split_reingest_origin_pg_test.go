@@ -86,31 +86,14 @@ func TestSplAKeyThatChangedWhileMergedGoesBackToTheSplitOffObject(t *testing.T) 
 }
 
 // [REQ-1934]
-// Both sides are records of one source, and the source changes the key of the absorbed side while they are merged. The key cannot be told to be the absorbed side's (an identifier
-// is held by the object, not by the values of one side's records), so the split is refused with the reason, and the two stay one object: nothing is mixed by a guess.
+// Both sides are records of one source, and the source changes the key of the absorbed side while they are merged. The record says what key it gives now, so the split is not
+// stopped by it (ADR-0266): the key goes with its record to the object split off, and nothing is mixed.
 func TestSplAKeyThatCannotBeAttributedStopsTheSplit(t *testing.T) {
-	s := splUpTwoKeys(t)
-	s.a.set("/servers", splServerA("a-9", "SN-9", "192.0.2.99"))
-	s.b.set("/servers", splServerB2("b-1", "", "RF-1", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
-	s.splRun(t, "src_a")
-	s.splRun(t, "src_b")
-	ids := s.splServers(t)
-	idS, idR := ids["b-2"], ids["b-1"]
-	candidate := s.splCandidate(t, idS, idR)
-	s.splDecide(t, candidate, "same", idS)
-	s.splApplied(t, "merge", 1)
-	s.b.set("/servers", splServerB2("b-1", "", "RF-1b", "192.0.2.10", "h1.example.test", "SNB-1"), splServerB2("b-2", "uuid-2", "", "192.0.2.10", "h2.example.test", ""))
-	s.splRunClean(t, "src_b", "source_conflict")
-
+	s, idS, idR, _ := splKeyChangedWhileMerged(t)
 	s.splRevert(t, idR)
-	splWait(t, "the split is told as refused", func() {
-		s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
-	}, func() bool { return strings.Contains(s.splApply(t, candidate), "key_origin_unclear") })
-	s.splIsMerged(t, "still merged", idR, idS)
-	if got := s.splServers(t); len(got) != 2 { // the merged server and the one of the other source
-		t.Errorf("the two are still one: %v", got)
+	s.splApplied(t, "split", 1)
+	if state := s.splApply(t, s.splCandidate(t, idS, idR)); !strings.Contains(state, "applied") {
+		t.Errorf("the split: %s", state)
 	}
-	if got := splKinds(s.splEvents(t)); strings.Contains(got, "split") {
-		t.Errorf("the history of identity has a split: %s", got)
-	}
+	s.splEachHasItsOwn(t, "split", idS, idR)
 }

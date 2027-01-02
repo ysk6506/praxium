@@ -80,6 +80,7 @@ func (r *flowRun) compute(st RunState) error {
 	b := r.f.Plans
 	rec := b.recomputeStart(r.at, z)
 	ident := b.identifyStart(z, st.Marks.Full())
+	ident.DecisionSet = r.f.Set
 	if !st.Marks.Full() {
 		// the references that wait for a source that is not collected, and that this run cannot resolve, are not read again (ADR-0218)
 		ident.Dormant = b.DormantRefs(r.src)
@@ -131,7 +132,7 @@ func (r *flowRun) setAsideWaiting() error {
 		return nil
 	}
 	if refs := r.f.Plans.WaitingRefs(); len(refs) > 0 {
-		if _, err := k.SetAsideWaiting(r.work, r.lease, refs); err != nil {
+		if _, err := k.SetAsideWaiting(r.work, r.lease, refs, r.f.Plans.WaitedRefs()); err != nil {
 			return err
 		}
 	}
@@ -194,7 +195,7 @@ func (r *flowRun) keepGuard(reasons []GuardReason) error {
 // ended) names no source: only its progress is read and its apply abandoned.
 func (r *flowRun) applyOf() graph.StagedApply {
 	ap := graph.StagedApply{KG: r.kg, Generation: r.gen, Lease: r.kgLease, Now: r.f.Clock.Now(), ApplyID: ApplyIDOf(r.lease.No), Kind: graph.BatchSync}
-	if r.plan != nil {
+	if r.plan != nil && r.plan.Source.ID != DecisionSourceID {
 		ap.SourceID = r.plan.Source.ID
 	}
 	return ap
@@ -279,9 +280,11 @@ func (r *flowRun) volatile() error {
 // the confirmation needs it and let go once it is written as done. It is not canceled.
 func (r *flowRun) settle() error {
 	d := &flowSettler{Settler: r.f.Store, r: r}
-	if _, err := RunSettle(r.base, d, r.lease, r.f.Plans.settleStart(r.src, r.f.Sizes), flowConfirm{r}); err != nil {
+	counts, err := RunSettle(r.base, d, r.lease, r.f.Plans.settleStart(r.src, r.f.Sizes), flowConfirm{r})
+	if err != nil {
 		return err
 	}
+	r.upgrade = counts.Upgrade
 	r.ended = RunEnd{Stage: RunSucceeded}
 	return nil
 }

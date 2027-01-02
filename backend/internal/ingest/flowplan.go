@@ -3,10 +3,13 @@ package ingest
 import (
 	"encoding/json"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
 	"github.com/ysk6506/praxium/backend/internal/kernel"
+	"github.com/ysk6506/praxium/backend/internal/model"
 )
 
 // The plan of a run of the new ingestion flow (ADR-0129). A run receives one source, but its computation reads the records of every source
@@ -29,6 +32,8 @@ type PlanBundle struct {
 	uncollectedWhy map[string]string
 	// exceptions are the decisions of people about pairs of objects that the identification reads (WithExceptions).
 	exceptions []IdentityException
+	// decisionsKnown says the bundle was given the decisions, even when there are none.
+	decisionsKnown bool
 }
 
 // ComputationRules is the number of the rules by which the computation of the new flow chooses what wins between the records (ADR-0148
@@ -206,11 +211,49 @@ func (b *PlanBundle) rawDiffStart(src int64, at time.Time, z FlowSizes) RawDiffS
 
 // identifyStart is the start of the identification: the feeds of every source and the numbers of the schemes, of everything when full.
 func (b *PlanBundle) identifyStart(z FlowSizes, full bool) IdentifyStart {
-	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions}
+	st := IdentifyStart{Full: full, Feeds: IdentifyFeedsOf(b.plans), Schemes: b.first().SchemeNumbers(), BucketRows: z.IdentifyRows, Exceptions: b.exceptions, DecisionsKnown: b.decisionsKnown, PropertyNames: b.decidedProperties()}
 	if !full {
 		st.KeyLinks, st.Waiting = keyLinksOf(b.plans), b.WaitingRefs()
 	}
 	return st
+}
+
+// decidedProperties names the values of the types the decisions are about, by "typeNo.attrNo".
+func (b *PlanBundle) decidedProperties() map[string]string {
+	types := map[int]bool{}
+	for _, x := range b.exceptions {
+		types[x.TypeNo] = true
+	}
+	if len(types) == 0 {
+		return nil
+	}
+	reg, out := b.first().reg, map[string]string{}
+	for _, t := range reg.ObjectTypes() {
+		if !types[t.TypeNo] {
+			continue
+		}
+		for _, p := range reg.EffectiveProperties(t.ID) {
+			out[strconv.Itoa(t.TypeNo)+"."+strconv.Itoa(p.AttrNo)] = p.Name
+		}
+		for ord, k := range reg.IdentityKeys(t.ID) {
+			out[strconv.Itoa(t.TypeNo)+".k"+strconv.Itoa(ord)] = identityKeyName(reg, k)
+		}
+	}
+	return out
+}
+
+// identityKeyName names an identity key of the model: its identifier scheme, or its properties.
+func identityKeyName(reg *model.Registry, k model.IdentityKey) string {
+	if s, ok := reg.IdentifierScheme(k.Scheme); ok {
+		return s.Name
+	}
+	var parts []string
+	for _, c := range k.Components {
+		if p, ok := reg.Property(c.Property); ok {
+			parts = append(parts, p.Property.Name)
+		}
+	}
+	return strings.Join(parts, "+")
 }
 
 // keyLinksOf is the link definitions of the plans that find their end by a key of the To side, by source (IdentifyStart.KeyLinks): the ones of
@@ -259,7 +302,8 @@ func (b *PlanBundle) isolateStart(z FlowSizes) IsolateStart {
 
 // diffStart is the start of the difference.
 func (b *PlanBundle) diffStart(z FlowSizes) DiffStart {
-	return DiffStart{Rows: z.DiffRows, ChunkRows: z.ChunkRows}
+	reg := b.first().reg
+	return DiffStart{Rows: z.DiffRows, ChunkRows: z.ChunkRows, Keys: keptKeys(reg), Placeholders: reg.Placeholders()}
 }
 
 // settleStart is the start of the cleaning of the run's source.

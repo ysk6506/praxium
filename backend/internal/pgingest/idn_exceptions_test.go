@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/ysk6506/praxium/backend/internal/duplicates"
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -58,7 +59,7 @@ func joinValues(values []string) string {
 
 // [REQ-1706]
 func TestIdnTwoKeysOfAPairThatIsOneThingJoinAndOfAPairThatIsTwoThingsAreKeptApartWhenTheKGIsMadeAgain(t *testing.T) {
-	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "Q,sn5,Zorvane,u5", "P,snP,Zorvane,u5"}
+	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "Q,sn5,Zorvane,u5", "P,,Zorvane,u5"}
 	exc := []ingest.IdentityException{
 		// A and B were decided to be one thing: a key of each is an edge
 		{TypeNo: idnServerTypeNo(t), A: idnKey(t, idnUUIDKey, "u1"), B: idnKey(t, idnUUIDKey, "u2"), Same: true},
@@ -139,7 +140,7 @@ func idnContent(t *testing.T, s *rdfSetup, reg *model.Registry) []string {
 }
 
 // [REQ-1706]
-// A KG made again from the sources, with the decisions of people given to the identification, has the content of the KG a merge of the job that applies the decisions made: the pair
+// A KG made again from the sources, with the decisions of people given to the identification, has the content of the KG that was there when the decision was made: the pair
 // that was decided to be one thing is one object with the keys and the values of both, and the survivor keeps its id.
 func TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision(t *testing.T) {
 	rows := []string{"A,sn1,Zorvane,u1", "B,sn2,Zorvane,u2", "C,sn3,Zorvane,u3"}
@@ -173,20 +174,6 @@ func TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision(t *te
 		t.Fatalf("the keys of the pair: %v %v", keys, err)
 	}
 	x, y := duplicates.Pair(ids[0], ids[1])
-	row := duplicates.ExceptionRow{Pair: []string{x.String(), y.String()}, Verdict: duplicates.VerdictSame, Survivor: x.String(), Reason: "one chassis", Keys: keys}
-	decisions := &duplicates.StaticDecisions{}
-	decisions.Set(duplicates.Decision{TypeID: server.ID.String(), TypeName: server.Name, Row: row})
-	job := &duplicates.Reconciler{Reg: func() *model.Registry { return reg }, Reader: first.e.pst, Writer: v.app, Decisions: decisions, Ledger: duplicates.NewMemLedger(),
-		Cands: duplicates.NewMemStore(), Clock: v.clock}
-	if sum, err := job.Pass(first.e.ctx, first.kg.ID); err != nil || sum.Merged != 1 {
-		t.Fatalf("the merge: %+v %v", sum, err)
-	}
-	merged := idnContent(t, first, reg)
-	if len(merged) != 2 {
-		t.Fatalf("the KG after the merge has %d objects: %v", len(merged), merged)
-	}
-
-	// the same sources, a KG made from nothing, the decision read by the identification
 	var edge ingest.IdentityException
 	edge.TypeNo, edge.Same = server.TypeNo, true
 	var mine, theirs []ingest.KeyHash
@@ -197,14 +184,23 @@ func TestIdnAKGMadeAgainFromTheSourcesHasTheContentOfTheMergeOfTheDecision(t *te
 		}
 		if k.Object == x.String() {
 			mine = append(mine, h)
-		} else {
+		} else if k.Object == y.String() {
 			theirs = append(theirs, h)
 		}
 	}
 	if len(mine) == 0 || len(theirs) == 0 {
 		t.Fatalf("the pair has no key the identification finds: %v", keys)
 	}
-	edge.A, edge.B, edge.Prefer = mine[0], theirs[0], mine
+	edge.A, edge.B, edge.Prefer, edge.RowHash = mine[0], theirs[0], mine, "the row of A and B"
+	// the computation of the KG that was there reads the decision, and the two are merged
+	v.plans.WithExceptions([]ingest.IdentityException{edge})
+	flwWhole(v, t, idnServers(rows...), rdfT0.Add(time.Hour))
+	merged := idnContent(t, first, reg)
+	if len(merged) != 2 {
+		t.Fatalf("the KG after the merge has %d objects: %v", len(merged), merged)
+	}
+
+	// the same sources, a KG made from nothing, the decision read by the identification
 	again := rdfNew(t, plan())
 	w := flwServerOf(again, t, "server-b", nil)
 	w.plans.WithExceptions([]ingest.IdentityException{edge})

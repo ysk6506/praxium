@@ -60,6 +60,15 @@ func upgSet(t *testing.T, db *sql.DB, q string) map[string]bool {
 // then columns, then functions), the migrations after it are forgotten, and the numbers the release wrote are set back.
 func upgAge(t *testing.T, dsn, release string) {
 	t.Helper()
+	upgAgeTo(t, dsn, release, upgNumbers{upgReleaseMigration, upgReleaseGenerator, upgReleaseRules})
+}
+
+// upgNumbers are the numbers a release wrote: its last migration, its generator and the rules of its computation.
+type upgNumbers struct{ migration, generator, rules int }
+
+// upgAgeTo is upgAge for the release of the numbers.
+func upgAgeTo(t *testing.T, dsn, release string, to upgNumbers) {
+	t.Helper()
 	open := func(dsn string) *sql.DB {
 		db, err := sql.Open("postgres", dsn)
 		if err != nil {
@@ -96,9 +105,9 @@ func upgAge(t *testing.T, dsn, release string) {
 			exec(`DROP FUNCTION ` + f + ` CASCADE`)
 		}
 	}
-	exec(`DELETE FROM schema_migrations WHERE version > $1`, upgReleaseMigration)
-	exec(`UPDATE source_state SET applied_computation_rules = $1`, upgReleaseRules)
-	exec(`UPDATE kg_schema_state SET generator_version = $1, manifest = jsonb_set(manifest, '{generator_version}', to_jsonb($1::int))`, upgReleaseGenerator)
+	exec(`DELETE FROM schema_migrations WHERE version > $1`, to.migration)
+	exec(`UPDATE source_state SET applied_computation_rules = $1`, to.rules)
+	exec(`UPDATE kg_schema_state SET generator_version = $1, manifest = jsonb_set(manifest, '{generator_version}', to_jsonb($1::int))`, to.generator)
 }
 
 func sorted(set map[string]bool) []string {

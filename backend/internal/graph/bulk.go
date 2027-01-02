@@ -15,6 +15,12 @@ type BulkReader interface {
 	LinksOfMany(ctx context.Context, ids []ObjectID, dir Direction) (map[ObjectID][]LinkRow, error)
 }
 
+// BulkIdentifierLister is an optional capability of a Snapshot: the identifiers of several objects in one read, as IdentifierLister gives them for one. An object
+// that holds none is not in the answer.
+type BulkIdentifierLister interface {
+	IdentifiersOfEach(ctx context.Context, ids []ObjectID) (map[ObjectID][]IdentifierRecord, error)
+}
+
 // bulkSnap is a Snapshot that answers Object, Link and LinksOf from what a bulk read fetched and asks the
 // snapshot for the rest. A row that a bulk read did not find is remembered as not there: the snapshot is one
 // state, so the answer does not change.

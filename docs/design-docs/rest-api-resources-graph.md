@@ -4,6 +4,7 @@ kind: reference
 status: active
 follows:
   - docs/design-docs/adr/0016-frontend-separate-rest-api-contract.md
+  - docs/design-docs/adr/0266-identity-is-computed-in-one-place-from-records-and-decisions.md
 ---
 # REST API 자원과 경로 (2): KG, 관측, 역량 질문, 권한, 기반
 
@@ -91,10 +92,12 @@ POST /v1/kgs/main/queries:paths
 | `/kgs/{kg}/refreshes` | POST | **지정 재수집**: `object_ids`를 주면 그 객체에 값을 제공하는 피드의 소스에서 그 객체의 것만 즉시 다시 읽어 같은 경로로 적용해요. 소스를 읽기만 해요 | `operator`, `viewer`(그 객체를 읽는 범위. 소스 보호의 한도 안에서) | 작업 | ADR-0008 |
 | `/kgs/{kg}/refreshes/{refresh_id}` | GET | 결과: 속성별 변경 내용, `source_time`, 적용된 `change_seq`, 어느 소스를 다시 읽었고 어느 소스는 읽지 못했나, "없음을 관측". 작업의 `result.href`가 이 경로예요 | 작업을 읽는 사람과 객체의 읽기 | - | ADR-0008 |
 | `/kgs/{kg}/value-checks` | POST | **기대와 대조**: 객체의 속성이 이 값이어야 한다는 기대와 기준 시각을 주면 속성별로 `confirmed`, `not_yet`, `contradicted`, `unverifiable`을 반환해요. 근거는 `observed`만 인정해요. 안전함 | 읽기 | - | ADR-0010 |
-| `/kgs/{kg}/identity-events`, `/kgs/{kg}/identity-events/{id}` | GET | 식별 이력(병합, 분리, 복원). 병합할 때 이전 링크 ID와 새 링크 ID의 대응이 포함돼요 | 읽기 | - | kg-model 10 |
-| `/kgs/{kg}/identity-events/{id}:revert` | POST | **이 병합을 리버트**: 둘을 분리하는 예외를 담은 제안을 생성해요(드라이 런과 승인을 거쳐요) | `editor` | - | ADR-0014 |
+| `/kgs/{kg}/identity-events`, `/kgs/{kg}/identity-events/{id}` | GET | 식별 이력(병합, 분리, 복원). 병합·분리에는 원인 `cause`(`record`, `decision`, `parent_merge`, `redirect`, `upgrade`)가, 병합에는 흡수된 객체의 키 `absorbed_keys`가 있고 `filter[cause]`(`equals`, `in`)로 걸러요. 하나를 읽으면 이전 링크 ID와 새 링크 ID의 대응(`link_map`)이 포함돼요(ADR-0266) | 읽기 | - | kg-model 10, ADR-0266 |
+| `/kgs/{kg}/identity-events/{id}:revert` | POST | **이 병합을 리버트**: 둘을 `different`로 정하는 제안을 생성해요(드라이 런과 승인을 거쳐요). 승인하면 레코드에서 다시 계산해요. 안내 사건(`redirect`)은 되돌릴 수 없어요 | `editor` | - | ADR-0014, ADR-0266 |
 | `/kgs/{kg}/pending-values` | GET | 연결할 대상이 없어 기한 안에 대기 중인 값(`feed_id`, `natural_key`, `attribute`, `received_at`, `expires_at`). 필터링: `feed_id`, `object_type` | 읽기(피드의 소속) | - | pipeline 3 |
 | `/kgs/{kg}/completeness-declarations` | GET | 피드의 완전성 선언과 현재 상태(`declared_scope`, `expected_count`, `received_count`, `state`: `active`, `suspended`, `suspended_reason`). 불일치가 임계값을 넘으면 자동으로 중단돼요. 선언을 수정하는 경로는 피드의 정의 항목이에요 | 읽기 | - | pipeline 3 |
+
+감사 로그는 사람의 결정(결정과 리버트의 제출, 적용)을 남기고, 객체가 합쳐지고 나뉜 일은 식별 이력이 남겨요. `cause`의 뜻과 거르는 예, 리버트의 한계는 [서버 운영하기](../guides/operate-the-server.md)의 "식별 이력 읽기"에 있어요.
 
 재수집은 삭제를 생성하지 않아요. 기대와 대조는 기대 조건(`/v1/expectations`, 정의의 항목)과 다른 자원이에요. 이웃으로 전파되는 것의 확인은 같은 변경 번호를 `min_seq`로 지정해 조회해요.
 

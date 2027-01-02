@@ -150,10 +150,13 @@ func (s *Service) resumeJob(ctx context.Context, rec ingest.RunRecord) (*job, er
 }
 
 func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRecord) (*job, error) {
-	if planOf(setup.Plans(), rec.Source) == nil {
+	if planOf(plansFor(setup, rec.Source), rec.Source) == nil {
 		return nil, kernel.Errorf(ingest.CodeDefinitionsChanged, "the definitions have no source %q any more", rec.Source)
 	}
 	var via *readVia
+	if rec.Trigger == ingest.TriggerDecision {
+		via = &readVia{reader: ingest.NewEventReader(nil)} // it reads no source (recompute.go)
+	}
 	if ofMemoryTrigger(rec.Trigger) {
 		if via = s.viaOf(rec.No); via == nil {
 			var err error
@@ -167,7 +170,11 @@ func (s *Service) resumeWith(ctx context.Context, setup Setup, rec ingest.RunRec
 	if err != nil {
 		return nil, err
 	}
-	return s.jobFor(ctx, setup, rec.KG, rec.Source, reader)
+	j, err := s.jobFor(ctx, setup, rec.KG, rec.Source, reader)
+	if j != nil {
+		j.decision = rec.Trigger == ingest.TriggerDecision
+	}
+	return j, err
 }
 
 // notResumed ends a run that cannot be driven, when nothing of it is applied; a later one is left where it is.

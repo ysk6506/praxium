@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strconv"
 
 	"github.com/ysk6506/praxium/backend/internal/graph"
@@ -117,11 +118,36 @@ func (sn *kgSnapshot) IdentifiersOf(ctx context.Context, id graph.ObjectID) ([]g
 	return out, err
 }
 
+// IdentifiersOfEach implements graph.BulkIdentifierLister.
+func (sn *kgSnapshot) IdentifiersOfEach(ctx context.Context, ids []graph.ObjectID) (map[graph.ObjectID][]graph.IdentifierRecord, error) {
+	out := map[graph.ObjectID][]graph.IdentifierRecord{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	refs := make([]string, len(ids))
+	for i, id := range ids {
+		refs[i] = id.String()
+	}
+	list, err := json.Marshal(refs)
+	if err != nil {
+		return nil, err
+	}
+	err = sn.read(ctx, func(tx *sql.Tx, _ bool) error {
+		recs, err := collect(ctx, tx, scanIdentifier, "read the identifiers of objects", sn.identifierQuery(
+			`o.ref IN (SELECT jsonb_array_elements_text($1::jsonb)) AND i.seq_from <= $2 AND (i.seq_to IS NULL OR $2 < i.seq_to)`, `i.seq_from, i.scheme, i.value, i.scope`), string(list), sn.info.Seq)
+		for _, r := range recs {
+			out[r.Object] = append(out[r.Object], r)
+		}
+		return err
+	})
+	return out, err
+}
+
 func (sn *kgSnapshot) IdentityEvents(ctx context.Context) ([]graph.IdentityEvent, error) {
 	var out []graph.IdentityEvent
 	err := sn.read(ctx, func(tx *sql.Tx, _ bool) error {
 		var err error
-		out, err = collect(ctx, tx, scanEvent, "read identity events", `SELECT e.change_seq, e.event_kind, r.ref, i.ref, e.link_ref_map FROM `+
+		out, err = collect(ctx, tx, scanEvent, "read identity events", `SELECT e.change_seq, e.event_kind, r.ref, i.ref, e.link_ref_map, e.cause, e.absorbed_keys FROM `+
 			sn.a.t(pgschema.TableIdentityEvent)+` e JOIN `+sn.a.t(pgschema.TableObject)+` r ON r.obj_no = e.retired_obj_no JOIN `+
 			sn.a.t(pgschema.TableObject)+` i ON i.obj_no = e.into_obj_no WHERE e.change_seq <= $1 ORDER BY e.change_seq, e.ord`, sn.info.Seq)
 		return err

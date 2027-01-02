@@ -223,7 +223,10 @@ func CheckItem(kind, name string, body []byte) ([]Problem, bool) {
 
 // exceptionsProblems are the problems of a document of the exceptions of identity.
 func exceptionsProblems(body []byte) []Problem {
-	_, ps := duplicates.ParseExceptions(body)
+	doc, ps := duplicates.ParseExceptions(body)
+	if len(ps) == 0 {
+		ps = doc.Contradictions()
+	}
 	out := make([]Problem, len(ps))
 	for i, p := range ps {
 		out[i] = Problem{Pointer: p.Pointer, Code: p.Code, Params: p.Params, Message: p.Message}

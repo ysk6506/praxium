@@ -29,7 +29,8 @@ func roots() map[reflect.Type]string {
 
 // skipped are the fields of a Go type that a document does not have in the form a screen reads or writes it.
 var skipped = map[string]bool{
-	"model.Property.namespace": true, // an organization property has the namespace org and the body does not write it
+	"model.Property.namespace":                true, // an organization property has the namespace org and the body does not write it
+	"duplicates.ExceptionRow.key_assignments": true, // read only to refuse it: the field is not taken any more (ADR-0266)
 }
 
 // SchemaResult is what Schemas makes: the components, the fields that no comment and no rule describes, and the rules that name no field.

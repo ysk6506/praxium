@@ -43,6 +43,16 @@ const (
 	xkLimitIn  int16 = 5 // an object: its links that end at it
 	xkClaim    int16 = 6 // an identifier a record claims: the objects that claim it
 	xkIdent    int16 = 7 // an object the identification put in the run that the rule old judged: whether it is a candidate (ADR-0121)
+	// the two the identification writes (identify_gone.go), which the expansion reads and never writes
+	xkGone         int16 = 8  // an object a record moved away from, or one that stands on such an object (identify_gone.go)
+	xkRevived      int16 = 9  // a closed object a record of the run is bound to
+	xkStale        int16 = 11 // an object of xkGone of a type that may be a parent: a line of it that no record gives is taken from the index
+	xkHeld         int16 = 10 // a key (the signature) that a record bound in the run gives an object of xkGone
+	xkDecided      int16 = 20 // an object of a decision that changed, marked xkGone for what depends on it only: the mark does not close it
+	xkHeldAt       int16 = 21 // a key with its parent (number and signature) that a record bound in the run gives an object of xkGone
+	xkUnbound      int16 = 22 // an object that has a record of the run that is not bound yet, in a round of a run that may move records (identify_parents.go)
+	xkClaimNobodys int16 = 23 // a claim of a value that is nobody's: the type, the scheme and the hash of the value (identify_unclaimed.go)
+	xkClaimParted  int16 = 24 // a claim a pair does not make, by the pair and the same
 )
 
 // expRange is the records of the run of the range of a unit.
@@ -170,7 +180,7 @@ var expLimitInSQL = "WITH {cards}, " + expRange + ", " + expObjects() + ", " +
 
 // expClaimSQL is the objects that claim an identifier (scheme and value hash) that a record of the range claims, now or before: the
 // claim that another object has for it is decided again, and so is the object that holds it. An identifier is read once.
-var expClaimSQL = "WITH " + expRange + ", k AS (SELECT c.scheme_no AS def_no, c.value_hash AS lookup_hash FROM {claim} c WHERE c.rid > $1 AND c.rid <= $2 AND NOT c.held " +
+var expClaimSQL = "WITH " + expRange + ", k AS (SELECT c.scheme_no AS def_no, c.value_hash AS lookup_hash FROM {claim} c WHERE c.rid > $1 AND c.rid <= $2 AND NOT c.held AND c.scheme_no > 0 " +
 	"UNION SELECT x.def_no, x.lookup_hash FROM r" + expOf("x.def_no, x.lookup_hash", roleClaim) + "x WHERE x.lookup_hash IS NOT NULL), " +
 	expFresh("fresh", xkClaim, "k.def_no, k.lookup_hash", "k") + ", " +
 	"o AS (SELECT DISTINCT f.target_no AS obj_no FROM fresh CROSS JOIN LATERAL (SELECT x.target_no FROM {rref} x WHERE x.role = " + roleClaim +

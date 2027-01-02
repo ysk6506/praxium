@@ -17,6 +17,9 @@ const (
 	// retired once nothing stands under it (the old flow's "once on, always on", ADR-0118). It is a table beside the registry of the
 	// objects and not a column of it, so that adjusting an older KG makes a table and does not take the registry from a reader.
 	TableObjectRetire = "object_retire"
+	// TableRecordKey keeps, for every record and feed, the keys it gave when the computation was last applied, its hash (the same in every KG), and the object it was
+	// under before a merge moved it: the input of the identification of a record that cannot be read again, and the memory of the ids (ADR-0266 decisions 3 and 8).
+	TableRecordKey = "record_key"
 
 	// Staged, one set per source (a partition per source of each, see SourceTables).
 	TableStageRecord = "stage_record"
@@ -326,6 +329,10 @@ const (
 	ProblemMissingName      = "missing_name"
 )
 
+// ReasonDisputedKey is the reason of the identity_conflict of a record that claims a value of a key that is nobody's (ADR-0266 decision 2.4). The scan for
+// duplicates finds the disputed keys by it (pgduplicates).
+const ReasonDisputedKey = "things with other values of a strong key claim one key: no record is given it"
+
 // ProblemKinds is the closed list of the kinds of problem.
 func ProblemKinds() []string {
 	return []string{
@@ -416,9 +423,25 @@ func ComputeTables() []string {
 		TableCalcRecord, TableCalcWait, TableCalcOwner, TableCalcKey, TableCalcEnd, TableCalcClaim, TableCalcBind, TableCalcNewKey,
 		TableCalcDropped, TableCalcObject, TableCalcSlot, TableCalcLabel, TableCalcKLabel, TableCalcAsk, TableCalcNewObj, TableCalcXKey, TableStageObject, TableStageLink, TableStageVolat, TableStageIdent,
 		TableCalcProblem, TableCalcRef, TableCalcLeft, TableCalcToKey, TableCalcLinkWin, TableCalcLinkLost, TableCalcIsolated, TableCalcSeat, TableCalcDiffRow, TableCalcDiffPlan,
-		TableCalcSeatLink, TableIngestDiff,
+		TableCalcSeatLink, TableCalcMemory, TableCalcMove, TableCalcEvent, TableCalcGroup, TableCalcGKey, TableCalcGRec, TableCalcBan, TableCalcCand,
+		TableCalcGMem, TableCalcPlace, TableCalcBorn, TableIngestDiff,
 	}
 }
+
+// TableCalcMemory is what the identification of a run says each record and feed was under before a merge.
+const TableCalcMemory = "calc_memory"
+
+// The tables of the records that move from one object to another in a run, and of the identity events that come of it.
+const (
+	TableCalcMove  = "calc_move"
+	TableCalcEvent = "calc_event"
+)
+
+// The columns of the copy of the keys.
+const (
+	ColRecHash  = "rec_hash"
+	ColBeforeNo = "before_no"
+)
 
 // SourceTables lists the tables that have a partition per source: the raw records, which stay, and the four
 // that a source is received into, which are emptied when its run ends or is discarded.

@@ -165,7 +165,7 @@ var isoFixedSQL = "WITH k AS (SELECT k.* FROM unnest($1::text::int[], $2::text::
 // From references, read by the index record_ref_link), as a text of an array.
 func isoStandingSources(l string) string {
 	return "COALESCE((SELECT string_agg(DISTINCT f.src_no::text, ',') FROM {rref} f WHERE f.role = {FROM} AND f.target_no = " + l + ".link_no AND f.state = {FOUND} " +
-		"AND (SELECT count(*) FROM {rec} c WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) = 0), '')"
+		"AND (SELECT count(*) FROM {rec} c WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key AND " + keptOut("c") + ") = 0), '')"
 }
 
 // isoKGLinkStays is the condition that a link l of the KG that the run did not stage stays as it is: the step did not take it out, no end of
@@ -183,7 +183,7 @@ func isoKGLinkStays(l string) string {
 	return "(NOT " + isoHas("{iso}", "x.kind = {KLINK} AND x.entity_no = "+l+".link_no") +
 		" AND NOT " + isoRetiring(l+".src") + " AND NOT " + isoRetiring(l+".dst") + " AND (" +
 		"((SELECT count(*) FROM {rref} f WHERE f.role = {FROM} AND f.target_no = " + l + ".link_no AND f.state = {FOUND} AND (SELECT count(*) FROM {rec} c " +
-		"WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key) = 0) > 0) OR (" + noRecord + " AND NOT " + isoOnlyOfFullSource(l) + ")))"
+		"WHERE c.src_no = f.src_no AND c.dataset_no = f.dataset_no AND c.key = f.key AND " + keptOut("c") + ") = 0) > 0) OR (" + noRecord + " AND NOT " + isoOnlyOfFullSource(l) + ")))"
 }
 
 // isoOnlyOfFullSource is the condition that the run computes everything of its source and that every reference of the link l (the id of the

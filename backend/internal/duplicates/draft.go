@@ -61,29 +61,6 @@ func strongOf(ctx context.Context, facts *Facts, j model.IdentityJudge, row grap
 	return out, nil
 }
 
-// SharedStrongKeys are the strong keys two objects have a value of in common, by name. A pair that was decided to be two things and has one now is contradicted by what the
-// KG learned since.
-func SharedStrongKeys(ctx context.Context, reg *model.Registry, snap graph.Snapshot, typeID model.ObjectTypeID, a, b graph.ObjectID) ([]string, error) {
-	keys, err := StrongKeysOf(ctx, reg, snap, typeID, a, b)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]map[string]bool{}
-	var shared []string
-	for _, k := range keys {
-		id := k.Scheme + "\x00" + k.Value
-		if seen[id] == nil {
-			seen[id] = map[string]bool{}
-		}
-		seen[id][k.Object] = true
-		if len(seen[id]) == 2 && !slices.Contains(shared, k.Scheme) {
-			shared = append(shared, k.Scheme)
-		}
-	}
-	sort.Strings(shared)
-	return shared, nil
-}
-
 // DecisionRow makes the row of a decision a person made of a candidate: the pair in order, what was decided, the reason, the candidate it was made on and the keys of the two.
 func DecisionRow(c Candidate, verdict, survivor, reason string, keys []ExceptionKey) (ExceptionRow, error) {
 	if verdict != VerdictSame && verdict != VerdictDifferent {
@@ -108,6 +85,22 @@ func KeepKeys(fresh, held []ExceptionKey, pair []string) []ExceptionKey {
 	for _, k := range held {
 		if !have[k.Object] && slices.Contains(pair, k.Object) {
 			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// KeepRecords are the representative records of a row that replaces another (ADR-0266 decision 4): for each object of the pair those of first, else those of second. A
+// row that takes a decision of same back puts the held ones first, which were taken while the two objects were apart.
+func KeepRecords(first, second []ExceptionRecord, pair []string) []ExceptionRecord {
+	have := map[string]bool{}
+	for _, r := range first {
+		have[r.Object] = true
+	}
+	out := slices.Clone(first)
+	for _, r := range second {
+		if !have[r.Object] && slices.Contains(pair, r.Object) {
+			out = append(out, r)
 		}
 	}
 	return out

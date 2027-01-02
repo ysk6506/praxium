@@ -27,28 +27,12 @@ type DuplicateKeyReader interface {
 type DuplicateDecision struct {
 	// Verdict is same or different; Survivor, for same, is the object that stays (empty lets the rule of the ADR choose); Reason is why.
 	Verdict, Survivor, Reason string
-	// KeyAssignments give the key lines a split cannot tell the owner of to a side (ADR-0255 decision 4); only a decision of different has them.
-	KeyAssignments []DuplicateKeyAssignment
 }
 
-// DuplicateKeyAssignment gives one key line, by its reference, to one of the two objects of the pair.
-type DuplicateKeyAssignment struct {
-	Line  string `json:"line"`
-	Keeps string `json:"keeps"`
-}
-
-// assignmentRows are the assignments as the row of a decision keeps them.
-func assignmentRows(list []DuplicateKeyAssignment) []duplicates.KeyAssignment {
-	var out []duplicates.KeyAssignment
-	for _, a := range list {
-		out = append(out, duplicates.KeyAssignment{Line: a.Line, Keeps: a.Keeps})
-	}
-	return out
-}
-
-// DuplicateSplitScout is what a place that applies the decisions also gives: the key lines of a merge (the object retired went into the object into), each with the object the split gives it to. A book without it gives no line, and a decision cannot assign any.
-type DuplicateSplitScout interface {
-	MergeKeyLines(ctx context.Context, kg graph.KGID, retired, into string) ([]duplicates.KeyLine, error)
+// DuplicateParentScout is what a place that keeps the candidates also gives when it can read the identity history: whether two objects are one because their parents are.
+type DuplicateParentScout interface {
+	// ParentMerge says the two are one because their parents are (under), and the object that went into the parent of the one that stays ("" when it cannot be told).
+	ParentMerge(ctx context.Context, kg graph.KGID, a, b string) (under bool, parent string, err error)
 }
 
 // DuplicateDraft is the row a decision makes, with the candidate it is of and what the merge would do.
@@ -75,12 +59,12 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	var zero Result[DuplicateDraft]
 	it := got.Data
 	if needBoth && (it.Objects[0] == nil || it.Objects[1] == nil) {
-		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone"}}
+		return zero, &Problem{Code: "conflict.state_not_allowed", Params: map[string]any{"resource": "duplicate_candidate", "id": it.Candidate.ID, "reason": "object_gone", "fix": fixObjectGone}}
 	}
 	if p := checkDecision(it.Candidate, d); p != nil {
 		return zero, p
 	}
-	if p := s.checkAssignments(ctx, req, it.Candidate, d); p != nil {
+	if p := s.checkParentMerge(ctx, req, it.Candidate, d); p != nil {
 		return zero, p
 	}
 	keys, p := s.strongKeys(ctx, req, it.Candidate)
@@ -91,99 +75,54 @@ func (s *Service) draftOf(ctx context.Context, req Request, got Result[Duplicate
 	if err != nil {
 		return zero, &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "verdict"}}
 	}
-	row.KeyAssignments = assignmentRows(d.KeyAssignments)
 	out := DuplicateDraft{Item: it, Row: row, TypeName: it.TypeName, Preview: s.MergePreview(it)}
 	return Result[DuplicateDraft]{Data: out, Meta: got.Meta, Reads: got.Reads, Count: got.Count}, nil
 }
 
-// checkAssignments judges the key lines a decision gives to a side: a decision that gives none is as it was (a split that cannot tell a line is refused when it is applied, and says
-// which); one that gives some gives each line once, to one of the two objects, and only lines of the merge, and gives every line the split cannot tell the owner of. The lines
-// that are told may be given too: an assignment is the last word for any line. The refusal names the lines.
-func (s *Service) checkAssignments(ctx context.Context, req Request, c duplicates.Candidate, d DuplicateDecision) *Problem {
-	if len(d.KeyAssignments) == 0 {
+// fixObjectGone is what to do about a decision or a revert whose object is not there.
+const fixObjectGone = "One of the two objects is not in the KG now. Read the sources that report it again, or take a candidate of two objects that are there."
+
+// checkParentMerge refuses a decision of different about two children that are one because their parents are merged: they have one key under one parent (ADR-0265).
+func (s *Service) checkParentMerge(ctx context.Context, req Request, c duplicates.Candidate, d DuplicateDecision) *Problem {
+	sc, ok := s.Duplicates.(DuplicateParentScout)
+	if !ok || d.Verdict != duplicates.VerdictDifferent {
 		return nil
-	}
-	if d.Verdict != duplicates.VerdictDifferent {
-		return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "only_with_different"}}
-	}
-	lines, p := s.mergeKeyLines(ctx, req, c)
-	if p != nil {
-		return p
-	}
-	if assignmentsFit(lines, d.KeyAssignments, c) {
-		return nil
-	}
-	return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "assign_each_unclear_line_once", "key_lines": unclearOf(lines)}}
-}
-
-// assignmentsFit says the assignments give each line at most once, only lines of the merge, each to one of the two objects of the pair, and every line nothing tells the owner of.
-func assignmentsFit(lines []duplicates.KeyLine, list []DuplicateKeyAssignment, c duplicates.Candidate) bool {
-	known, need := map[string]bool{}, map[string]bool{}
-	for _, l := range lines {
-		known[l.Line] = true
-		need[l.Line] = l.Owner == nil
-	}
-	given := map[string]bool{}
-	for _, a := range list {
-		if given[a.Line] || !known[a.Line] || (a.Keeps != c.A.String() && a.Keeps != c.B.String()) {
-			return false
-		}
-		given[a.Line] = true
-	}
-	for line, must := range need {
-		if must && !given[line] {
-			return false
-		}
-	}
-	return true
-}
-
-// unclearOf are the lines of a merge that nothing tells the owner of.
-func unclearOf(lines []duplicates.KeyLine) []duplicates.KeyLine {
-	out := []duplicates.KeyLine{}
-	for _, l := range lines {
-		if l.Owner == nil {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// RevertRetryRefused is the refusal of a revert that proposes what is held already (nothing to propose) without giving the key lines the split of the merge is stopped at: the
-// answer "unchanged" would tell a person who asks again that the split is on its way, when it is blocked and waits for them. It names the lines, as a decision that gives them
-// wrongly is refused with them. A pair whose split is not stopped at any line has none.
-func (s *Service) RevertRetryRefused(ctx context.Context, req Request, c duplicates.Candidate) *Problem {
-	all, p := s.mergeKeyLines(ctx, req, c)
-	if p != nil {
-		return p
-	}
-	lines := unclearOf(all)
-	if len(lines) == 0 {
-		return nil
-	}
-	return &Problem{Code: "invalid_input.field", Params: map[string]any{"field": "key_assignments", "reason": "assign_each_unclear_line_once", "key_lines": lines}}
-}
-
-// mergeKeyLines are the key lines of the merge of the pair of a candidate, each with the object the split gives it to; none when the two are not merged.
-func (s *Service) mergeKeyLines(ctx context.Context, req Request, c duplicates.Candidate) ([]duplicates.KeyLine, *Problem) {
-	sc, ok := s.Duplicates.(DuplicateSplitScout)
-	if !ok {
-		return nil, nil
 	}
 	kg, p := s.duplicateKG(ctx, req)
 	if p != nil {
-		return nil, p
+		return p
 	}
-	for _, pair := range [][2]graph.ObjectID{{c.A, c.B}, {c.B, c.A}} {
-		lines, err := sc.MergeKeyLines(ctx, kg, pair[0].String(), pair[1].String())
-		if err != nil {
-			return nil, s.Refuse(req, err)
-		}
-		if len(lines) > 0 {
-			return lines, nil
+	under, parent, err := sc.ParentMerge(ctx, kg, c.A.String(), c.B.String())
+	if err != nil {
+		return s.Refuse(req, err)
+	}
+	if !under {
+		return nil
+	}
+	params := map[string]any{"resource": "duplicate_candidate", "id": c.ID, "reason": "parent_merged_first",
+		"fix": duplicates.FixOf(duplicates.ApplyProblem{Kind: duplicates.ProblemMergeRefused, Location: duplicates.RefusedParentMerged})}
+	if event := s.mergeEventOf(ctx, req, parent); event != "" {
+		params["revert_first"] = event
+	}
+	return &Problem{Code: "conflict.state_not_allowed", Params: params}
+}
+
+// mergeEventOf is the id of the newest merge in which the object went into another, empty when the caller cannot be told.
+func (s *Service) mergeEventOf(ctx context.Context, req Request, retired string) string {
+	book, p := s.ReadyIdentityEvents()
+	if p != nil {
+		return ""
+	}
+	all, p := s.eventsOf(ctx, req, book)
+	if p != nil {
+		return ""
+	}
+	for _, n := range all {
+		if n.ev.Kind == graph.EventMerge && n.ev.Retired.String() == retired {
+			return n.id
 		}
 	}
-	return nil, nil
+	return ""
 }
 
 // strongKeys are the strong keys the two objects of a candidate hold now, for a book that can read them.

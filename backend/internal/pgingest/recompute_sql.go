@@ -28,6 +28,7 @@ func rcpReplacer(r *rcpRun) *strings.Replacer {
 		"{UNRES}", strconv.Itoa(int(pgschema.RefUnresolved)), "{RETIRE}", whyRetire, "{WHY}", strconv.Itoa(int(pgschema.CalcWhyExpanded)), "{IDENT}", roleIdent, "{CLAIM}", roleClaim, "{FOUND}", stateFound,
 		// the number a problem of the feed of an identity reference keeps (ADR-0128)
 		"{DEFF}", pgschema.ProblemDefFeedSQL("f.def_no"),
+		"{move}", r.t(pgschema.TableCalcMove),
 	)
 }
 
@@ -58,8 +59,12 @@ var rcpCountSQL = "SELECT o.obj_no, (SELECT count(*) FROM (SELECT 1 FROM {rref} 
 // rcpObjectsSQL are the objects of a range with what Go needs of each: the id, the type, the name and the first key of one the KG has,
 // and for one the run makes the record and the feed that made it and the id of the parent that its key asks for.
 const rcpObjectsSQL = "SELECT o.obj_no, COALESCE(x.ref, n.ref), COALESCE(x.type_no, n.type_no), x.obj_no IS NULL, COALESCE(x.name, ''), COALESCE(x.first_key::text, ''), " +
-	"COALESCE(n.rid, 0), COALESCE(n.feed_no, 0), COALESCE(a.parent_ref, '') FROM {objrun} o LEFT JOIN {obj} x ON x.obj_no = o.obj_no LEFT JOIN {newobj} n ON n.obj_no = o.obj_no " +
-	"LEFT JOIN LATERAL (SELECT q.parent_ref FROM {ask} q WHERE q.rid = n.rid AND q.feed_no = n.feed_no AND q.parent_ref IS NOT NULL LIMIT 1) a ON true " +
+	"COALESCE(n.rid, 0), COALESCE(n.feed_no, 0), COALESCE(a.parent_ref, ''), " +
+	// records left the object for another by a split: they took a line of it along, or one of them had been brought to it by a merge
+	"(SELECT true FROM {move} v WHERE v.obj_no = o.obj_no AND (v.keyed OR NOT v.native) LIMIT 1) IS TRUE FROM {objrun} o LEFT JOIN {obj} x ON x.obj_no = o.obj_no LEFT JOIN {newobj} n ON n.obj_no = o.obj_no " +
+	"LEFT JOIN LATERAL (SELECT q.parent_ref FROM {ask} q WHERE q.rid = n.rid AND q.feed_no = n.feed_no AND q.parent_ref IS NOT NULL " +
+	// the question of the key that made the id of the object: a record may be asked about several of its keys
+	"AND (SELECT true FROM {ask} y WHERE y.round_no = q.round_no AND y.label = q.label AND y.answer AND y.ref = n.ref LIMIT 1) LIMIT 1) a ON true " +
 	"WHERE o.obj_no > $1 AND o.obj_no <= $2 AND o.why <> {RETIRE} AND NOT o.obj_no = ANY($3::text::bigint[]) ORDER BY o.obj_no"
 
 // rcpLinesSQL are the lines of the objects of a range: the cells of the record as the run reads them (the ones of the run's record, or

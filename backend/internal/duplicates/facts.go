@@ -34,11 +34,9 @@ func NewFacts(reg *model.Registry, snap graph.Snapshot) *Facts {
 
 // NewFactsWith makes the reader of facts over a source of identifiers of its own (nil is none: the keys that are identifier schemes have no value).
 func NewFactsWith(reg *model.Registry, idents Identifiers) *Facts {
-	f := &Facts{reg: reg, idents: idents, placeholders: map[string]bool{"": true}}
-	for _, s := range reg.IdentifierSchemes() {
-		for _, v := range s.PlaceholderValues {
-			f.placeholders[strings.ToLower(v)] = true
-		}
+	f := &Facts{reg: reg, idents: idents, placeholders: map[string]bool{}}
+	for _, v := range reg.Placeholders() {
+		f.placeholders[v] = true
 	}
 	return f
 }
@@ -92,29 +90,7 @@ func (f *Facts) values(ctx context.Context, row graph.ObjectRow, key string) ([]
 		}
 		cols[i] = v
 	}
-	if len(parts) == 1 {
-		return cols[0], nil
-	}
-	return joinColumns(cols), nil
-}
-
-// joinColumns makes the composite values of the parts of a key (the product of what each part has).
-func joinColumns(cols [][]string) []string {
-	out := []string{""}
-	for i, col := range cols {
-		var next []string
-		for _, head := range out {
-			for _, v := range col {
-				if i == 0 {
-					next = append(next, v)
-				} else {
-					next = append(next, model.JoinKeyValue(head, v))
-				}
-			}
-		}
-		out = next
-	}
-	return out
+	return model.JoinKeyColumns(cols), nil
 }
 
 func (f *Facts) property(row graph.ObjectRow, id string) ([]string, error) {
@@ -130,25 +106,9 @@ func (f *Facts) property(row graph.ObjectRow, id string) ([]string, error) {
 	if !ok || attr.Value == nil {
 		return nil, nil
 	}
-	var raw []string
-	switch v := attr.Value.(type) {
-	case string:
-		raw = []string{v}
-	case []any:
-		for _, e := range v {
-			if s, ok := e.(string); ok {
-				raw = append(raw, s)
-			}
-		}
-	default:
-		raw = []string{fmt.Sprint(v)}
-	}
 	var out []string
-	for _, s := range raw {
-		if n, err := model.NormalizeValue(ref.Property.ValueType, s); err == nil {
-			s = n
-		}
-		out = append(out, f.keep(s)...)
+	for _, v := range model.PropertyKeyValues(attr.Value, ref.Property.ValueType) {
+		out = append(out, f.keep(v)...)
 	}
 	return out, nil
 }

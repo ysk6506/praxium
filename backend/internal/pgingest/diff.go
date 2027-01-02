@@ -73,6 +73,9 @@ type diffState struct {
 	Rows     int            `json:"rows"`
 	Chunks   int            `json:"chunks"`
 	Tally    map[string]int `json:"tally"`
+	// Keys and Placeholders are what the step was begun with (ingest.DiffStart).
+	Keys         map[int][]ingest.KeptKey `json:"keys,omitempty"`
+	Placeholders []string                 `json:"placeholders,omitempty"`
 }
 
 type diffRun struct {
@@ -81,6 +84,14 @@ type diffRun struct {
 	seen identObserver
 	// fullSrc is the source of the run when it computes everything of it, as for the isolation (isoRun.fullSrc)
 	fullSrc int64
+	// exceptions are the decisions the run was computed with, which say the cause of a merge (diff_events.go)
+	exceptions []identException
+	// changed are the ids of the objects of the decisions that changed or were withdrawn, which say the cause of what merges and splits (diff_events.go)
+	changed []string
+	// decided says that the run had rows of decisions, whose objects that never were are told of
+	decided bool
+	// upgrade says that the run is the first computation of an upgraded KG, whose merges by records are told with the cause upgrade
+	upgrade bool
 }
 
 func (r *diffRun) saw(tx *sql.Tx, what, query string, args ...any) {
@@ -96,7 +107,7 @@ func (r *diffRun) q(query string) string {
 	code := func(v int16) string { return strconv.Itoa(int(v)) }
 	own := strings.NewReplacer(
 		"{drow}", t(pgschema.TableCalcDiffRow), "{dplan}", t(pgschema.TableCalcDiffPlan), "{diff}", t(pgschema.TableIngestDiff),
-		"{okey}", t(pgschema.TableObjectKey), "{newkey}", t(pgschema.TableCalcNewKey),
+		"{okey}", t(pgschema.TableObjectKey), "{move}", t(pgschema.TableCalcMove), "{cevent}", t(pgschema.TableCalcEvent), "{born}", t(pgschema.TableCalcBorn), "{place}", t(pgschema.TableCalcPlace), "{gmem}", t(pgschema.TableCalcGMem), "{key}", t(pgschema.TableCalcKey), "{idev}", t(pgschema.TableIdentityEvent), "{newobj}", t(pgschema.TableCalcNewObj), "{newkey}", t(pgschema.TableCalcNewKey), "{dropped}", t(pgschema.TableCalcDropped), "{xkey}", t(pgschema.TableCalcXKey), "{IDENT}", roleIdent, "{FOUND}", stateFound, "{cref}", t(pgschema.TableCalcRef), "{rec}", t(pgschema.TableCalcRecord), "{rref}", t(pgschema.TableRecordRef), "{claim}", t(pgschema.TableCalcClaim), "{ds}", pgschema.TableSourceDataset, "{oident}", t(pgschema.TableObjectIdentifier), "{srcst}", pgschema.TableSourceState,
 		"{KO}", code(pgschema.DiffKindObject), "{KK}", code(pgschema.DiffKindKey), "{KL}", code(pgschema.DiffKindLink), "{KI}", code(pgschema.DiffKindIdentifier),
 		"{CA}", code(pgschema.ChangeKindAdded), "{CC}", code(pgschema.ChangeKindChanged), "{CR}", code(pgschema.ChangeKindRetired),
 	).Replace(query)
@@ -200,7 +211,8 @@ func (s *Store) BeginDiff(ctx context.Context, lease ingest.RunLease, start inge
 			return kernel.Errorf(ingest.CodeRunStage, "the isolation of the run %d is not done, so its difference cannot begin", lease.No)
 		}
 		st := diffState{Size: orInt(start.Rows, ingest.DefaultDiffRows), Chunk: orInt(start.ChunkRows, ingest.DefaultDiffChunkRows),
-			Phase: ingest.DiffPhaseRows, Part: diffPartObjects, Key: diffKeyCur{TypeNo: -1}, Kind: -1, Tally: map[string]int{}}
+			Phase: ingest.DiffPhaseRows, Part: diffPartObjects, Key: diffKeyCur{TypeNo: -1}, Kind: -1, Tally: map[string]int{},
+			Keys: start.Keys, Placeholders: start.Placeholders}
 		return writeDiff(ctx, tx, lease, &st, true)
 	})
 }
@@ -260,7 +272,17 @@ func (s *Store) loadDiff(ctx context.Context, tx *sql.Tx, lease ingest.RunLease,
 	if err != nil {
 		return nil, false, err
 	}
-	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full}, true, nil
+	id, err := identOf(run.counts)
+	if err != nil {
+		return nil, false, err
+	}
+	var kept struct {
+		Marks runMarks `json:"marks"`
+	}
+	if err := json.Unmarshal(run.counts, &kept); err != nil {
+		return nil, false, kernel.Wrap(kernel.CodeInternal, err, "read the marks of the run")
+	}
+	return &diffRun{sp: sp, st: &in.Diff, seen: s.diffSeen, fullSrc: full, exceptions: id.Exceptions, changed: id.changedObjects(), decided: len(id.Decisions) > 0, upgrade: kept.Marks.Upgrade}, true, nil
 }
 
 // mustDiff is loadDiff for a call that needs the step to have begun.

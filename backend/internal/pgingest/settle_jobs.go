@@ -42,13 +42,17 @@ func (r *stlRun) refsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 		{"write the problems the receiving found", stlReceivedSQL, &st.Counts.Received, []any{lo, hi, nos, ids, r.srcNo}},
 		{"take away the references the run wrote again", stlRefsGoneSQL, &st.Counts.RefsDeleted, []any{lo, hi}},
 		{"write the references the run computed", stlRefsSQL, &st.Counts.Refs, []any{lo, hi}},
+		{"take away the keys the run made again", stlKeysGoneSQL, nil, []any{lo, hi}},
+		{"keep the keys the run made", stlKeysSQL, nil, []any{lo, hi}},
 	}
 	for _, s := range steps {
 		n, err := r.exec(ctx, tx, s.what, s.query, s.args...)
 		if err != nil {
 			return false, err
 		}
-		*s.count += n
+		if s.count != nil {
+			*s.count += n
+		}
 	}
 	st.Cur = hi
 	if last {
@@ -104,7 +108,9 @@ func (r *stlRun) rawBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		*s.count += n
+		if s.count != nil {
+			*s.count += n
+		}
 	}
 	st.Cur = hi
 	return last, nil
@@ -149,6 +155,17 @@ func (r *stlRun) waitsBucket(ctx context.Context, tx *sql.Tx) (bool, error) {
 func (r *stlRun) source(ctx context.Context, tx *sql.Tx) error {
 	if err := r.census(ctx, tx); err != nil {
 		return err
+	}
+	if _, err := r.exec(ctx, tx, "find the parents of the keys under the objects the run moved", stlKeyParentsSQL); err != nil {
+		return err
+	}
+	if r.marks.Upgrade {
+		if err := r.upgraded(ctx, tx); err != nil {
+			return err
+		}
+	}
+	if r.marks.Decision {
+		return nil
 	}
 	if _, err := r.exec(ctx, tx, "write the definition set the source applied", "UPDATE "+pgschema.TableSourceState+" AS s SET applied_definition_set = $2, "+
 		pgschema.ColAppliedRules+" = $3 WHERE s."+pgschema.ColSrcNo+" = $1", r.srcNo, r.defSet, r.marks.Rules); err != nil {

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"slices"
 )
 
 // The prepared rows of the new ingestion flow (ADR-0086): what one page of raw rows becomes before it is stored. Every
@@ -123,17 +124,19 @@ type StageProblem struct {
 // StagePage is one page of prepared rows with the number of the page and the token to go on after it. Last and End say,
 // for the last page of a dataset, whether the whole dataset was read.
 type StagePage struct {
-	Dataset  string
-	Page     int
-	Token    []byte
-	Last     bool
-	End      Completeness
-	Records  []StageRecord
-	Keys     []StageKey
-	Parents  []StageParent
-	Ends     []StageEnd
-	Claims   []StageClaim
-	Problems []StageProblem
+	Dataset string
+	Page    int
+	Token   []byte
+	Last    bool
+	End     Completeness
+	Records []StageRecord
+	Keys    []StageKey
+	Parents []StageParent
+	Ends    []StageEnd
+	Claims  []StageClaim
+	// KeyValues are kept with the claims and are none: the values of keys that the attributes of their feeds do not hold (keyvalueclaims.go).
+	KeyValues []StageClaim
+	Problems  []StageProblem
 	// Skipped counts the lines passed over on purpose (no_key), which are no part of the lines received.
 	Skipped map[string]int
 	// Unreadable counts the lines that could not become a record.
@@ -168,7 +171,7 @@ func (p StagePage) Bytes() int64 {
 	for _, e := range p.Ends {
 		n += row + int64(len(e.Lookup))
 	}
-	for _, c := range p.Claims {
+	for _, c := range slices.Concat(p.Claims, p.KeyValues) {
 		n += row + int64(len(c.Scheme)+len(c.Value))
 	}
 	for _, x := range p.Problems {

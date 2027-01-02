@@ -243,12 +243,12 @@ func TestMprAMergeThenASplitThenAReadGivesWhatTheKgHadBeforeTheMerge(t *testing.
 	}
 }
 
-// A processor of the first socket is read for each of the two servers (one by the key of the first, one by the system uuid of the second). The merge finds the two have one key
-// under the survivor: it makes neither a new object nor a merge of the two but raises the pair as a candidate with the reason, a run after it makes no third processor, and the
-// person who decides that they are one thing merges them.
+// A processor of the first socket is read for each of the two servers (one by the key of the first, one by the system uuid of the second). The merge of the servers finds the two
+// have one key under the survivor, so they are one thing as their key says and as a build from nothing would make them: they are merged with their parents, the identity history
+// says it was for the merge of the parents, a run makes no other processor, and a split of the servers gives the two processors back.
 //
-// [REQ-1988]
-func TestMprTwoChildrenOfOneKeyUnderTheMergedServersAreRaisedAsACandidateAndNothingIsMadeBySilence(t *testing.T) {
+// [REQ-1988] [REQ-2016]
+func TestMprTwoChildrenOfOneKeyUnderTheMergedServersAreMergedAndASplitGivesThemBack(t *testing.T) {
 	s := mprUp(t, mprKeyClash)
 	s.c.set("/cpus", `{"cpu_id":"c-1","mfr":"Acme","serial":"SN-1","socket":"0","vendor":"Acme"}`)
 	s.c.set("/cpus_u", `{"cpu_id":"u-1","uuid":"uuid-1","socket":"0"}`)
@@ -261,19 +261,27 @@ func TestMprTwoChildrenOfOneKeyUnderTheMergedServersAreRaisedAsACandidateAndNoth
 	if len(cpus) != 2 || cpus["c-1"] == "" || cpus["u-1"] == "" {
 		t.Fatalf("the processors: %v", cpus)
 	}
+	parents := s.mprParents(t)
 	s.splDecide(t, s.splCandidate(t, idA, idB), "same", idB)
 	s.splApplied(t, "merge", 1)
-	pair := s.splCandidate(t, cpus["c-1"], cpus["u-1"])
-	got := s.splCall(t, http.MethodGet, "/v1/kgs/main/duplicate-candidates/"+pair, "", "")
-	if !strings.Contains(got.text, "same_key_under_merged_parents") || !strings.Contains(got.text, `"open"`) {
-		t.Errorf("the candidate of the two processors does not say why it was raised: %s", got.text)
+	s.splAppliedOf(t, "Cpu", "merge", 2) // the merge of the servers made the first event, the one of the processors the second
+	events := s.splCall(t, http.MethodGet, "/v1/kgs/main/identity-events", "", "")
+	if !strings.Contains(events.text, `"cause":"parent_merge"`) {
+		t.Errorf("no event says it was for the merge of the parents: %s", events.text)
 	}
-	s.splRunClean(t, "src_c")
-	s.mprHolds(t, "a run after the merge", 2, 0, nil)
-	s.splDecide(t, pair, "same", cpus["u-1"])
-	s.splAppliedOf(t, "Cpu", "merge", 2) // the merge of the servers made the first event, this one the second
+	s.splRunClean(t, "src_c", "source_conflict") // the two records of the one processor name it differently
 	if n := s.splCount(t, "Cpu"); n != 1 {
-		t.Errorf("the KG has %d processors after the person decided they are one, wanted 1", n)
+		t.Errorf("the KG has %d processors after the servers were merged, wanted 1", n)
+	}
+	s.splRevert(t, idA)
+	s.splApplied(t, "split", 1)
+	if n := s.splCount(t, "Cpu"); n != 2 {
+		t.Errorf("the KG has %d processors after the servers were split, wanted 2", n)
+	}
+	for name, want := range parents {
+		if got := s.mprParents(t)[name]; got != want {
+			t.Errorf("after the split %s stands on %q, was on %q before the merge", name, got, want)
+		}
 	}
 }
 

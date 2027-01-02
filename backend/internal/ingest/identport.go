@@ -34,6 +34,8 @@ const (
 type IdentifyKey struct {
 	Ord      int
 	ModelOrd int
+	// Strong says that the model holds the key strong: a record that would join two values of it is refused (ADR-0266 decision 2.4).
+	Strong bool `json:",omitempty"`
 	// Contexts name the parents of the contexts of the key in the order it has them (the link type, the type of the parent and the name of the key of the parent that the mapping
 	// gives): no value of a record, so that the problem of a parent that is not found can say which one it is (ADR-0263).
 	Contexts []string
@@ -45,6 +47,8 @@ type IdentifyFeed struct {
 	// SrcNo is the number of the source whose mapping the feed is of.
 	SrcNo int64
 	Feed  int
+	// ID is the id of the feed in its mapping, by which a representative record of a decision is told.
+	ID string `json:",omitempty"`
 	// TypeNo is the number of the object type of the feed.
 	TypeNo int
 	// Creates says that a record of the feed may make an object. A feed that does not only finds the objects there are.
@@ -56,6 +60,11 @@ type IdentifyFeed struct {
 	// (the feed gives no name, or reads a dataset a refinement makes).
 	NameCol int
 	Keys    []IdentifyKey
+	// ContextLinks are the numbers of the link types the contexts of the keys are of: what stands on a parent is told by these links too, since the index of the keys
+	// holds only the parent of the first context (ADR-0262, ADR-0265).
+	ContextLinks []int `json:",omitempty"`
+	// ContextParents are the numbers of the types the contexts of the keys name as parents.
+	ContextParents []int `json:",omitempty"`
 }
 
 // IdentifyStart is what begins the identification: the feeds, the limits and the sizes of a unit (0 is the default). The feeds are the
@@ -86,6 +95,13 @@ type IdentifyStart struct {
 	// Exceptions are the decisions of people about pairs of objects (PlanBundle.WithExceptions): a pair that is one thing joins two keys, a pair that is two things
 	// keeps a record from holding both (ADR-0242 decision 3).
 	Exceptions []IdentityException
+	// DecisionsKnown says that Exceptions are all the decisions there are (PlanBundle.WithExceptions): the identification then computes again what the decisions that
+	// changed or were withdrawn are about, and tells what came of each (ADR-0266 decision 6). DecisionSet is the number of the definition set they were read from.
+	// PropertyNames names the values of the types the decisions are about, by "typeNo.attrNo", and their identity keys, by "typeNo.k" and the place of the key in the
+	// model: what a merge tells of the values that differ.
+	PropertyNames  map[string]string
+	DecisionsKnown bool
+	DecisionSet    int64
 	// Schemes are the numbers the rows received name the identifier schemes by, and the names the identifiers are kept by.
 	Schemes    map[string]int
 	BucketRows int

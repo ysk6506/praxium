@@ -15,11 +15,13 @@ import (
 // q writes the names of the tables and the numbers into a statement.
 func (r *stlRun) q(query string) string {
 	isLink, isFeed := pgschema.ProblemDefIsLinkSQL("p.def_no"), pgschema.ProblemDefIsFeedSQL("p.def_no")
+	// the parents of the keys are found in the index as the apply left it
+	query = strings.NewReplacer("{PARENT}", keyParentSQL(), "{CHAIN}", chainBy(indexedSQL, 1)).Replace(query)
 	return strings.NewReplacer(
 		"{rec}", r.t(pgschema.TableCalcRecord), "{cref}", r.t(pgschema.TableCalcRef), "{cprob}", r.t(pgschema.TableCalcProblem), "{cend}", r.t(pgschema.TableCalcEnd),
-		"{rref}", r.t(pgschema.TableRecordRef), "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
+		"{rref}", r.t(pgschema.TableRecordRef), "{rkey}", r.t(pgschema.TableRecordKey), "{ckey}", r.t(pgschema.TableCalcKey), "{cmem}", r.t(pgschema.TableCalcMemory), "{cgkey}", r.t(pgschema.TableCalcGKey), "{okey}", r.t(pgschema.TableObjectKey), "{src}", "source_state", "{rprob}", r.t(pgschema.TableRecordProblem), "{raw}", r.t(pgschema.TableRawRecord),
 		"{rawp}", r.t(pgschema.SourcePartition(pgschema.TableRawRecord, r.srcNo)), "{wait}", r.t(pgschema.TableRecordWait), "{cwait}", r.t(pgschema.TableCalcWait),
-		"{stobj}", r.t(pgschema.TableStageObject), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
+		"{stobj}", r.t(pgschema.TableStageObject), "{move}", r.t(pgschema.TableCalcMove), "{stage}", r.t(pgschema.SourcePartition(pgschema.TableStageRecord, r.srcNo)), "{ds}", pgschema.TableSourceDataset,
 		"{EXP}", stlNum(pgschema.CalcWhyExpanded), "{CHG}", stlNum(pgschema.CalcWhyChanged), "{NEW}", stlNum(pgschema.CalcWhyNew), "{CLOSED}", stlNum(pgschema.CalcWhyClosed),
 		"{REL}", stlNum(pgschema.CalcWhyReleased), "{RET}", stlNum(pgschema.CalcWhyReturned), "{DUP}", stlNum(pgschema.CalcWhyDuplicates),
 		"{IDENT}", stlNum(pgschema.RefRoleIdentity), "{FROM}", stlNum(pgschema.RefRoleLinkFrom), "{RES}", stlNum(pgschema.RefResolved),
@@ -27,7 +29,7 @@ func (r *stlRun) q(query string) string {
 		"{UNSEEN}", stlNum(pgschema.WaitUnseen), "{ISLINK}", isLink, "{ISFEED}", isFeed, "{ENDDEF}", pgschema.ProblemDefLinkSQL("e.def_no"),
 		"{FEEDDEF}", pgschema.ProblemDefFeedSQL("f.feed_no"), "{REPLACEDKINDS}", stlReplacedKinds, "{OBJKINDS}", stlObjectKinds,
 		"{DUPKIND}", pgschema.ProblemDuplicateKey, "{VALUEKIND}", pgschema.ProblemInvalidValue,
-		"{UNR}", stlNum(pgschema.CalcWhyUnresolved), "{RECHECKKINDS}", stlRecheckKinds,
+		"{UNR}", stlNum(pgschema.CalcWhyUnresolved), "{RECHECKKINDS}", stlRecheckKinds, "{KEPTKINDS}", stlKeptKinds,
 	).Replace(query)
 }
 
@@ -45,6 +47,8 @@ var (
 	// again (the identification, the fourth step's conflicts of the values and what it says of an object it left, the fifth step's claims).
 	stlReplacedKinds = stlKinds(pgschema.ProblemSourceConflict, pgschema.ProblemIdentityConflict, pgschema.ProblemOrphanValue, pgschema.ProblemMissingName,
 		pgschema.ProblemContextParent, pgschema.ProblemShapeChanged)
+	// stlKeptKinds are the kinds of problem of a feed that a run gives again to a record that takes part with the copy of its keys (identify_kept.go).
+	stlKeptKinds = stlKinds(pgschema.ProblemIdentityConflict, pgschema.ProblemContextParent, pgschema.ProblemOrphanValue, pgschema.ProblemShapeChanged)
 	// stlObjectKinds are the kinds of problem of a feed that the fourth step (the conflicts of the values) and the fifth (the claims) give
 	// again for a record only because it stands under an object the run computed.
 	stlObjectKinds = stlKinds(pgschema.ProblemSourceConflict, pgschema.ProblemIdentityConflict)
@@ -55,9 +59,11 @@ var (
 )
 
 // stlRecs is the records of a bucket: whether the run read the record again and wrote its references anew (replaced: what the expansion
-// calls so, expReplaced, with the records that are closed), and whether it was received now (new or changed).
+// calls so, expReplaced, with the records that are closed), whether it was received now (new or changed), and whether it takes part with the copy of its keys
+// (identify_kept.go).
 const stlRecs = "r AS MATERIALIZED (SELECT c.rid, c.src_no, c.dataset_no, c.key, c.why, c.page, c.row_no, c.fate, " +
-	"(c.why <> {EXP} AND (c.why IN ({CHG}, {NEW}, {CLOSED}, {REL}) OR c.decl_rev = d.decl_rev)) AS replaced, c.why IN ({CHG}, {NEW}) AS received " +
+	"(c.why <> {EXP} AND (c.why IN ({CHG}, {NEW}, {CLOSED}, {REL}) OR c.decl_rev = d.decl_rev)) AS replaced, c.why IN ({CHG}, {NEW}) AS received, " +
+	"c.decl_rev = " + keptRev + " AS kept " +
 	"FROM {rec} c JOIN {ds} d ON d.dataset_no = c.dataset_no WHERE c.rid > $1 AND c.rid <= $2)"
 
 // stlLinesOf is the lines of a permanent table (alias x) of the record r, read by the index of the record.
@@ -72,7 +78,8 @@ func stlLinesOf(table, cols string) string {
 //   - a line of a link definition of a record the run read again whole (replaced), or of a link definition the record has an end of in
 //     the run (the computation of the links reads every end of the records of the run);
 //   - a line of a feed: of the kinds the later steps give for every feed of a record they read again whole (replaced); a cell of a feed
-//     that only adds values of a record shown again; and a conflict of a value or a claim of a feed whose object the run computed;
+//     that only adds values of a record shown again; a conflict of a value or a claim of a feed whose object the run computed; and of a
+//     record that takes part with the copy of its keys, the kinds the identification and the computation of its object give again;
 //   - in a run that made the problems of the definitions again ($5, ADR-0146), a line of a feed of the kinds the definitions give the cells
 //     (missing_identity, invalid_value) of a record of the run's source ($6) that Go read again from its cells (not received, shown again,
 //     repeating changed; kept under the declaration of now): the run computed them again.
@@ -86,6 +93,7 @@ var (
 		" OR (p.def_no IS NULL AND p.kind = '{DUPKIND}' AND r.why IN ({RET}, {REL}, {DUP}))" +
 		" OR ({ISLINK} AND (r.replaced OR " + stlHas("{cend} e", "e.rid = r.rid AND "+"{ENDDEF} = p.def_no") + "))" +
 		" OR ({ISFEED} AND ((r.replaced AND p.kind IN ({REPLACEDKINDS}))" +
+		" OR (r.kept AND p.kind IN ({KEPTKINDS}))" +
 		" OR (p.kind = '{VALUEKIND}' AND r.why = {RET} AND NOT " + stlHas("unnest($3::text::int[], $4::text::bool[]) AS f(feed_no, creates)", "f.feed_no = p.def_no AND f.creates") + ")" +
 		" OR (p.kind IN ({OBJKINDS}) AND " + stlHas("{rref} y JOIN {stobj} o ON o.obj_no = y.target_no", "y.src_no = r.src_no AND y.dataset_no = r.dataset_no "+
 		"AND y.key = r.key AND y.role = {IDENT} AND y.def_no = p.def_no AND y.state = {RES}") + ")))))"
@@ -107,6 +115,37 @@ var (
 	stlRefsSQL = "WITH " + stlRecs + " INSERT INTO {rref} (src_no, dataset_no, key, role, def_no, sub, lookup_hash, target_no, state, retirable) " +
 		"SELECT r.src_no, r.dataset_no, r.key, y.role, y.def_no, y.sub, y.lookup_hash, y.target_no, y.state, y.retirable FROM r " +
 		"CROSS JOIN LATERAL (SELECT y.* FROM {cref} y WHERE y.rid = r.rid OFFSET 0) y WHERE r.why <> {CLOSED}"
+
+	// stlKeysGoneSQL takes away the copy of the keys of a record the run closed, and of a feed the run made keys of again.
+	stlKeysGoneSQL = "WITH " + stlRecs + " DELETE FROM {rkey} WHERE ctid = ANY(ARRAY(SELECT p.at FROM r" + stlLinesOf("{rkey}", "x.feed_no") +
+		" WHERE r.why = {CLOSED} OR r.received OR " + stlHas("{ckey} y", "y.rid = r.rid AND y.feed_no = p.feed_no") + "))"
+
+	// stlKeysSQL keeps the keys the run made of the records that are open, the hash that names the record in every KG (the source, the dataset, the original key) and the
+	// object it was under before a merge (ADR-0266).
+	stlKeysSQL = "WITH " + stlRecs + " INSERT INTO {rkey} (src_no, dataset_no, key, feed_no, key_ord, type_no, sig_hash, cand_ref, anc_types, anc_sigs, ctx_no, rec_hash, before_no) " +
+		"SELECT r.src_no, r.dataset_no, r.key, k.feed_no, k.key_ord, k.type_no, k.sig_hash, " +
+		// the id a key with a parent makes is made in the identification, which keeps it with the keys of the groups
+		"CASE WHEN k.anc_types IS NULL THEN k.cand_ref ELSE COALESCE((SELECT g.ref FROM {cgkey} g WHERE g.type_no = k.type_no AND g.raw = k.sig_hash AND g.anc_sigs IS NOT DISTINCT FROM k.anc_sigs " +
+		// a record whose keys are the kept ones keeps the id of a key the run did not ask for
+		"AND g.ctx AND g.ref IS NOT NULL LIMIT 1), CASE WHEN r.kept THEN k.cand_ref END) END, k.anc_types, k.anc_sigs, {PARENT}, " +
+		"substring(sha256(convert_to(s.source_id || chr(31) || ds.dataset_id || chr(31) || r.key, 'UTF8')) from 1 for 16), m.before_no FROM r " +
+		"JOIN {ds} ds ON ds.dataset_no = r.dataset_no JOIN {src} s ON s.src_no = r.src_no " +
+		"CROSS JOIN LATERAL (SELECT k.* FROM {ckey} k WHERE k.rid = r.rid OFFSET 0) k " +
+		"LEFT JOIN LATERAL (SELECT x.before_no FROM {cmem} x WHERE x.rid = r.rid AND x.feed_no = k.feed_no LIMIT 1) m ON true{CHAIN} " +
+		"WHERE r.why <> {CLOSED} AND NOT k.held"
+
+	// stlKeyParentsSQL finds again the parents of the copies of the keys that stand under an object the run moved records from (ADR-0266): the parents merged or one
+	// was split, and a record under it that the run did not read keeps the number of the object its parent was. The types the copy has keys under a parent of are found
+	// one after another by the index, and the keys under the objects by the index again, for each type and object. The condition ctx_no > 0 is what keeps that a probe:
+	// nothing measures how many keys stand under one object, and a KG whose copy is nearly all keys with no parent (0) was planned to read the whole of it for every
+	// object, or to compare every key with every object.
+	stlKeyParentsSQL = "WITH RECURSIVE t(type_no) AS (SELECT min(type_no) FROM {rkey} UNION ALL SELECT (SELECT min(x.type_no) FROM {rkey} x WHERE x.type_no > t.type_no) " +
+		"FROM t WHERE t.type_no IS NOT NULL), ct AS MATERIALIZED (SELECT t.type_no FROM t WHERE (SELECT true FROM {rkey} x WHERE x.type_no = t.type_no AND x.ctx_no > 0 LIMIT 1)), " +
+		"moved AS MATERIALIZED (SELECT DISTINCT obj_no FROM {move}), under AS (SELECT y.* FROM ct CROSS JOIN moved m CROSS JOIN LATERAL (SELECT z.src_no, z.dataset_no, " +
+		"z.key, z.feed_no, z.key_ord, z.anc_types, z.anc_sigs FROM {rkey} z WHERE z.type_no = ct.type_no AND z.ctx_no = m.obj_no AND z.ctx_no > 0 OFFSET 0) y), " +
+		"p AS (SELECT k.src_no, k.dataset_no, k.key, k.feed_no, k.key_ord, {PARENT} AS ctx_no FROM under k{CHAIN}) " +
+		"UPDATE {rkey} u SET ctx_no = p.ctx_no FROM p WHERE u.src_no = p.src_no AND u.dataset_no = p.dataset_no AND u.key = p.key AND u.feed_no = p.feed_no " +
+		"AND u.key_ord = p.key_ord AND u.ctx_no IS DISTINCT FROM p.ctx_no"
 
 	// stlProblemsSQL writes the problems the run computed of the records that are open, a range of the blocks of calc_problem at a time.
 	stlProblemsSQL = "INSERT INTO {rprob} (src_no, dataset_no, key, def_no, field, kind, reason) SELECT c.src_no, c.dataset_no, c.key, p.def_no, p.field, p.kind, p.reason " +

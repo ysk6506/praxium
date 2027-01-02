@@ -287,8 +287,8 @@ func (g *graphDesk) kg(ctx context.Context, ref string, make bool) (graph.KG, er
 	if err != nil {
 		return graph.KG{}, err
 	}
-	kg, err = g.cat.CreateKG(ctx, graph.KG{ID: id, Name: graph.MainAlias, Role: graph.RoleProduction, State: graph.StateBuilding,
-		DefinitionSetHash: g.set(), CreatedAt: g.clock.Now()})
+	kg, err = createOfHeld(ctx, g.cat, g.set, graph.KG{ID: id, Name: graph.MainAlias, Role: graph.RoleProduction, State: graph.StateBuilding,
+		CreatedAt: g.clock.Now()})
 	if kernel.CodeOf(err) == kernel.CodeConflict { // a run made it between the read and the make
 		return g.cat.GetKG(ctx, ref)
 	}

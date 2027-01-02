@@ -22,6 +22,10 @@ import (
 
 var _ ingest.LiveCounter = (*Store)(nil)
 
+// tableIdentityUpgrade holds a row for every source whose KG has still to be computed whole because it was upgraded from a release that computed the identity of
+// objects another way (ADR-0266 decision 6; migration 0042 writes the rows).
+const tableIdentityUpgrade = "identity_upgrade"
+
 // setChangedSQL says that the source applied by other definitions than the run's. A run opened with the set of its source (ADR-0235) is
 // told by it from the set of the source the source applied last, when a run of it that applied is kept; a run opened without one, or a
 // source whose last applied set is not kept, is told by the set of the bundle (applied_definition_set), which is another one whenever any
@@ -44,10 +48,19 @@ type runMarks struct {
 	// that began before the marks kept a number writes 0, so that the next run computes everything.
 	Rules        int  `json:"rules"`
 	RulesChanged bool `json:"rules_changed"`
+	// Decision is a run that computes again what a decision about duplicates touched (ADR-0265): it reads no source, so it asks for nothing to be computed or received
+	// whole, and its cleaning leaves the marks and the definition set of the source as they are.
+	Decision bool `json:"decision,omitempty"`
+	// Upgrade is the first computation of a KG that was upgraded (identity_upgrade): it computes everything once, also when it is the turn of a decision, and the
+	// merges the records make in it are told with the cause upgrade.
+	Upgrade bool `json:"upgrade,omitempty"`
 }
 
 func (m runMarks) marks() ingest.SourceMarks {
-	return ingest.SourceMarks{FullReceive: m.FullReceive, FullCompute: m.FullCompute, First: m.First, SetChanged: m.SetChanged, RulesChanged: m.RulesChanged}
+	if m.Decision {
+		return ingest.SourceMarks{FullCompute: m.Upgrade}
+	}
+	return ingest.SourceMarks{FullReceive: m.FullReceive, FullCompute: m.FullCompute || m.Upgrade, First: m.First, SetChanged: m.SetChanged, RulesChanged: m.RulesChanged}
 }
 
 // fixMarks writes the marks to the counts of the run when they are not there, and gives what the counts have. The source's own row says
@@ -63,7 +76,8 @@ func fixMarks(ctx context.Context, tx *sql.Tx, sp pgschema.Space, l ingest.RunLe
 		"'first', s.applied_definition_set IS NULL, "+
 		"'set_changed', s.applied_definition_set IS NOT NULL AND "+setChangedSQL+", "+
 		"'rules', $3::int, 'rules_changed', s.applied_definition_set IS NOT NULL AND s."+pgschema.ColAppliedRules+" <> $3::int, "+
-		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1))) FROM "+state+
+		"'generation', (SELECT h.generation FROM "+sp.Ref(pgschema.TableHead)+" h WHERE h.id = 1)) || CASE WHEN r."+pgschema.ColTrigger+" = '"+ingest.TriggerDecision+"' THEN '{\"decision\": true}'::jsonb ELSE '{}'::jsonb END"+
+		" || CASE WHEN (SELECT true FROM "+state+" o JOIN "+tableIdentityUpgrade+" u ON u.src_no = o.src_no WHERE o.kg_id = r.kg_id LIMIT 1) THEN '{\"upgrade\": true}'::jsonb ELSE '{}'::jsonb END) FROM "+state+
 		" s WHERE s.src_no = r.src_no AND r.run_no = $1 AND r.attempt = $2 AND NOT r.counts ? 'marks'", l.No, l.Attempt, ingest.ComputationRules)
 	if err != nil {
 		return runMarks{}, dbErr(err, "keep the marks of the source")

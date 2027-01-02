@@ -3,7 +3,9 @@ package pgingest
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/ysk6506/praxium/backend/internal/ingest"
 )
@@ -46,6 +48,18 @@ func (r *rclRun) ctxKeys() string {
 		") AS ck(src_no, feed_no, key_ord, branch, def_no))"
 }
 
+// ctxBranches is how many contexts the keys of the context's definitions have at most, at least 1.
+func (r *rclRun) ctxBranches() int {
+	n := 1
+	for _, d := range r.st.Defs {
+		for _, k := range d.Keys {
+			_, branch := ingest.SplitContextKey(k)
+			n = max(n, branch+1)
+		}
+	}
+	return n
+}
+
 // rclCtxExtentSQL is the keys with a context of the next $2 records after $1 (the ones the identification read; a record that has none has
 // no line here).
 const rclCtxExtentSQL = "SELECT k.rid FROM {key} k WHERE k.rid > $1 AND k.anc_types IS NOT NULL ORDER BY k.rid LIMIT $2"
@@ -56,13 +70,26 @@ const rclCtxExtentSQL = "SELECT k.rid FROM {key} k WHERE k.rid > $1 AND k.anc_ty
 var rclCtxEndsSQL = "WITH {ckeys} INSERT INTO {end} (rid, def_no, side, lookup_hash, held) " +
 	"SELECT x.rid, x.def_no, {FROM}, " + rclCtxKey("min(x.p)", "min(x.p) <> max(x.p)") + ", bool_or(x.held) FROM (" +
 	"SELECT k.rid, ck.def_no, k.held, (CASE ck.branch WHEN 0 THEN " + parentSQL(1) + " WHEN 1 THEN " + parentSQL(2) + " ELSE " + parentSQL(3) + " END) AS p FROM {key} k" + probe("x.src_no", "{rec}", "rc", "x.rid = k.rid") +
-	" JOIN ckeys ck ON ck.src_no = rc.src_no AND ck.feed_no = k.feed_no AND ck.key_ord = k.key_ord" + chainSQL() +
+	" JOIN ckeys ck ON ck.src_no = rc.src_no AND ck.feed_no = k.feed_no AND ck.key_ord = k.key_ord" + "{CHAIN}" +
 	" WHERE k.rid > $1 AND k.rid <= $2 AND k.anc_types IS NOT NULL) x " +
 	"WHERE x.p IS NOT NULL AND x.p <> 0 AND NOT EXISTS (SELECT 1 FROM {end} e WHERE e.rid = x.rid AND e.side = {FROM} AND e.def_no = x.def_no) GROUP BY x.rid, x.def_no"
 
+// rclCtxLostSQL gives a record of the range ($1, $2] that is identified again only because of a mark (its row was not received) the end its
+// context had, when that parent is retired or the run retires it: as for a record that is only read again, so that the lost link is told.
+const rclCtxLostSQL = "WITH {defs} INSERT INTO {end} (rid, def_no, side, lookup_hash, held) SELECT c.rid, r.def_no, r.role, r.lookup_hash, false FROM {rec} c " +
+	"JOIN {rref} r ON r.src_no = c.src_no AND r.dataset_no = c.dataset_no AND r.key = c.key JOIN defs d ON d.src_no = r.src_no AND d.def_no = r.def_no AND d.ctx " +
+	"WHERE c.why = {UNSOLVEDWHY} AND c.rid > $1 AND c.rid <= $2 AND r.role = {FROM} AND r.lookup_hash IS NOT NULL " +
+	"AND (EXISTS (SELECT 1 FROM {objrun} o WHERE o.obj_no = %[1]s AND o.why = {RETIRE}) OR EXISTS (SELECT 1 FROM {obj} g WHERE g.obj_no = %[1]s AND g.retired_seq IS NOT NULL)) " +
+	"AND NOT EXISTS (SELECT 1 FROM {end} e WHERE e.rid = c.rid AND e.side = r.role AND e.def_no = r.def_no)"
+
 // putContext gives the records of the page's range the ends their contexts declare.
 func (r *rclRun) putContext(ctx context.Context, tx *sql.Tx, page ingest.RecomputedLinksPage) error {
-	n, err := r.exec(ctx, tx, "give the records the ends their contexts declare", rclCtxEndsSQL, r.st.Cur.Rid, page.Through.Rid)
+	n, err := r.exec(ctx, tx, "give the records the ends their contexts declare", strings.Replace(rclCtxEndsSQL, "{CHAIN}", chainSQL(r.ctxBranches()), 1), r.st.Cur.Rid, page.Through.Rid)
 	r.st.Counts.Contexts += n
+	if err != nil {
+		return err
+	}
+	n, err = r.exec(ctx, tx, "give the records of a retired parent the end they had", fmt.Sprintf(rclCtxLostSQL, rclCtxParent("r.lookup_hash")), r.st.Cur.Rid, page.Through.Rid)
+	r.st.Counts.Carried += n
 	return err
 }

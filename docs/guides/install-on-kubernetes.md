@@ -206,7 +206,7 @@ kubectl -n praxium exec praxium-0 -- praxium ingest rekey -store-dsn-file /etc/p
   -hash-key-file /run/praxium/key/hash.key
 ```
 
-순서와 뜻은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4.2의 6번이에요. 새로 만든 KG는 처음부터 이 키를 써서 옮길 일이 없어요.
+순서와 뜻은 [정의의 이력과 프로그램 업그레이드·다운그레이드](definitions-and-upgrades.md) 4.2의 7번이에요. 새로 만든 KG는 처음부터 이 키를 써서 옮길 일이 없어요.
 
 **조직 속성과 정의의 변경.** 조직 속성(`praxium model apply`로 넣은 것)도 소스와 매핑처럼 서버에 제안으로 보내고, 병합된 정의는 데이터 폴더에 두고 수집에 써요. 병합한 정의는 서버를 다시 시작하지 않아도 10초(`-definitions-poll`) 안에 반영해요. 이미 돌고 있는 실행은 시작할 때의 정의 세트로 끝까지 돌아요.
 

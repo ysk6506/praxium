@@ -450,3 +450,16 @@ func (w WebhookRecords) Receive(ctx context.Context, _ string, env ingest.Envelo
 	res, err := w.Service.Push(ctx, "main", env, event, true)
 	return res.Run, res.Duplicate, err
 }
+
+// rowsNotKept ends a run whose rows could not be written, as failed with CodeRowsNotKept, and gives the error the sender is answered with: the push
+// is not accepted, and the run does not stay open (a source with a run that is not over refuses the next push).
+func (s *Service) rowsNotKept(ctx context.Context, lease ingest.RunLease, j *job, cause error) error {
+	_ = j.setup.Close()
+	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: ingest.EndTransient, Code: string(CodeRowsNotKept),
+		Reason: "the rows of the run could not be written to the database: send them again", Cause: ingest.CauseText(cause)}
+	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
+		s.cfg.Log.Warn("praxium could not end a run whose rows were not kept", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(err)))
+	}
+	s.cfg.Log.Warn("praxium did not accept the rows of a run: they could not be written", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(cause)))
+	return kernel.Wrap(CodeRowsNotKept, cause, "the rows were not accepted: they could not be written to the database; send them again")
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/access"
 	"github.com/ysk6506/praxium/backend/internal/graph"
+	"github.com/ysk6506/praxium/backend/internal/query"
 )
 
 // The gate of the approval of a decision that merges two objects (ADR-0242 decision 4, access-control 9-1): the one who approves reads both objects. A merge puts the values
@@ -26,19 +27,49 @@ func (s *Service) DuplicateApprovalGate(ctx context.Context, req Request, typeNa
 	if len(pair) != 2 {
 		return BlockerCannotReadBoth, nil
 	}
-	seen, p := s.ReadableObjects(ctx, req, pair)
+	seen, p := s.readableByWhatTheyStandFor(ctx, req, pair)
 	if p != nil {
 		return "", p
 	}
-	if _, a := seen[pair[0]]; a {
-		if _, b := seen[pair[1]]; b {
-			return "", nil
-		}
+	if seen[pair[0]] && seen[pair[1]] {
+		return "", nil
 	}
 	if t, ok := s.Registry.ObjectTypeByName(typeName); ok && len(s.Registry.ScopeKeys(t.ID)) > 0 {
 		return BlockerScopeWidens, nil
 	}
 	return BlockerCannotReadBoth, nil
+}
+
+// readableByWhatTheyStandFor says which of the ids the caller reads. An object that was merged into another is read as that one, as every read of an old id is
+// (ADR-0266): a decision about a pair that is one now (its survivor changed, or taken back) is still one that can be approved.
+func (s *Service) readableByWhatTheyStandFor(ctx context.Context, req Request, ids []string) (map[string]bool, *Problem) {
+	direct, p := s.ReadableObjects(ctx, req, ids)
+	if p != nil {
+		return nil, p
+	}
+	seen, asked := map[string]bool{}, []string{}
+	for _, id := range ids {
+		if _, ok := direct[id]; ok {
+			seen[id] = true
+		} else {
+			asked = append(asked, id)
+		}
+	}
+	if len(asked) == 0 {
+		return seen, nil
+	}
+	into := s.survivorsOf(ctx, req, query.Common{KG: req.KG}, asked)
+	for _, id := range asked {
+		if into[id] == "" {
+			continue
+		}
+		survivor, p := s.ReadableObjects(ctx, req, []string{into[id]})
+		if p != nil {
+			return nil, p
+		}
+		_, seen[id] = survivor[into[id]]
+	}
+	return seen, nil
 }
 
 // DecisionKG says which KG a row of the exceptions is about, for a judgement that has no KG in its path (the approval of a proposal is a route of the proposal, not of a

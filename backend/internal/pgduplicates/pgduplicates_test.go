@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -175,6 +176,21 @@ func TestTheScanOnTheDatabaseFindsWhatTheScanInMemoryFinds(t *testing.T) {
 	}
 	if strings.Contains(stored, "192.0.2") || strings.Contains(stored, "example.test") {
 		t.Fatalf("the table keeps a value: %s", stored)
+	}
+	// an object of a candidate goes: the next pass makes the candidate stale on both
+	if _, err := r.app.Apply(r.ctx, r.kg.ID, r.lease, graph.Batch{RetireObjects: []graph.ObjectID{a[0].A}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range []*duplicates.Scanner{r.scanner(mix, mem), r.scanner(r.pgIndex(), pg)} {
+		if _, err := run.Pass(r.ctx, r.kg.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, store := range map[string]duplicates.Store{"in memory": mem, "on the database": pg} {
+		stale, err := store.List(r.ctx, r.kg.ID, duplicates.Filter{State: duplicates.StateStale}, "", 50)
+		if err != nil || len(stale) == 0 || !slices.ContainsFunc(stale, func(c duplicates.Candidate) bool { return c.ID == a[0].ID }) {
+			t.Fatalf("%s: stale candidates %+v, %v", name, stale, err)
+		}
 	}
 }
 

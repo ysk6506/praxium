@@ -14,15 +14,15 @@ import (
 // up in the identity history, and the survivor is then read through the same reader as the same caller, so what the caller may not read stays not found and
 // nothing of the survivor is said. The answer says the id that was asked (resolved_from).
 
-// SurvivorBook gives the object each old id stands for by the merges that were applied to the KG: a point lookup of the ledger of the merges by the id of the absorbed
-// object, never a read of the identity history (which grows with every merge, and an agent asks for ids that were never there). The chain of merges is followed a few
+// SurvivorBook gives the object each old id stands for by the merges that were applied to the KG: a point lookup of the identity history by the id of the absorbed
+// object, never a read of the whole history (which grows with every merge, and an agent asks for ids that were never there). The chain of merges is followed a few
 // hops, and an id with no merge, one whose merge was split and one whose chain is a cycle are not in the answer. at is the change number the read is pinned to, or 0.
 type SurvivorBook interface {
 	SurvivorsOf(ctx context.Context, kg graph.KGID, ids []string, at int64) (map[string]string, error)
 }
 
 // survivorsOf gives, for each of the ids asked, the id of the object it stands for now by the merges, for those that were merged. A read of a sealed version has no
-// change number to cut the merges at, and a server that keeps no ledger of them resolves none: the ids stay not found.
+// change number to cut the merges at, and a server that keeps no book of them resolves none: the ids stay not found.
 func (s *Service) survivorsOf(ctx context.Context, req Request, c query.Common, asked []string) map[string]string {
 	book, ok := s.Duplicates.(SurvivorBook)
 	if !ok || s.KGs == nil || c.KGVersionID != "" {

@@ -190,8 +190,8 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	if err != nil {
 		return 0, &acceptError{err}
 	}
-	reason := rs.reason
-	if mode, reason, err = s.heldFirst(ctx, source, mode, reason); err != nil {
+	mode, reason, err := s.modeOf(ctx, rs)
+	if err != nil {
 		return 0, err
 	}
 	setup, err := s.cfg.Sources.Begin(ctx)
@@ -203,7 +203,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		_ = setup.Close()
 		return 0, err
 	}
-	kind := runKindOf(planOf(setup.Plans(), source), rs.whole)
+	kind := runKindOf(planOf(plansFor(setup, source), source), rs.whole)
 	if events != nil {
 		j.reader, kind = events, ingest.RunKindStream
 	}
@@ -220,7 +220,7 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 		_ = setup.Close()
 		return 0, s.openRefused(ctx, err, j.kg, source)
 	}
-	j.lease, j.accept, j.unwatched = lease, accepted, unwatchedTrigger(trigger)
+	j.lease, j.accept, j.unwatched, j.decision = lease, accepted, unwatchedTrigger(trigger), trigger == ingest.TriggerDecision
 	// the rows are written before the run is driven and before the sender is told it was accepted: a failure here ends the run and is the sender's error
 	if err := s.keepInput(ctx, lease.No, via); err != nil {
 		return 0, s.rowsNotKept(ctx, lease, j, err)
@@ -229,19 +229,6 @@ func (s *Service) startRun(ctx context.Context, rs runStart) (RunID, error) {
 	s.cfg.Log.Info("praxium started a run of a source", slog.Int64("run", lease.No), slog.String("kg", j.kg.String()), slog.String("source", source))
 	s.noteStarted(j, source, trigger)
 	return lease.No, s.launch(j)
-}
-
-// rowsNotKept ends a run whose rows could not be written, as failed with CodeRowsNotKept, and gives the error the sender is answered with: the push
-// is not accepted, and the run does not stay open (a source with a run that is not over refuses the next push).
-func (s *Service) rowsNotKept(ctx context.Context, lease ingest.RunLease, j *job, cause error) error {
-	_ = j.setup.Close()
-	end := ingest.RunEnd{Stage: ingest.RunFailed, Class: ingest.EndTransient, Code: string(CodeRowsNotKept),
-		Reason: "the rows of the run could not be written to the database: send them again", Cause: ingest.CauseText(cause)}
-	if err := s.cfg.Store.EndRunEmptied(ctx, lease, end); err != nil {
-		s.cfg.Log.Warn("praxium could not end a run whose rows were not kept", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(err)))
-	}
-	s.cfg.Log.Warn("praxium did not accept the rows of a run: they could not be written", slog.Int64("run", lease.No), slog.String("cause", ingest.CauseText(cause)))
-	return kernel.Wrap(CodeRowsNotKept, cause, "the rows were not accepted: they could not be written to the database; send them again")
 }
 
 // job is a run the service is about to drive: what it reads by, the definition set it took (held is nil for sources that hold none) and
@@ -261,12 +248,14 @@ type job struct {
 	source string
 	// unwatched is a run no person started (a schedule did): a safeguard that stops it holds it for its review.
 	unwatched bool
+	// decision is a run that computes again what a decision about duplicates touched: no safeguard stops it, since a person decided what it reflects.
+	decision bool
 }
 
 // prepare makes what a start drives the run with: the plan of the source, its reader, the KG (brought to the set of the run), the source
 // put to it, the bundle of the plans of the sources of the KG and the writer of the KG.
 func (s *Service) prepare(ctx context.Context, setup Setup, kgRef, source string, via *readVia) (*job, error) {
-	plan := planOf(setup.Plans(), source)
+	plan := planOf(plansFor(setup, source), source)
 	if plan == nil {
 		return nil, kernel.Errorf(kernel.CodeNotFound, "the definitions have no source %q with a mapping; import it with praxium ingest import", source)
 	}
@@ -346,6 +335,9 @@ func planOf(plans []*ingest.Plan, source string) *ingest.Plan {
 }
 
 func datasetsOf(p *ingest.Plan) []string {
+	if p.Source.ID == ingest.DecisionSourceID {
+		return []string{"none"} // a source is put to a KG with a dataset; the runs of the decisions read none
+	}
 	out := make([]string, 0, len(p.Source.Datasets))
 	for _, d := range p.Source.Datasets {
 		out = append(out, d.ID)

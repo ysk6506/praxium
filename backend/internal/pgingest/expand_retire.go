@@ -23,7 +23,8 @@ import (
 //     is not known (the source has no plan in the run) is kept as a support: what it stands for is not known, and the object is not
 //     retired for want of knowing, and
 //  3. the object is marked retirable for good (it is in object_retire: a feed that retires made it once), or a reference to it that is
-//     kept now says so.
+//     kept now says so, or it stands on an object whose records are gone (identify_gone.go, ADR-0265), or records of it went to another
+//     object (ADR-0266, expand_moves.go).
 //
 // The third is the old flow's "once on, always on": the mark is of the object, so that an object that two feeds make, only one of which
 // retires, is retired when the last record of the other feed is gone, whichever feed lets go of it first (ADR-0118). The references that
@@ -38,7 +39,8 @@ import (
 
 // expReplaced is the condition that the record of the reference named by the alias (a row of the references with the key of a record)
 // is a record that the run read again and wrote the references of anew (or ended): what it had does not stand now. The computation of
-// the objects (step 4) reads the references that stand by the same judgement.
+// the objects (step 4) reads the references that stand by the same judgement. Of a record that takes part with the copy of its keys
+// (identify_kept.go) only the reference to its object is written anew, and only that one does not stand.
 func expReplaced(alias string) string {
 	changed := strconv.Itoa(int(pgschema.CalcWhyChanged))
 	isNew := strconv.Itoa(int(pgschema.CalcWhyNew))
@@ -47,7 +49,9 @@ func expReplaced(alias string) string {
 	expanded := strconv.Itoa(int(pgschema.CalcWhyExpanded))
 	a := alias + "."
 	return "EXISTS (SELECT 1 FROM {rec} c JOIN {ds} d ON d.dataset_no = c.dataset_no WHERE c.src_no = " + a + "src_no AND c.dataset_no = " + a + "dataset_no AND c.key = " + a + "key " +
-		"AND c.why <> " + expanded + " AND (c.why IN (" + changed + ", " + isNew + ", " + closed + ", " + released + ") OR c.decl_rev = d.decl_rev))"
+		"AND c.why <> " + expanded + " AND (c.why IN (" + changed + ", " + isNew + ", " + closed + ", " + released + ") OR c.decl_rev = d.decl_rev OR " +
+		"(c.decl_rev = " + keptRev + " AND " + a + "role = " + roleIdent + " AND (SELECT true FROM {cref} y WHERE y.rid = c.rid AND y.role = " + roleIdent +
+		" AND y.def_no = " + a + "def_no LIMIT 1))))"
 }
 
 // expRetirable is the condition that the object named by the column obj (an expression of the statement) is a candidate for retirement.
@@ -61,7 +65,15 @@ func expRetirable(obj string) string {
 		" AND NOT " + valueOnly("b", "c.src_no") + ")" +
 		" AND NOT EXISTS (SELECT 1 FROM {rref} s WHERE s.target_no = " + obj + " AND s.role = " + roleIdent + " AND s.state = " + stateFound + " AND NOT " + replaced + " AND NOT " + valueOnly("s", "s.src_no") + ")" +
 		" AND (EXISTS (SELECT 1 FROM {retire} p WHERE p.obj_no = " + obj + ")" +
-		" OR EXISTS (SELECT 1 FROM {rref} t WHERE t.target_no = " + obj + " AND t.role = " + roleIdent + " AND t.retirable)))"
+		// what stands on an object goes with it when nothing is bound to it, whether or not its own feed retires (identify_gone.go)
+		" OR (EXISTS (SELECT 1 FROM {xkey} g WHERE g.kind = " + expNum(xkGone) + " AND g.key_no = " + obj + ")" +
+		" AND (SELECT true FROM {xkey} q WHERE q.kind = " + expNum(xkDecided) + " AND q.key_no = " + obj + " LIMIT 1) IS NULL)" +
+		" OR EXISTS (SELECT 1 FROM {rref} t WHERE t.target_no = " + obj + " AND t.role = " + roleIdent + " AND t.retirable)" +
+		// an object whose records went to another is closed, when no record is left under it, whether or not its feed retires: the records are read still, as other
+		// things, and the rule of a feed that does not retire is for a record that is gone (ADR-0266 decision 8)
+		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND v.native LIMIT 1)" +
+		// and an object that is closed already is not brought back by records that only pass through it: it had been merged, and they go on
+		" OR (SELECT true FROM {move} v WHERE v.obj_no = " + obj + " AND (SELECT true FROM {obj} c WHERE c.obj_no = " + obj + " AND c.retired_seq IS NOT NULL LIMIT 1) LIMIT 1)))"
 }
 
 // MarkRetirableObjects puts the mark (a row of object_retire) on every object of the registry that a retirable reference of the run (the

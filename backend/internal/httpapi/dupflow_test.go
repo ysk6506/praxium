@@ -21,10 +21,11 @@ import (
 )
 
 // The whole way of a duplicate over HTTP, as a person walks it (ADR-0242, ADR-0252): the candidate, the decision "same", its approval by another person through the
-// route of the proposals, the merge of the definitions, the job that applies it, the read by the old id, the revert of the merge as a proposal, its approval and the split.
-// Every name these tests add starts with dfw.
+// route of the proposals, the merge of the definitions, the computation that takes the decision, the read by the old id, the revert of the merge as a proposal, its
+// approval and the split. The computation is the one of the runs of the ingestion, which the tests of the server walk on PostgreSQL (ADR-0266); the store here has none,
+// so the test writes to it what that computation writes. Every name these tests add starts with dfw.
 
-// dfwDecisions gives the job the rows of the exceptions at the head of the definitions, as the server does.
+// dfwDecisions gives the computation the rows of the exceptions at the head of the definitions, as the server does.
 type dfwDecisions struct {
 	svc *definitions.Service
 	reg *model.Registry
@@ -56,43 +57,19 @@ func (d dfwDecisions) Rows(ctx context.Context) ([]duplicates.Decision, error) {
 	return out, nil
 }
 
-// dfwReader gives the job the state before a merge, which the scratch store does not keep: a read at a change number gets the snapshot that was taken before the pass that merged.
-type dfwReader struct {
-	graph.Reader
-	before *dfwBefore
-}
-
-// dfwBefore is the snapshot of now with the rows of some objects as they were before the merge.
-type dfwBefore struct {
-	graph.Snapshot
-	rows map[graph.ObjectID]graph.ObjectRow
-}
-
-func (b *dfwBefore) Object(ctx context.Context, id graph.ObjectID) (graph.ObjectRow, bool, error) {
-	if row, ok := b.rows[id]; ok {
-		return row, true, nil
-	}
-	return b.Snapshot.Object(ctx, id)
-}
-
-func (r *dfwReader) Snapshot(ctx context.Context, p graph.ReadPoint) (graph.Snapshot, error) {
-	if p.Kind == graph.ReadSeq && r.before != nil {
-		return r.before, nil
-	}
-	return r.Reader.Snapshot(ctx, p)
-}
-
 type dfwFlow struct {
 	t      *testing.T
 	w      *kgWorld
-	rec    *duplicates.Reconciler
-	reader *dfwReader
-	cand   string
-	pair   [2]string
-	keys   int
+	rows   dfwDecisions
+	writer *graph.Applier
+	// upserts make each object of the pair again, as its records do after a split
+	upserts map[string]graph.ObjectUpsert
+	cand    string
+	pair    [2]string
+	keys    int
 }
 
-// dfwNew is a server with a candidate for duplicates, the definitions over a memory store, two accounts (an editor and an approver) and the job that applies the
+// dfwNew is a server with a candidate for duplicates, the definitions over a memory store, two accounts (an editor and an approver) and the computation that takes the
 // decisions of the head.
 func dfwNew(t *testing.T) *dfwFlow { return dfwNewWith(t, nil, nil) }
 
@@ -113,6 +90,7 @@ func dfwNewWith(t *testing.T, grants access.GrantStore, more dfcAuthn) *dfwFlow 
 	}}
 	server, _ := fx.Reg.ObjectTypeByName("PhysicalServer")
 	a, b := fx.ServerID("SN-000000"), fx.ServerID("SN-000001")
+	upserts := map[string]graph.ObjectUpsert{a.String(): fx.Server("SN-000000", ""), b.String(): fx.Server("SN-000001", "")}
 	if a.String() > b.String() {
 		a, b = b, a
 	}
@@ -134,9 +112,7 @@ func dfwNewWith(t *testing.T, grants access.GrantStore, more dfcAuthn) *dfwFlow 
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.reader = &dfwReader{Reader: f.w.store}
-	f.rec = &duplicates.Reconciler{Reg: func() *model.Registry { return fx.Reg }, Reader: f.reader, Writer: writer, Decisions: dfwDecisions{svc, fx.Reg},
-		Ledger: duplicates.NewMemLedger(), Cands: book.MemStore, Clock: clock}
+	f.rows, f.writer, f.upserts = dfwDecisions{svc, fx.Reg}, writer, upserts
 	return f
 }
 
@@ -173,7 +149,7 @@ func (f *dfwFlow) call(who, method, target, template, body string) (int, map[str
 	return rec.Code, r.json(f.t)
 }
 
-// walk approves a proposal as the approver and merges it as the editor, and gives the job its pass.
+// walk approves a proposal as the approver and merges it as the editor, and computes the KG under the rows.
 func (f *dfwFlow) walk(proposal string) {
 	f.t.Helper()
 	st, out := f.call("ap1", "GET", "/v1/proposals/"+proposal, "/v1/proposals/{proposal_id}", "")
@@ -188,23 +164,67 @@ func (f *dfwFlow) walk(proposal string) {
 	if st, out = f.call("ed1", "POST", "/v1/proposals/"+proposal+":merge", dfcAction+"merge", `{}`); st != 200 {
 		f.t.Fatalf("merge: %d %v", st, out)
 	}
-	if f.reader.before == nil {
-		snap, err := f.w.store.Snapshot(context.Background(), graph.ReadPoint{KG: f.w.kg.ID, Kind: graph.ReadLatest})
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		f.reader.before = &dfwBefore{Snapshot: snap, rows: map[graph.ObjectID]graph.ObjectRow{}}
-		for _, id := range f.pair {
-			oid, _ := kernel.ParseID[graph.ObjectKind](id)
-			if row, ok, err := snap.Object(context.Background(), oid); err == nil && ok {
-				f.reader.before.rows[oid] = row
-			}
-		}
+	f.compute()
+}
+
+// compute writes to the KG what its computation makes of the rows: the object of a pair decided to be one that goes is retired and the history says into which, and a
+// pair decided to be two whose object had gone has it back, with a split in the history.
+func (f *dfwFlow) compute() {
+	t, ctx := f.t, context.Background()
+	t.Helper()
+	rows, err := f.rows.Rows(ctx)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("the rows of the decisions: %+v %v", rows, err)
 	}
-	_, err := f.rec.Pass(context.Background(), f.w.kg.ID)
+	row := rows[0].Row
+	stays, goes := row.Pair[0], row.Pair[1]
+	if row.Survivor == goes {
+		stays, goes = goes, stays
+	}
+	into, _ := kernel.ParseID[graph.ObjectKind](stays)
+	retired, _ := kernel.ParseID[graph.ObjectKind](goes)
+	var batch graph.Batch
+	switch row.Verdict {
+	case duplicates.VerdictSame:
+		batch = graph.Batch{RetireObjects: []graph.ObjectID{retired}, RetireLinks: f.linksOf(retired),
+			Events: []graph.IdentityEvent{{Kind: graph.EventMerge, Retired: retired, Into: into, Cause: graph.MergeCauseDecision}}}
+	default:
+		// the row of a revert names no survivor: the object that went is the one the history retired
+		events, err := (&dpxBook{world: f.w}).IdentityEvents(ctx, f.w.kg.ID)
+		if err != nil || len(events) == 0 {
+			t.Fatalf("the history before the split: %v %v", events, err)
+		}
+		retired, into = events[len(events)-1].Retired, events[len(events)-1].Into
+		batch = graph.Batch{Objects: []graph.ObjectUpsert{f.upserts[retired.String()]}, Events: []graph.IdentityEvent{{Kind: graph.EventSplit, Retired: retired, Into: into}}}
+	}
+	lease, err := f.writer.Acquire(ctx, f.w.kg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.writer.Apply(ctx, f.w.kg.ID, lease, batch); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.writer.Release(ctx, lease); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// linksOf are the links at an object, which go when it is retired (the world of these tests does not read them).
+func (f *dfwFlow) linksOf(id graph.ObjectID) []graph.LinkID {
+	f.t.Helper()
+	snap, err := f.w.store.Snapshot(context.Background(), graph.ReadPoint{KG: f.w.kg.ID, Kind: graph.ReadLatest})
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	links, err := snap.LinksOf(context.Background(), id, graph.Both)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var out []graph.LinkID
+	for _, l := range links {
+		out = append(out, l.ID)
+	}
+	return out
 }
 
 // objects reads both ids of the pair and tells which of them the answer is for.
