@@ -16,11 +16,11 @@ import (
 
 // The properties of ADR-0266 over random orders on PostgreSQL: after every step (a source read, a record that goes or comes back, a decision added, refused or withdrawn) the
 // KG is the one the reference model says, ids included; reading everything again changes nothing; and a KG built from nothing, in the order the records were last opened and
-// with the sources in another order, holds the same groups, values, identifiers and links. CI runs one order; to run more:
+// with the sources in another order, holds the same groups, values, identifiers and links. CI runs four fixed orders (ADR-0266); to run more:
 //
-//	go test ./cmd/praxium -run TestIdentityRandom -args -idw.seed=1 -idw.seeds=20 -idw.steps=20
+//	go test ./cmd/praxium -run TestIdentityRandom -args -idw.seed=100 -idw.seeds=10 -idw.steps=12 -idw.wait=25s
 var (
-	idwSeeds = flag.Int("idw.seeds", 1, "how many random orders the identity property test runs")
+	idwSeeds = flag.Int("idw.seeds", 4, "how many random orders the identity property test runs")
 	idwFirst = flag.Int("idw.seed", 3, "the seed of the first order")
 	idwSteps = flag.Int("idw.steps", 9, "how many steps each order has")
 )
