@@ -323,15 +323,16 @@ func (c *stagedChunk) keys() {
 }
 
 // events writes the identity events the run made of the objects of the chunk (calc_event): the merges, splits and revivals that come of records that move between
-// objects (ADR-0266). Each goes with the row of its object, so it is written with the change that closes or opens it.
+// objects (ADR-0266). Each goes with the row of its object, so it is written with the change that closes or opens it. A split that calc_event holds as scatter goes
+// with the row of the object that closes, which is there for sure.
 func (c *stagedChunk) events() {
 	if c.total(pgschema.DiffKindObject) == 0 {
 		return
 	}
 	c.exec("write the identity events", c.q(`INSERT INTO {identity_event} (change_seq, ord, event_kind, retired_obj_no, into_obj_no, link_ref_map, cause, rep_hash, rep_feed, absorbed_keys)
 		SELECT $2, (SELECT COALESCE(MAX(ord) + 1, 0) FROM {identity_event} WHERE change_seq = $2) + row_number() OVER (ORDER BY e.retired_obj_no) - 1,
-			e.event_kind, e.retired_obj_no, e.into_obj_no, e.link_map, e.cause, e.rep_hash, e.rep_feed, e.absorbed_keys
-		FROM {calc_event} e JOIN {ingest_diff} d ON d.{entity_no} = e.retired_obj_no WHERE d.{chunk_no} = $1 AND d.{kind} = {KO}`), c.from.NextChunk, c.seq)
+			CASE e.event_kind WHEN 'scatter' THEN 'split' ELSE e.event_kind END, e.retired_obj_no, e.into_obj_no, e.link_map, e.cause, e.rep_hash, e.rep_feed, e.absorbed_keys
+		FROM {calc_event} e JOIN {ingest_diff} d ON d.{entity_no} = CASE e.event_kind WHEN 'scatter' THEN e.into_obj_no ELSE e.retired_obj_no END WHERE d.{chunk_no} = $1 AND d.{kind} = {KO}`), c.from.NextChunk, c.seq)
 }
 
 // identifiers closes the identifiers the difference withdraws and opens the new ones. A row of the difference names

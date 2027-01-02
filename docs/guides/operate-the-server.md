@@ -641,7 +641,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/v1/kgs/main/sources/src_invent
 
 **무엇이 어디에 남나.** 감사 로그는 사람의 결정을 남겨요. 결정이나 리버트를 제출하면 `duplicate_decision_proposed`, 서버가 그 결정을 적용하면 `duplicate_decision_applied`예요. 객체가 실제로 합쳐지고 나뉜 일은 식별 이력에 남아요. 레코드 때문에 합쳐진 것은 사람이 한 일이 아니라서 감사 로그에 없고 식별 이력에서 찾아요.
 
-식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
+식별 이력은 `GET /v1/kgs/{kg}/identity-events`(최신순)와 `.../identity-events/{event_id}`(하나)로 읽어요. 사건의 `kind`는 `merge`(`retired`가 `into`에 흡수됨), `split`(`retired`가 다시 나옴), `revive`(다른 이유로 닫힌 객체가 되살아남)예요. 한 객체의 레코드가 서로 다른 객체로 갈라져 옛 객체가 닫히면(예: 두 레코드를 묶던 키를 시리얼이 다른 둘이 주게 됨) 옮겨 간 객체마다 `split`이 남고, `into`가 닫힌 옛 객체예요. 두 객체를 모두 읽을 수 있는 호출자에게만 보여요. 하나를 읽으면 옮겨 간 링크의 옛 ID와 새 ID(`link_map`)도 있어요.
 
 병합·분리 사건의 `cause`는 다음 가운데 하나예요.
 

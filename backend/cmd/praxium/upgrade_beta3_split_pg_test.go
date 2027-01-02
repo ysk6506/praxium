@@ -17,7 +17,7 @@ func TestUpbTheRunOfTheUpgradeSaysItsSummaryInTheAPI(t *testing.T) {
 	upbUpgrade(t, s)
 	upgrade := upbText(t, s, `SELECT run_no::text FROM sync_run WHERE jsonb_path_exists(counts, '$.**.upgrade ? (@.merged >= 0)') ORDER BY run_no LIMIT 1`)
 	a := s.splCall(t, http.MethodGet, "/v1/sync-runs/R-"+upbRunDigits(upgrade), "", "")
-	if a.status != http.StatusOK || irwAt(a.doc, "data", "upgrade", "merged") != float64(2) || irwAt(a.doc, "data", "upgrade", "split") != float64(0) || irwAt(a.doc, "data", "upgrade", "children") != float64(1) {
+	if a.status != http.StatusOK || irwAt(a.doc, "data", "upgrade", "merged") != float64(2) || irwAt(a.doc, "data", "upgrade", "split") != float64(2) || irwAt(a.doc, "data", "upgrade", "children") != float64(1) {
 		t.Errorf("the summary of the upgrade as the API gives it: %d %s", a.status, a.text)
 	}
 	s.splRunClean(t, "src_a", "identity_conflict", "source_conflict")

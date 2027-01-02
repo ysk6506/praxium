@@ -156,7 +156,8 @@ const upbMerges = `SELECT COALESCE(string_agg(cause || '=' || n || ' norep=' || 
 
 // [REQ-2058] [REQ-2063]
 // A server that starts on a database of beta.3 computes each KG whole once, without being asked: the objects that beta.3 kept apart because a later record gave a key
-// of each are one, and so are their processors, each told as a merge, and the run says how many. Two things with two serial numbers stay two. The next start computes
+// of each are one, and so are their processors, each told as a merge, and the run says how many. Two things with two serial numbers stay two: the one object beta.3
+// had for b-2 and b-4 is told as split into the two they are. The next start computes
 // nothing more.
 func TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether(t *testing.T) {
 	s := upbRig(t)
@@ -181,10 +182,17 @@ func TestUpbTheUpgradeFromBeta3MergesWhatTheRecordsHoldTogether(t *testing.T) {
 	}
 	// the API gives them by their cause, each with the keys the absorbed server had
 	a := s.splCall(t, http.MethodGet, "/v1/kgs/main/identity-events?filter[cause][equals]=upgrade", "", "")
-	if list, _ := irwAt(a.doc, "data").([]any); a.status != http.StatusOK || len(list) != 2 || irwAt(list[0], "absorbed_keys") == nil || irwAt(list[1], "absorbed_keys") == nil {
-		t.Errorf("the merges of the upgrade as the API gives them: %d %s", a.status, a.text)
+	var merges []any
+	list, _ := irwAt(a.doc, "data").([]any)
+	for _, e := range list {
+		if irwAt(e, "kind") == "merge" {
+			merges = append(merges, e)
+		}
 	}
-	if got := upbText(t, s, `SELECT jsonb_path_query_first(jsonb_agg(counts), '$[*].**.upgrade ? (@.merged >= 0)')::text FROM sync_run`); got != `{"split": 0, "merged": 2, "children": 1}` {
+	if a.status != http.StatusOK || len(list) != 4 || len(merges) != 2 || irwAt(merges[0], "absorbed_keys") == nil || irwAt(merges[1], "absorbed_keys") == nil {
+		t.Errorf("the merges and splits of the upgrade as the API gives them: %d %s", a.status, a.text)
+	}
+	if got := upbText(t, s, `SELECT jsonb_path_query_first(jsonb_agg(counts), '$[*].**.upgrade ? (@.merged >= 0)')::text FROM sync_run`); got != `{"split": 2, "merged": 2, "children": 1}` {
 		t.Errorf("the summary of the upgrade: %s", got)
 	}
 	runs := upbText(t, s, `SELECT count(*)::text FROM sync_run`)

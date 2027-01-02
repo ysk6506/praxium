@@ -13,7 +13,7 @@ import (
 // The end of the first computation of an upgraded KG (ADR-0266 decision 6).
 
 // upgradeCountSQL counts what the run told, from the events it computed.
-const upgradeCountSQL = "SELECT count(*) FILTER (WHERE event_kind = 'merge' AND cause = 'upgrade'), count(*) FILTER (WHERE event_kind = 'split' AND cause = 'upgrade'), " +
+const upgradeCountSQL = "SELECT count(*) FILTER (WHERE event_kind = 'merge' AND cause = 'upgrade'), count(*) FILTER (WHERE event_kind IN ('split', 'scatter') AND cause = 'upgrade'), " +
 	"count(*) FILTER (WHERE event_kind = 'merge' AND cause = 'parent_merge') FROM {cevent}"
 
 // upgradeDoneSQL forgets that the KG of the source $1 has to be computed whole for an upgrade.
