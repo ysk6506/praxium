@@ -56,8 +56,14 @@ var upbSteps = []func(s *splServer){
 // upbRig is a server whose definitions have the mapping of src_b without the key of src_a, and whose sources say what they said at first.
 func upbRig(t *testing.T) *splServer {
 	t.Helper()
+	return upbRigWith(t, "")
+}
+
+// upbRigWith is upbRig with more keys in the mapping of src_b that stands for beta.3; the mapping after upbBeta3 does not have them.
+func upbRigWith(t *testing.T, keys string) *splServer {
+	t.Helper()
 	s := splStartWith(t, func(b *splAPI) (string, string) {
-		return fmt.Sprintf(upbSourceB, "http://"+b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, ""))
+		return fmt.Sprintf(upbSourceB, "http://"+b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, keys))
 	}, func(c *splAPI) (string, string) { return mprSource(c.hostPort(), upbShape), mprMapping(1, upbShape) })
 	upbSteps[0](s)
 	return s
@@ -66,6 +72,12 @@ func upbRig(t *testing.T) *splServer {
 // upbBeta3 has the server read every step, does what then gives (nil: nothing), stops the server and takes its database back to what beta.3 left. The definitions then
 // have the key of src_a in src_b.
 func upbBeta3(t *testing.T, s *splServer, then func()) {
+	t.Helper()
+	upbBeta3With(t, s, "", then)
+}
+
+// upbBeta3With is upbBeta3 for a mapping of src_b that has more keys after it too.
+func upbBeta3With(t *testing.T, s *splServer, keys string, then func()) {
 	t.Helper()
 	for _, step := range upbSteps {
 		step(s)
@@ -78,7 +90,7 @@ func upbBeta3(t *testing.T, s *splServer, then func()) {
 	}
 	s.stop()
 	upbAge(t, s.dsn)
-	source, mapping := fmt.Sprintf(upbSourceB, "http://"+s.b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, upbSerialKey))
+	source, mapping := fmt.Sprintf(upbSourceB, "http://"+s.b.hostPort()+"/v1"), impMapping("src_b", fmt.Sprintf(upbFeedB, upbSerialKey+keys))
 	if code, out, errOut := impImport(t, s.r.e.w, s.r.e.dataDir, source, mapping); code != exitOK {
 		t.Fatalf("import: %d %s%s", code, out, errOut)
 	}
