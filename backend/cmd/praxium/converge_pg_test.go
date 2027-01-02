@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -262,9 +263,33 @@ func (c *cvgCase) split(t *testing.T) bool {
 		return false
 	}
 	c.note("split {%s} off", strings.Join(c.absorbed[r[1]], " "))
+	// a record that is gone from its source opens no object again: when every record the merge took over is gone, there is nothing to split off and no event of a split
+	if !slices.ContainsFunc(c.absorbed[r[1]], func(rec string) bool { return !c.data.gone[rec[strings.LastIndex(rec, "/")+1:]] }) {
+		c.reverted(t)
+		return true
+	}
 	c.splits++
 	c.s.splApplied(t, "split", c.splits)
 	return true
+}
+
+// reverted waits until the server has computed a revert that splits nothing off, and holds that no event of a split was added.
+func (c *cvgCase) reverted(t *testing.T) {
+	t.Helper()
+	ask := func() {
+		c.s.splCall(t, http.MethodPost, "/v1/kgs/main/duplicate-scans:rescan", splKeyOf("rescan"), `{"object_type":"PhysicalServer"}`)
+	}
+	ask()
+	splWait(t, "the revert is computed", ask, func() bool { return c.s.splComputed(t) })
+	n := 0
+	for _, e := range c.s.splEvents(t) {
+		if e.kind == "split" {
+			n++
+		}
+	}
+	if n != c.splits {
+		t.Errorf("the history has %d events of split after a revert of a merge of records that are gone, want %d", n, c.splits)
+	}
 }
 
 // upgrade makes a merge look as an earlier release left it (its records still under the absorbed object, and no mark that the work was done), lets a source be read, which is what
@@ -431,6 +456,10 @@ func TestCvgTheKGIsWhatItWouldBeIfBuiltFromNothingAfterEveryStep(t *testing.T) {
 // An order that found an object left with no record: two servers are merged, and the KG is then as an earlier release left it, so that the records of the absorbed one
 // move to the survivor again without a line of the index going along. The object they leave is closed.
 func TestCvgAnObjectItsRecordsLeaveAtAnUpgradeIsClosed(t *testing.T) { cvgOrder(t, 7, 2) }
+
+// [REQ-2046]
+// An order that reverts a merge after the record it took over has gone from its source: no object is opened again, so the history gets no event of a split.
+func TestCvgARevertOfAMergeOfARecordThatIsGoneSplitsNothing(t *testing.T) { cvgOrder(t, 10, 6) }
 
 // cvgOrder holds the comparison after each of the steps of the order the seed gives.
 func cvgOrder(t *testing.T, seed, steps int) {
