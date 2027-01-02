@@ -11,6 +11,7 @@ import (
 
 	"github.com/ysk6506/praxium/backend/internal/kernel"
 	"github.com/ysk6506/praxium/backend/internal/pgconn"
+	"github.com/ysk6506/praxium/backend/internal/pgschema"
 )
 
 // The properties of ADR-0266 over random orders on PostgreSQL: after every step (a source read, a record that goes or comes back, a decision added, refused or withdrawn) the
@@ -221,6 +222,40 @@ func (w *idwWorld) openedBy(source string, read int) {
 	keep.publish()
 }
 
+// expectedAsOpenedIn is what the model says of a KG with the order in which that KG opened the records (ADR-0148, ADR-0150 decision 3). The sequence of a KG moves only
+// when the KG changes, so reads of records that find no object yet open them at one place, whatever order they had in the KG main.
+func (w *idwWorld) expectedAsOpenedIn(kg string) idwState {
+	t := w.t
+	t.Helper()
+	var id string
+	var no int64
+	if err := w.s.db.QueryRow(`SELECT kg_id, kg_no FROM kg_catalog WHERE name = $1`, kg).Scan(&id, &no); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.s.db.Query(`SELECT ss.source_id, r.key, r.opened_seq FROM `+pgschema.Qualified(pgschema.SchemaName(no), pgschema.TableRawRecord)+
+		` r JOIN source_state ss ON ss.kg_id = $1 AND ss.src_no = r.src_no`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	opened := map[string]int{}
+	for rows.Next() {
+		var source, key string
+		var seq int
+		if err := rows.Scan(&source, &key, &seq); err != nil {
+			t.Fatal(err)
+		}
+		opened[strings.TrimPrefix(source, "src_")+"/"+key] = seq
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	keep := w.opened
+	w.opened = opened
+	defer func() { w.opened = keep }()
+	return w.expected()
+}
+
 // rebuilt makes a new KG, reads the sources into it in the order given (each in the order its records were opened) and holds it to the model.
 func (w *idwWorld) rebuilt(kg string, order ...string) {
 	t := w.t
@@ -242,7 +277,7 @@ func (w *idwWorld) rebuilt(kg string, order ...string) {
 		}
 	}
 	w.publish()
-	want := idwByRecords(w.expected())
+	want := idwByRecords(w.expectedAsOpenedIn(kg))
 	w.note("the KG %s is built from nothing, the sources in the order %v", kg, order)
 	deadline := 100
 	for {

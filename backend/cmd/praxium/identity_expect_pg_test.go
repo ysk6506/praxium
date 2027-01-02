@@ -132,7 +132,7 @@ func (s idwState) set(obj, field string, allowed ...string) {
 	s[obj][field] = allowed
 }
 
-// best is the record whose value an object keeps among those that give one (ADR-0264): the source that is first, then the record opened last, then the natural key.
+// best is the record whose value an object keeps among those that give one (ADR-0264): the source that is first, then the record opened last, then the feed, then the natural key (ADR-0150 decision 3).
 func (w *idwWorld) best(names []string, value func(string) string) string {
 	var from []string
 	for _, n := range names {
@@ -148,6 +148,10 @@ func (w *idwWorld) best(names []string, value func(string) string) string {
 			return d
 		}
 		if d := w.opened[b] - w.opened[a]; d != 0 {
+			return d
+		}
+		// of records opened at one place, the one of the feed that is first: the processors named by the serial number are the first dataset of src_c
+		if d := strings.Compare(w.cpus[a].by, w.cpus[b].by); d != 0 {
 			return d
 		}
 		return strings.Compare(a[2:], b[2:])
